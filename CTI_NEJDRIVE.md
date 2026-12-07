@@ -1,3 +1,7 @@
+# Aktualizace dev.8 – etapa 3/5
+
+Před aktualizací zálohujte HA, v LIVE proveďte STOP a ověřte dokončenou obnovu. Aktualizujte přímo na dev.8, restartujte HA. Nemažte config entry ani datovou složku. Používejte SIM s původní 2.6.4 jako řadičem. Self-Check, pravidelná měření a diagnostiku ověřte po restartu. Nedokončený obnovovací žurnál se nesmí mazat. Schémata z dev.7 zachována.
+
 # Aktualizace dev.7 – etapa 2/5
 
 1. Zálohujte celý Home Assistant. Pokud byl LIVE, nejprve STOP a potvrzená obnova všech registrů.

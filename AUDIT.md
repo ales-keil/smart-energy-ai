@@ -1,3 +1,9 @@
+# Audit dev.8 – etapa 3/5
+
+150 testů: 114 prošlo, 36 přeskočeno, 0 neúspěšných; Python a JavaScript syntaxe OK. Dřívější ResourceWarning testovacích SQLite spojení trvá.
+
+Porovnány podmínky YAML 2.6.4 a referenční energy_coordination/controller s nativními režimy. Zjištěny mezery v kompenzaci nepotvrzeného povelu, zpřísnění cíle a předávání Low SOC. Opraveno a cíleně testováno; matice a známé rozdíly v docs/ETAPA_3_RIZENI.md. Změny schématu konfigurace/dat žádné. Testy s mock HA, bez fyzických povelů. Skutečné zařízení a úplná 1:1 shoda nejsou potvrzeny.
+
 # Audit dev.7 – etapa 2/5
 
 Porovnány zdrojové DDL z balíků 1.1.0, 1.1.1 a dev.6; stejné známé schéma, bez potřeby přepisovat záznamy. Testy: čistá SQLite, známý legacy formát, opakování migrace, neznámé schéma, chyba zálohy, chyba DDL s rollbackem, zachování obnovovacího žurnálu, config migration přes skutečný integrační modul s mock HA, HDO roundtrip a filtry registrů. Soukromý test na kopii dodané databáze: všech sedm tabulek a 224 vzorků identických, model a soubory řadiče beze změny. Původní soubor nebyl změněn. Žádné skutečné povely.

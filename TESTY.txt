@@ -1,8 +1,9 @@
-Smart Energy AI 1.2.0-dev.7 – etapa 2/5, offline test report
+Smart Energy AI 1.2.0-dev.8 — offline test report
 2026-12-07
-python -m unittest -q: Ran 139 tests in 9.005s; OK (skipped=36); 103 passed, 0 failed.
-Targeted test_migration_127 + test_startup_120: 14 passed (subset of full suite).
-Python compileall: OK. Node --check: OK.
-Private supplied DB copy: 7 tables identical, 224 samples preserved; model, state and events unchanged; original source unchanged; migration ZIP created. Not published.
-Known warning: existing test suite emitted ResourceWarning about unclosed SQLite connections; not a failed test.
-Actual HA Core, live hardware, full real config-flow and historical fixture matrix: NOT TESTED. SIM only.
+python -m unittest -q: Ran 150 tests in 10.685s; OK (skipped=36)
+114 passed; 0 failed; 36 skipped (missing historical archives). 11 new focused tests.
+Python compileall: OK
+Node --check: OK
+Reference YAML SHA256 prefix: 0be3aedfe561c4e5; matches uploaded ZIP.
+Existing test ResourceWarning (unclosed SQLite connections): remains.
+Actual HA Core / physical Deye / Zappi: NOT TESTED. SIM only for deployment.

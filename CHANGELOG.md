@@ -1,5 +1,14 @@
 # Historie verzí – Smart Energy AI
 
+## 1.2.0-dev.8 — 2026-12-07 (etapa 3/5: automatizace a bezpečnost)
+
+- Přísnější potvrzení povelů, trvalá kompenzace nepotvrzeného FAST/Grid při STOP, přednost bezpečné obnovy. Revalidace zpřísněného cíle/výkonu před zápisem a v běhu.
+- NT hystereze a potvrzené odpojení 60 s, FVE hystereze podle vlastněné akce, čas ručního prodeje až od převzetí bezpečné transakce.
+- Sdílení Low SOC auta NT/Grid s domácností bez zbytečného zastavení; potvrzené předání ochrany domácnosti po STOP auta, původní hodnota zachována.
+- 11 cílených regresních scénářů, včetně AI + Auto NT, priority prodeje, alarmu a restartu s kompenzačním povelem. Podrobné srovnání v docs/ETAPA_3_RIZENI.md. Plná shoda a fyzický HA nejsou doloženy; pouze SIM.
+
+- 150 testů: 114 prošlo, 36 přeskočeno, žádný neúspěšný. Python/JS syntaxe OK. Dřívější ResourceWarning testovacích SQLite spojení trvá.
+
 ## 1.2.0-dev.7 — 2026-12-07 (etapa 2/5: instalace a migrace)
 
 - HA config-entry schéma 1.1 → 2.1 přes `async_migrate_entry`; privátní atomická záloha původního data/options, idempotentní doplnění výchozích hodnot, zachování uloženého mapování, unique ID a stávajících parametrů. Neznámé schéma se odmítne.

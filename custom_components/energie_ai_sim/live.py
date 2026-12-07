@@ -465,7 +465,7 @@ class Live:
    else:raise ValueError('Neznámý příkaz')
    await self.publish_transition()
    return self.public()
- async def send(self,raw,e,v,restoring=False):
+ async def send(self,raw,e,v,restoring=False,force=False):
   t=time.time()
   if not self.owns_device(raw):raise ValueError('Výhradní vlastnictví není potvrzeno; žádný zápis')
   if not restoring and self.data['mode']!='LIVE':raise ValueError('Zápis zakázán mimo LIVE')
@@ -473,12 +473,13 @@ class Live:
   if self.pending:
    p=self.pending
    if p['entity']==e and equal(p['value'],v):
-    if equal(state(raw,e),v) and fresh(raw,e,t,300) and raw[e]['reported']>=p['at']:
+    if equal(state(raw,e),v) and fresh(raw,e,t,300) and raw[e]['reported']>p['at']:
      self.pending=None;await self.persist();await self.event('confirmed',entity=e,value=v,command_id=p.get('id'),latency_s=round(t-p['at'],3));return True
     if t-p['at']>(180 if e==ZAPPI else 60):raise ValueError('Nepotvrzený příkaz '+e)
     return False
+   if not restoring:raise ValueError('Předchozí povel dosud nepotvrzen')
    self.pending=None
-  if equal(state(raw,e),v):return True
+  if equal(state(raw,e),v) and not force:return True
   self.pending=dict(entity=e,value=v,at=t,restore=restoring,id=digest([self.data.get('run_id'),e,v,t]))
   try:await self.persist()
   except OSError:
@@ -504,6 +505,7 @@ class Live:
    if not a or a['key']!=self.data.get('action',{}).get('key'):raise ValueError('Platné okno se změnilo před zápisem')
    old=self.data['action']
    if (old.get('kw') is not None and (a.get('kw') or 0)+.1<old['kw']) or a['end']+5<old['end']:raise ValueError('Dostupný výkon nebo časové okno se zkrátilo před zápisem')
+   if self.data.get('native') and native.restrictive_change(old,a):raise ValueError('Bezpečný rozsah akce se změnil před zápisem')
   domain=e.split('.')[0];service,field={'number':('set_value','value'),'select':('select_option','option'),'time':('set_value','time'),'switch':('turn_on' if v=='on' else 'turn_off',None)}[domain]
   from .device_profile import entity_for
   payload={'entity_id':entity_for(self.co.journal.options,e) if self.data.get('native') else e};
@@ -526,12 +528,13 @@ class Live:
    if not self.valid_control(raw,entity,value,now):
     unresolved.append(entity)
     continue
-   if equal(state(raw,entity),value):continue
+   force=entity in self.data.get('native_cancelled_writes',{})
+   if equal(state(raw,entity),value) and not force:continue
    if self._restore_retry.get(entity,0)>now:
     unresolved.append(entity)
     continue
    try:
-    await self.send(raw,entity,value,True)
+    await self.send(raw,entity,value,True,force=force)
    except Exception as exc:
     self._restore_retry[entity]=now+60
     self.status='KRITICKÉ: neúplná obnova '+entity
@@ -550,21 +553,35 @@ class Live:
   if self.pending:
    p=self.pending;now=time.time();entity=p['entity']
    confirmed=(equal(state(raw,entity),p['value']) and fresh(raw,entity,now,CONTROL_MAX_AGE)
-              and raw[entity]['reported']>=p['at'])
+              and raw[entity]['reported']>p['at'])
    # For native STOP, cancel an unconfirmed enable intent and issue the safe restore sequence.
    preempt=self.data.get('native') and not p.get('restore')
    if not confirmed and not preempt and now-p['at']<(180 if entity==ZAPPI else 60):return
    if confirmed:
+    if p.get('restore'):self.data.get('native_cancelled_writes',{}).pop(entity,None)
     await self.event('confirmed',entity=entity,value=p['value'],command_id=p.get('id'),latency_s=round(now-p['at'],3))
    else:
     if not preempt:self._restore_retry[entity]=now+60
-    else:self._restore_retry.pop(entity,None)
+    else:
+     self._restore_retry.pop(entity,None)
+     # A delayed write may arrive after an apparently safe readback. Persist
+     # the need for an explicit compensating write even if it already looks safe.
+     self.data.setdefault('native_cancelled_writes',{})[entity]=p['value']
     await self.event('restore_retry',entity=entity,message='Nepotvrzený zápis při obnově',command_id=p.get('id'))
    self.pending=None
    try:await self.persist()
    except OSError:logging.getLogger(__name__).exception('Obnova: žurnál nedostupný, původní záloha zůstává')
   if kind=='native':
-   if not await native.restore_values(self,raw,snap):return
+   restored=await native.restore_values(self,raw,snap)
+   if not restored:return
+   if isinstance(restored,dict):
+    previous=copy.deepcopy(self.data)
+    self.data.update(snapshot={LOW:snap[LOW]},action=restored,phase='run',started=time.time())
+    for key in ('native_stop_since','native_stop_report','native_disable_since','native_cancelled_writes'):self.data.pop(key,None)
+    try:await self.persist()
+    except OSError:
+     self.data=previous;self.status='KRITICKÉ: nelze uložit předání ochrany domácnosti';return
+    self.status='Domácnost NT – ochrana zachována';await self.event('native_house_handoff',owners=restored['owners']);return
    vals={}
   elif kind=='charge':
    if set(snap)!=set(CHARGING+TIMES+POWERS+SOCS+[TOU,GRID]) or any(snap.get(e)!='Disabled' for e in CHARGING):raise ValueError('Neplatná záloha nabíjení')
@@ -579,7 +596,7 @@ class Live:
   # Keep the recovery intent in memory if final durable confirmation fails.
   previous=copy.deepcopy(self.data)
   if (self.data.get('action') or {}).get('kind')=='sell' and 'manual_sale' in (self.data.get('action') or {}).get('owners',[]):self.data['last_sale_end']={'at':time.time(),'reason':self.status}
-  self.data['snapshot']={};self.data['phase']='idle';self.data.pop('action',None);self.data.pop('native_stop_since',None);self.data.pop('native_stop_report',None);self.data.pop('native_disable_since',None)
+  self.data['snapshot']={};self.data['phase']='idle';self.data.pop('action',None);self.data.pop('native_stop_since',None);self.data.pop('native_stop_report',None);self.data.pop('native_disable_since',None);self.data.pop('native_cancelled_writes',None)
   try:await self.persist()
   except OSError:
    self.data=previous

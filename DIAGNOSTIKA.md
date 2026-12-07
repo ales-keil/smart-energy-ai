@@ -1,3 +1,7 @@
+# Etapa 3/5 – dev.8
+
+`live_events.jsonl`: `native_owners_changed`, `native_house_handoff`, stávající `command`, `confirmed`, `restore_retry` a `transition`. Při nepotvrzeném zápisu v okamžiku STOP se kompenzační záměr zachová v `live_state.json` (`native_cancelled_writes`) až do nového potvrzení. STOP má přednost před další akcí; není to garance proti libovolně zpožděnému cloudovému povelu. Diagnostické soubory zůstávají na stejném místě.
+
 # Etapa 2/5 – dev.7
 
 `runtime.jsonl`: `config_migration_start`, `config_migration_complete` / `config_migration_error`, `database_migration_complete` / `database_migration_error` (původní/cílové schéma, cesta/název zálohy, výsledek; při chybě důvod a HA traceback). Čistá instalace je samostatně rozpoznána. Zálohy migrací v existujícím adresáři `backup/`. Nekopírovat soukromé zálohy na GitHub. Veškerá ostatní logování zachována.

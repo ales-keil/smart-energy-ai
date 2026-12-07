@@ -66,6 +66,20 @@ def overlap_safe(raw,t,action):
             and all(fresh(raw,k,t,300) and within(value(raw,k,t,300),0,3000) and equal(state(raw,k),action['values'][k]) for k in POWERS)
             and all(fresh(raw,k,t,300) and equal(state(raw,k),action['values'][k]) for k in CHARGING))
 
+def restrictive_change(old,new):
+    """Never continue old setpoints after a tighter target/power has been requested."""
+    from .live import POWERS
+    if old.get('kind') != new.get('kind'):return True
+    ov,nv=old['values'],new['values']
+    if set(ov)!=set(nv):return True
+    for k in POWERS:
+        if k in ov and ref.number(nv[k],-1)<ref.number(ov[k],0):return True
+    if old.get('kind') in ('charge','charge_car') and new.get('target',100)<old.get('target',0):return True
+    if old.get('kind')=='sell':
+        if ref.number(nv.get(LOW),100)>ref.number(ov.get(LOW),0) or ref.number(nv.get(EXPORT),-1)<ref.number(ov.get(EXPORT),0):return True
+    return False
+
+
 def combined(raw,s,t,cd,hd,cfg,settings,plan,mem,existing):
     from .live import action_for,POWERS
     if cd.mode not in ('auto_nt','auto_grid','auto_fve') or mem.get('pause_combined_until',0)>t:return None
@@ -92,9 +106,11 @@ def combined(raw,s,t,cd,hd,cfg,settings,plan,mem,existing):
     vals.update(cd.commands);owners=[*a['owners'],cd.mode]
     h=ref.hdo_info(s,t);end=a['end']
     if cd.mode=='auto_nt':end=min(end,h['current_end']-60*p['auto_nt_stop'])
-    if hd.requested:vals.update(hd.commands);owners.append(hd.mode);end=min(end,h['current_end']-300)
+    if hd.requested:
+        vals.update(hd.commands);owners.append(hd.mode)
+        if cd.mode=='auto_fve':end=min(end,h['current_end']-300)
     if end-t<90:return None
-    key='combined:'+a['key']+':'+cd.mode+(':'+hd.mode if hd.requested else '')
+    key='combined:'+a['key']+':'+cd.mode+(':'+hd.mode if hd.requested and cd.mode=='auto_fve' else '')
     out=make('charge_car',owners,vals,end,key,a['target'],power)
     out['low_before']=state(base,LOW) if LOW in vals else None
     return out
@@ -102,6 +118,8 @@ def combined(raw,s,t,cd,hd,cfg,settings,plan,mem,existing):
 def desired(raw,t,opts,cfg,settings,plan,mem,existing=None):
     from .live import own_states, action_for
     s=inject(own_states(raw,t,opts,settings),t,cfg);h=ref.hdo_info(s,t)
+    # Hysteresis follows an existing owned action, not an unexecuted proposal.
+    mem['previous_car']=next((k for k in (existing or {}).get('owners',[]) if k.startswith('auto_')),None)
     dec=intents(s,t,h,cfg,mem);sd=dec['manual_sale'];hd=dec['house_nt']
     cd=next((dec[k] for k in ('auto_grid','auto_fve','auto_nt') if dec[k].requested),None)
     p=cfg['parameters']
@@ -109,7 +127,6 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None):
     if sd.requested:
         if not stopped(raw,t):return None,'Prodej čeká na fyzický STOP Zappi'
         if not no_grid(raw,t):return None,'Prodej čeká na ukončení nabíjení baterie'
-        mem.setdefault('sale_started',t)
         return sale.manual_sale(s,raw,t,cfg,mem,sd,existing)
     manual=cfg['enabled']['manual_charge'] and p['charge_from']<=t<p['charge_to']
     # Car gets priority; compatible charge may run at <=3 kW after physical confirmation.
@@ -131,11 +148,10 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None):
             if t-mem['car_safe_since']<30 or report<=mem['car_safe_report']:return None,'Čekám na 30 s nových fyzických měření před FAST'
         owners=[cd.mode];vals=dict(cd.commands)
         if hd.requested:owners.append(hd.mode);vals.update(hd.commands)
-        mem['previous_car']=cd.mode
         end=(h['current_end']-60*p['auto_nt_stop']) if cd.mode=='auto_nt' else t+86400
         if existing and existing.get('kind')=='car':end=min(end,existing['end'])
-        if hd.requested:end=min(end,h['current_end']-300)
-        return make('car',owners,vals,end,'car:'+cd.mode+(':'+hd.mode if hd.requested else '')),'Auto '+cd.mode
+        if hd.requested and cd.mode=='auto_fve':end=min(end,h['current_end']-300)
+        return make('car',owners,vals,end,'car:'+cd.mode+(':'+hd.mode if hd.requested and cd.mode=='auto_fve' else '')),'Auto '+cd.mode
     mem.pop('car_safe_since',None);mem.pop('car_safe_report',None);mem.pop('previous_car',None)
     if hd.requested:
         if not stopped(raw,t):return None,'Domácnost čeká na STOP Zappi mimo vlastnictví'
@@ -174,11 +190,15 @@ async def tick(live):
     if audit!=getattr(live,'_native_decision',None):
         live._native_decision=audit;await live.event('native_decision',decision=audit,parameters=cfg['parameters'])
     if old:
-        if not action or action['key']!=old['key'] or t>=old['end'] or action['end']+5<old['end'] or (old.get('kw') is not None and (action.get('kw') or 0)+.1<old['kw']):
+        if not action or action['key']!=old['key'] or t>=old['end'] or action['end']+5<old['end'] or (old.get('kw') is not None and (action.get('kw') or 0)+.1<old['kw']) or restrictive_change(old,action):
             soc=measured(raw,n.SOC,t)
             if old['kind'] in ('charge','charge_car','sell') and (t>=old['end'] or (soc is not None and old.get('target') is not None and (soc>=old['target'] if old['kind'] in ('charge','charge_car') else soc<=old['target']+1))):
                 d.setdefault('done',[]).append(old['key'])
             d['phase']='restore';await live.persist();return
+        # NT/Grid already own Low SOC 99%. House membership can change
+        # without touching the charger or extending its committed deadline.
+        if old.get('owners')!=action.get('owners') and old['values']==action['values']:
+            old['owners']=action['owners'];await live.persist();await live.event('native_owners_changed',owners=old['owners'])
         if d['phase'] in ('prepare','enable') and t-d.get('started',t)>240:
             d['mode']='STOP';d['phase']='restore';live.status='Příprava nepotvrzena';await live.persist();return
         enable={k:v for k,v in old['values'].items() if k in CHARGING or k in (EXPORT,ZAPPI)};prepare={k:v for k,v in old['values'].items() if k not in enable}
@@ -230,8 +250,25 @@ async def tick(live):
             live.status='2.6.4: '+reference.get('status','Bez požadavku');return
         await live.event('reference_decision',reference=reference)
     for k in ('overlap_since','overlap_report','overlap_attempt'):mem.pop(k,None)
+    if 'manual_sale' in action.get('owners',[]):mem.setdefault('sale_started',t)
     d.update(snapshot={k:state(raw,k) for k in action['values']},action=action,phase='prepare',started=t)
     await live.persist();await live.event('native_snapshot',snapshot=d['snapshot'],action=action)
+
+def house_handoff(live,raw,snap,t):
+    """Keep the same durable Low SOC backup while the house still owns protection.
+    No handoff on STOP, error, competing requests, or invalid live inputs.
+    """
+    from .live import equal, own_states
+    d=live.data;cfg=live.mode_config();opts=live.co.journal.options
+    if (d['mode']!='LIVE' or live.error or live.pending or LOW not in snap or
+        LOW in d.get('native_cancelled_writes',{}) or not equal(state(raw,LOW),99) or
+        not cfg['enabled']['house_nt'] or errors(raw,t,opts,cfg)):return None
+    s=inject(own_states(raw,t,opts,live.settings()),t,cfg);h=ref.hdo_info(s,t)
+    dec=intents(s,t,h,cfg,copy.deepcopy(d.get('native_memory',{})))
+    if any(dec[k].requested for k in ('auto_nt','auto_grid','auto_fve','manual_sale')) or not dec['house_nt'].requested:return None
+    end=min(h['current_end'],next((w['end'] for w in h['windows'] if w['start']<=t<w['end']),h['current_end']))
+    return make('house',['house_nt'],{LOW:99},end-300,'house:'+str(int(end//300)))
+
 
 async def restore_values(live,raw,snap):
     """Restore only the owned resources, STOP/disable before restoring dependent values."""
@@ -244,8 +281,8 @@ async def restore_values(live,raw,snap):
     if kind in ('charge','charge_car'):
         if kind=='charge_car' and snap.get(ZAPPI)!='Stopped':raise ValueError('Neplatná záloha Zappi')
         if any(snap[k]!='Disabled' for k in CHARGING):raise ValueError('Neplatná záloha Grid programů')
-        safe={k:'Disabled' for k in CHARGING}
-        if kind=='charge_car':safe[ZAPPI]='Stopped'
+        safe={ZAPPI:'Stopped'} if kind=='charge_car' else {}
+        safe.update({k:'Disabled' for k in CHARGING})
         if not await live.restore_batch(raw,safe):
             d.pop('native_disable_since',None);return False
         # All six actual programs must have been reported again after disable.
@@ -277,4 +314,8 @@ async def restore_values(live,raw,snap):
             live.status='Čekám na potvrzený STOP Zappi (180 s)';return False
         vals={LOW:snap[LOW]} if LOW in snap else {}
     else:vals=snap
+    handoff=house_handoff(live,raw,snap,t) if kind in ('car','charge_car') else None
+    if handoff:
+        if not await live.restore_batch(raw,{k:v for k,v in vals.items() if k!=LOW}):return False
+        return house_handoff(live,live.raw(),snap,time.time()) or False
     return await live.restore_batch(raw,vals)
