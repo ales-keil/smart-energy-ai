@@ -3,7 +3,7 @@ One owner, one durable gateway. Existing 2.6.3 bridge is not changed by this mod
 Compatible charging and car modes share a durable snapshot with a measured 3 kW gate.
 """
 import copy, datetime as dt, math, time
-from .automation_modes import sale, battery
+from .automation_modes import sale, battery, car
 from .automation_modes.common import CAR, LOW, EXPORT, ZAPPI, PLUG, Decision, nt_ok, value, within, make
 from .engine import energy_charge as charge, controller264 as ref, energy_plan_policy as policy
 from .mode_coordinator import inject, intents
@@ -38,10 +38,10 @@ def errors(raw,t,opts,cfg,arming=False):
     wants_car=any(cfg['enabled'][k] for k in ('auto_nt','auto_fve','auto_grid'))
     wallbox=opts.get('wallbox') or ZAPPI in raw or wants_car
     if wallbox:
-        if not fresh(raw,ZAPPI,t,180) or state(raw,ZAPPI) not in ('Stopped','Fast') or not fresh(raw,PLUG,t,180) or not within(value(raw,WALL,t),0,100000) or raw.get(WALL,{}).get('attributes',{}).get('unit_of_measurement')!='W':e.append('Nedostupný nebo neznámý stav Zappi')
+        if not fresh(raw,ZAPPI,t,180) or state(raw,ZAPPI) not in ('Stopped','Fast') or not fresh(raw,PLUG,t,180) or state(raw,PLUG) not in car.CONNECTED|car.STOPPED_PLUG or not within(value(raw,WALL,t),0,100000) or raw.get(WALL,{}).get('attributes',{}).get('unit_of_measurement')!='W':e.append('Nedostupný nebo neznámý stav Zappi')
         if wants_car and (not opts.get('vehicle') or not selected.get('carsoc') or not selected.get('car') or not selected.get('plug')):e.append('Auto vyžaduje známý profil Zappi a SOC vozidla')
         if wants_car and not {'Stopped','Fast'}<=set(raw.get(ZAPPI,{}).get('attributes',{}).get('options',[])):e.append('Zappi nepodporuje Stopped/Fast')
-        if arming and (state(raw,ZAPPI)!='Stopped' or not within(value(raw,WALL,t),0,100) or state(raw,PLUG)=='Charging'):e.append('Před převzetím musí být Zappi zastavené')
+        if arming and not stopped(raw,t):e.append('Před převzetím musí být Zappi zastavené')
     if arming:e+=baseline(raw,t)
     if not any(cfg['enabled'].values()):e.append('Není povolen žádný režim')
     return list(dict.fromkeys(e))
@@ -53,7 +53,26 @@ def control_ok(raw,e,v,t):
 
 def stopped(raw,t):
     from .live import WALL, fresh
-    return ZAPPI not in raw or (fresh(raw,ZAPPI,t,180) and state(raw,ZAPPI)=='Stopped' and within(value(raw,WALL,t),0,100) and fresh(raw,PLUG,t,180) and state(raw,PLUG)!='Charging')
+    return ZAPPI not in raw or (fresh(raw,ZAPPI,t,180) and state(raw,ZAPPI)=='Stopped' and within(value(raw,WALL,t),0,100) and fresh(raw,PLUG,t,180) and state(raw,PLUG) in car.STOPPED_PLUG and raw.get(WALL,{}).get('attributes',{}).get('unit_of_measurement')=='W')
+
+
+def car_flow(raw,t,after):
+    from .live import WALL,fresh
+    return (state(raw,ZAPPI)=='Fast' and fresh(raw,ZAPPI,t,180) and fresh(raw,PLUG,t,180)
+            and state(raw,PLUG) in car.CONNECTED-car.FULL and within(value(raw,WALL,t),101,100000)
+            and raw[WALL]['reported']>after and raw[WALL].get('attributes',{}).get('unit_of_measurement')=='W')
+
+
+def reset_car_guard(mem):
+    for key in ('car_safe_since','car_safe_report','last_safe_check','car_safe_mode'):mem.pop(key,None)
+
+
+def car_start_safe(raw,t,mem,mode):
+    """Independent last-moment gate for a new non-overlap FAST write."""
+    since=mem.get('car_safe_since');report=mem.get('car_safe_report')
+    return (mem.get('car_safe_mode')==mode and since is not None and report is not None
+            and 30<=t-since and 0<=t-mem.get('last_safe_check',-1e20)<=30
+            and stopped(raw,t) and no_grid(raw,t) and raw[n.BP]['reported']>report)
 
 def no_grid(raw,t):
     from .live import CHARGING, fresh
@@ -105,7 +124,10 @@ def combined(raw,s,t,cd,hd,cfg,settings,plan,mem,existing):
         if vals[k]<=0:return None
     vals.update(cd.commands);owners=[*a['owners'],cd.mode]
     h=ref.hdo_info(s,t);end=a['end']
-    if cd.mode=='auto_nt':end=min(end,h['current_end']-60*p['auto_nt_stop'])
+    if cd.mode=='auto_nt':
+        deadline=car.nt_deadline(h,t,p['auto_nt_stop'])
+        if deadline is None:return None
+        end=min(end,deadline)
     if hd.requested:
         vals.update(hd.commands);owners.append(hd.mode)
         if cd.mode=='auto_fve':end=min(end,h['current_end']-300)
@@ -119,40 +141,49 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None):
     from .live import own_states, action_for
     s=inject(own_states(raw,t,opts,settings),t,cfg);h=ref.hdo_info(s,t)
     # Hysteresis follows an existing owned action, not an unexecuted proposal.
-    mem['previous_car']=next((k for k in (existing or {}).get('owners',[]) if k.startswith('auto_')),None)
+    mem['previous_car']=next((k for k in (existing or {}).get('owners',[]) if k.startswith('auto_')),None) if state(raw,ZAPPI)=='Fast' else None
     dec=intents(s,t,h,cfg,mem);sd=dec['manual_sale'];hd=dec['house_nt']
     cd=next((dec[k] for k in ('auto_grid','auto_fve','auto_nt') if dec[k].requested),None)
     p=cfg['parameters']
     # A new owner never takes an actuator while another owner has an open snapshot.
     if sd.requested:
+        reset_car_guard(mem)
         if not stopped(raw,t):return None,'Prodej čeká na fyzický STOP Zappi'
         if not no_grid(raw,t):return None,'Prodej čeká na ukončení nabíjení baterie'
         return sale.manual_sale(s,raw,t,cfg,mem,sd,existing)
     manual=cfg['enabled']['manual_charge'] and p['charge_from']<=t<p['charge_to']
     # Car gets priority; compatible charge may run at <=3 kW after physical confirmation.
+    if cd and raw.get(CAR,{}).get('attributes',{}).get('unit_of_measurement')!='%':
+        reset_car_guard(mem);return None,'SOC vozidla nemá ověřenou jednotku %'
     if cd:
         co=combined(raw,s,t,cd,hd,cfg,settings,plan,mem,existing)
         if co:return co,'Souběh auta a baterie – limit 3 kW'
         if existing and existing.get('kind')=='charge_car':return None,'Ukončuji souběh; nejprve potvrzená obnova'
         if not no_grid(raw,t):
-            mem.pop('car_safe_since',None);mem.pop('car_safe_report',None)
+            reset_car_guard(mem)
             return None,'Auto čeká na potvrzené vypnutí Grid / skutečný výkon baterie'
         if not existing or existing.get('kind')!='car':
             if not stopped(raw,t):
-                mem.pop('car_safe_since',None);mem.pop('car_safe_report',None)
+                reset_car_guard(mem)
                 return None,'Auto čeká na potvrzený STOP Zappi'
             report=raw[n.BP]['reported']
-            if 'car_safe_since' not in mem or t-mem.get('last_safe_check',t)>30 or t<mem['car_safe_since']:
-                mem['car_safe_since']=t;mem['car_safe_report']=report
+            if mem.get('car_safe_mode')!=cd.mode or 'car_safe_since' not in mem or t-mem.get('last_safe_check',t)>30 or t<mem['car_safe_since']:
+                mem['car_safe_since']=t;mem['car_safe_report']=report;mem['car_safe_mode']=cd.mode
             mem['last_safe_check']=t
             if t-mem['car_safe_since']<30 or report<=mem['car_safe_report']:return None,'Čekám na 30 s nových fyzických měření před FAST'
+        # Keep last safe observation current during preparation, never during an unknown FAST transition.
+        if existing and existing.get('kind')=='car' and stopped(raw,t):
+            if mem.get('car_safe_mode')!=cd.mode or t-mem.get('last_safe_check',-1e20)>30 or t<mem.get('car_safe_since',t):
+                reset_car_guard(mem);return None,'Příprava auta ztratila platné potvrzení bezpečného startu'
+            mem['last_safe_check']=t
         owners=[cd.mode];vals=dict(cd.commands)
         if hd.requested:owners.append(hd.mode);vals.update(hd.commands)
-        end=(h['current_end']-60*p['auto_nt_stop']) if cd.mode=='auto_nt' else t+86400
+        end=car.nt_deadline(h,t,p['auto_nt_stop']) if cd.mode=='auto_nt' else t+86400
+        if end is None:return None,'Konec platného NT okna'
         if existing and existing.get('kind')=='car':end=min(end,existing['end'])
         if hd.requested and cd.mode=='auto_fve':end=min(end,h['current_end']-300)
         return make('car',owners,vals,end,'car:'+cd.mode+(':'+hd.mode if hd.requested and cd.mode=='auto_fve' else '')),'Auto '+cd.mode
-    mem.pop('car_safe_since',None);mem.pop('car_safe_report',None);mem.pop('previous_car',None)
+    reset_car_guard(mem);mem.pop('previous_car',None)
     if hd.requested:
         if not stopped(raw,t):return None,'Domácnost čeká na STOP Zappi mimo vlastnictví'
         # Use the schedule boundary for a stable action ID; countdown may be rounded.
@@ -170,7 +201,7 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None):
 
 async def tick(live):
     """Only Live.send is allowed to perform a service call."""
-    from .live import CHARGING, EXPORT, equal, baseline, fresh
+    from .live import CHARGING, EXPORT, WALL, equal, baseline, fresh
     d=live.data;raw=live.raw();t=time.time();cfg=live.mode_config();opts=live.co.journal.options
     if d.get('snapshot') and (d['mode']!='LIVE' or d['phase']=='restore'):
         await live.restore(raw);return
@@ -194,7 +225,7 @@ async def tick(live):
             soc=measured(raw,n.SOC,t)
             if old['kind'] in ('charge','charge_car','sell') and (t>=old['end'] or (soc is not None and old.get('target') is not None and (soc>=old['target'] if old['kind'] in ('charge','charge_car') else soc<=old['target']+1))):
                 d.setdefault('done',[]).append(old['key'])
-            d['phase']='restore';await live.persist();return
+            reset_car_guard(mem);d['phase']='restore';await live.persist();await live.event('native_end_requested',reason=why,action=old);return
         # NT/Grid already own Low SOC 99%. House membership can change
         # without touching the charger or extending its committed deadline.
         if old.get('owners')!=action.get('owners') and old['values']==action['values']:
@@ -220,13 +251,25 @@ async def tick(live):
                 if 'overlap_since' not in mem:mem['overlap_since']=t;mem['overlap_report']=report;await live.persist();return
                 if t-mem['overlap_since']<30 or report<=mem['overlap_report']:return
                 if not await live.batch(raw,{ZAPPI:'Fast'}):return
-                d['phase']='run';d['flow_deadline']=t+300;await live.persist();await live.event('native_running',action=old);return
-            if await live.batch(raw,enable):d['phase']='run';d['flow_deadline']=t+300;await live.persist();await live.event('native_running',action=old)
+                d['phase']='run';d['flow_deadline']=t+300;d['car_flow_since']=t;d['car_flow_deadline']=t+300;await live.persist();await live.event('native_running',action=old);return
+            if await live.batch(raw,enable):
+                d['phase']='run';d['flow_deadline']=t+300
+                if old['kind']=='car':d['car_flow_since']=t;d['car_flow_deadline']=t+300
+                await live.persist();await live.event('native_running',action=old)
         elif d['phase']=='run':
             if any(not control_ok(raw,k,v,t) or not equal(state(raw,k),v) for k,v in old['values'].items()):
                 d['mode']='STOP';d['phase']='restore';live.status='Nesoulad ovládání';await live.persist();return
             if old['kind']=='charge_car' and not overlap_safe(raw,t,old):
                 mem['pause_combined_until']=t+900;d['phase']='restore';live.status='Souběh překročil potvrzený limit – obnova';await live.persist();await live.event('overlap_limit',action=old);return
+            if old['kind'] in ('car','charge_car'):
+                since=d.setdefault('car_flow_since',t)
+                if car_flow(raw,t,since):
+                    d['car_flow_deadline']=t+300
+                    if not d.get('car_flow_confirmed'):
+                        d['car_flow_confirmed']=True;await live.persist();await live.event('car_flow_confirmed',power_w=state(raw,WALL))
+                elif t>=d.setdefault('car_flow_deadline',t+300):
+                    d['mode']='STOP';d['phase']='restore';live.status='STOP – FAST bez potvrzeného nabíjecího výkonu';await live.persist();await live.event('car_flow_timeout',reason=live.status);return
+                else:live.status='FAST potvrzen – čekám na skutečný nabíjecí výkon auta'
             if old['kind'] in ('charge','charge_car','sell'):
                 bp=measured(raw,n.BP,t);grid=measured(raw,POWER['grid'],t)
                 flow=bp is not None and (bp<-100 if old['kind'] in ('charge','charge_car') else bp>100 and grid is not None and grid<-100)
@@ -251,6 +294,7 @@ async def tick(live):
         await live.event('reference_decision',reference=reference)
     for k in ('overlap_since','overlap_report','overlap_attempt'):mem.pop(k,None)
     if 'manual_sale' in action.get('owners',[]):mem.setdefault('sale_started',t)
+    for key in ('car_flow_since','car_flow_deadline','car_flow_confirmed'):d.pop(key,None)
     d.update(snapshot={k:state(raw,k) for k in action['values']},action=action,phase='prepare',started=t)
     await live.persist();await live.event('native_snapshot',snapshot=d['snapshot'],action=action)
 
@@ -292,7 +336,7 @@ async def restore_values(live,raw,snap):
         if kind=='charge_car':
             if not stopped(raw,t):d.pop('native_stop_since',None);return False
             if 'native_stop_since' not in d:d['native_stop_since']=t;await live.persist();return False
-            if t-d['native_stop_since']<180 or any(raw.get(k,{}).get('reported',0)<=d['native_stop_since'] for k in (ZAPPI,WALL)):return False
+            if t-d['native_stop_since']<180 or any(raw.get(k,{}).get('reported',0)<=d['native_stop_since'] for k in (ZAPPI,WALL,PLUG)):return False
         vals={k:v for k,v in snap.items() if k not in safe}
     elif kind=='sell':
         if not 0<=ref.number(snap[EXPORT],-1)<=20:raise ValueError('Neplatný původní export')
@@ -310,7 +354,7 @@ async def restore_values(live,raw,snap):
         if 'native_stop_since' not in d:
             d['native_stop_since']=t;await live.persist();return False
         # The reference waits for physical/cloud STOP for 180 s. Old reports cannot count.
-        if t<d['native_stop_since'] or t-d['native_stop_since']<180 or any(raw.get(k,{}).get('reported',0)<=d['native_stop_since'] for k in (ZAPPI,WALL)):
+        if t<d['native_stop_since'] or t-d['native_stop_since']<180 or any(raw.get(k,{}).get('reported',0)<=d['native_stop_since'] for k in (ZAPPI,WALL,PLUG)):
             live.status='Čekám na potvrzený STOP Zappi (180 s)';return False
         vals={LOW:snap[LOW]} if LOW in snap else {}
     else:vals=snap

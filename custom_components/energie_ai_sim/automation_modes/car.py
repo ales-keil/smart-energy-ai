@@ -1,30 +1,54 @@
 """Auto NT/FVE/Grid intent; physical interlock is the coordinator's job."""
 from .common import *
 
+# Known Zappi plug states; unknown/fault states never prove a safe STOP.
+CONNECTED=frozenset(('EV Connected','Waiting for EV','Charging','Waiting for surplus','Charge complete','EV Full'))
+STOPPED_PLUG=frozenset(('EV Disconnected',*CONNECTED-{'Charging'}))
+FULL=frozenset(('Charge complete','EV Full'))
+
+
+def nt_deadline(h,t,margin):
+    """Use the earliest published window, expiry and live countdown boundary."""
+    if not nt_ok(h,margin):return None
+    end=h.get('current_end')
+    if end is None:return None
+    if 'windows' in h:
+        ends=[w['end'] for w in h['windows'] if w['start']<=t<w['end']]
+        if not ends:return None
+        end=min(end,min(ends))
+    return end-60*margin if end-60*margin>t else None
+
 def evaluate(mode,s,t,h,cfg,mem):
     if not cfg['enabled'][mode]:
         mem.pop(mode+'_target_reached',None)
         mem.pop(mode+'_disconnected_since',None)
+        mem.pop(mode+'_disconnected_report',None)
         return Decision(mode,False,'Vypnuto')
     p=cfg['parameters'];target=p[mode+'_target'];car=value(s,CAR,t)
     plug=fresh_state(s,PLUG,t)
     if mode=='auto_nt':
-        key=mode+'_disconnected_since'
+        key=mode+'_disconnected_since';report_key=mode+'_disconnected_report'
         if plug=='EV Disconnected':
-            since=mem.setdefault(key,t)
-            if t<since:mem[key]=t
-            elif t-since>=60:mem.pop(mode+'_target_reached',None)
-        else:mem.pop(key,None)
-    if plug not in ('EV Connected','Waiting for EV','Charging','Waiting for surplus','Charge complete','EV Full') or not within(car,0,100):
+            report=s[PLUG]['reported']
+            since=mem.get(key)
+            if since is None or t<since:
+                mem[key]=t;mem[report_key]=report
+            elif t-since>=60 and report>mem.get(report_key,report):mem.pop(mode+'_target_reached',None)
+        else:
+            mem.pop(key,None);mem.pop(report_key,None)
+    if plug not in CONNECTED or not within(car,0,100):
         return Decision(mode,False,'Čekám na připojené auto a platné SOC')
     if car>=target:
         mem[mode+'_target_reached']=True
         return Decision(mode,False,'Cíl SOC dosažen')
+    if plug in FULL:return Decision(mode,False,'Zappi hlásí ukončené nabíjení / plné auto')
     if mode=='auto_nt':
-        if not nt_ok(h,p['auto_nt_stop']):return Decision(mode,False,'Čekám na platný NT / konec okna')
+        if not nt_ok(h,p['auto_nt_stop']) or ('windows' in h and nt_deadline(h,t,p['auto_nt_stop']) is None):return Decision(mode,False,'Čekám na platný NT / konec okna')
         if mem.get(mode+'_target_reached'):
             if car>target-p['auto_nt_hysteresis']:return Decision(mode,False,'Cíl dosažen – hystereze')
-            if h['remaining']<p['auto_nt_restart']:return Decision(mode,False,'Málo času NT pro opakovaný start')
+            remaining=h['remaining']
+            if 'windows' in h:remaining=min(remaining,(nt_deadline(h,t,0)-t)/60)
+            if remaining<p['auto_nt_restart']:return Decision(mode,False,'Málo času NT pro opakovaný start')
             mem[mode+'_target_reached']=False
     if mode=='auto_fve':
         soc=value(s,ref.SOC,t,300)
