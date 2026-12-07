@@ -219,6 +219,7 @@ class Live:
     if old.get('mode')=='LIVE' or old.get('snapshot'):
      self.data['mode']='STOP';self.data['phase']='restore' if old.get('snapshot') else 'idle';self.status='Restart – bez automatického startu'
      for key in ('native_stop_since','native_stop_report','native_disable_since'):self.data.pop(key,None)
+    elif old.get('mode')=='STOP':self.status='STOP – bez zápisu'
    except Exception:self.error='Nečitelný live_state.json; obnovu nelze potvrdit';self.data['mode']='STOP';self.corrupt=True
  async def persist(self):
   if self.corrupt:raise ValueError('Poškozený žurnál se nesmí přepsat')

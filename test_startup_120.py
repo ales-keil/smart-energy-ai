@@ -32,8 +32,9 @@ class Coordinator:
         try:self.data=await self._async_update_data();self.last_update_success=True
         except Exception as exc:self.last_exception=exc;self.last_update_success=False
     def async_add_listener(self,*args):return lambda:None
+    async def async_request_refresh(self):await self.async_refresh()
 mod('homeassistant.helpers.update_coordinator',DataUpdateCoordinator=Coordinator,CoordinatorEntity=type('Entity',(),{'__init__':lambda self,co:setattr(self,'coordinator',co)}))
-mod('homeassistant.const',EVENT_HOMEASSISTANT_STOP='stop')
+mod('homeassistant.const',EVENT_HOMEASSISTANT_STOP='stop',EVENT_HOMEASSISTANT_STARTED='started')
 mod('homeassistant.core',callback=lambda f:f)
 mod('homeassistant.helpers.event',async_track_state_change_event=lambda *a:None)
 mod('homeassistant.exceptions',HomeAssistantError=ValueError)
@@ -62,10 +63,16 @@ from types import SimpleNamespace as NS
 from unittest.mock import patch
 from time import time
 async def lifecycle():
-    now=time();_,opts=fixtures(now)
-    opts=dict(opts,paired=False,entities={}) # missing configuration, no actual hardware
+    now=time();raw,opts=fixtures(now)
+    opts=dict(opts,paired=True) # real configured roles, devices arrive late
     with tempfile.TemporaryDirectory() as d:
-        calls=[];views=[];notices=[]
+        calls=[];views=[];notices=[];events_by_name={};available={};watch={}
+        def listen_once(name,fn):events_by_name[name]=fn;return lambda:None
+        def track(hass,entities,fn):watch.update(entities=entities,fn=fn);return lambda:None
+        pkg.async_track_state_change_event=track
+        def state_obj(d):
+            stamp=datetime.datetime.fromtimestamp(d['reported'],datetime.timezone.utc)
+            return NS(state=d['state'],attributes=d.get('attributes',{}),last_reported=stamp,last_updated=stamp,last_changed=stamp)
         async def nothing(*a,**kw):pass
         async def executor(fn,*args):return fn(*args)
         async def platforms(entry,names):
@@ -74,24 +81,37 @@ async def lifecycle():
                 await platform.async_setup_entry(hass,entry,lambda entities:calls.extend(list(entities)))
         async def unload(*a):return True
         async def service(*a,**kw):raise AssertionError('device write in SIM')
-        hass=NS(data={},config=NS(config_dir=d),http=NS(async_register_static_paths=nothing,register_view=views.append),states=NS(get=lambda k:None),services=NS(async_call=service),async_add_executor_job=executor,async_create_task=asyncio.create_task,async_create_background_task=lambda c,n:asyncio.create_task(c),bus=NS(async_listen_once=lambda *a:lambda:None),config_entries=NS(async_forward_entry_setups=platforms,async_unload_platforms=unload))
+        hass=NS(data={},config=NS(config_dir=d),http=NS(async_register_static_paths=nothing,register_view=views.append),states=NS(get=available.get),services=NS(async_call=service),async_add_executor_job=executor,async_create_task=asyncio.create_task,async_create_background_task=lambda c,n:asyncio.create_task(c),bus=NS(async_listen_once=listen_once),config_entries=NS(async_forward_entry_setups=platforms,async_unload_platforms=unload))
         pkg.panel_custom.async_register_panel=nothing;pkg.frontend.async_remove_panel=lambda *a:None
         pkg.persistent_notification.async_create=lambda *a,**kw:notices.append(kw)
         pkg.persistent_notification.async_dismiss=lambda *a:None
         entry=NS(options=opts,entry_id='test',version=1,async_on_unload=lambda f:None,add_update_listener=lambda f:lambda:None)
         assert await pkg.async_setup(hass,{})
         for _ in range(2):
+            available.clear()
             assert await pkg.async_setup_entry(hass,entry)
             assert entry.runtime_data.last_update_success,repr(entry.runtime_data.last_exception)
             assert entry.runtime_data.live.data['mode']=='SIM'
             assert entry.runtime_data.audit.stages['Serializace API po načtení platforem']['status']=='OK',entry.runtime_data.audit.stages
             response=await pkg.HealthView(hass).get(request);payload=json.loads(response.text)
-            assert payload['config_missing'] and payload['log_writable']
+            assert payload['log_writable'] and entry.runtime_data.data['row']['soc'] is None
+            assert entry.runtime_data.audit.stages['První měření']['status']=='ČEKÁ'
+            available.update({k:state_obj(v) for k,v in raw.items()})
+            await events_by_name['started'](None)
+            assert entry.runtime_data.data['row']['soc']==40,entry.runtime_data.data['row']['status']
+            assert entry.runtime_data.audit.stages['Dostupnost měření']['status']=='OK'
+            soc_entity=opts['entities']['soc'];assert soc_entity in watch['entities']
+            watch['fn'](NS(data={'entity_id':soc_entity,'old_state':None,'new_state':available[soc_entity]}))
+            await asyncio.sleep(.01)
+            await events_by_name['stop'](None)
+            assert entry.runtime_data.live.data['mode']=='SIM'
             assert await pkg.async_unload_entry(hass,entry)
         events=[json.loads(line) for line in (Path(d)/'energie_ai_sim_data/runtime.jsonl').read_text().splitlines()]
         assert sum(e['event']=='startup_complete' for e in events)==2
         assert sum(e['event']=='unload_complete' for e in events)==2
-        assert calls and notices
+        assert calls
+        assert sum(e['event']=='ha_started_refresh' for e in events)==2
+        assert any(e['event']=='measurement_readiness' and e.get('ready') for e in events)
 asyncio.run(lifecycle())
 '''
     run=subprocess.run([sys.executable,'-c',textwrap.dedent(script)],cwd=Path(__file__).parent,capture_output=True,text=True)

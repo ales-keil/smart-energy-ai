@@ -1,5 +1,12 @@
 # Historie verzí – Smart Energy AI
 
+## 1.2.0-dev.6 — 2026-12-07 (etapa 1/5: obnova sběru dat)
+
+- Po dokončení startu HA spustit druhé načtení zdrojů; sledovat přechod namapovaných entit z nedostupnosti do dostupnosti a vyžádat refresh bez zápisu do zařízení. Periodické měření 30 s zůstává.
+- Rozlišit první uložený vzorek bez SOC (ČEKÁ) od dostupného měření; logovat změny připravenosti i v NORMAL.
+- Při běžném ukončení HA zachovat SIM nebo explicitní STOP. LIVE, nedokončená obnova či nepotvrzený povel stále vyžadují bezpečný STOP; žádný automatický start LIVE. Stavový text po restartu odpovídá uloženému STOP.
+- Test reálného importu balíčku s náhradou HA API rozšířen o pozdní příchod senzorů a opakovaný restart v SIM. 129 testů: 93 prošlo, 36 přeskočeno. Soukromý replay historického měření s výpadkem a návratem zdrojů prošel samostatně; data nejsou v repozitáři. Skutečný HA zatím neověřen.
+
 ## 1.2.0-dev.5 — 2026-12-07 (testovací oprava pro SIM)
 
 - Oprava skutečné kolize importu `datetime` s platformou `datetime.py` v `__init__.py`. Reprodukce na dev.4 vrací `TypeError: isinstance() arg 2 must be a type, a tuple of types, or a union`. Stejný scénář po importu všech šesti platforem na dev.5 projde, včetně GET status/control.

@@ -1,3 +1,7 @@
+# Aktualizace dev.6 – etapa 1/5
+
+Záloha HA, bezpečný STOP a potvrzená obnova, pokud byl LIVE, aktualizace z Marketplace a restart. Pokud byl explicitně STOP, zvol SIMULACE ručně; běžný restart ze SIM již režim nezastavuje. Ponechat 2.6.4 jako řadič. Ověřit první dostupné SOC/BMS/HDO/ceny a cykly po 30 s; odeslat diagnostický ZIP. Nemazat konfiguraci ani provozní data.
+
 # Aktualizace dev.5
 
 STOP a potvrzená obnova, záloha HA, aktualizace z Marketplace a restart. Ponechat SIM, stávající 2.6.4 řídí. Nevytvářet znovu config entry ani mazat data. Zkontrolovat Diagnostiku a případné upozornění HA → Konfigurovat → Doplnit pouze chybějící nastavení. Při chybě poslat runtime.jsonl + systémový log HA, případně nouzový ZIP. Úplná historická migrační matice není ověřena.

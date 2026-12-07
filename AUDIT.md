@@ -1,3 +1,7 @@
+# Audit dev.6 – etapa 1/5
+
+Reprodukce nad soukromými historickými daty: počáteční cyklus bez fyzických zdrojů a následný cyklus s platnými zdroji. Pozdní dostupnost ověřena také na skutečném importu integračního balíčku s náhradou HA transportu. Žádné skutečné povely. Nelze potvrdit, že pozdní dostupnost je jedinou příčinou dřívějšího výpadku; potřebujeme čerstvé runtime logy z HA.
+
 # Audit 1.2.0-dev.5
 
 ## 1.2.0-dev.5 — 2026-12-07 (testovací oprava pro SIM)

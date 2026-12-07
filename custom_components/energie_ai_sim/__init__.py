@@ -15,15 +15,15 @@ from .runtime_audit import RuntimeAudit, storage_checks, source_checks, emergenc
 from .compare import REF,STOP,n
 from .monitoring import compact,clock
 from .live import Live,EXTRA,OWNER
-from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.components import persistent_notification
 
 DOMAIN='energie_ai_sim'
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v120dev5'
-COMPONENT='energie-ai-sim-panel-v120dev5'
+URL='/energie_ai_sim_assets_v120dev6'
+COMPONENT='energie-ai-sim-panel-v120dev6'
 LOG=logging.getLogger(__name__)
 PLATFORMS=['sensor','button','number','select','switch','datetime']
 
@@ -51,6 +51,7 @@ class Monitor(DataUpdateCoordinator):
         self.audit=hass.data[DOMAIN]["audit"]
         self._check_signature=None
         self._update_error=None
+        self._measurement_ready=None
 
     @callback
     def check_configuration(self):
@@ -75,10 +76,22 @@ class Monitor(DataUpdateCoordinator):
     @callback
     def listen(self):
         watched={self.mapping[k]:k for k in (n.NT,n.DUR,n.HDO_SCHEDULE,n.HDO_VALID,REF,STOP,n.ENABLE,'sensor.energie_vlastnik_deye') if k in self.mapping}
+        # Source integrations may finish setup after our first refresh. Watch
+        # configured sources for availability transitions, not every power change.
+        sources=set(self.mapping.values())
         @callback
         def changed(event):
             if self.closed:return
-            key=watched[event.data['entity_id']]
+            entity=event.data['entity_id']
+            old=event.data.get('old_state');new=event.data.get('new_state')
+            available=lambda st:st is not None and st.state not in ('unknown','unavailable')
+            recovered=entity in sources and not available(old) and available(new)
+            if recovered:
+                LOG.info('Smart Energy AI: zdroj je opět dostupný: %s',entity)
+            if entity not in watched:
+                if recovered:self.hass.async_create_task(self.async_request_refresh())
+                return
+            key=watched[entity]
             def describe(st):
                 if st is None:return {}
                 result={'state':st.state}
@@ -94,11 +107,13 @@ class Monitor(DataUpdateCoordinator):
                 return result
             before=describe(event.data.get('old_state'))
             after=describe(event.data.get('new_state'))
-            if before==after:return
+            if before==after:
+                if recovered:self.hass.async_create_task(self.async_request_refresh())
+                return
             stop=self.hass.states.get(self.mapping.get(STOP,STOP))
             self.events.append(dict(ts=event.time_fired.timestamp(),key=key,entity=event.data['entity_id'],before=before,after=after,stopped=stop is None or stop.state!='off'))
             self.hass.async_create_task(self.async_request_refresh())
-        return async_track_state_change_event(self.hass,list(watched),changed)
+        return async_track_state_change_event(self.hass,sorted(sources | set(watched)),changed)
 
     def collect(self,extra=False):
         states={}
@@ -147,6 +162,13 @@ class Monitor(DataUpdateCoordinator):
             await self.audit.record(self.hass,'measurement_recovered',previous_error=self._update_error)
             self._update_error=None
         r=result.get('row',{})
+        ready=r.get('soc') is not None
+        if ready!=self._measurement_ready:
+            self._measurement_ready=ready
+            await self.audit.record(self.hass,'measurement_readiness','INFO' if ready else 'WARNING',
+                ready=ready,soc=r.get('soc'),bms=r.get('bms'),tariff=r.get('tariff'),price=r.get('price'),missing=result.get('missing'))
+            await self.audit.stage(self.hass,'Dostupnost měření','OK' if ready else 'ČEKÁ',
+                'SOC načten; ostatní zdroje viz jednotlivé kontroly' if ready else 'SOC zatím není k dispozici; čekám na zdroje')
         await self.audit.record(self.hass,'measurement_cycle','DEBUG',elapsed_s=round(time.monotonic()-start,3),
             status=r.get('status'),guard=r.get('guard'),soc=r.get('soc'),bms=r.get('bms'),tariff=r.get('tariff'),price=r.get('price'),
             battery=r.get('battery'),grid=r.get('grid'),house=r.get('house'),pv=r.get('pv'),car=r.get('car'),
@@ -341,14 +363,27 @@ async def async_setup_entry(hass,entry):
     async def shutdown(event):
         await audit.record(hass,'ha_shutdown',mode=co.live.data['mode'],recovery_pending=bool(co.live.data.get('snapshot')))
         # Best effort only; persisted recovery intent is authoritative after reboot.
-        try:await asyncio.wait_for(co.live.command({'command':'stop'}),timeout=15)
-        except Exception:LOG.exception('STOP during HA shutdown failed')
+        # Preserve a read-only SIM or explicit STOP across routine HA restarts.
+        # Never resume LIVE: active or pending control must still recover.
+        if co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.pending:
+            try:await asyncio.wait_for(co.live.command({'command':'stop'}),timeout=15)
+            except Exception:LOG.exception('STOP during HA shutdown failed')
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP,shutdown))
     entry.async_on_unload(co.listen())
+    async def sources_started(event):
+        if co.closed:return
+        await audit.record(hass,'ha_started_refresh')
+        await co.async_refresh()
+    # The initial refresh often runs before Deye, HDO and price sensors exist.
+    # Do a second refresh after Home Assistant has completed startup.
+    entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED,sources_started))
     try:
         co.check_configuration()
         await co.async_refresh()
-        await audit.stage(hass,'První měření','OK' if co.last_update_success and co.data else 'ERROR',str(getattr(co,'last_exception',None) or 'Bez dat') if not co.last_update_success or not co.data else 'Vzorek načten')
+        first_ok=bool(co.last_update_success and co.data)
+        first_ready=first_ok and co.data.get('row',{}).get('soc') is not None
+        await audit.stage(hass,'První měření','OK' if first_ready else 'ČEKÁ' if first_ok else 'ERROR',
+            'SOC načten' if first_ready else 'Vzorek bez SOC; čekám na zdroje' if first_ok else str(getattr(co,'last_exception',None) or 'Bez dat'))
     except Exception:
         LOG.exception('První diagnostický výpočet selhal; obnova zůstává aktivní')
         await audit.stage(hass,'První měření','ERROR',traceback.format_exc())

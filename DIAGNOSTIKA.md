@@ -1,3 +1,7 @@
+# Etapa 1/5 – dev.6
+
+`runtime.jsonl`: `ha_started_refresh` a `measurement_readiness` (INFO/WARNING při změně), fáze `Dostupnost měření`. V DEBUG je vidět každý 30s cyklus. Záznam o prvním vzorku bez SOC již není OK. Soubory zůstávají v `/config/energie_ai_sim_data/`, nikoli v instalační složce, aby aktualizace nemazala historii.
+
 # Provozní log a startovací audit (dev.5)
 
 Data `/config/energie_ai_sim_data/`; `runtime.jsonl`, `.1`, `.2` – aktuální a dvě předchozí generace, přibližně 30 MiB dohromady. V DEBUG se zaznamenává každý cyklus měření; NORMAL ponechá životní cyklus, stavy a chyby. Změny vstupů, plány, rozhodování a potvrzené povely zůstávají v dosavadní databázi a `live_events.jsonl`.
