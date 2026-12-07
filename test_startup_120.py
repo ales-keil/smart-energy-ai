@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from datetime import datetime,timezone
 from unittest.mock import patch
 from test_live_110 import fixtures,epoch,FakeCo
-from energie_ai_sim.runtime_audit import RuntimeAudit,storage_checks,source_checks,summarize_checks,audit_snapshot,emergency_export
+from energie_ai_sim.runtime_audit import RuntimeAudit,storage_checks,source_checks,summarize_checks,audit_snapshot,emergency_export,append_log,clear_diagnostics
 from energie_ai_sim.config_check import missing_settings
 from energie_ai_sim.journal import Journal
 from energie_ai_sim.data_backup import maintenance
@@ -146,6 +146,16 @@ async def lifecycle():
                 try:await co.health_loop()
                 except asyncio.CancelledError:pass
             assert co.audit.self_check['trigger']=='periodic'
+            # Cleanup must require confirmation and not touch any persistent data.
+            req.payload={'command':'diagnostics_clear'}
+            response=await pkg.ControlView(hass).post(req);assert response.status==400
+            req.payload={'command':'diagnostics_clear','confirm':'diagnostics_clear'}
+            with patch.object(pkg,'clear_diagnostics',return_value=dict(removed=1,bytes=100,files=['runtime.jsonl'],failures=[])) as clear:
+                response=await pkg.ControlView(hass).post(req);assert response.status==200,response.text
+                assert json.loads(response.text)['removed']==1
+                clear.assert_called_once_with(co.audit.folder)
+            assert co.journal.path.exists() and co.live.data['mode']=='SIM'
+            assert 'diagnostics_cleared' in (co.audit.folder/'runtime.jsonl').read_text()
             from test_live_110 import epoch
             t=epoch(2);fixed,_=fixtures(t)
             available.update({k:state_obj(v) for k,v in fixed.items() if not k.startswith(('input_','script.','sensor.energie_','sensor.nt_baterie_plan','sensor.smart_energy_ai_legacy_interlock'))})
@@ -183,8 +193,8 @@ asyncio.run(lifecycle())
     with tempfile.TemporaryDirectory() as d:
         audit=RuntimeAudit(d);audit.write('entry_start');self.assertFalse((audit.folder/'comparison.sqlite').exists())
         with patch('energie_ai_sim.runtime_audit.MAX_BYTES',1):
-            audit.write('startup_stage');audit.write('startup_complete')
-        self.assertEqual(set(audit_snapshot(audit.folder)),{'runtime.jsonl','runtime.jsonl.1','runtime.jsonl.2'})
+            audit.write('startup_stage');audit.write('startup_complete');audit.write('fourth',password='my-secret')
+        self.assertEqual(set(audit_snapshot(audit.folder)),{'runtime.jsonl','runtime.jsonl.1','runtime.jsonl.2','runtime.jsonl.3'})
         with zipfile.ZipFile(emergency_export(audit.folder)) as z:self.assertIn('runtime.jsonl',z.namelist())
         self.assertFalse((audit.folder/'comparison.sqlite').exists())
         j=Journal(d,{});j.connect().close();archive=j.export('24 hodin')
@@ -193,7 +203,26 @@ asyncio.run(lifecycle())
         backup=maintenance(j,'backup',DEFAULT,MODE_DEFAULT)['path']
         with zipfile.ZipFile(backup) as z:self.assertIn('audit/runtime.jsonl',z.namelist())
         r=maintenance(j,'restore',DEFAULT,MODE_DEFAULT,Path(backup).name);Path(r['marker']).unlink()
-        self.assertIn('startup_complete',(j.folder/'runtime.jsonl').read_text())
+        self.assertIn('fourth',(j.folder/'runtime.jsonl').read_text())
+        self.assertNotIn('my-secret',(j.folder/'runtime.jsonl').read_text())
+ def test_clear_only_diagnostic_artifacts_and_keep_unique_exports(self):
+    with tempfile.TemporaryDirectory() as d:
+        audit=RuntimeAudit(d);audit.write('start')
+        for i in range(5):
+            with patch('energie_ai_sim.runtime_audit.MAX_BYTES',1):append_log(audit.folder,'live_events.jsonl',{'event':str(i),'api_key':'secret-value'})
+        a=emergency_export(audit.folder);b=emergency_export(audit.folder);self.assertNotEqual(a,b)
+        with zipfile.ZipFile(a) as z:
+            logs=[n for n in z.namelist() if n.startswith('live_events.jsonl')]
+            self.assertEqual(len(logs),5);self.assertNotIn(b'secret-value',b''.join(z.read(n) for n in logs))
+        keep=['comparison.sqlite','live_state.json','learned_model.json','restore_pending.json','archive_legacy.zip','other.zip']
+        for name in keep:(audit.folder/name).write_text('keep')
+        (audit.folder/'backup').mkdir();(audit.folder/'backup/data_keep.zip').write_text('keep')
+        (audit.folder/'runtime.jsonl.999').symlink_to(audit.folder/'live_state.json')
+        result=clear_diagnostics(audit.folder);self.assertFalse(result['failures']);self.assertEqual(result['removed'],8)
+        for name in keep:self.assertEqual((audit.folder/name).read_text(),'keep')
+        self.assertTrue((audit.folder/'backup/data_keep.zip').exists());self.assertTrue((audit.folder/'runtime.jsonl.999').is_symlink())
+        self.assertFalse(Path(a).exists());self.assertFalse(Path(b).exists())
+        audit.write('after_clear');self.assertIn('after_clear',(audit.folder/'runtime.jsonl').read_text())
  def test_log_disk_failure_does_not_raise(self):
     with tempfile.TemporaryDirectory() as d:
         a=RuntimeAudit(d);a.folder.write_text('not a folder')

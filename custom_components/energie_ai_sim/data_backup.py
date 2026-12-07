@@ -8,7 +8,7 @@ from datetime import datetime,timezone
 from pathlib import Path
 from .live import atomic
 from .model_store import read_model
-from .runtime_audit import audit_snapshot, FILES as AUDIT_FILES
+from .runtime_audit import write_log_archive, is_log_name, EXPORT_LOCK
 
 SCHEMA=1
 DATA={'comparison.sqlite','learned_model.json','live_events.jsonl','live_events.jsonl.1'}
@@ -40,15 +40,16 @@ def archive_locked(journal,settings,mode_config,kind='data'):
         validate_db(db)
         sources={k:folder/k for k in names(folder) if k!='comparison.sqlite'};sources[db.name]=db
         meta={'schema':SCHEMA,'created':datetime.now(timezone.utc).isoformat(),'settings':settings,'mode_config':mode_config,'options':journal.options,'files':{k:{'size':p.stat().st_size,'sha256':sha(p)} for k,p in sources.items()}}
-        audit={'audit/'+name:data for name,data in audit_snapshot(folder).items()}
-        # Forensics only: capture immutable bytes so manifest and archive agree.
-        if (folder/'live_state.json').is_file():audit['audit/live_state.json']=(folder/'live_state.json').read_bytes()
-        meta['audit_files']={name:{'size':len(data),'sha256':hashlib.sha256(data).hexdigest()} for name,data in audit.items()}
         zpath=tmp/'archive.zip'
         with zipfile.ZipFile(zpath,'w',zipfile.ZIP_DEFLATED,compresslevel=3,allowZip64=True) as z:
-            z.writestr('manifest.json',json.dumps(meta,ensure_ascii=False,allow_nan=False))
             for k,p in sources.items():z.write(p,k)
-            for name,data in audit.items():z.writestr(name,data)
+            meta['audit_files']=write_log_archive(z,folder,prefix='audit/')
+            # Preserve recovery evidence, never apply it during restore.
+            if (folder/'live_state.json').is_file():
+                data=(folder/'live_state.json').read_bytes()
+                z.writestr('audit/live_state.json',data)
+                meta['audit_files']['audit/live_state.json']={'size':len(data),'sha256':hashlib.sha256(data).hexdigest()}
+            z.writestr('manifest.json',json.dumps(meta,ensure_ascii=False,allow_nan=False))
         with zpath.open('rb') as f:os.fsync(f.fileno())
         with zipfile.ZipFile(zpath) as z:
             if z.testzip() is not None:raise ValueError('Poškozený archiv')
@@ -62,14 +63,17 @@ def extract(path,target):
         if z.getinfo('manifest.json').file_size>1024*1024:raise ValueError('Manifest příliš velký')
         m=json.loads(z.read('manifest.json'))
         if m.get('schema')!=SCHEMA or not isinstance(m.get('files'),dict) or 'comparison.sqlite' not in m['files']:raise ValueError('Neplatné schéma zálohy')
-        allowed={'manifest.json','audit/live_state.json',*('audit/'+name for name in AUDIT_FILES),*m['files']}
+        allowed={'manifest.json','audit/live_state.json',*m['files'],*(name for name in z.namelist() if name.startswith('audit/') and is_log_name(name[6:]))}
         if set(z.namelist())-allowed:raise ValueError('Neznámé soubory v záloze')
         if 'audit_files' in m:
             audited=m['audit_files']
             if not isinstance(audited,dict) or set(audited)!={k for k in z.namelist() if k.startswith('audit/')}:raise ValueError('Neúplný audit zálohy')
             for name,info in audited.items():
-                if z.getinfo(name).file_size!=info['size'] or info['size']>64*1024**2:raise ValueError('Neplatný audit zálohy '+name)
-                if hashlib.sha256(z.read(name)).hexdigest()!=info['sha256']:raise ValueError('Poškozený audit zálohy '+name)
+                if z.getinfo(name).file_size!=info['size']:raise ValueError('Neplatný audit zálohy '+name)
+                h=hashlib.sha256()
+                with z.open(name) as source:
+                    for chunk in iter(lambda:source.read(1024*1024),b''):h.update(chunk)
+                if h.hexdigest()!=info['sha256']:raise ValueError('Poškozený audit zálohy '+name)
         for name,info in m['files'].items():
             if Path(name).name!=name or (name not in DATA and not(name.startswith('archive_') and name.endswith('.zip'))):raise ValueError('Nepovolená cesta')
             if z.getinfo(name).file_size!=info['size']:raise ValueError('Neplatná velikost '+name)
@@ -115,7 +119,7 @@ def recover_interrupted(journal):
     if not marker.exists():return
     info=json.loads(marker.read_text());name=info['archive']
     if Path(name).name!=name or not name.startswith('before_restore_'):raise ValueError('Neplatný žurnál obnovy')
-    with journal.lock,tempfile.TemporaryDirectory(dir=journal.folder) as tmp:
+    with journal.lock,EXPORT_LOCK,tempfile.TemporaryDirectory(dir=journal.folder) as tmp:
         stage=Path(tmp);m=extract(journal.folder/'backup'/name,stage)
         # Check physical journal before modifying any data.
         live=journal.folder/'live_state.json';data=None
@@ -130,7 +134,7 @@ def recover_interrupted(journal):
 def maintenance(journal,action,settings,mode_config,archive=None):
     from .live import clean_settings
     from .mode_coordinator import clean
-    with journal.export_lock,journal.lock:
+    with journal.export_lock,journal.lock,EXPORT_LOCK:
         directory=journal.folder/'backup';directory.mkdir(parents=True,exist_ok=True)
         if action=='backup':
             path=archive_locked(journal,settings,mode_config)

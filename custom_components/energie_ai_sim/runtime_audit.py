@@ -1,8 +1,8 @@
-"""Bounded private startup/runtime audit, independent of SQLite and device writes."""
+"""Cumulative private startup/runtime audit, independent of SQLite and device writes."""
 from collections.abc import Mapping
-from contextlib import closing
+from contextlib import closing, ExitStack, contextmanager, nullcontext
 from pathlib import Path
-import json, logging, os, shutil, sqlite3, sys, threading, time, uuid, zipfile, tempfile
+import json, logging, os, shutil, sqlite3, sys, threading, time, uuid, zipfile, tempfile, re, hashlib, stat
 from datetime import datetime, timezone
 from .const import VERSION, CONTROL_MAX_AGE, DB_SCHEMA
 from .config_check import missing_settings, LABELS
@@ -12,6 +12,102 @@ LOG = logging.getLogger(__name__)
 FILES = ('runtime.jsonl', 'runtime.jsonl.1', 'runtime.jsonl.2')
 MAX_BYTES = 10 * 1024**2
 _LOCK = threading.Lock()
+EXPORT_LOCK = threading.RLock()
+STREAMS = ('runtime.jsonl','live_events.jsonl')
+_SECRET = re.compile(r'password|passwd|token|secret|api[_-]?key|authorization|credential|cookie|private[_-]?key',re.I)
+_SECRET_TEXT = re.compile(r'(?i)(bearer\s+)[^\s,;]+|((?:password|passwd|token|secret|api[_-]?key|authorization|credential|cookie)\s*[=:]\s*)[^\s,;]+')
+
+
+def redact(value):
+    """Best-effort redaction for diagnostic copies, never for controller state."""
+    if isinstance(value,Mapping):return {str(k):'[REDACTED]' if _SECRET.search(str(k)) else redact(v) for k,v in value.items()}
+    if isinstance(value,(list,tuple)):return [redact(v) for v in value]
+    if isinstance(value,str):return _SECRET_TEXT.sub(lambda m:(m.group(1) or m.group(2))+'[REDACTED]',value)
+    return value
+
+
+def is_log_name(name,streams=STREAMS):
+    return any(re.fullmatch(re.escape(stream)+r'(?:\.[0-9]+)?',name) for stream in streams)
+
+
+def log_paths(folder,streams=STREAMS):
+    return sorted((p for p in Path(folder).iterdir() if is_log_name(p.name,streams) and not p.is_symlink() and p.is_file()),key=lambda p:p.name) if Path(folder).is_dir() else []
+
+
+def append_log(folder,stream,record):
+    if stream not in STREAMS:raise ValueError('Neznámý diagnostický stream')
+    line=(json.dumps(redact(record),ensure_ascii=False,default=str)+'\n').encode('utf-8')
+    with _LOCK:
+        folder.mkdir(parents=True,exist_ok=True)
+        path=folder/stream
+        if path.is_symlink():raise OSError('Diagnostický soubor je symbolický odkaz')
+        if path.exists() and path.stat().st_size and path.stat().st_size+len(line)>MAX_BYTES:
+            serial=max([int(p.name.rsplit('.',1)[1]) for p in log_paths(folder,(stream,)) if p.name!=stream],default=0)+1
+            target=folder/(stream+'.'+str(serial))
+            while os.path.lexists(target):
+                serial+=1;target=folder/(stream+'.'+str(serial))
+            os.rename(path,target)
+        fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_APPEND|getattr(os,'O_NOFOLLOW',0),0o600)
+        with os.fdopen(fd,'ab') as out:out.write(line)
+
+
+@contextmanager
+def log_snapshot(folder,streams=STREAMS):
+    # Capture immutable byte lengths and handles under the append lock.
+    # ZIP compression runs outside the append lock.
+    with ExitStack() as stack:
+        sources=[]
+        with _LOCK:
+            for path in log_paths(folder,streams):
+                f=stack.enter_context(path.open('rb'))
+                sources.append((path.name,f,os.fstat(f.fileno()).st_size))
+        yield sources
+
+
+def write_log_archive(z,folder,prefix='',streams=STREAMS):
+    # Active handles survive rotation; numbered segments are immutable under EXPORT_LOCK.
+    # Limit open descriptors even after months of accumulated diagnostic segments.
+    info={}
+    with EXPORT_LOCK,ExitStack() as stack:
+        with _LOCK:
+            sources=[]
+            for path in log_paths(folder,streams):
+                active=stack.enter_context(path.open('rb')) if path.name in streams else None
+                sources.append((path,active,os.fstat(active.fileno()).st_size if active else path.stat().st_size))
+        for path,active,size in sources:
+            h=hashlib.sha256();left=size;name=prefix+path.name
+            with (closing(path.open('rb')) if active is None else nullcontext(active)) as src:
+                with z.open(name,'w',force_zip64=True) as dst:
+                    while left:
+                        data=src.read(min(left,1024*1024))
+                        if not data:raise OSError('Diagnostický stream se neočekávaně zkrátil: '+name)
+                        dst.write(data);h.update(data);left-=len(data)
+            info[name]={'size':size,'sha256':h.hexdigest()}
+    return info
+
+
+def export_path(folder,kind='export'):
+    stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
+    return folder/('energie_ai_sim_'+kind+'_'+stamp+'_'+uuid.uuid4().hex[:8]+'.zip')
+
+
+def is_diagnostic_export(name):
+    return bool(re.fullmatch(r'energie_ai_sim_(?:startup_)?export(?:_\d{8}T\d{12}Z_[0-9a-f]{8})?\.zip',name))
+
+
+def clear_diagnostics(folder):
+    """Explicit deletion of diagnostic streams and generated exports only."""
+    removed=[];size=0;failures=[]
+    with EXPORT_LOCK,_LOCK:
+        for path in sorted(folder.iterdir()) if folder.is_dir() else []:
+            if not (is_log_name(path.name) or is_diagnostic_export(path.name)) or path.is_symlink():continue
+            try:
+                st=path.stat()
+                if not stat.S_ISREG(st.st_mode):continue
+                path.unlink();removed.append(path.name);size+=st.st_size
+            except OSError as exc:failures.append({'name':path.name,'error':str(exc)})
+    return dict(removed=len(removed),bytes=size,files=removed,failures=failures)
+
 
 class RuntimeAudit:
     def __init__(self, base):
@@ -28,22 +124,14 @@ class RuntimeAudit:
     def write(self, event, level='INFO', **detail):
         if level == 'DEBUG' and self.level != 'DEBUG':
             return
+        detail=redact(detail)
         record = dict(ts=time.time(), utc=datetime.now(timezone.utc).isoformat(),
                       version=VERSION, boot_id=self.boot_id, event=event, level=level, **detail)
-        line = json.dumps(record, ensure_ascii=False, default=str) + '\n'
         # HA system logger remains a fallback even if the data directory is not writable.
         LOG.log(getattr(logging, level), 'Smart Energy AI %s [%s] %s: %s', VERSION,
                 self.boot_id[:8], event, json.dumps(detail, ensure_ascii=False, default=str))
         try:
-            with _LOCK:
-                self.folder.mkdir(parents=True, exist_ok=True)
-                path = self.folder / FILES[0]
-                if path.exists() and path.stat().st_size + len(line.encode()) > MAX_BYTES:
-                    for src, dst in ((FILES[1], FILES[2]), (FILES[0], FILES[1])):
-                        if (self.folder / src).exists():
-                            os.replace(self.folder / src, self.folder / dst)
-                with path.open('a', encoding='utf-8') as stream:
-                    stream.write(line)
+            append_log(self.folder,FILES[0],record)
             self._file_failed = False
         except OSError:
             if not self._file_failed:
@@ -76,7 +164,7 @@ def storage_checks(folder):
     def add(name,status,detail):result.append(dict(name=name,status=status,detail=detail))
     try:
         free=shutil.disk_usage(folder).free // 1024**2
-        add('Úložiště','OK' if free>=512 and os.access(folder,os.W_OK) else 'ERROR',f'Volno {free} MiB; oprávnění zápisu {os.access(folder,os.W_OK)}')
+        add('Úložiště','ERROR' if free<512 or not os.access(folder,os.W_OK) else 'WARNING' if free<2048 else 'OK',f'Volno {free} MiB; oprávnění zápisu {os.access(folder,os.W_OK)}; diagnostika se automaticky nemaže')
     except OSError as exc:add('Úložiště','ERROR',str(exc))
     db=folder/'comparison.sqlite'
     if db.exists():
@@ -241,28 +329,22 @@ def source_checks(opts, get_state, now):
 
 
 def audit_snapshot(folder):
-    """Consistent bounded copy across rotation; export must survive a missing log."""
-    result={}
-    with _LOCK:
-        for name in FILES:
-            path=folder/name
-            try:
-                if path.is_file():result[name]=path.read_bytes()
-            except OSError:LOG.exception('Provozní log nelze zahrnout do exportu: %s',name)
-    return result
+    """Compatibility helper for small offline snapshots; production exports stream."""
+    with log_snapshot(folder,('runtime.jsonl',)) as sources:
+        return {name:src.read(size) for name,src,size in sources}
 
 
 def emergency_export(folder):
-    """Export runtime evidence without opening, repairing or replacing the database."""
+    """Unique diagnostic export independent of SQLite and recovery state."""
     folder.mkdir(parents=True,exist_ok=True)
-    files=audit_snapshot(folder)
-    path=folder/'energie_ai_sim_startup_export.zip'
-    with tempfile.NamedTemporaryFile(dir=folder,delete=False) as tmp:
-        temporary=Path(tmp.name)
-    try:
-        with zipfile.ZipFile(temporary,'w',zipfile.ZIP_DEFLATED) as z:
-            for name,data in files.items():z.writestr(name,data)
-            z.writestr('info.txt',f'Smart Energy AI {VERSION}: nouzový export bez SQLite. Přiložte i systémový log HA.')
-        os.replace(temporary,path)
-    finally:temporary.unlink(missing_ok=True)
-    return str(path)
+    with EXPORT_LOCK:
+        path=export_path(folder,'startup_export')
+        with tempfile.NamedTemporaryFile(dir=folder,delete=False) as tmp:
+            temporary=Path(tmp.name)
+        try:
+            with zipfile.ZipFile(temporary,'w',zipfile.ZIP_DEFLATED) as z:
+                write_log_archive(z,folder)
+                z.writestr('info.txt',f'Smart Energy AI {VERSION}: nouzový export bez SQLite. Přiložte i systémový log HA.')
+            os.replace(temporary,path)
+        finally:temporary.unlink(missing_ok=True)
+        return str(path)

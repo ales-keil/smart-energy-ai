@@ -123,7 +123,7 @@ class StabilityPure(unittest.TestCase):
         action,reason=action_for(make_plan('sell',t,t+1800),own_states(s,t,o,DEFAULT),s,t,DEFAULT)
         self.assertIsNone(action);self.assertIn('Záporná',reason)
 
-    def test_journal_upgrade_and_export_retention(self):
+    def test_journal_upgrade_and_cumulative_exports(self):
         with tempfile.TemporaryDirectory() as folder:
             t=epoch(2);s,o=fixtures(t);j=Journal(folder,o)
             j.live_context=dict(plan_id='approved',run_id='run',phase='run',action='charge',target=65,kw=2)
@@ -137,8 +137,10 @@ class StabilityPure(unittest.TestCase):
             with zipfile.ZipFile(path) as z:
                 rows=list(csv.DictReader(io.StringIO(z.read('porovnani.csv').decode('utf-8-sig')),delimiter=';'))
                 self.assertEqual(len(rows),2);self.assertEqual(rows[0]['old_field'],'7');self.assertEqual(rows[1]['live_plan_id'],'approved')
-            self.assertEqual(len(list(j.folder.glob('archive_*.zip'))),1)
-            with closing(j.connect()) as c:self.assertEqual(c.execute('SELECT count(*) FROM samples').fetchone()[0],1)
+            second=j.export()
+            self.assertNotEqual(path,second);self.assertTrue(pathlib.Path(path).exists())
+            self.assertEqual(len(list(j.folder.glob('energie_ai_sim_export_*.zip'))),2)
+            with closing(j.connect()) as c:self.assertEqual(c.execute('SELECT count(*) FROM samples').fetchone()[0],2)
             self.assertTrue(j.model_path.exists())
             # Restart reads same model and the surviving sample.
             self.assertEqual(Journal(folder,o).tick(copy.deepcopy(s),t+1)['row']['count'],2)
