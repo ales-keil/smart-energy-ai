@@ -9,7 +9,6 @@ from energie_ai_sim.native_runtime import overlap_safe
 from energie_ai_sim.device_profile import aliases
 from energie_ai_sim.journal import Journal,pack,unpack
 from energie_ai_sim.monitoring import put,get
-from energie_ai_sim.history_import import import_history
 from energie_ai_sim.mode_coordinator import DEFAULT as MODES
 from energie_ai_sim.engine import site_stats,energy_accounts
 from energie_ai_sim.adaptive_runtime import propose
@@ -60,17 +59,15 @@ class Data(unittest.TestCase):
         self.assertEqual(aliases({'device_registers':{LOW:'number.other_low'}})[LOW],'number.other_low')
         for value in (ZAPPI,POWERS[0]):
             with self.assertRaises(ValueError):aliases({'device_registers':{LOW:value}})
-    def test_closed_days_import_and_no_duplicate(self):
+    def test_existing_own_history_survives_without_legacy_import(self):
+        from contextlib import closing
         with tempfile.TemporaryDirectory() as d:
             j=Journal(d,{});source=Path(d)/'packages/energie_ai/data';source.mkdir(parents=True)
-            row=site_stats.blank();row.update(seconds=3600,import_kwh=1,import_nt_kwh=1,cost=3.5)
-            trade=energy_accounts.blank();trade.update(buy_kwh=1,cost=3.5,confirmed_seconds=3600)
-            (source/'energie_bilance_site_data.json').write_text(json.dumps({'schema':2,'days':{'2026-12-05':row,'2026-12-06':row,'2026-12-07':row}}))
-            (source/'baterie_ai_statistiky.json').write_text(json.dumps({'schema':2,'days':{'2026-12-05':trade}}))
-            with j.connect() as c:put(c,'site_ledger',{'days':{'2026-12-06':dict(row,cost=4)}})
-            report=import_history(j,DEFAULT,MODES,epoch(2));self.assertEqual(report['report']['site_ledger']['imported'],1)
-            report=import_history(j,DEFAULT,MODES,epoch(2));self.assertEqual(report['report']['site_ledger']['imported'],0)
-            with j.connect() as c:self.assertEqual(get(c,'site_ledger')['days']['2026-12-06']['cost'],4);self.assertEqual(get(c,'live_ledger')['days']['2026-12-05']['cost'],3.5)
+            legacy=source/'energie_bilance_site_data.json';legacy.write_text('{"schema":2,"days":{}}')
+            with closing(j.connect()) as c,c:put(c,'site_ledger',{'days':{'2026-12-06':{'cost':4}}})
+            reopened=Journal(d,{})
+            with closing(reopened.connect()) as c:self.assertEqual(get(c,'site_ledger')['days']['2026-12-06']['cost'],4)
+            self.assertEqual(legacy.read_text(),'{"schema":2,"days":{}}')
     def test_limited_export_does_not_prune(self):
         with tempfile.TemporaryDirectory() as d:
             j=Journal(d,{});j.local_settings=dict(DEFAULT,export_obdobi='24 hodin')
