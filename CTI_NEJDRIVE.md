@@ -2,7 +2,17 @@
 
 **Stabilizační vydání určené nejprve pro instalaci a sběr dat v SIM.** LIVE je nový, offline otestovaný řadič baterie; nejde o plnou náhradu všech funkcí 2.6.3. Před prvním skutečným nabíjením a prodejem je nutné ověřit čtení a zápis registrů na zařízení. Nepoužívej bez dozoru, dokud není ověřen celý cyklus včetně STOP a obnovy. Pro běžný provoz zatím ponech 2.6.3 a integraci v SIM.
 
-## 1. Aktualizace integrace – nejprve SIM
+## Instalace z GitHubu přes vestavěný Marketplace (HA 2026.11+)
+
+1. Zálohuj HA. Pokud běží LIVE, nejprve STOP a ověř dokončení obnovy Deye.
+2. Otevři Nastavení → Marketplace → Přidat z odkazu (Add from link).
+3. Připoj GitHub, pokud tě k tomu HA vyzve, a vlož `https://github.com/ales-keil/smart-energy-ai`. Pokud se zobrazí výběr typu, vyber Integrace.
+4. Otevři Smart Energy AI a zvol Instalovat. Pokud HA vyžaduje restart, proveď jej. Poté přidej integraci v Nastavení → Zařízení a služby, pokud se průvodce neotevřel automaticky a integrace dosud není nastavena.
+5. Ponech SIMULACI a původní 2.6.3 beze změny. Nekopíruj přídavný YAML. Data v `/config/energie_ai_sim_data/` nemaž. Ověř měření a exportuj diagnostiku po 24–72 h.
+
+Marketplace je vestavěná součást HA, samostatný HACS není nutný. Soubor `hacs.json` je požadované metadata repozitáře, nikoli závislost. Bez GitHub Release Marketplace instaluje poslední commit větve main; manifest integrace má verzi 1.1.1. Instalace v živém HA zatím nebyla ověřena.
+
+## 1. Ruční aktualizace integrace – nejprve SIM
 
 1. Zálohuj Home Assistant, včetně konfigurace, původní integrace a provozních dat. Restart prováděj mimo nabíjení/prodej a po dokončené obnově Deye.
 2. Nahraď kód `/config/custom_components/energie_ai_sim/` složkou stejného jména z tohoto ZIPu. **Nemaž `/config/energie_ai_sim_data/`**, původní `/config/energie/`, `/config/Logs/` ani entity. Stávající integraci neodebírej. U nové instalace přidej Smart Energy AI přes Zařízení a služby.

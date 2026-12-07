@@ -4,7 +4,17 @@ Energetická integrace pro Home Assistant: Deye, HDO, spotové ceny, baterie, sk
 
 **Aktuální vydání 1.1.1 — stabilizace pro instalaci v SIM.**
 
-## Instalace
+## Instalace z GitHubu přes vestavěný Marketplace (HA 2026.11+)
+
+1. Zálohuj HA. Pokud běží LIVE, nejprve STOP a ověř dokončení obnovy Deye.
+2. Otevři Nastavení → Marketplace → Přidat z odkazu (Add from link).
+3. Připoj GitHub, pokud tě k tomu HA vyzve, a vlož `https://github.com/ales-keil/smart-energy-ai`. Pokud se zobrazí výběr typu, vyber Integrace.
+4. Otevři Smart Energy AI a zvol Instalovat. Pokud HA vyžaduje restart, proveď jej. Poté přidej integraci v Nastavení → Zařízení a služby, pokud se průvodce neotevřel automaticky a integrace dosud není nastavena.
+5. Ponech SIMULACI a původní 2.6.3 beze změny. Nekopíruj přídavný YAML. Data v `/config/energie_ai_sim_data/` nemaž. Ověř měření a exportuj diagnostiku po 24–72 h.
+
+Marketplace je vestavěná součást HA, samostatný HACS není nutný. Soubor `hacs.json` je požadované metadata repozitáře, nikoli závislost. Bez GitHub Release Marketplace instaluje poslední commit větve main; manifest integrace má verzi 1.1.1. Instalace v živém HA zatím nebyla ověřena.
+
+## Ruční instalace (alternativa)
 
 1. Zálohujte HA a původní integraci; pokud byl aktivní LIVE, nejdříve STOP a úplná obnova registrů.
 2. Zkopírujte `custom_components/energie_ai_sim/` do `/config/custom_components/energie_ai_sim/`. Při aktualizaci nahraďte jen kód. Nemažte `/config/energie_ai_sim_data/`.
@@ -20,4 +30,4 @@ Nejde o ověřenou bezobslužnou náhradu původního řadiče. LIVE vyžaduje k
 - [Kumulativní historie](CHANGELOG.md)
 - [Audit](AUDIT.md) a [výsledky testů](TESTY.txt)
 
-Repozitář je soukromý a obsahuje identifikátory konkrétního profilu HA; nezveřejňujte bez anonymizace. Provozní data, zálohy a exporty se do GitHubu neukládají. Instalace je manuální; funkčnost HACS ani konkrétní verze HA není zatím ověřena.
+Repozitář je veřejný. Obsahuje identifikátory konkrétního referenčního profilu HA; neukládejte do něj osobní provozní data, přístupové údaje, zálohy ani exporty. Integrace není oficiální součást Home Assistant Core.

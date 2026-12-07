@@ -2,6 +2,9 @@
 
 ## 1.1.1 — 2026-12-07
 
+### Distribuce (doplnění 2026-12-07)
+- Přidána metadata pro vestavěný Marketplace HA 2026.11+ (`hacs.json`) a návod instalace z GitHubu; kód integrace, doména a verze 1.1.1 beze změny. Instalace v reálném HA zatím neověřena.
+
 ### Opraveno
 - LIVE-01: obnovování jednotlivých dostupných nabíjecích programů nezastaví nedostupný jiný program; neúplná záloha zůstává uložena, nepovolené zápisy při ztrátě vlastnictví jsou nadále blokovány.
 - LIVE-02: při zahájení i pokračování akce kontrola pokrytí aktuálního HDO; konec nabíjení omezen platností rozvrhu, intervalem NT a odpočtem. Při přechodné chybě zůstává plán uložen.
