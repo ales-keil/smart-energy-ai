@@ -5,7 +5,7 @@ from .sensor import device
 from . import DOMAIN
 
 async def async_setup_entry(hass,entry,async_add_entities):
-    async_add_entities([Local(entry.runtime_data,export) for export in (False,True)]+[ModeStop(entry.runtime_data,key) for key in ('stop_all_modes','stop_car_modes','stop_house_modes','stop_battery_modes','unblock')])
+    async_add_entities([Local(entry.runtime_data,export) for export in (False,True)]+[SelfCheck(entry.runtime_data)]+[ModeStop(entry.runtime_data,key) for key in ('stop_all_modes','stop_car_modes','stop_house_modes','stop_battery_modes','unblock')])
 
 class Local(CoordinatorEntity,ButtonEntity):
     _attr_has_entity_name=True
@@ -38,3 +38,15 @@ class ModeStop(CoordinatorEntity,ButtonEntity):
         try:await co.live.command({'command':self.key})
         except (ValueError,OSError) as exc:raise HomeAssistantError(str(exc)) from exc
         await co.async_request_refresh()
+
+class SelfCheck(CoordinatorEntity,ButtonEntity):
+    _attr_has_entity_name=True
+    _attr_device_info=device()
+    _attr_unique_id=DOMAIN+'_self_check'
+    _attr_name='Spustit Self-check'
+    _attr_icon='mdi:clipboard-check-outline'
+    @property
+    def available(self):return not self.coordinator.closed and not self.coordinator.live.closing
+    async def async_press(self):
+        try:await self.coordinator.full_check('button')
+        except Exception as exc:raise HomeAssistantError('Self-check selhal: '+str(exc)) from exc

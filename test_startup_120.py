@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from datetime import datetime,timezone
 from unittest.mock import patch
 from test_live_110 import fixtures,epoch,FakeCo
-from energie_ai_sim.runtime_audit import RuntimeAudit,storage_checks,source_checks,audit_snapshot,emergency_export
+from energie_ai_sim.runtime_audit import RuntimeAudit,storage_checks,source_checks,summarize_checks,audit_snapshot,emergency_export
 from energie_ai_sim.config_check import missing_settings
 from energie_ai_sim.journal import Journal
 from energie_ai_sim.data_backup import maintenance
@@ -86,7 +86,7 @@ async def lifecycle():
                 await platform.async_setup_entry(hass,entry,lambda entities:calls.extend(list(entities)))
         async def unload(*a):return True
         async def service(*a,**kw):raise AssertionError('device write in SIM')
-        hass=NS(data={},config=NS(config_dir=d),http=NS(async_register_static_paths=nothing,register_view=views.append),states=NS(get=available.get),services=NS(async_call=service),async_add_executor_job=executor,async_create_task=asyncio.create_task,async_create_background_task=lambda c,n:asyncio.create_task(c),bus=NS(async_listen_once=listen_once),config_entries=NS(async_forward_entry_setups=platforms,async_unload_platforms=unload))
+        hass=NS(data={},config=NS(config_dir=d),http=NS(async_register_static_paths=nothing,register_view=views.append),states=NS(get=available.get),services=NS(async_call=service,has_service=lambda d,s:True),async_add_executor_job=executor,async_create_task=asyncio.create_task,async_create_background_task=lambda c,n:asyncio.create_task(c),bus=NS(async_listen_once=listen_once),config_entries=NS(async_forward_entry_setups=platforms,async_unload_platforms=unload))
         pkg.panel_custom.async_register_panel=nothing;pkg.frontend.async_remove_panel=lambda *a:None
         pkg.persistent_notification.async_create=lambda *a,**kw:notices.append(kw)
         pkg.persistent_notification.async_dismiss=lambda *a:None
@@ -111,6 +111,8 @@ async def lifecycle():
             assert entry.runtime_data.audit.stages['Serializace API po načtení platforem']['status']=='OK',entry.runtime_data.audit.stages
             response=await pkg.HealthView(hass).get(request);payload=json.loads(response.text)
             assert payload['log_writable'] and entry.runtime_data.data['row']['soc'] is None
+            assert payload['self_check']['trigger']=='startup' and payload['self_check']['checked_at']
+            assert entry.runtime_data.health_task and not entry.runtime_data.health_task.done()
             assert entry.runtime_data.audit.stages['První měření']['status']=='ČEKÁ'
             available.update({k:state_obj(v) for k,v in raw.items() if not k.startswith(('input_','script.','sensor.energie_','sensor.nt_baterie_plan','sensor.smart_energy_ai_legacy_interlock'))})
             await events_by_name['started'](None)
@@ -122,6 +124,21 @@ async def lifecycle():
             response=await pkg.ControlView(hass).post(req)
             assert response.status==200,response.text
             assert any(c['name']=='SQLite' and c['status']=='OK' for c in json.loads(response.text)['checks'])
+            assert json.loads(response.text)['self_check']['trigger']=='manual'
+            assert any(c['name']=='Ovládací služby HA' for c in json.loads(response.text)['checks'])
+            co=entry.runtime_data
+            with patch.object(pkg,'storage_checks',return_value=[dict(name='SQLite',status='ERROR',detail='test fault',blocking=True)]):
+                health=await co.full_check('test_fault')
+                assert any('SQLite' in x for x in health['self_check']['blockers'])
+                try:await co.live.command({'command':'preview'});assert False,'Self-check did not block activation'
+                except ValueError as exc:assert 'Self-check' in str(exc)
+                assert co.live.data['mode']=='SIM'
+            await co.full_check('test_recovery')
+            assert not any('SQLite' in x for x in co.production_blockers())
+            with patch.object(pkg.asyncio,'sleep',side_effect=[None,asyncio.CancelledError()]):
+                try:await co.health_loop()
+                except asyncio.CancelledError:pass
+            assert co.audit.self_check['trigger']=='periodic'
             from test_live_110 import epoch
             t=epoch(2);fixed,_=fixtures(t)
             available.update({k:state_obj(v) for k,v in fixed.items() if not k.startswith(('input_','script.','sensor.energie_','sensor.nt_baterie_plan','sensor.smart_energy_ai_legacy_interlock'))})
@@ -144,6 +161,7 @@ async def lifecycle():
             await events_by_name['stop'](None)
             assert entry.runtime_data.live.data['mode']=='SIM'
             assert await pkg.async_unload_entry(hass,entry)
+            assert co.health_task.done()
         events=[json.loads(line) for line in (Path(d)/'energie_ai_sim_data/runtime.jsonl').read_text().splitlines()]
         assert sum(e['event']=='startup_complete' for e in events)==2
         assert sum(e['event']=='unload_complete' for e in events)==2
@@ -183,3 +201,11 @@ asyncio.run(lifecycle())
     soc=opts['entities']['soc'];states.pop(soc);self.assertEqual(missing_settings(opts,get),[])
     self.assertTrue(any(x['status']=='ČEKÁ' for x in source_checks(opts,get,now)))
     opts['entities'].pop('price');self.assertIn('price',missing_settings(opts,get))
+
+ def test_self_check_summary_and_schema(self):
+    result=summarize_checks([dict(name='Disk',status='ERROR',detail='full',blocking=True),dict(name='Sensor',status='ČEKÁ',detail='offline'),dict(name='Module',status='NEPOUŽITO',detail='off')])
+    self.assertEqual(result['status'],'ERROR');self.assertEqual(result['blockers'],['Disk: full']);self.assertEqual(result['counts']['ČEKÁ'],1)
+    with tempfile.TemporaryDirectory() as d:
+        j=Journal(d,{});c=j.connect();c.execute('PRAGMA user_version=999');c.commit();c.close()
+        db=next(x for x in storage_checks(j.folder) if x['name']=='SQLite')
+        self.assertEqual(db['status'],'ERROR');self.assertTrue(db['blocking'])
