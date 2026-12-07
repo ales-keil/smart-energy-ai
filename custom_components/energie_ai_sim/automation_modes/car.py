@@ -3,7 +3,7 @@ from .common import *
 
 # Known Zappi plug states; unknown/fault states never prove a safe STOP.
 CONNECTED=frozenset(('EV Connected','Waiting for EV','Charging','Waiting for surplus','Charge complete','EV Full'))
-STOPPED_PLUG=frozenset(('EV Disconnected',*CONNECTED-{'Charging'}))
+STOPPED_PLUG=frozenset({'EV Disconnected'} | (CONNECTED-{'Charging'}))
 FULL=frozenset(('Charge complete','EV Full'))
 
 

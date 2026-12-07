@@ -72,7 +72,7 @@ def car_start_safe(raw,t,mem,mode):
     since=mem.get('car_safe_since');report=mem.get('car_safe_report')
     return (mem.get('car_safe_mode')==mode and since is not None and report is not None
             and 30<=t-since and 0<=t-mem.get('last_safe_check',-1e20)<=30
-            and stopped(raw,t) and no_grid(raw,t) and raw[n.BP]['reported']>report)
+            and stopped(raw,t) and no_grid(raw,t) and 0<=t-raw[n.BP]['reported']<=90 and raw[n.BP]['reported']>report)
 
 def no_grid(raw,t):
     from .live import CHARGING, fresh
@@ -197,7 +197,8 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None):
         a,why=action_for(plan,s,raw,t,settings)
         if a:return make(a['mode'],['battery_ai'],a['values'],a['end'],'ai:'+a['key'],a['target'],a['kw']),why
         return None,why
-    return None,'Čekám podle nastavení'
+    car_mode=next((k for k in ('auto_nt','auto_fve','auto_grid') if cfg['enabled'][k]),None)
+    return None,dec[car_mode].reason if car_mode else 'Čekám podle nastavení'
 
 async def tick(live):
     """Only Live.send is allowed to perform a service call."""
@@ -264,7 +265,7 @@ async def tick(live):
             if old['kind'] in ('car','charge_car'):
                 since=d.setdefault('car_flow_since',t)
                 if car_flow(raw,t,since):
-                    d['car_flow_deadline']=t+300
+                    d['car_flow_deadline']=raw[WALL]['reported']+300
                     if not d.get('car_flow_confirmed'):
                         d['car_flow_confirmed']=True;await live.persist();await live.event('car_flow_confirmed',power_w=state(raw,WALL))
                 elif t>=d.setdefault('car_flow_deadline',t+300):
@@ -314,6 +315,22 @@ def house_handoff(live,raw,snap,t):
     return make('house',['house_nt'],{LOW:99},end-300,'house:'+str(int(end//300)))
 
 
+async def confirmed_car_stop(live,raw,t):
+    """Observe STOP continuously; a clock jump, stale data or a gap resets the timer."""
+    from .live import WALL
+    d=live.data
+    if not stopped(raw,t):
+        d.pop('native_stop_since',None);d.pop('native_stop_report',None)
+        live.status='Čekám na fyzický STOP a pokles výkonu Zappi';return False
+    since=d.get('native_stop_since');last=d.get('native_stop_report')
+    if since is None or last is None or not 0<=t-last<=30 or t<since:
+        d['native_stop_since']=t;d['native_stop_report']=t;await live.persist();return False
+    d['native_stop_report']=t
+    if t-since<180 or any(raw.get(k,{}).get('reported',0)<=since for k in (ZAPPI,WALL,PLUG)):
+        live.status='Čekám na potvrzený STOP Zappi (180 s)';return False
+    return True
+
+
 async def restore_values(live,raw,snap):
     """Restore only the owned resources, STOP/disable before restoring dependent values."""
     from .live import CHARGING, TIMES, POWERS, SOCS, TOU, GRID, WALL, equal, fresh
@@ -328,15 +345,12 @@ async def restore_values(live,raw,snap):
         safe={ZAPPI:'Stopped'} if kind=='charge_car' else {}
         safe.update({k:'Disabled' for k in CHARGING})
         if not await live.restore_batch(raw,safe):
-            d.pop('native_disable_since',None);return False
+            d.pop('native_disable_since',None);d.pop('native_stop_since',None);d.pop('native_stop_report',None);return False
         # All six actual programs must have been reported again after disable.
         if 'native_disable_since' not in d:
             d['native_disable_since']=t;await live.persist();return False
         if any(raw.get(k,{}).get('reported',0)<=d['native_disable_since'] for k in CHARGING):return False
-        if kind=='charge_car':
-            if not stopped(raw,t):d.pop('native_stop_since',None);return False
-            if 'native_stop_since' not in d:d['native_stop_since']=t;await live.persist();return False
-            if t-d['native_stop_since']<180 or any(raw.get(k,{}).get('reported',0)<=d['native_stop_since'] for k in (ZAPPI,WALL,PLUG)):return False
+        if kind=='charge_car' and not await confirmed_car_stop(live,raw,t):return False
         vals={k:v for k,v in snap.items() if k not in safe}
     elif kind=='sell':
         if not 0<=ref.number(snap[EXPORT],-1)<=20:raise ValueError('Neplatný původní export')
@@ -348,14 +362,8 @@ async def restore_values(live,raw,snap):
     elif kind=='car':
         if snap[ZAPPI]!='Stopped':raise ValueError('Neplatný původní stav Zappi')
         if not await live.restore_batch(raw,{ZAPPI:'Stopped'}):
-            d.pop('native_stop_since',None);return False
-        if not stopped(raw,t):
-            d.pop('native_stop_since',None);live.status='Čekám na fyzický STOP a pokles výkonu Zappi';return False
-        if 'native_stop_since' not in d:
-            d['native_stop_since']=t;await live.persist();return False
-        # The reference waits for physical/cloud STOP for 180 s. Old reports cannot count.
-        if t<d['native_stop_since'] or t-d['native_stop_since']<180 or any(raw.get(k,{}).get('reported',0)<=d['native_stop_since'] for k in (ZAPPI,WALL,PLUG)):
-            live.status='Čekám na potvrzený STOP Zappi (180 s)';return False
+            d.pop('native_stop_since',None);d.pop('native_stop_report',None);return False
+        if not await confirmed_car_stop(live,raw,t):return False
         vals={LOW:snap[LOW]} if LOW in snap else {}
     else:vals=snap
     handoff=house_handoff(live,raw,snap,t) if kind in ('car','charge_car') else None

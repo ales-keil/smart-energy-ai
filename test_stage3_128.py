@@ -6,7 +6,7 @@ from energie_ai_sim.live import Live, DEFAULT, n, LOW, ZAPPI, PLUG, CHARGING, PO
 from energie_ai_sim.mode_coordinator import DEFAULT as MODES
 from energie_ai_sim.automation_modes import car, house, sale
 from energie_ai_sim.automation_modes.common import CAR
-from energie_ai_sim.native_runtime import desired, restrictive_change, stopped, car_flow
+from energie_ai_sim.native_runtime import desired, restrictive_change, stopped, car_flow, car_start_safe
 from energie_ai_sim.live import WALL
 from energie_ai_sim.engine import controller264 as ref
 
@@ -71,6 +71,10 @@ class CarSafety(unittest.TestCase):
   s[PLUG]['state']='EV Disconnected';self.assertTrue(stopped(s,t))
   s[WALL]['state']='1200';s[ZAPPI]['state']='Fast';s[PLUG]['state']='Charging'
   self.assertFalse(car_flow(s,t,t));self.assertTrue(car_flow(s,t,t-1))
+ def test_new_fast_requires_fresh_battery_observation_and_same_mode(self):
+  t=epoch(2);s,_=fixtures(t);mem={'car_safe_mode':'auto_nt','car_safe_since':t-35,'car_safe_report':t-35,'last_safe_check':t}
+  self.assertTrue(car_start_safe(s,t,mem,'auto_nt'));self.assertFalse(car_start_safe(s,t,mem,'auto_grid'))
+  s[n.BP]['reported']=t-100;self.assertFalse(car_start_safe(s,t,mem,'auto_nt'))
  def test_nt_disconnect_requires_new_observation(self):
   t=epoch(2);s,_=fixtures(t);cfg=copy.deepcopy(MODES);cfg['enabled']['auto_nt']=True;mem={'auto_nt_target_reached':True}
   h=dict(valid=True,conflict=False,live_fresh=True,nt=True,remaining=60)
@@ -98,3 +102,11 @@ class CarRuntime(unittest.IsolatedAsyncioTestCase):
   self.assertEqual(float(state(self.co.s,LOW)),99);self.assertTrue(self.l.data['snapshot'])
   self.co.s[PLUG]['state']='EV Connected';await self.until('idle')
   self.assertEqual(float(state(self.co.s,LOW)),25);self.assertFalse(self.l.data['snapshot'])
+
+ async def test_stop_timer_does_not_count_observation_gap(self):
+  self.setmode('auto_grid');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run')
+  await self.l.command({'command':'stop'});await self.tick(4)
+  first=self.l.data.get('native_stop_since');self.assertIsNotNone(first)
+  self.co.advance(200);await self.tick()
+  self.assertGreater(self.l.data['native_stop_since'],first);self.assertEqual(float(state(self.co.s,LOW)),99)
+  await self.until('idle');self.assertEqual(float(state(self.co.s,LOW)),25)
