@@ -63,7 +63,7 @@ class MappingPersistence(unittest.TestCase):
   from energie_ai_sim.setup_sources import selectable,compatible,source_domains
   attrs={'unit_of_measurement':'W'}
   self.assertTrue(selectable('grid','sensor.meter_42',attrs,'420'))
-  self.assertFalse(compatible('grid','sensor.meter_42',attrs,'420') and compatible('grid','sensor.random_42',attrs,'420'))
+  self.assertFalse(compatible('grid','sensor.random_42',attrs,'420'))
   self.assertFalse(selectable('grid','sensor.energy',{'unit_of_measurement':'kWh'},'1'))
   self.assertFalse(selectable('soc','sensor.humidity',{'unit_of_measurement':'%','device_class':'humidity'},'50'))
   self.assertFalse(selectable('soc','sensor.battery',{'unit_of_measurement':'%'},'101'))

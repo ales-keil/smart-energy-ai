@@ -1,4 +1,4 @@
-"""Czech guided setup and editable options. Optional empty selections stay empty."""
+"""Czech guided setup and editable options. Existing mappings survive omitted selections."""
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
@@ -42,7 +42,7 @@ class Wizard:
     async def async_step_sources(self,user_input=None):
         if user_input is None:
             states=self.external_states()
-            found=lambda k:'Nalezeno ('+str(len(candidates(k,states)))+')' if candidates(k,states) else 'Nenalezeno'
+            found=lambda k:'Nalezeno ('+str(len(selection_candidates(k,states)))+')' if selection_candidates(k,states) else 'Nenalezeno'
             return self.async_show_form(step_id='sources',description_placeholders={'soc':found('soc'),'hdo':found('schedule'),'price':found('price')},data_schema=vol.Schema({vol.Required('hdo_source',default=self.saved.get('hdo_source','entity')):vol.In(['entity','manual'])}))
         self.values.update(user_input)
         data=self.values
@@ -84,7 +84,7 @@ class Wizard:
                 if data.get(k) and not selection_valid(k,data[k],self.selected.get(k),self.external_state):
                     errors[k]='incompatible_entity'
             proposed=merge_selected(self.selected,data,keys,clearable)
-            if duplicate_measurements(proposed):errors['base']='duplicate_source'
+            if duplicate_measurements(proposed) and (not duplicate_measurements(self.selected) or proposed!=self.selected):errors['base']='duplicate_source'
             # Missing optional meters disable only the corresponding estimate.
             if not errors:
                 self.selected=proposed
@@ -97,12 +97,12 @@ class Wizard:
                     co=getattr(self.config_entry,'runtime_data',None)
                     if co:
                         async with co.live.gate:
-                            if co.live.closing or co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.pending or co.live.corrupt:
+                            if co.live.closing or co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.pending or co.live.corrupt or getattr(co,'configuration_pending',False):
                                 return self.async_abort(reason='live_active')
                             # A previously calculated preview cannot be armed after options changed.
                             co.live.generation+=1
                             co.live.preview=None
-                            co.configuration_pending=True
+                            co.configuration_pending=self.values!=dict(self.config_entry.options)
                             return self.async_create_entry(title='',data=self.values)
                     return self.async_create_entry(title='',data=self.values)
                 return self.async_create_entry(title='Smart Energy AI',data={},options=self.values)
@@ -223,7 +223,7 @@ class Options(Wizard,config_entries.OptionsFlow):
                         if self.busy():return self.async_abort(reason='live_active')
                         co.live.generation+=1
                         co.live.preview=None
-                        co.configuration_pending=True
+                        co.configuration_pending=updated!=dict(self.config_entry.options)
                         return self.async_create_entry(title='',data=updated)
                 return self.async_create_entry(title='',data=updated)
         form={}

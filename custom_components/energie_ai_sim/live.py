@@ -373,9 +373,9 @@ class Live:
      if body.get('key') not in DEFAULT:raise ValueError('Neznámý parametr')
      changed=clean_settings(dict(self.settings(),**{body['key']:body.get('value')}))
     else:
-    values=body.get('settings')
-    if not isinstance(values,dict):raise ValueError('Neplatné nastavení')
-    changed=clean_settings(dict(self.settings(),**values))
+     values=body.get('settings')
+     if not isinstance(values,dict):raise ValueError('Neplatné nastavení')
+     changed=clean_settings(dict(self.settings(),**values))
     previous=self.data.get('settings');self.data['settings']=changed
     try:await self.persist()
     except Exception:self.data['settings']=previous;raise
