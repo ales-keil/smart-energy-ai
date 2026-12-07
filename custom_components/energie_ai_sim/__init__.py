@@ -9,7 +9,7 @@ from homeassistant.components import frontend,panel_custom
 from homeassistant.components.http import HomeAssistantView,StaticPathConfig
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from .adapter import mapping,MAPPED
-from .const import VERSION, CONFIG_SCHEMA
+from .const import VERSION, CONFIG_SCHEMA_VERSION
 from .config_check import missing_settings, LABELS as CONFIG_LABELS
 from .runtime_audit import RuntimeAudit, storage_checks, source_checks, emergency_export
 from .compare import REF,STOP,n
@@ -22,8 +22,8 @@ from homeassistant.components import persistent_notification
 
 DOMAIN='energie_ai_sim'
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v120rc1'
-COMPONENT='energie-ai-sim-panel-v120rc1'
+URL='/energie_ai_sim_assets_v120rc2'
+COMPONENT='energie-ai-sim-panel-v120rc2'
 LOG=logging.getLogger(__name__)
 PLATFORMS=['sensor','button','number','select','switch','datetime']
 
@@ -355,16 +355,16 @@ async def async_migrate_entry(hass,entry):
     from .migration import migrate_options, config_backup
     audit=RuntimeAudit(hass.config.config_dir)
     major=entry.version;minor=getattr(entry,'minor_version',1)
-    await audit.record(hass,'config_migration_start',from_schema=major,from_minor=minor,to_schema=CONFIG_SCHEMA)
-    if major==CONFIG_SCHEMA and minor==1:return True
+    await audit.record(hass,'config_migration_start',from_schema=major,from_minor=minor,to_schema=CONFIG_SCHEMA_VERSION)
+    if major==CONFIG_SCHEMA_VERSION and minor==1:return True
     if major!=1 or minor!=1:
         await audit.record(hass,'config_migration_error','ERROR',error='Nepodporované schéma konfigurace')
         return False
     try:
         updated=migrate_options(entry.data,entry.options)
         backup=await hass.async_add_executor_job(config_backup,audit.folder,dict(entry.data),dict(entry.options),major,minor)
-        hass.config_entries.async_update_entry(entry,options=updated,version=CONFIG_SCHEMA,minor_version=1)
-        await audit.record(hass,'config_migration_complete',from_schema=major,to_schema=CONFIG_SCHEMA,backup=backup)
+        hass.config_entries.async_update_entry(entry,options=updated,version=CONFIG_SCHEMA_VERSION,minor_version=1)
+        await audit.record(hass,'config_migration_complete',from_schema=major,to_schema=CONFIG_SCHEMA_VERSION,backup=backup)
         return True
     except Exception as exc:
         LOG.exception('Migrace konfigurace selhala')

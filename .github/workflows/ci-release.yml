@@ -20,7 +20,7 @@ jobs:
           node-version: '22'
       - name: Install offline-test dependencies
         run: |
-          python -m pip install aiohttp==3.13.3 playwright==1.57.0
+          python -m pip install aiohttp==3.13.3 playwright==1.57.0 PyYAML==6.0.3
           python -m playwright install --with-deps chromium
           echo "ENERGIE_CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
       - name: Verify integrity and syntax

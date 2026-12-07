@@ -7,7 +7,7 @@ from unittest.mock import patch
 import test_offline
 from energie_ai_sim.migration import migrate_options, migrate_database, DDL, config_backup
 from energie_ai_sim.journal import Journal,pack,unpack
-from energie_ai_sim.const import DB_SCHEMA, CONFIG_SCHEMA
+from energie_ai_sim.const import DB_SCHEMA, CONFIG_SCHEMA_VERSION
 from energie_ai_sim.setup_sources import hdo_form_values,hdo_from_form,register_candidates
 from energie_ai_sim.live import POWERS,LOW,ZAPPI
 from energie_ai_sim.adapter import mapping,MAPPED

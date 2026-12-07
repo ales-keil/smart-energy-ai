@@ -1,3 +1,7 @@
+# Opravný audit 1.2.0-rc.2 – start HA
+
+Systémový log skutečné instalace z 7. 12. 2026 prokazuje chybu `Unknown error calling energie_ai_sim CONFIG_SCHEMA – 'int' object is not callable` při validaci před `async_setup`. Interní verze schématu byla exportována pod vyhrazeným názvem. Přejmenování odstranilo kolizi bez migrace dat. Nová kontrola importu reprodukuje chybu RC.1, RC.2 prošla. 129 úspěšných testů, 36 přeskočeno. Skutečný HA start po opravě zatím nepotvrzen. Původní audit následuje.
+
 # Audit 1.2.0-rc.1 – etapa 5/5
 
 129/165 offline testů prošlo, 36 historických přeskočeno; žádné selhání. Provedeny i testy skutečného Python balíčku s HA API náhradou včetně nových endpointů, Chromium desktopu a izolace náhledu od modelu/DB/řadiče. Dřívější ResourceWarning SQLite v testech přetrvává. CI workflow je připravena, její vzdálený výsledek není totožný s lokálním během. Neoznačovat za FINAL před reálným HA a fyzickými testy. Viz docs/ETAPA_5_AKCEPTACE.md.

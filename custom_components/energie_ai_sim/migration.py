@@ -4,7 +4,7 @@ from contextlib import closing
 from copy import deepcopy
 from pathlib import Path
 import hashlib, json, os, sqlite3, tempfile, zipfile
-from .const import CONFIG_SCHEMA, DB_SCHEMA, VERSION
+from .const import CONFIG_SCHEMA_VERSION, DB_SCHEMA, VERSION
 
 DEFAULT_OPTIONS = dict(alerts=True, paired=True, read_model=True, paused=False,
                        wallbox=False, vehicle=False, modules=False, summer=False,
@@ -35,7 +35,7 @@ def config_backup(folder, data, options, major, minor):
     from .live import atomic
     payload=dict(version=major, minor_version=minor, data=dict(data), options=dict(options))
     digest=hashlib.sha256(json.dumps(payload,sort_keys=True,ensure_ascii=False,allow_nan=False).encode()).hexdigest()[:16]
-    path=Path(folder)/'backup'/('config_before_schema_'+str(CONFIG_SCHEMA)+'_'+digest+'.json')
+    path=Path(folder)/'backup'/('config_before_schema_'+str(CONFIG_SCHEMA_VERSION)+'_'+digest+'.json')
     if path.exists():
         if json.loads(path.read_text(encoding='utf-8'))!=payload:raise ValueError('Záloha konfigurace nesouhlasí')
     else:atomic(path,payload)

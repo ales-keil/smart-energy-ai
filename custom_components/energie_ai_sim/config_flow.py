@@ -4,7 +4,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers.selector import EntitySelector,EntitySelectorConfig,NumberSelector,NumberSelectorConfig,NumberSelectorMode
 from .fields import FIELDS,PARAMS
-from .const import CONFIG_SCHEMA
+from .const import CONFIG_SCHEMA_VERSION
 from .migration import migrate_options
 from .setup_sources import hdo_form_values, hdo_from_form, register_candidates
 from .setup_sources import candidates,compatible,weekly_schedule
@@ -135,7 +135,7 @@ class Wizard:
         return self.async_show_form(step_id=step,data_schema=vol.Schema(form),errors=errors)
 
 class Flow(Wizard,config_entries.ConfigFlow,domain='energie_ai_sim'):
-    VERSION=CONFIG_SCHEMA
+    VERSION=CONFIG_SCHEMA_VERSION
     MINOR_VERSION=1
     async def async_step_user(self,user_input=None):
         await self.async_set_unique_id('energie_ai_sim')

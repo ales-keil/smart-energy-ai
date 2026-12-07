@@ -1,5 +1,12 @@
 # Historie verzí – Smart Energy AI
 
+## 1.2.0-rc.2 — 2026-12-07 (oprava blokující start HA)
+
+- Interní konstanta `CONFIG_SCHEMA` přejmenována na `CONFIG_SCHEMA_VERSION` v balíčku, migraci a config flow. HA ji již nemůže vyhodnotit jako neplatnou YAML validační funkci. Čísla schémat 2/1, mapování, unique_id, adresáře a řídicí logika beze změny.
+- Regresní test skutečného importu balíčku nyní kontroluje HA kontrakt `CONFIG_SCHEMA` před spuštěním. Na RC.1 reprodukuje selhání, na RC.2 prochází. 165 testů: 129 prošlo, 36 přeskočeno, žádné selhání. Fyzický HA dosud neověřen.
+- CI: doplněna chybějící testovací závislost PyYAML 6.0.3 (předchozí vzdálený běh 128 úspěšných, 1 chyba importu, 36 přeskočeno). Bez změn runtime závislostí integrace.
+- Aktualizujte bez odinstalace a restartujte HA. Ověřte `runtime.jsonl` a režim SIM.
+
 ## 1.2.0-rc.1 — 2026-12-07 (etapa 5/5, kandidát pro SIM)
 
 - Zachováno pořadí čtyř desktopových panelů a šířka 1160 px. Samostatné úplné stavové zprávy, oddělené uzavřené statistiky 7 dní/celkem, stav ručního prodeje v nastavení, přehled BMS, učení a předpověď, kvalita finančního pokrytí, fyzické registry pouze ke čtení. Diagnostika, zálohy, logy a export zůstávají na jednom panelu.

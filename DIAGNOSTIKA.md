@@ -1,3 +1,7 @@
+# Oprava startu RC.2
+
+Pokud HA zastaví integraci už při validaci konfigurace, `async_setup` ještě neběží a vlastní `runtime.jsonl` nemusí vzniknout. Rozhodující je systémový log HA. RC.2 opravuje kolizi `CONFIG_SCHEMA`. Po restartu ověřte nový záznam `integration_start` a `entry_start` v `/config/energie_ai_sim_data/runtime.jsonl`.
+
 # Doplnění 1.2.0-rc.1
 
 Diagnostika zůstává samostatný panel. Tlačítko Spustit kontrolu znovu ověřuje úložiště, SQLite, model a zdroje bez povelů zařízení. Událost `manual_self_check_complete` v runtime.jsonl. Export, úrovně logování, nouzový ZIP a zálohy beze změny. Operativní přepočet a náhled SIM patří do nastavení a přehledu plánu, nikoli do diagnostiky; `simulation_preview_complete` a `simulation_recalculate_complete` jsou auditní události.

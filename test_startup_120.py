@@ -41,6 +41,11 @@ mod('homeassistant.exceptions',HomeAssistantError=ValueError)
 for name,cls in [('datetime','DateTimeEntity'),('sensor','SensorEntity'),('button','ButtonEntity'),('number','NumberEntity'),('select','SelectEntity'),('switch','SwitchEntity')]:
     mod('homeassistant.components.'+name,**{cls:type(cls,(),{}),'NumberMode':types.SimpleNamespace(BOX='box')})
 pkg=importlib.import_module('custom_components.energie_ai_sim')
+# HA async_process_component_config invokes CONFIG_SCHEMA if exported.
+# Numeric schema version must not be exposed as the HA YAML validator.
+if hasattr(pkg,'CONFIG_SCHEMA'):
+    assert callable(pkg.CONFIG_SCHEMA), 'HA CONFIG_SCHEMA must be callable, never an internal version'
+    pkg.CONFIG_SCHEMA({})
 for platform in pkg.PLATFORMS:importlib.import_module(pkg.__name__+'.'+platform)
 assert isinstance(pkg.datetime,types.ModuleType)
 assert pkg.plain(datetime.datetime(2026,1,1))=='2026-01-01T00:00:00'

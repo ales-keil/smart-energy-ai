@@ -1,10 +1,11 @@
-Smart Energy AI 1.2.0-rc.1 — offline test report
+Smart Energy AI 1.2.0-rc.2 — offline test report
 2026-12-07
-python -m unittest -q: Ran 165 tests in 11.579s; OK (skipped=36)
-129 passed; 0 failed; 36 skipped (missing historical archives). 4 new focused tests and extended lifecycle API test.
-Final targeted rerun: 8 passed (test_startup_120 test_stage5_120).
+RC.1: regression assertion HA CONFIG_SCHEMA must be callable reproduced (expected failure).
+RC.2: targeted test_startup_120 test_migration_127: 14 passed.
+python -m unittest -q: Ran 165 tests in 10.959s; OK (skipped=36)
+129 passed; 0 failed; 36 skipped (missing historical archives).
 Python compileall: OK
 Node --check: OK
 Existing test ResourceWarning (unclosed SQLite connections): remains.
-CI workflow prepared; remote execution and release publication not verified by local tests.
+Previous remote CI: Ubuntu 24.04 setup and checksum OK, PyYAML missing for one test; added PyYAML==6.0.3. RC.2 remote execution not confirmed by local tests.
 Actual HA Core / physical Deye / Zappi / phone: NOT TESTED. SIM only for deployment.
