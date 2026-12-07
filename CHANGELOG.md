@@ -1,6 +1,9 @@
 # Historie verzí – Smart Energy AI
 
-## 1.2.0-dev.2 — 2026-12-07 (vývojová větev; nevydáno)
+## 1.2.0-dev.2 — 2026-12-07 (testovací kandidát)
+
+### Distribuce
+- Zpřístupnění kandidáta na `main` na žádost správce pro instalaci a sběr dat v SIM. Řídicí kód beze změny oproti otestovanému commitu `8654437`; nejde o stabilní 1.2.0. GitHub Release/tag zatím nevytvořen.
 
 - Samostatné režimové moduly a společná brána vlastnictví, bezpečnosti, zápisu a obnovy. Sedm vlastních režimů, SIM všech režimů, experimentální samostatný LIVE se schválením. Rozhodovací modul 2.6.4 je podmínkou startu AI v LIVE.
 - Vlastní přepínače, stavové senzory, čísla, datum/čas, STOP povely a ovládání ve čtyřech desktopových panelech; přepínače parametrů bez pomocníků.

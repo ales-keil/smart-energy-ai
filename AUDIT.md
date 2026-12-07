@@ -1,6 +1,6 @@
 # Pracovní audit 1.2.0-dev.1
 
-> Vývojová větev dev.2: 110 testů, 74 úspěšných / 36 přeskočených. Dva browserové testy s mock HA API. Test skutečného HA a Deye/Zappi ani plná 1:1 shoda s 2.6.4 neprovedeny. Konzervativní odlišnosti, rizika a předpoklady jsou v DEV_1_2_0.md. Main beze změny.
+> Vývojová větev dev.2: 110 testů, 74 úspěšných / 36 přeskočených. Dva browserové testy s mock HA API. Test skutečného HA a Deye/Zappi ani plná 1:1 shoda s 2.6.4 neprovedeny. Konzervativní odlišnosti, rizika a předpoklady jsou v DEV_1_2_0.md. Řídicí kód beze změny zpřístupněn na main pro testovací instalaci SIM; produkční ověření stále chybí.
 
 
 Výsledek a otevřené podmínky vydání viz [DEV_1_2_0.md](DEV_1_2_0.md). Není ověřený samostatný řadič a nesmí být vydán jako hotová náhrada 2.6.4.
