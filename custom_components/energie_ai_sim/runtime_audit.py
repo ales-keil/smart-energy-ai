@@ -43,7 +43,10 @@ def append_log(folder,stream,record):
         if path.is_symlink():raise OSError('Diagnostický soubor je symbolický odkaz')
         if path.exists() and path.stat().st_size and path.stat().st_size+len(line)>MAX_BYTES:
             serial=max([int(p.name.rsplit('.',1)[1]) for p in log_paths(folder,(stream,)) if p.name!=stream],default=0)+1
-            os.rename(path,folder/(stream+'.'+str(serial)))
+            target=folder/(stream+'.'+str(serial))
+            while os.path.lexists(target):
+                serial+=1;target=folder/(stream+'.'+str(serial))
+            os.rename(path,target)
         fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_APPEND|getattr(os,'O_NOFOLLOW',0),0o600)
         with os.fdopen(fd,'ab') as out:out.write(line)
 

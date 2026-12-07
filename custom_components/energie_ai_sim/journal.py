@@ -299,7 +299,8 @@ class Journal:
                 for name in ('learned_model.json','live_state.json'):
                     f=self.folder/name
                     if f.is_file() and not f.is_symlink():
-                        z.writestr(name,encode(redact(json.loads(f.read_text(encoding='utf-8')))))
+                        try:z.writestr(name,encode(redact(json.loads(f.read_text(encoding='utf-8')))))
+                        except (ValueError,TypeError,UnicodeError) as exc:z.writestr(name+'.error.txt','Nečitelný JSON: '+type(exc).__name__+'; originál zachován na disku.')
                 write_log_archive(z,self.folder)
                 z.writestr('diagnostic_manifest.json',encode(dict(version=VERSION,exported_at=time.time(),since=since,period=period,logs='all',retention='manual only',settings=redact(self.local_settings or self.mode_settings_fallback()),mode_config=redact(self.mode_config),options=redact(self.options))))
                 z.writestr('info.txt',f'Období: {period}; od epoch {since}; snímky plánů, logy, model a finanční evidence zůstávají úplné. Export nic nemaže.\nEnergie AI {VERSION} | UTC epoch v sekundách | výkony kW, ceny Kč/kWh, SOC % | battery + vybíjení, grid + odběr | prázdné = bez dat | match = shoda plánované akce a výkonu | export obsahuje soukromá data.')
