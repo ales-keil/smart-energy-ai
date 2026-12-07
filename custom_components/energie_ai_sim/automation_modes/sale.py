@@ -16,7 +16,8 @@ def evaluate(s,t,h,cfg,mem):
     if soc<=floor:
         mem['sale_done']=True;return Decision(mode,False,'Dosaženo minimální SOC')
     price=value(s,PRICE,t,900)
-    if p['sale_price_limit'] and (price is None or s.get(PRICE,{}).get('attributes',{}).get('unit_of_measurement')!='Kč/MWh' or price<p['sale_min_price']):
+    price_report=ref.number(s.get(PRICE,{}).get('reported'))
+    if p['sale_price_limit'] and (price is None or price_report is None or int(price_report//900)!=int(t//900) or s.get(PRICE,{}).get('attributes',{}).get('unit_of_measurement')!='Kč/MWh' or price<p['sale_min_price']):
         if 'sale_started' in mem:mem['sale_done']=True
         return Decision(mode,False,'Cena chybí nebo je pod limitem')
     if p['sale_duration_limit'] and t-mem.get('sale_started',t)>=60*p['sale_minutes']:

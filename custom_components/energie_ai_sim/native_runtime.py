@@ -189,7 +189,9 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None):
     manual=cfg['enabled']['manual_charge'] and p['charge_from']<=t<p['charge_to']
     # Car gets priority; compatible charge may run at <=3 kW after physical confirmation.
     if cd and raw.get(CAR,{}).get('attributes',{}).get('unit_of_measurement')!='%':
-        reset_car_guard(mem);return None,'SOC vozidla nemá ověřenou jednotku %'
+        reset_car_guard(mem)
+        if hd.requested:return house_action(h,t),'SOC auta nemá jednotku %; ochrana domácnosti má zůstat'
+        return None,'SOC vozidla nemá ověřenou jednotku %'
     def wait_car(reason):
         # Never release the house's Low SOC protection merely while waiting to start a car.
         if hd.requested and existing and existing.get('kind')=='house':return house_action(h,t),reason
@@ -332,6 +334,7 @@ async def tick(live):
 async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
     from .live import baseline
     d=live.data
+    if action['key'] in d.get('done',[]):return
     if retain and (set(retain)!={LOW} or action['values'].get(LOW)!=99):raise ValueError('Neplatné předání ochrany domácnosti')
     if action['kind'] in ('charge','charge_car','car') and (not stopped(raw,t) or not no_grid(raw,t)):
         live.status='Čekám na fyzický STOP a ukončení nabíjení před novým převzetím';return
@@ -342,7 +345,10 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
     # Reference 2.6.4 decides whether an AI battery start is appropriate, then the native gateway applies stricter controls.
     if 'battery_ai' in action.get('owners',[]):
         from .live import own_states
-        reference_states=inject(own_states(raw,t,opts,live.settings()),t,cfg)
+        reference_raw=raw
+        if retain:
+            reference_raw=dict(raw);reference_raw[LOW]=dict(raw[LOW],state=retain[LOW])
+        reference_states=inject(own_states(reference_raw,t,opts,live.settings()),t,cfg)
         model=await live.hass.async_add_executor_job(live.co.journal.model)
         reference=await live.hass.async_add_executor_job(ref.plan,{'states':reference_states,'now':t,'ai':copy.deepcopy(d.get('plan')), 'charge_model':model[0]},{})
         if action['kind'] in ('charge','charge_car') and reference.get('phase') not in ('prepare','adjust','charge'):
