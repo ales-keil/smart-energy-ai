@@ -1,6 +1,6 @@
 # Smart Energy AI — závazný plán 11 bloků a předání vývoje
 
-Aktualizace: 2026-12-08. Bloky 01–10 dokončeny na vývojové úrovni; PR #12 / 1.3.0 offline CI prošlo, katalog a Hassfest vyžadují opravy, skutečný Core čeká.
+Aktualizace: 2026-12-08. Bloky 01–11 prošly technickým CI v PR #12, 1.3.0 schváleno k SIM prerelease; čeká main CI a publikace. Veřejný katalog mimo rozsah; fyzická akceptace čeká.
 Repozitář: ales-keil/smart-energy-ai, větev main. Výchozí manifest ověřen: 1.2.0-rc.2, doména energie_ai_sim.
 Tento dokument má přednost před staršími plány vývoje tam, kde se požadavky změnily. Historické dokumenty zůstávají zachovány.
 
@@ -195,3 +195,6 @@ Stav zjištěný z manifestu, stromu repozitáře a dostupné dokumentace RC.2 n
 
 ### Druhá validační kontrola 1.3.0
 - Hassfest a brand/categories OK (47941111524); katalog vyžaduje pouze licenci a témata repozitáře. Offline/browser 47941111937 úspěšné. Core 47940496964: obě verze selhaly před načtením integrace kvůli chybějícímu discovery_keys v testovacím záznamu. Opraven fixture, přidána detekce ukončeného kontejneru. Čeká opakování. Přidán publish-sim.yml s přesnou kontrolou všech tří main CI a výslovným schválením SIM prerelease. Bez vydání.
+
+### Schválení vydání 1.3.0
+- Offline/browser 47941805034, Hassfest 47941805058, Core 47941805170 obě verze OK (117 entit, restart, upgrade vlastních schémat). Katalog neprošel topics/licence, není součástí instalace vlastního repozitáře. Uživatel schválil vydání, licence se nemění. Automatická publikace povolena výhradně pro 1.3.0 po ověření technických jobů na přesném main SHA. Bez potvrzení fyzického LIVE či skutečného klikacího Marketplace průvodce.
