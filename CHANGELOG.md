@@ -1,5 +1,13 @@
 # Historie verzí – Smart Energy AI
 
+## 1.2.3 — 2026-12-07 (blok 04/11, vývojová verze)
+
+- Úplný Self-check po startu integrace, po startu HA, každých 5 minut a na vyžádání (panel / vlastní tlačítko / admin API). Kontrola zdrojů každých 30 sekund. Samostatná úloha funguje i při neúspěšném měření.
+- Kontroly konfigurace a mapování, databáze a schématu, úložiště, modelu, obnovovacího žurnálu, řadiče, registrace komponent, sedmi modulů, plánovače, služeb a podmínek produkce; pouze čtení.
+- Přehled závažnosti, důvodu, nápravy a konkrétních blokací produkce; záznam zahájení/dokončení do stávajícího auditu. Nouzová kontrola při selhání inicializace, pokud API běží.
+- Kritické interní chyby blokují schválení a nové povely. Aktivní LIVE přejde do STOP, zachová obnovovací žurnál; bezpečná obnova není Self-checkem blokována. Bez automatického návratu do LIVE.
+- Testy lifecycle, schématu, periodické kontroly, chybového stavu a obnovy. CI 1.2.3 zatím neověřeno. Reálný HA/Marketplace a hardware stále čekají; retence a mazání diagnostiky patří do bloku 05.
+
 ## 1.2.2 — 2026-12-07 (blok 03/11, vývojová verze)
 
 - Ruční výběr obecně pojmenovaných fyzických zdrojů s kontrolou typu, jednotek a rozsahů; konzervativní automatické návrhy, odmítnutí duplicitních nezávislých měření a vyloučení vlastních entit z nabídky.

@@ -22,8 +22,8 @@ from homeassistant.components import persistent_notification
 
 DOMAIN='energie_ai_sim'
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v122'
-COMPONENT='energie-ai-sim-panel-v122'
+URL='/energie_ai_sim_assets_v123'
+COMPONENT='energie-ai-sim-panel-v123'
 LOG=logging.getLogger(__name__)
 PLATFORMS=['sensor','button','number','select','switch','datetime']
 SELF_CHECK_INTERVAL=300  # independent full check every five minutes
@@ -164,7 +164,9 @@ class Monitor(DataUpdateCoordinator):
     def publish_checks(self):
         self.audit.checks=self._storage_checks+self._runtime_checks+self._source_checks
         summary=summarize_checks(self.audit.checks)
-        self.audit.self_check.update(status=summary['status'],counts=summary['counts'],blockers=self.production_blockers())
+        blockers=self.production_blockers()
+        status='ERROR' if blockers and self.health_checked_monotonic is not None else summary['status']
+        self.audit.self_check.update(status=status,counts=summary['counts'],blockers=blockers)
 
     async def _check_sources(self, first=False):
         try:checks=source_checks(self.journal.options,self.hass.states.get,time.time())
@@ -310,6 +312,7 @@ class HealthView(HomeAssistantView):
         result=audit.public() if audit else {'version':VERSION,'stages':{},'checks':[]}
         if co and hasattr(co,'production_blockers'):
             result.setdefault('self_check',{})['blockers']=co.production_blockers()
+            if result['self_check']['blockers'] and co.health_checked_monotonic is not None:result['self_check']['status']='ERROR'
         result['setup_error']=store.get('setup_error')
         result['measurement_error']=getattr(co,'_update_error',None)
         result['config_missing']=[CONFIG_LABELS[k] for k in (getattr(co,'_missing_config',None) or [])]
