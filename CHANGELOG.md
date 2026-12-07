@@ -6,7 +6,7 @@
 - Kontroly konfigurace a mapování, databáze a schématu, úložiště, modelu, obnovovacího žurnálu, řadiče, registrace komponent, sedmi modulů, plánovače, služeb a podmínek produkce; pouze čtení.
 - Přehled závažnosti, důvodu, nápravy a konkrétních blokací produkce; záznam zahájení/dokončení do stávajícího auditu. Nouzová kontrola při selhání inicializace, pokud API běží.
 - Kritické interní chyby blokují schválení a nové povely. Aktivní LIVE přejde do STOP, zachová obnovovací žurnál; bezpečná obnova není Self-checkem blokována. Bez automatického návratu do LIVE.
-- Testy lifecycle, schématu, periodické kontroly, chybového stavu a obnovy. CI 1.2.3 zatím neověřeno. Reálný HA/Marketplace a hardware stále čekají; retence a mazání diagnostiky patří do bloku 05.
+- Testy lifecycle, schématu, periodické kontroly, chybového stavu a obnovy. První CI selhalo v desktop testu (starý přesný text). Opraven kontrakt odpovědi a testy OK/ERROR, blokace LIVE a opětovné kontroly. Ruční Self-check funguje i bez načteného health stavu; zastaralá GET odpověď nepřepisuje ruční výsledek, diagnostika se aktualizuje nezávisle na novém vzorku. Výjimka při kontrole zdrojů blokuje nové fyzické povely do další úspěšné kontroly. Opakované CI čeká. Reálný HA/Marketplace a hardware stále čekají; retence a mazání diagnostiky patří do bloku 05.
 
 ## 1.2.2 — 2026-12-07 (blok 03/11, vývojová verze)
 

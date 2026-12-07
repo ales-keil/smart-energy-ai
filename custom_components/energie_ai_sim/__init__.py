@@ -156,10 +156,10 @@ class Monitor(DataUpdateCoordinator):
         return states
 
     def production_blockers(self):
-        if self.health_checked_monotonic is None:return list(self._health_blockers)
-        if time.monotonic()-self.health_checked_monotonic>2*SELF_CHECK_INTERVAL:
-            return [*self._health_blockers,'Úplný Self-check je zastaralý']
-        return list(self._health_blockers)
+        blockers=[*self._health_blockers,*summarize_checks(self._source_checks)['blockers']]
+        if self.health_checked_monotonic is not None and time.monotonic()-self.health_checked_monotonic>2*SELF_CHECK_INTERVAL:
+            blockers.append('Úplný Self-check je zastaralý')
+        return list(dict.fromkeys(blockers))
 
     def publish_checks(self):
         self.audit.checks=self._storage_checks+self._runtime_checks+self._source_checks
@@ -172,7 +172,7 @@ class Monitor(DataUpdateCoordinator):
         try:checks=source_checks(self.journal.options,self.hass.states.get,time.time())
         except Exception as exc:
             LOG.exception('Kontrola připravenosti selhala')
-            checks=[dict(name='Vstupní zdroje',status='ERROR',detail=str(exc),action='Ověř konfiguraci; viz log.')]
+            checks=[dict(name='Vstupní zdroje',status='ERROR',detail=str(exc),action='Ověř konfiguraci; viz log.',blocking=True)]
             await self.audit.record(self.hass,'self_check_error','ERROR',error=str(exc),traceback=traceback.format_exc())
         signature=[(c['name'],c['status']) for c in checks]
         if first or signature!=self._check_signature:
@@ -198,6 +198,8 @@ class Monitor(DataUpdateCoordinator):
             await self._check_sources(first=True)
             checks=self._storage_checks+self._runtime_checks+self._source_checks
             summary=summarize_checks(checks)
+            # Source-check execution failures are dynamic; a successful source cycle clears them.
+            summary['blockers']=summarize_checks(self._storage_checks+self._runtime_checks)['blockers']
             # A damaged model blocks AI production, not unrelated modes.
             try:ai_enabled=self.live.mode_config()['enabled']['battery_ai']
             except (ValueError,TypeError,KeyError):ai_enabled=True
@@ -209,7 +211,7 @@ class Monitor(DataUpdateCoordinator):
             self.audit.self_check.update(checked_at=time.time(),trigger=trigger,interval_s=SELF_CHECK_INTERVAL,
                 duration_s=round(time.monotonic()-started,3))
             self.publish_checks()
-            await self.audit.record(self.hass,'self_check_complete','ERROR' if self._health_blockers else 'WARNING' if summary['status']!='OK' else 'INFO',
+            await self.audit.record(self.hass,'self_check_complete','ERROR' if self.production_blockers() else 'WARNING' if summary['status']!='OK' else 'INFO',
                 trigger=trigger,summary=self.audit.self_check,checks=checks)
             if self._health_blockers!=previous:
                 try:

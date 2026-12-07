@@ -135,6 +135,13 @@ async def lifecycle():
                 assert co.live.data['mode']=='SIM'
             await co.full_check('test_recovery')
             assert not any('SQLite' in x for x in co.production_blockers())
+            with patch.object(pkg,'source_checks',side_effect=RuntimeError('test source check failed')):
+                await co.audit_checks()
+                assert any('test source check failed' in x for x in co.production_blockers())
+                assert co.audit.self_check['status']=='ERROR'
+                assert co.live.data['mode']=='SIM'
+            await co.audit_checks()
+            assert not any('test source check failed' in x for x in co.production_blockers())
             with patch.object(pkg.asyncio,'sleep',side_effect=[None,asyncio.CancelledError()]):
                 try:await co.health_loop()
                 except asyncio.CancelledError:pass
