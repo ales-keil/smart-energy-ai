@@ -6,7 +6,9 @@ Tento dokument má přednost před staršími plány vývoje tam, kde se požada
 
 ## Závazné rozhodnutí zadavatele
 
-- Samostatná nativní integrace instalovatelná přes HACS na čistý HA; žádné ruční kopírování YAML, helpers, dashboardů ani nutnost instalovat meziverze.
+- Distribuční kanál je výhradně vestavěný Home Assistant Marketplace (Nastavení → Marketplace, od HA 2026.11), nikoli samostatná integrace HACS. Ověřit instalaci z GitHub repozitáře, vydání, aktualizaci a požadavky podle [oficiální příručky Marketplace](https://contributors.home-assistant.io/marketplace/guides/integrations/). Zachovat kompatibilní metadata, včetně hacs.json, pokud je Marketplace vyžaduje; název souboru sám o sobě neznamená závislost na HACS.
+
+- Samostatná nativní integrace instalovatelná přes nativní Home Assistant Marketplace na čistý HA; žádné ruční kopírování YAML, helpers, dashboardů ani nutnost instalovat meziverze.
 - Nasazený balík Energie AI 2.6.4 zůstává samostatný; slouží pouze jako funkční předloha. Odstranit jednorázový import/migraci jeho konfigurace, historie, modelu a závislost na jeho pomocných entitách. Nepřepisovat ani nemazat jeho soubory a automatizace. Zachovat potřebnou kompatibilitu při aktualizaci samotné integrace Smart Energy AI a její vlastní data.
 - Tři režimy STOP, SIMULACE, PRODUKCE; SIM nikdy neposílá fyzické povely, při neúplné konfiguraci zakázat produkční řízení, při souběhu se starým či jiným řadičem nesmí docházet ke konfliktu. Produkce až po ověření a explicitním povolení.
 - Současné datové umístění /config/energie_ai_sim_data zatím neměnit, reorganizace úložiště a rozsáhlý redesign logovací architektury odloženy. Rozšíření obsahu diagnostiky a kumulace dat jsou požadovány.
@@ -29,7 +31,7 @@ Tento dokument má přednost před staršími plány vývoje tam, kde se požada
 | 08 | Čeká | Deye, domácnost NT a manuální režimy | Jediná brána zápisů, priority a vlastnictví, domácnost NT, ruční prodej s limity SOC/čas/cena a plánem od-do, návrat exportního limitu, ruční nabíjení; ověřit souběh auta a baterie s limitem 3 kW a čerstvým readbackem v obou směrech. Nezrušit ochranu domácnosti při ukončení auta. |
 | 09 | Čeká | AI a plánování | STOP/SIM/PRODUKCE, adaptivní přepočet i při změně vstupů, ruční přepočet, nové ceny, odchylky SOC, validní plán, učení ze skutečných dat, finanční historie a notifikace. SIM bez fyzických příkazů a bez učení z fiktivních výsledků. |
 | 10 | Čeká | Zálohy a obnova | Záloha parametrů i AI/dat bez globálního STOP, konzistentní SQLite snapshot, kontrolní součty, validace archivů, bezpečná atomická obnova a rollback. Žádná automatická reaktivace starých fyzických povelů. Test za běhu i při výpadku. |
-| 11 | Čeká | Finální audit a release | Regresní testy, čistý HA Core, přímá instalace aktuální verze i upgrade z vlastních podporovaných verzí, chybějící zdroje, restart, reload, bezpečnost, metadata HACS/CI, UI, fyzické Deye/Zappi a notifikace; release podle skutečných výsledků. Bez potvrzeného hardwarového ověření pouze testovací kandidát. |
+| 11 | Čeká | Finální audit a release | Regresní testy, čistý HA Core, přímá instalace aktuální verze i upgrade z vlastních podporovaných verzí, chybějící zdroje, restart, reload, bezpečnost, metadata Home Assistant Marketplace/CI, UI, fyzické Deye/Zappi a notifikace; release podle skutečných výsledků. Bez potvrzeného hardwarového ověření pouze testovací kandidát. |
 
 ## Ověřený výchozí stav (dokumentovaný v repozitáři, nikoli nově spuštěné testy)
 
@@ -57,3 +59,6 @@ Tento dokument má přednost před staršími plány vývoje tam, kde se požada
 - Odloženo: přesun logovacího úložiště; zrušeno: jednorázová migrace z 2.x.
 - Žádné úpravy aplikačního kódu, žádné nově spuštěné testy ani release.
 - Další krok po pokynu uživatele: dokončit dokumentační inventuru bloku 01, poté blok 02 — samostatná instalace a odstranění legacy importu.
+
+### 2026-12-07 — upřesnění distribučního kanálu
+- Zadavatel výslovně potvrdil nativní HA Marketplace, nikoli HACS. Upraveny požadavky a akceptace distribuce. Bez změny aplikačního kódu či release.
