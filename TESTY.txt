@@ -1,3 +1,4 @@
+1.2.2 / block 03: new mapping and partial settings regression tests prepared; CI result not yet verified. Block 02 rerun 47922566949: SUCCESS (head e74906c8d2a9abc99bd11e56a369382abb6c6970), after obsolete history test correction. Actual clean HA Core / Marketplace / Deye / Zappi: NOT TESTED.
 1.2.1 CI 47920948802: integrity and syntax PASS; 156 discovered, 119 passed, 36 skipped, 1 import error in test_dev4 (obsolete history_import). Corrected obsolete test; rerun required. No real HA/hardware verification.
 Smart Energy AI 1.2.1 — block 02: new tests prepared; CI result not yet verified.
 Actual clean HA Core / Marketplace / physical Deye / Zappi: NOT TESTED.

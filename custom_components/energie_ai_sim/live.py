@@ -307,6 +307,8 @@ class Live:
    await asyncio.sleep(5)
  async def command(self,body):
   cmd=body.get('command')
+  if cmd in ('preview','arm') and getattr(self.co,'configuration_pending',False):
+   raise ValueError('Konfigurace se mění; nejprve znovu načti integraci')
   if cmd in ('preview','arm') and getattr(self.co,'_missing_config',None) and (not self.native_profile() or self.mode_config()['enabled']['battery_ai']):
    raise ValueError('Chybí povinné nastavení: '+', '.join(self.co._missing_config))
   if cmd=='preview':
@@ -336,7 +338,7 @@ class Live:
     return {'id':digest([p,settings,cfg]),'created':t,'soc':b['soc'],'plan':p,'settings':settings,'mode_config':cfg,'native':standalone}
    result=await self.hass.async_add_executor_job(work)
    async with self.gate:
-    if self.closing or generation!=self.generation or settings!=self.settings() or cfg!=self.mode_config() or self.data['mode']=='LIVE' or self.data.get('snapshot'):raise ValueError('Stav se změnil, přepočítejte znovu')
+    if self.closing or getattr(self.co,'configuration_pending',False) or generation!=self.generation or settings!=self.settings() or cfg!=self.mode_config() or self.data['mode']=='LIVE' or self.data.get('snapshot'):raise ValueError('Stav se změnil, přepočítejte znovu')
     self.preview=result;await self.event('preview',plan=result)
     return self.public()
   async with self.gate:
@@ -370,7 +372,10 @@ class Live:
     if cmd=='set_parameter':
      if body.get('key') not in DEFAULT:raise ValueError('Neznámý parametr')
      changed=clean_settings(dict(self.settings(),**{body['key']:body.get('value')}))
-    else:changed=clean_settings(body.get('settings'))
+    else:
+     values=body.get('settings')
+     if not isinstance(values,dict):raise ValueError('Neplatné nastavení')
+     changed=clean_settings(dict(self.settings(),**values))
     previous=self.data.get('settings');self.data['settings']=changed
     try:await self.persist()
     except Exception:self.data['settings']=previous;raise
@@ -385,7 +390,9 @@ class Live:
      for k in cfg['enabled']:
       if (cmd=='stop_car_modes' and k.startswith('auto_')) or (cmd=='stop_house_modes' and not k.startswith('auto_')) or (cmd=='stop_battery_modes' and k in ('battery_ai','manual_charge')):cfg['enabled'][k]=False
     elif cmd=='mode_settings':
-     cfg=clean_modes({'enabled':cfg['enabled'],'parameters':body.get('parameters')})
+     values=body.get('parameters')
+     if not isinstance(values,dict):raise ValueError('Neplatné parametry režimu')
+     cfg=clean_modes({'enabled':cfg['enabled'],'parameters':dict(cfg['parameters'],**values)})
     else:
      group='enabled' if cmd=='set_mode_enabled' else 'parameters'
      key=body.get('key')

@@ -56,3 +56,35 @@ class ReferenceController(unittest.TestCase):
   from test_live_110 import fixtures,epoch
   from energie_ai_sim.engine import energy_coordination as c
   t=epoch(2);s,_=fixtures(t);s['select.deye_stridac_program_3_charging']['state']='unknown';self.assertFalse(c.prepare({},s,t,'NT')['allowed'])
+
+
+class MappingPersistence(unittest.TestCase):
+ def test_generic_source_manual_only(self):
+  from energie_ai_sim.setup_sources import selectable,compatible,source_domains
+  attrs={'unit_of_measurement':'W'}
+  self.assertTrue(selectable('grid','sensor.meter_42',attrs,'420'))
+  self.assertFalse(compatible('grid','sensor.random_42',attrs,'420'))
+  self.assertFalse(selectable('grid','sensor.energy',{'unit_of_measurement':'kWh'},'1'))
+  self.assertFalse(selectable('soc','sensor.humidity',{'unit_of_measurement':'%','device_class':'humidity'},'50'))
+  self.assertFalse(selectable('soc','sensor.battery',{'unit_of_measurement':'%'},'101'))
+  self.assertFalse(selectable('volts','sensor.grid_voltage',{'unit_of_measurement':'V'},'48'))
+  self.assertTrue(selectable('volts','sensor.channel_1',{'unit_of_measurement':'V'},'52'))
+  self.assertFalse(selectable('amps','sensor.battery_current',{'unit_of_measurement':'A'},'20'))
+  self.assertIn('input_datetime',source_domains('expiry'))
+ def test_partial_mapping_preserves_omitted_and_clear_is_explicit(self):
+  from energie_ai_sim.setup_sources import merge_selected,duplicate_measurements
+  old={'soc':'sensor.battery','grid':'sensor.old_grid','pv':'sensor.pv','carsoc':'sensor.car'}
+  updated=merge_selected(old,{'grid':'sensor.new_grid','pv':'','clear_pv':False},{'grid','pv'},{'grid','pv'})
+  self.assertEqual(updated,dict(old,grid='sensor.new_grid'))
+  cleared=merge_selected(updated,{'clear_pv':True},{'pv'},{'pv'})
+  self.assertNotIn('pv',cleared);self.assertIn('pv',old);self.assertIn('carsoc',cleared)
+  self.assertTrue(duplicate_measurements(dict(old,carsoc=old['soc'])))
+  self.assertFalse(duplicate_measurements(old))
+ def test_offline_saved_mapping_only(self):
+  from types import SimpleNamespace
+  from energie_ai_sim.setup_sources import selection_valid
+  unavailable=lambda e:SimpleNamespace(state='unavailable',attributes={})
+  self.assertTrue(selection_valid('grid','sensor.old','sensor.old',unavailable))
+  self.assertFalse(selection_valid('grid','sensor.other','sensor.old',unavailable))
+  wrong_unit=lambda e:SimpleNamespace(state='2',attributes={'unit_of_measurement':'kWh'})
+  self.assertFalse(selection_valid('grid','sensor.old','sensor.old',wrong_unit))

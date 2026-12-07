@@ -1,5 +1,12 @@
 # Historie verzí – Smart Energy AI
 
+## 1.2.2 — 2026-12-07 (blok 03/11, vývojová verze)
+
+- Ruční výběr obecně pojmenovaných fyzických zdrojů s kontrolou typu, jednotek a rozsahů; konzervativní automatické návrhy, odmítnutí duplicitních nezávislých měření a vyloučení vlastních entit z nabídky.
+- Uložení pouze změněných mapování a parametrů, výslovné odstranění volitelné vazby, zachování nedostupných mapování a fyzických aliasů. Doplňování chybějících zdrojů po částech.
+- Provozní nastavení má po instalaci jediný editační vstup v panelu; počáteční limity odpovídají validátoru. Částečné API změny AI i ostatních automatizací již nepřepisují nezadané hodnoty výchozími. Při změně konfigurace se zneplatní náhled aktivace; nové schválení až po reloadu.
+- Přidány regresní testy mapování, validace, persistence a znovunačtení uložených parametrů. CI bloku 02 po opravě starého testu prošlo; CI 1.2.2 zatím neověřeno. Skutečný HA/Marketplace a HW nadále neověřeny.
+
 ## 1.2.1 — 2026-12-07 (blok 02/11, vývojová verze)
 
 - Číselné verzování bez RC/dev přípony. Nová instalace v samostatném profilu, bez volby párování a importu z Energie AI 2.x.

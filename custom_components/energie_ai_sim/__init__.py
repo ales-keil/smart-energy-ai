@@ -22,8 +22,8 @@ from homeassistant.components import persistent_notification
 
 DOMAIN='energie_ai_sim'
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v121'
-COMPONENT='energie-ai-sim-panel-v121'
+URL='/energie_ai_sim_assets_v122'
+COMPONENT='energie-ai-sim-panel-v122'
 LOG=logging.getLogger(__name__)
 PLATFORMS=['sensor','button','number','select','switch','datetime']
 
@@ -57,6 +57,7 @@ class Monitor(DataUpdateCoordinator):
         self.gate=asyncio.Lock()
         self.events=[]
         self.closed=False
+        self.configuration_pending=False
         self.entry_id=entry.entry_id
         self._missing_config=None
         self.audit=hass.data[DOMAIN]["audit"]
@@ -326,7 +327,7 @@ class ControlView(HomeAssistantView):
                 raise ValueError('Párový režim je ukončen. Dokonči případnou obnovu a znovu načti integraci.')
             result=await co.live.command(body)
             co.journal.runtime_mode=result['mode']
-            co.journal.local_settings=co.live.data.get('settings')
+            co.journal.local_settings=co.live.settings()
             co.journal.mode_config=co.live.mode_config()
             co.audit.level=co.live.settings().get('logovani','DEBUG')
             await co.audit.record(self.hass,'api_command_complete',command=cmd,mode=result['mode'])
@@ -419,7 +420,9 @@ async def async_setup_entry(hass,entry):
     # Recovery is independent of database refresh and optional frontend setup.
     entry.runtime_data=co
     hass.data[DOMAIN]['monitor']=co
-    try:audit.level=co.live.settings().get('logovani','DEBUG')
+    try:
+        journal.local_settings=co.live.settings()
+        audit.level=journal.local_settings.get('logovani','DEBUG')
     except (ValueError,TypeError,KeyError):
         LOG.exception('Uložené nastavení řadiče není platné; logování zůstává DEBUG')
         await audit.stage(hass,'Nastavení řadiče','ERROR',traceback.format_exc())

@@ -1,3 +1,5 @@
+> **1.2.2 (blok 03):** Konfigurovat → doplnit chybějící údaje lze postupně. Prázdné pole zachovává dosavadní vazbu; volitelné měření odstraní výslovný přepínač. Provozní parametry po instalaci upravuj v panelu Smart Energy AI. Automatické návrhy jsou konzervativní, obecně pojmenovaná měření lze vybrat ručně. Výhradně SIM do skutečné akceptace.
+
 # 1.2.1 – blok 02, samostatná instalace (vývoj)
 
 Nativní Home Assistant Marketplace → přidat z odkazu `https://github.com/ales-keil/smart-energy-ai`, instalace nebo přímá aktualizace a restart. Před aktualizací proveď zálohu HA; pokud integrace aktivně řídila zařízení, dokonči bezpečnou obnovu. Přidat integraci v Nastavení → Zařízení a služby. Vlastní entity a panel se vytvářejí automaticky; chybějící externí senzory nemají blokovat vytvoření integrace, ale blokují příslušné výpočty a produkční akce. V průvodci namapuj skutečné zdroje.
