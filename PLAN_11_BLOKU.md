@@ -1,6 +1,6 @@
 # Smart Energy AI — závazný plán 11 bloků a předání vývoje
 
-Aktualizace: 2026-12-07. Blok 01 dokončen; 02–10 prošly CI; blok 11 implementace ve větvi block-11-1.3.0, čeká validační CI a reálnou akceptaci.
+Aktualizace: 2026-12-08. Bloky 01–10 dokončeny na vývojové úrovni; PR #12 / 1.3.0 offline CI prošlo, katalog a Hassfest vyžadují opravy, skutečný Core čeká.
 Repozitář: ales-keil/smart-energy-ai, větev main. Výchozí manifest ověřen: 1.2.0-rc.2, doména energie_ai_sim.
 Tento dokument má přednost před staršími plány vývoje tam, kde se požadavky změnily. Historické dokumenty zůstávají zachovány.
 
@@ -189,3 +189,6 @@ Stav zjištěný z manifestu, stromu repozitáře a dostupné dokumentace RC.2 n
 - Závěrečný cílený audit zdrojů a referenční dokumentace skutečného ZIP 2.6.4, viz AUDIT.md. Není prokázána úplná algoritmická ekvivalence. Opraven vadný pending bez snapshotu, selhání auditu před novým povelem (obnova zůstává), starší paired recovery fallback, zákaz unload a změny mapování během zálohy. Regrese.
 - Metadata issue_tracker/minimální HA, Hassfest a katalog bez ignorovaných kontrol, real-ha-smoke.yml a tools/ha_smoke.py pro skutečné Core kontejnery 2026.11.0/2026.12.0 s předem vytvořeným config entry, chybějícími zdroji, registrací entit, restartem a přímým upgradem vlastních schémat. Nejde o skutečný Marketplace klikací průvodce ani HW. Výsledky zatím neověřeny.
 - Commity 31405da6224c916077aabff2719c3a874f06430e, d5e900fb6df1f9c0a4bd93bfd6cb44652d3b72ee a dokumentace. Verze 1.3.0, bez RC přípony; žádné publikování ani stabilní release bez odpovídajícího ověření a schválení. Další krok je vyhodnocení všech CI, opravy případných chyb a řízená SIM akceptace; fyzický LIVE až po ověření.
+
+### 2026-12-08 – validační kontrola 1.3.0
+- PR #12, CI 47940497039: 162 prošlo, 36 přeskočeno. Marketplace 47940497130: chyba pořadí manifestu a chybějící topics, licence, brand. Technické opravy provedeny; licence čeká na rozhodnutí vlastníka, topics vyžadují nastavení GitHubu. Real HA 47940496964 běží. Bez release.

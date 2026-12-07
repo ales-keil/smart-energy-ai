@@ -8,6 +8,7 @@ from aiohttp import web
 from homeassistant.components import frontend,panel_custom
 from homeassistant.components.http import HomeAssistantView,StaticPathConfig
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.helpers import config_validation as cv
 from .adapter import mapping,MAPPED
 from .const import VERSION, CONFIG_SCHEMA_VERSION
 from .config_check import missing_settings, LABELS as CONFIG_LABELS
@@ -21,6 +22,7 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.components import persistent_notification
 
 DOMAIN='energie_ai_sim'
+CONFIG_SCHEMA=cv.config_entry_only_config_schema(DOMAIN)
 PANEL='energie-ai-sim'
 URL='/energie_ai_sim_assets_v130'
 COMPONENT='energie-ai-sim-panel-v130'

@@ -1,3 +1,5 @@
+> **Doplnění před vydáním:** Offline/browser CI 47940497039 úspěšné (198 testů, 162 prošlo, 36 přeskočeno). Hassfest našel pořadí klíčů a varování CONFIG_SCHEMA. Katalog našel chybějící topics, licenci a ikonu. Opravena technická metadata, config-entry-only schema a přidána vlastní ikona 256×256. Licence nebyla zvolena bez souhlasu vlastníka; topics nelze změnit dostupným konektorem. Katalogová akceptace a skutečný Core smoke zatím nedokončeny. Přímý odkaz Marketplace není totožný s přijetím do veřejného katalogu.
+
 # 1.3.0 – závěrečný audit bloku 11 (7. 12. 2026)
 
 **Stav: kandidát pro testování, nikoli stabilní produkční release.** Audit a opravy v pracovní větvi, nové CI zatím neověřeno. Blok 10 po opravě mocku prošel [CI 47938807794](https://github.com/ales-keil/smart-energy-ai/actions/runs/47938807794): 196 testů, 160 úspěšných, 36 přeskočených, 0 neúspěšných. PR #11 sloučen do main 3a40e270e5b071945425eeac3c861f7715312f27.
