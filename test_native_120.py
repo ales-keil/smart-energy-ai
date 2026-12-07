@@ -143,3 +143,21 @@ class PartialSettings(unittest.IsolatedAsyncioTestCase):
    co.configuration_pending=True
    with self.assertRaises(ValueError):await l.command({'command':'preview'})
    self.assertFalse(co.hass.services.calls)
+
+
+ async def test_native_setting_notification_and_config_gate(self):
+  with tempfile.TemporaryDirectory() as d:
+   co=FakeCo(d,epoch(2));co.journal.options['paired']=False
+   l=Live(co,co.journal.folder);notified=[]
+   co.async_update_listeners=lambda:notified.append(l.mode_config())
+   await l.command({'command':'set_mode_enabled','key':'auto_nt','value':True})
+   await l.command({'command':'set_mode_enabled','key':'auto_grid','value':True})
+   self.assertTrue(notified[-1]['enabled']['auto_grid']);self.assertFalse(notified[-1]['enabled']['auto_nt'])
+   old=copy.deepcopy(l.mode_config())
+   co.configuration_pending=True
+   with self.assertRaises(ValueError):await l.command({'command':'mode_settings','parameters':{'auto_grid_target':90}})
+   with self.assertRaises(ValueError):await l.command({'command':'set_parameter','key':'min_soc','value':30})
+   self.assertEqual(l.mode_config(),old);self.assertEqual(len(notified),2)
+   await l.command({'command':'set_mode_enabled','key':'auto_grid','value':False})
+   self.assertFalse(l.mode_config()['enabled']['auto_grid'])
+   self.assertFalse(co.hass.services.calls)

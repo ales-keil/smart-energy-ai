@@ -252,7 +252,7 @@ class Live:
   if (self.data.get('snapshot') or self.data['mode']=='LIVE') and (saved is None and any(k!=v for k,v in actual.items()) or saved is not None and actual!=saved):return False
   return native.ownership(raw,self.co.journal.options)
  def valid_control(self,raw,e,v,t):return native.control_ok(raw,e,v,t) if self.data.get('native') else control_ok(raw,e,v,t)
- def public(self):return dict(adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.data['mode'],phase=self.data['phase'],status=self.status,error=self.error,settings=self.settings(),preview=self.preview,plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot')),legacy_locked=interlock(self.raw()),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL})
+ def public(self):return dict(configuration_pending=getattr(self.co,'configuration_pending',False),corrupt=self.corrupt,command_pending=bool(self.pending),adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.data['mode'],phase=self.data['phase'],status=self.status,error=self.error,settings=self.settings(),preview=self.preview,plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot')),legacy_locked=interlock(self.raw()),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL})
  async def start(self):
   if not self.error:
    try:await self.persist()
@@ -374,6 +374,7 @@ class Live:
     except Exception:self.data['settings']=previous;raise
     self.co.journal.local_settings=changed;self.preview=None;self.generation+=1;await self.event('diagnostic_settings',settings=values)
    elif cmd in ('settings','set_parameter'):
+    if getattr(self.co,'configuration_pending',False) or self.corrupt or self.pending:raise ValueError('Nejprve dokonči konfiguraci nebo obnovu')
     if self.data['mode']=='LIVE' or self.data.get('snapshot') or self.error:raise ValueError('Změna nastavení pouze mimo LIVE a obnovu')
     if cmd=='set_parameter':
      if body.get('key') not in DEFAULT:raise ValueError('Neznámý parametr')
@@ -387,6 +388,8 @@ class Live:
     except Exception:self.data['settings']=previous;raise
     self.co.journal.local_settings=changed;self.co.journal.force=True;self.generation+=1;self.preview=None;await self.event('settings',settings=self.settings())
    elif cmd in ('set_mode_enabled','set_mode_parameter','mode_settings','stop_car_modes','stop_house_modes','stop_battery_modes'):
+    if getattr(self.co,'configuration_pending',False) and not cmd.startswith('stop_') and not (cmd=='set_mode_enabled' and body.get('value') is False):raise ValueError('Nejprve dokonči konfiguraci')
+    if self.pending and (cmd in ('set_mode_parameter','mode_settings') or cmd=='set_mode_enabled' and body.get('value') is True):raise ValueError('Nejprve dokonči probíhající povel')
     if self.error or self.corrupt:raise ValueError('Nejdříve vyřeš chybu')
     in_live=self.data['mode']=='LIVE'
     if self.data.get('snapshot') and not in_live:raise ValueError('Nejdříve dokonči obnovu')
@@ -460,6 +463,11 @@ class Live:
     if self.settings()['notify_plan']:await self.notify_phone('Plán schválen','LIVE – schválený plán a režimy')
    else:raise ValueError('Neznámý příkaz')
    await self.publish_transition()
+   # Notify native entities even when the last measurement cycle failed.
+   notify=getattr(self.co,'async_update_listeners',None)
+   if callable(notify):
+    try:notify()
+    except Exception:logging.getLogger(__name__).exception('Oznámení změny nativním entitám selhalo')
    return self.public()
  async def send(self,raw,e,v,restoring=False,force=False):
   t=time.time()

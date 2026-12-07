@@ -1,11 +1,18 @@
 # Historie verzí – Smart Energy AI
 
+## 1.2.5 — 2026-12-07 (blok 06/11, vývojová verze)
+
+- Sedm samostatných karet režimů s přepínačem, stavem, informacemi pouze ke čtení a přechodem do konkrétního nastavení. Zachovány všechny čtyři panely a společná STOP tlačítka. Responzivní rozložení.
+- Samostatné ukládání parametrů jednotlivých režimů; jen změněné hodnoty, zachování ostatních rozpracovaných změn, explicitní zrušení změn, kontrola potvrzeného readbacku. Prázdné číselné pole nelze uložit jako nulu.
+- Nastavení dostupné při chybějícím měření, pokud běží řadič. Nativní entity používají stejnou validaci jako panel a dostávají oznámení o změně nezávisle na novém měření. Bez změny unique_id a fyzických řídicích algoritmů.
+- Regrese samostatných formulářů, zamítnutí, zrušení, mobilního rozložení, vzájemně výlučných režimů auta a konfigurační blokace. CI zatím neověřeno. Domácnost NT nemá samostatné nastavitelné parametry; algoritmy 07–09 a zálohy bez STOP 10 zůstávají plánované.
+
 ## 1.2.4 — 2026-12-07 (blok 05/11, vývojová verze)
 
 - Kumulativní rotace obou logů, unikátní ZIP exporty, odstraněna automatická retence SQLite při exportu. Export všech logů i při omezeném období měření, manifest nastavení, nouzový export bez DB.
 - Podrobné DEBUG vstupy, fyzické registry, změny, výsledky rozhodnutí a cykly řadiče i ve STOP, opakované chyby; redakce běžných tajných klíčů a tokenů v nových kopiích. Nové logy mají omezená oprávnění; export je soukromý.
 - Mazání diagnostických souborů po výslovném potvrzení administrátorem v každém režimu; chrání SQLite, model, nastavení, recovery, zálohy a historické archivy. Nové logování pokračuje. Pod 2 GiB varování, pod 512 MiB kritický Self-check. Zápisová chyba nesmí blokovat obnovu zařízení.
-- Testy kumulace, redakce, izolovaného mazání a UI; integrita a CI zatím čekají. Skutečné HA a zařízení nejsou ověřeny.
+- Testy kumulace, redakce, izolovaného mazání a UI; CI 47929365689 úspěšné (173 testů, 137 prošlo, 36 přeskočeno). Skutečné HA a zařízení nejsou ověřeny.
 
 ## 1.2.3 — 2026-12-07 (blok 04/11, vývojová verze)
 

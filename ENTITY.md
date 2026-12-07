@@ -1,3 +1,5 @@
+> **1.2.5:** Existující entity a unique_id se nemění. Nativní přepínače režimů a nastavení používají stejný Live.command jako panel; po potvrzené změně se oznamuje aktualizace posluchačům i bez nového vzorku měření. Dostupnost respektuje změnu konfigurace, nedokončený příkaz, chybu a bezpečnostní podmínky LIVE. Při povoleném samostatném LIVE lze vypnout aktivní režim; povolení dalšího režimu podléhá existujícím kontrolám backendu. Nastavení hodnot v LIVE zůstává uzamčeno. Reálné HA entity a jejich ovládání budou ověřeny v akceptaci.
+
 > **Aktualizace 1.2.1 – blok 02:** Samostatný profil bez importu parametrů, modelu a historie Energie AI 2.x. Starší popisy importu a párového profilu níže jsou historické; původní obnovovací žurnál zůstává chráněn. Vlastní entity a data Smart Energy AI se zachovávají. Aktuální požadavky viz [plán](PLAN_11_BLOKU.md).
 
 # Doplnění 1.2.0-rc.1
