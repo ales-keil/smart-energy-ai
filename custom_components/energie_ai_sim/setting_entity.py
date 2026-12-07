@@ -14,7 +14,7 @@ class Setting(CoordinatorEntity):
     @property
     def available(self):
         live=self.coordinator.live
-        return not live.closing and not live.error and live.data['mode']!='LIVE' and not live.data.get('snapshot')
+        return not live.closing and not live.error and not live.corrupt and not getattr(self.coordinator,'configuration_pending',False) and not live.pending and live.data['mode']!='LIVE' and not live.data.get('snapshot')
     @property
     def value(self):return self.coordinator.live.settings().get(self.key,DEFAULT[self.key])
     async def set_value(self,value):
