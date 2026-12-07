@@ -21,7 +21,7 @@ class SimPanel extends HTMLElement{
  .warn{border-left:4px solid #e49a29;padding:8px 12px;margin:10px 0}svg{width:100%;height:180px;touch-action:pan-y}input{width:100%}output{display:block;min-height:48px}
  @media(max-width:660px){.grid{grid-template-columns:1fr 1fr;gap:8px}section,article{padding:12px}strong{font-size:18px}main{padding:10px}}
  button.mode-stop{background:#9e2929;color:white}button.mode-sim{background:#126965;color:white}button.mode-live{background:#24743e;color:white}dialog{width:min(760px,90vw);max-height:85vh;overflow:auto;background:var(--card-background-color);color:inherit;border:1px solid var(--divider-color);border-radius:16px;padding:20px}dialog::backdrop{background:#0009}.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.cols article{margin:0}.mode-actions{display:flex;gap:8px;flex-wrap:wrap}.muted{color:var(--secondary-text-color)} @media(max-width:660px){.cols{grid-template-columns:1fr}}
- </style><main><header><button aria-label="Menu">☰</button><h1>Smart Energy AI</h1><b>— · 1.2.3</b></header><div id="livebar"></div><nav></nav><div id="msg"></div><div id="body">Načítám měření…</div><dialog id="activation" aria-labelledby="activation-title"></dialog></main>`;
+ </style><main><header><button aria-label="Menu">☰</button><h1>Smart Energy AI</h1><b>— · 1.2.4</b></header><div id="livebar"></div><nav></nav><div id="msg"></div><div id="body">Načítám měření…</div><dialog id="activation" aria-labelledby="activation-title"></dialog></main>`;
  this.q=s=>this.shadowRoot.querySelector(s);this.q('header button').onclick=()=>this.dispatchEvent(new CustomEvent('hass-toggle-menu',{bubbles:true,composed:true}));
  ['Automatizace','Přehled a plán','Diagnostika','Nastavení automatizací'].forEach((name,i)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{this.page=i;this.draw()};this.q('nav').append(b)});
  }
@@ -136,7 +136,7 @@ class SimPanel extends HTMLElement{
  if(d.incidents.length)html+=block('Poslední upozornění',table(['Kdy','Co se změnilo'],d.incidents.slice(0,5).map(x=>[date(x.ts),x.message])));
  const summary=x=>[x.state,x.phase,x.plan?x.plan.windows.filter(w=>['charge','sell'].includes(w.mode)).length+' obchodních oken':null].filter(Boolean).join(' · ');
  html+=block('Změny vstupů v pořadí od nejnovější',table(['Čas v Praze','Entita','Před','Po'],d.changes.map(x=>[date(x.ts).split(' ')[0]+' '+precise(x.ts),x.entity,summary(x.before),summary(x.after)])));
- html+=block('Vstupy a výpočet',table(['Údaj','Hodnota'],[['Plánovač','2.6.4 / integrace '+(this.live?.version||'1.2.3')],['Učení',r.model],['Stáří NT',fmt(r.nt_age,'s')],['Odpočet NT',r.duration],['Stáří SOC',fmt(r.soc_age,'s')],['Stáří entity plánu 2.x',fmt(r.legacy_age,'s')],['Teplota',fmt(r.temperature,'°C')],['Priorita auta',r.car_priority?'ano':'ne'],['CENTRÁLNÍ STOP 2.x',r.stop],['Poslední export v relaci',r.export||'—']]));
+ html+=block('Vstupy a výpočet',table(['Údaj','Hodnota'],[['Plánovač','2.6.4 / integrace '+(this.live?.version||'1.2.4')],['Učení',r.model],['Stáří NT',fmt(r.nt_age,'s')],['Odpočet NT',r.duration],['Stáří SOC',fmt(r.soc_age,'s')],['Stáří entity plánu 2.x',fmt(r.legacy_age,'s')],['Teplota',fmt(r.temperature,'°C')],['Priorita auta',r.car_priority?'ano':'ne'],['CENTRÁLNÍ STOP 2.x',r.stop],['Poslední export v relaci',r.export||'—']]));
  const stats=r.diagnostic_stats||{};html+=block('Databáze a učení',table(['Údaj','Hodnota'],[['Velikost dat a archivů',fmt(stats.size_mb,'MB')],['Volné místo',fmt(stats.free_mb,'MB')],['Velikost modelu',fmt(stats.model_kb,'kB')],['Vzorky nabíjení',fmt(stats.charge_samples)],['Vzorky spotřeby',fmt(stats.load_samples)],['Vzorky chyby předpovědi',fmt(stats.forecast_samples)],['Uložená měření',fmt(stats.stored_samples)]]));
  const ds=this.live?.settings||{},select=(k,options)=>'<select data-diagnostic="'+k+'">'+options.map(v=>'<option'+(v===(ds[k]||options[0])?' selected':'')+'>'+esc(v)+'</option>').join('')+'</select>';
  html+=block('Nastavení diagnostiky','<label>Úroveň logování '+select('logovani',['DEBUG','NORMAL'])+'</label> <label>Období exportu '+select('export_obdobi',['7 dní','24 hodin','30 dní','Vše'])+'</label>');
@@ -170,6 +170,6 @@ class SimPanel extends HTMLElement{
  const selected=this.selectedDays?.[offset]??(offset===0?d.row.ts:start);show(Math.max(0,a.findLastIndex(x=>x[0]<=selected)))
  }
 }
-if(!customElements.get('energie-ai-sim-panel-v123'))customElements.define('energie-ai-sim-panel-v123',SimPanel);
+if(!customElements.get('energie-ai-sim-panel-v124'))customElements.define('energie-ai-sim-panel-v124',SimPanel);
 // Compatibility for standalone tests/older registries; HA loads the versioned name.
 if(!customElements.get('energie-ai-sim-panel'))customElements.define('energie-ai-sim-panel',class extends SimPanel{});
