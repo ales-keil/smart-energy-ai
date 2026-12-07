@@ -5,7 +5,7 @@ from .sensor import device
 from . import DOMAIN
 
 async def async_setup_entry(hass,entry,async_add_entities):
-    async_add_entities([Local(entry.runtime_data,export) for export in (False,True)])
+    async_add_entities([Local(entry.runtime_data,export) for export in (False,True)]+[ModeStop(entry.runtime_data,key) for key in ('stop_all_modes','stop_car_modes')])
 
 class Local(CoordinatorEntity,ButtonEntity):
     _attr_has_entity_name=True
@@ -23,3 +23,18 @@ class Local(CoordinatorEntity,ButtonEntity):
             except Exception as exc:raise HomeAssistantError('Export simulace selhal: '+str(exc)) from exc
         else:co.journal.force=True
         await co.async_refresh()
+
+class ModeStop(CoordinatorEntity,ButtonEntity):
+    _attr_has_entity_name=True
+    _attr_device_info=device()
+    _attr_icon='mdi:stop-circle-outline'
+    def __init__(self,co,key):
+        super().__init__(co);self.key=key;self._attr_unique_id=DOMAIN+'_'+key
+        self._attr_name='CENTRÁLNÍ STOP – vše vypnout' if key=='stop_all_modes' else 'STOP auta'
+    @property
+    def available(self):return not self.coordinator.live.closing
+    async def async_press(self):
+        co=self.coordinator
+        try:await co.live.command({'command':self.key})
+        except (ValueError,OSError) as exc:raise HomeAssistantError(str(exc)) from exc
+        await co.async_request_refresh()

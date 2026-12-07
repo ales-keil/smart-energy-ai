@@ -1,5 +1,8 @@
 # Vstupy a entity — Smart Energy AI 1.1.1
 
+> Dev.2: kromě existujících vlastních parametrů AI vzniká 7 přepínačů režimů, 7 stavových senzorů, 16 číselných parametrů režimů, 4 datetime, 4 přepínače podmínek prodeje a 2 STOP tlačítka. Unique ID `energie_ai_sim_mode_enabled_<mode>`, `energie_ai_sim_mode_status_<mode>` a `energie_ai_sim_mode_parameters_<key>`; skutečná HA entity_id určí registry. V LIVE lze vlastní režim pouze vypnout, další zapnutí vyžaduje nové schválení. Datum/čas v panelu je místní čas prohlížeče; HA datetime entita používá časovou zónu. Viz DEV_1_2_0.md.
+
+
 Přesné identifikátory z existujícího profilu se při nové instalaci předvyplní, pokud existují. Průvodce nabízí výběr jiných entit pro SIM. Pro LIVE je podporován pouze původní Deye profil, nikoli libovolná náhrada entity. Úplný slovník a vysvětlivky v `fields.py` a `translations/cs.json`.
 
 | Vstup | Nutnost | Co vybrat |

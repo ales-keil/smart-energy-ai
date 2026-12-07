@@ -1,6 +1,6 @@
 # Smart Energy AI
 
-**Pracovní větev 1.2.0-dev.1 — neinstalovat jako produkční aktualizaci.** Viz [aktuální rozsah a nedokončené části](DEV_1_2_0.md). `main` zůstává na 1.1.2.
+**Pracovní větev 1.2.0-dev.2 — neinstalovat jako produkční aktualizaci.** Viz [rozsah, bezpečnost a rozdíly](DEV_1_2_0.md). `main` zůstává na 1.1.2.
 
 Energetická integrace pro Home Assistant: Deye, HDO, spotové ceny, baterie, skutečná měření a samostatný adaptivní model.
 
@@ -32,4 +32,4 @@ Nejde o ověřenou bezobslužnou náhradu původního řadiče. LIVE vyžaduje k
 Repozitář je veřejný, obsahuje identifikátory referenčního profilu. Neukládejte provozní data, zálohy ani exporty. Jde o vlastní integraci, nikoliv součást HA Core. Marketplace instaluje větev main; skutečnou aktualizaci v živém HA zatím nelze ověřit.
 
 ## Rozsah 1.1.2
-Čtyři desktopové panely, potvrzení LIVE v horní liště, diagnostický export přímo z panelu. Auto NT/FVE/Grid, domácnost NT a manuální režimy jsou nadále sledované ze 2.x, nikoli nově řízené. Ruční HDO, filtrování entit a samostatný plný řadič jsou další práce.
+Čtyři desktopové panely, potvrzení LIVE v horní liště, diagnostický export přímo z panelu. Pracovní dev.2 přidává vlastní režimy Auto NT/FVE/Grid, domácnost NT, ruční nabití/prodej, SIM všech režimů, experimentální samostatný řadič a úplnou zálohu provozních dat. Plnou shodu s 2.6.4 a provoz na HA/Deye/Zappi zatím neprokazuje.

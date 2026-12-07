@@ -1,0 +1,118 @@
+import contextlib,copy,json,tempfile,unittest,sqlite3,pathlib,zipfile,asyncio
+from unittest.mock import patch
+from test_live_110 import FakeCo, FakeServices, epoch, fixtures, make_plan
+from energie_ai_sim.live import Live, DEFAULT, STOP, OWNER, SCRIPT_KEYS, FLAGS, LOCK, MARK, ZAPPI, PLUG, WALL, CONTROLS, LOW, EXPORT, CHARGING, n, state
+from energie_ai_sim.mode_coordinator import Coordinator,DEFAULT as MODES,change,clean
+from energie_ai_sim.native_runtime import ownership,errors
+from energie_ai_sim.journal import Journal
+from energie_ai_sim.data_backup import maintenance,recover_interrupted
+from energie_ai_sim.compare import POWER
+from energie_ai_sim.automation_modes.common import CAR
+
+class Service(FakeServices):
+ async def async_call(self,domain,service,data,blocking):
+  e=data['entity_id'];v=data.get('value',data.get('option',data.get('time','on' if service=='turn_on' else 'off')))
+  assert e in CONTROLS or e==ZAPPI
+  persisted=json.loads((self.co.journal.folder/'live_state.json').read_text())
+  assert e in persisted['snapshot'] and persisted['pending']['entity']==e
+  self.calls.append((e,v,self.co.t))
+  if self.confirm:
+   self.co.s[e]['state']=str(v);self.co.s[e]['reported']=self.co.t
+
+class Native(unittest.IsolatedAsyncioTestCase):
+ async def asyncSetUp(self):
+  self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.co=FakeCo(self.tmp.name,epoch(2));self.co.journal.options.update(paired=False,vehicle=True)
+  for k in [STOP,OWNER,LOCK,MARK,'sensor.nt_baterie_plan','input_text.auto_rizeni_zurnal','input_text.fve_prodej_zurnal','input_text.nt_baterie_prodej']+['script.'+k for k in SCRIPT_KEYS]+['input_boolean.'+k for k in FLAGS]:self.co.s.pop(k,None)
+  self.co.s[ZAPPI]['attributes']['options']=['Stopped','Fast'];self.co.s[CAR]={'state':'30','reported':self.co.t,'attributes':{'unit_of_measurement':'%'}}
+  self.co.journal.options['entities']['carsoc']=CAR;self.co.journal.options['entities']['car']=WALL;self.co.journal.options['entities']['plug']=PLUG
+  self.co.hass.services=Service(self.co);self.l=Live(self.co,self.co.journal.folder);self.clock=patch('energie_ai_sim.live.time.time',side_effect=lambda:self.co.t);self.clock.start();self.addCleanup(self.clock.stop)
+ def setmode(self,*modes,**params):
+  cfg=copy.deepcopy(MODES);cfg['enabled']={k:k in modes for k in cfg['enabled']};cfg['parameters'].update(params);self.l.data['mode_config']=clean(cfg)
+ async def arm(self,plan=None):
+  if plan is not None:
+   self.l.preview={'native':True,'mode_config':self.l.mode_config(),'settings':self.l.settings(),'created':self.co.t,'soc':40,'id':'p','plan':plan}
+  else:await self.l.command({'command':'preview'})
+  await self.l.command({'command':'arm','id':self.l.preview['id'],'confirm':'OSTRY PROVOZ','ack_sale_risk':True,'ack_exclusive':True})
+ async def tick(self,n=1):
+  for _ in range(n):await self.l.tick();self.co.advance()
+ async def until(self,phase,limit=120):
+  for _ in range(limit):
+   await self.tick()
+   if self.l.data['phase']==phase:return
+  self.fail(f"phase {phase} not reached: {self.l.data['phase']} {self.l.status}")
+ async def stop(self):
+  await self.l.command({'command':'stop'});await self.until('idle');self.assertFalse(self.l.data['snapshot'])
+ async def test_house_run_restore(self):
+  self.setmode('house_nt');await self.arm();await self.until('run');self.assertEqual(float(state(self.co.s,LOW)),99);await self.stop();self.assertEqual(float(state(self.co.s,LOW)),25)
+ async def test_car_modes(self):
+  for mode in ('auto_nt','auto_grid','auto_fve'):
+   self.setmode(mode,auto_fve_min=25,auto_fve_hysteresis=5);self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run');self.assertEqual(state(self.co.s,ZAPPI),'Fast');self.assertEqual(float(state(self.co.s,LOW)),25 if mode=='auto_fve' else 99);await self.stop();self.assertEqual(state(self.co.s,ZAPPI),'Stopped');self.assertEqual(float(state(self.co.s,LOW)),25)
+ async def test_manual_charge(self):
+  self.setmode('manual_charge',charge_from=self.co.t-60,charge_to=self.co.t+3600,charge_target=80);await self.arm();await self.until('run');self.assertTrue(any(state(self.co.s,k)=='Grid' for k in CHARGING));self.co.s[n.BP]['state']='-2000';await self.stop();self.assertTrue(all(state(self.co.s,k)=='Disabled' for k in CHARGING))
+ async def test_manual_sale(self):
+  self.setmode('manual_sale',sale_low_soc=20,sale_min_soc=20,sale_power=4600);await self.arm();await self.until('run');self.assertGreater(float(state(self.co.s,EXPORT)),20);await self.stop();self.assertEqual(float(state(self.co.s,EXPORT)),20);self.assertEqual(float(state(self.co.s,LOW)),25)
+ async def test_ai_reference_charge(self):
+  self.setmode('battery_ai');await self.arm(make_plan('charge',self.co.t-60,self.co.t+3600));await self.until('run');self.assertTrue(any(state(self.co.s,k)=='Grid' for k in CHARGING));await self.stop()
+ async def test_ai_reference_sale(self):
+  self.co.t=epoch(8);self.co.advance(0);self.co.s[n.HDO_START]['state']='16:55';self.co.s[n.HDO_END]['state']='19:55';self.setmode('battery_ai');await self.arm(make_plan('sell',self.co.t-60,self.co.t+3600));await self.until('run');self.assertGreater(float(state(self.co.s,EXPORT)),20);await self.stop()
+ async def test_legacy_presence_blocks_arm(self):
+  self.setmode('house_nt');self.co.s[STOP]={'state':'on','reported':self.co.t};self.assertFalse(ownership(self.co.s,self.co.journal.options));
+  with self.assertRaises(ValueError):await self.arm()
+  self.assertFalse(self.co.hass.services.calls)
+ async def test_ownership_loss_no_write(self):
+  self.setmode('house_nt');await self.arm();await self.until('run');count=len(self.co.hass.services.calls);self.co.s[STOP]={'state':'on','reported':self.co.t};await self.tick(4);self.assertEqual(self.l.data['mode'],'STOP');self.assertTrue(self.l.data['snapshot']);self.assertEqual(len(self.co.hass.services.calls),count)
+ async def test_stop_with_pending_fast(self):
+  self.setmode('auto_nt');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('enable');self.co.hass.services.confirm=False;await self.tick();self.assertEqual(self.l.pending['entity'],ZAPPI);self.co.s[ZAPPI]['state']='Fast';self.co.hass.services.confirm=True;await self.l.command({'command':'stop'});await self.tick(2);self.assertEqual(state(self.co.s,ZAPPI),'Stopped');await self.until('idle');self.assertFalse(self.l.data['snapshot'])
+ async def test_restart_no_resume(self):
+  self.setmode('house_nt');await self.arm();await self.until('run');self.l=Live(self.co,self.co.journal.folder);self.assertEqual(self.l.data['mode'],'STOP');await self.until('idle');self.assertEqual(float(state(self.co.s,LOW)),25)
+ async def test_explicit_native_confirmation(self):
+  self.setmode('house_nt');await self.l.command({'command':'preview'})
+  with self.assertRaisesRegex(ValueError,'výhradní správu'):await self.l.command({'command':'arm','id':self.l.preview['id'],'confirm':'OSTRY PROVOZ','ack_sale_risk':True})
+  self.assertFalse(self.co.hass.services.calls)
+ async def test_central_stop_disables_all_and_restores(self):
+  self.setmode('house_nt','auto_nt');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run');await self.l.command({'command':'stop_all_modes'});await self.until('idle');self.assertEqual(self.l.data['mode'],'STOP');self.assertFalse(any(self.l.mode_config()['enabled'].values()));self.assertEqual(state(self.co.s,ZAPPI),'Stopped');self.assertEqual(float(state(self.co.s,LOW)),25)
+ async def test_car_grid_conflict_no_fast(self):
+  self.setmode('auto_nt','manual_charge',charge_from=self.co.t-60,charge_to=self.co.t+3600);self.co.s[PLUG]['state']='EV Connected';await self.arm();self.co.s[CHARGING[2]]['state']='Grid';self.co.s[n.BP]['state']='-4000';await self.tick(10);self.assertFalse(any(e==ZAPPI and v=='Fast' for e,v,t in self.co.hass.services.calls))
+ async def test_disable_only_in_live(self):
+  self.setmode('house_nt');await self.arm();await self.until('run');
+  with self.assertRaises(ValueError):await self.l.command({'command':'set_mode_enabled','key':'auto_nt','value':True})
+  await self.l.command({'command':'set_mode_enabled','key':'house_nt','value':False});await self.until('idle');self.assertEqual(float(state(self.co.s,LOW)),25)
+ async def test_stale_hdo_blocks_start(self):
+  self.setmode('house_nt');self.co.s[n.NT]['reported']=self.co.t-181
+  with self.assertRaises(ValueError):await self.arm()
+  self.assertFalse(self.co.hass.services.calls)
+ async def test_mode_settings_validated_atomically(self):
+  old=self.l.mode_config();p=dict(old['parameters'],auto_fve_min=95,auto_fve_hysteresis=10)
+  with self.assertRaises(ValueError):await self.l.command({'command':'mode_settings','parameters':p})
+  self.assertEqual(self.l.mode_config(),old);await self.l.command({'command':'mode_settings','parameters':dict(old['parameters'],auto_fve_min=70,auto_fve_hysteresis=10)});self.assertEqual(self.l.mode_config()['parameters']['auto_fve_min'],70)
+ async def test_sim_no_calls(self):
+  self.setmode('house_nt','auto_nt');self.co.s[PLUG]['state']='EV Connected';await self.tick(5);self.assertFalse(self.co.hass.services.calls)
+
+class Accounting(unittest.TestCase):
+ def test_manual_charge_vt_not_charged_at_nt_price(self):
+  from energie_ai_sim.engine import energy_accounts
+  t=epoch(8);s,_=fixtures(t);s[n.BP]['state']='-900';s[POWER['grid']]['state']='1700';s['input_number.energie_bilance_cena_vt']={'state':'6','reported':t};s['input_number.nt_baterie_nakup_cena']['state']='3';l={};energy_accounts.update(l,s,t,'charge')
+  for v in s.values():v['reported']=t+30
+  energy_accounts.update(l,s,t+30,'charge');day=next(iter(l['days'].values()));self.assertAlmostEqual(day['cost'],.05);self.assertAlmostEqual(day['buy_kwh'],1/120)
+  s[n.NT]['state']='on'
+  for v in s.values():v['reported']=t+60
+  energy_accounts.update(l,s,t+60,'charge');self.assertAlmostEqual(day['cost'],.05);self.assertEqual(day['gap_seconds'],30)
+
+class Backup(unittest.TestCase):
+ def test_backup_restore_db_model_settings(self):
+  with tempfile.TemporaryDirectory() as d:
+   j=Journal(d,{});s,o=fixtures(epoch(2));j.options=o;j.tick(copy.deepcopy(s),epoch(2));j.model_path.write_text('{"test":1}');result=maintenance(j,'backup',DEFAULT,MODES);self.assertTrue(pathlib.Path(result['path']).is_file());j.model_path.write_text('{"test":2}');j.tick(copy.deepcopy(s),epoch(2)+30);r=maintenance(j,'restore',DEFAULT,MODES);self.assertEqual(json.loads(j.model_path.read_text())['test'],1);self.assertEqual(r['settings'],DEFAULT);pathlib.Path(r['marker']).unlink();
+   with contextlib.closing(sqlite3.connect(j.path)) as c:self.assertEqual(c.execute('SELECT count(*) FROM samples').fetchone()[0],1)
+ def test_rollback_after_interrupted_restore(self):
+  with tempfile.TemporaryDirectory() as d:
+   j=Journal(d,{});j.folder.mkdir();j.model_path.write_text('{"a":1}');maintenance(j,'backup',DEFAULT,MODES);j.model_path.write_text('{"a":2}');maintenance(j,'restore',DEFAULT,MODES);self.assertEqual(json.loads(j.model_path.read_text())['a'],1);recover_interrupted(j);self.assertEqual(json.loads(j.model_path.read_text())['a'],2)
+ def test_corrupt_archive_never_overwrites(self):
+  with tempfile.TemporaryDirectory() as d:
+   j=Journal(d,{});j.folder.mkdir();j.model_path.write_text('{"a":1}');r=maintenance(j,'backup',DEFAULT,MODES);pathlib.Path(r['path']).write_bytes(b'bad');j.model_path.write_text('{"a":2}');
+   with self.assertRaises(zipfile.BadZipFile):maintenance(j,'restore',DEFAULT,MODES)
+   self.assertEqual(json.loads(j.model_path.read_text())['a'],2)
+class Sim(unittest.TestCase):
+ def test_all_modes_and_stop(self):
+  s,_=fixtures(epoch(2));s[CAR]={'state':'30','reported':epoch(2),'attributes':{}};s[PLUG]['state']='EV Connected';cfg=copy.deepcopy(MODES);cfg=change(cfg,'enabled','auto_nt',True);cfg=change(cfg,'enabled','house_nt',True);cfg['enabled']['battery_ai']=False;c=Coordinator();r=c.evaluate(s,epoch(2),cfg,{}, {},'SIM');self.assertEqual(len(r['decisions']),7);self.assertIn('auto_nt',r['selected']);self.assertIn('house_nt',r['selected']);self.assertTrue(r['commands']);self.assertFalse(c.evaluate(s,epoch(2),cfg,{}, {},'STOP')['commands'])
+ def test_conflict_and_no_fake_confirmation(self):
+  t=epoch(2);s,_=fixtures(t);s[CAR]={'state':'30','reported':t,'attributes':{}};s[PLUG]['state']='EV Connected';s[CHARGING[2]]['state']='Grid';s[n.BP]['state']='-4000';cfg=change(MODES,'enabled','auto_nt',True);r=Coordinator().evaluate(s,t,cfg,{}, {},'SIM');self.assertNotIn('auto_nt',r['selected']);self.assertFalse(any(c['entity']==ZAPPI and c['value']=='Fast' for c in r['commands']))

@@ -36,7 +36,12 @@ def sample(s,now,mode):
  fresh=fresh and max(times)-min(times)<=30 and values['battery'] is not None and 0<=values['battery']<=100 and all(values[k] is not None and abs(values[k])<=100000 for k in ('battery_power','external_power','pv_power','load_ups_power')) and values['pv_power']>=0 and values['load_ups_power']>=0
  e='sensor.current_sell_electricity_price_15min';price=state(s,e)
  if s.get(e,{}).get('attributes',{}).get('unit_of_measurement')!='Kč/MWh' or not 0<=now-(number(s.get(e,{}).get('reported')) or 0)<=1000:price=None
- return dict(time=now,mode=mode,ok=fresh,v=values,price=price/1000 if price is not None else None,buy=state(s,'input_number.nt_baterie_nakup_cena') if state(s,'input_number.nt_baterie_nakup_cena') is not None else 3.5)
+ tariff_key='binary_sensor.cez_hdo_lowtariffactive_2850_601d25h2190000000001_1'
+ tariff=s.get(tariff_key,{}).get('state')
+ if not 0<=now-(number(s.get(tariff_key,{}).get('reported')) or 0)<=180 or tariff not in ('on','off'):tariff=None
+ buy=state(s,'input_number.nt_baterie_nakup_cena' if tariff=='on' else 'input_number.energie_bilance_cena_vt') if tariff is not None else None
+ if buy is not None and not 0<=buy<=100:buy=None
+ return dict(time=now,mode=mode,ok=fresh,v=values,price=price/1000 if price is not None else None,buy=buy,tariff=tariff)
 def update(l,s,now,mode,cap=50):
  if l.get('schema')!=2:
   # Preserve earlier cashflow but never invent cost basis for historical exports.
@@ -73,7 +78,7 @@ def update(l,s,now,mode,cap=50):
   if bp < -100:
    # UPS includes the wallbox. Do NOT subtract it a second time.
    ac=(grid-house)*h/1000
-   confirmed=no_pv and steady and mode=='charge' and ac>0 and .65<=dc/ac<=1.05 and house>=0
+   confirmed=no_pv and steady and mode=='charge' and ac>0 and .65<=dc/ac<=1.05 and house>=0 and old.get('tariff') is not None and old.get('tariff')==x['tariff'] and old.get('buy') is not None and old.get('buy')==x['buy']
    cost=ac*old['buy'] if confirmed else None
    add(l,dc,cost)
    if confirmed:

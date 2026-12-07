@@ -7,7 +7,7 @@ from aiohttp import web
 from homeassistant.components import frontend,panel_custom
 from homeassistant.components.http import HomeAssistantView,StaticPathConfig
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
-from .adapter import mapping
+from .adapter import mapping,MAPPED
 from .compare import REF,STOP,n
 from .monitoring import compact,clock
 from .live import Live,EXTRA
@@ -18,9 +18,9 @@ from homeassistant.components import persistent_notification
 
 DOMAIN='energie_ai_sim'
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v120dev1'
+URL='/energie_ai_sim_assets_v120dev2'
 LOG=logging.getLogger(__name__)
-PLATFORMS=['sensor','button','number','select','switch']
+PLATFORMS=['sensor','button','number','select','switch','datetime']
 
 def plain(v):
     if isinstance(v,float) and not math.isfinite(v):return None
@@ -73,7 +73,7 @@ class Monitor(DataUpdateCoordinator):
     def collect(self,extra=False):
         states={}
         sources=dict(self.mapping)
-        if extra:sources.update({k:k for k in EXTRA})
+        if extra:sources.update({k:k for k in EXTRA if k not in sources})
         for key,entity in sources.items():
             st=self.hass.states.get(entity)
             if st is None:continue
@@ -85,9 +85,11 @@ class Monitor(DataUpdateCoordinator):
     async def _async_update_data(self):
         async with self.gate:
             states=self.collect()
+            # Read physical registers for reference SIM; mapped measurements keep priority.
+            physical={k:v for k,v in self.collect(extra=True).items() if k not in states and k not in MAPPED.values()}
             t=time.time()
             batch=list(self.events)
-            result=await self.hass.async_add_executor_job(self.journal.tick,states,t,batch)
+            result=await self.hass.async_add_executor_job(self.journal.tick,states,t,batch,physical)
             del self.events[:len(batch)]
             pending=result.pop('pending',[])
             if pending and not self.closed:
@@ -139,6 +141,7 @@ class ControlView(HomeAssistantView):
             result=await co.live.command(body)
             co.journal.runtime_mode=result['mode']
             co.journal.local_settings=co.live.data.get('settings')
+            co.journal.mode_config=co.live.mode_config()
             return web.json_response(result,headers={'Cache-Control':'no-store'})
         except (ValueError,TypeError,KeyError) as exc:
             return web.json_response({'error':str(exc)},status=400)
@@ -159,6 +162,7 @@ async def async_setup_entry(hass,entry):
     co.live=await hass.async_add_executor_job(Live,co,journal.folder)
     journal.runtime_mode=co.live.data['mode']
     journal.local_settings=co.live.data.get('settings')
+    journal.mode_config=co.live.mode_config()
     # Recovery is independent of database refresh and optional frontend setup.
     entry.runtime_data=co
     hass.data[DOMAIN]['monitor']=co

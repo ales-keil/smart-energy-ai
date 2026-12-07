@@ -1,30 +1,22 @@
-1.2.0-dev.1 — 2026-12-07
-python -m unittest -q test_sources_120 test_offline test_101 test_live_110 test_stability_111 test_ui_112
-Ran 86 tests; OK (skipped=36); 50 passed.
-Python compileall / node --check panel.js: OK.
-Reference 2.6.4: pytest testy: 477 passed, 1 failed (missing fixture import energy_diagnostics).
-No actual HA/hardware tested.
+Smart Energy AI 1.2.0-dev.2 – offline test report
+2026-12-07
 
-1.1.2 — 2026-12-07
-python -m unittest -q test_offline test_101 test_live_110 test_stability_111 test_ui_112
-Ran 77 tests; OK (skipped=36): 40 offline testů a 1 Chromium test proti mock HA API prošlo. 36 přeskočeno bez původních archivů. Python AST, JSON a node --check OK. HA Core a zařízení neověřeny.
-
-Historie 1.1.1:
-Executing <Task finished name='Task-2' coro=<Controller.test_alarm_triggers_restore() done, defined at /mnt/data/work111/test_live_110.py:132> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.240 seconds
-Executing <Task finished name='Task-47' coro=<Controller.test_restart_recovery() done, defined at /mnt/data/work111/test_live_110.py:128> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.164 seconds
-Executing <Task finished name='Task-62' coro=<Controller.test_snapshot_before_write_and_stop_restore() done, defined at /mnt/data/work111/test_live_110.py:124> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.154 seconds
-Executing <Task finished name='Task-77' coro=<StabilityController.test_hdo_gap_during_run() done, defined at /mnt/data/work111/test_stability_111.py:47> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.132 seconds
-Executing <Task finished name='Task-87' coro=<StabilityController.test_restore_unconfirmed_program_does_not_block_others() done, defined at /mnt/data/work111/test_stability_111.py:65> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.174 seconds
-Executing <Task finished name='Task-92' coro=<StabilityController.test_stale_running_register() done, defined at /mnt/data/work111/test_stability_111.py:39> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.122 seconds
-Executing <Task finished name='Task-97' coro=<StabilityController.test_transition_dedup_and_command_ids() done, defined at /mnt/data/work111/test_stability_111.py:89> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.137 seconds
-Executing <Task finished name='Task-102' coro=<StabilityController.test_unavailable_program_does_not_block_disable() done, defined at /mnt/data/work111/test_stability_111.py:24> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.177 seconds
+Executing <Task finished name='Task-2' coro=<Controller.test_alarm_triggers_restore() done, defined at /mnt/data/sea120_next/test_live_110.py:132> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.150 seconds
+Executing <Task finished name='Task-47' coro=<Controller.test_restart_recovery() done, defined at /mnt/data/sea120_next/test_live_110.py:128> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.159 seconds
+Executing <Task finished name='Task-62' coro=<Controller.test_snapshot_before_write_and_stop_restore() done, defined at /mnt/data/sea120_next/test_live_110.py:124> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.160 seconds
+Executing <Task finished name='Task-72' coro=<Native.test_ai_reference_charge() done, defined at /mnt/data/sea120_next/test_native_120.py:54> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.170 seconds
+Executing <Task finished name='Task-87' coro=<Native.test_car_modes() done, defined at /mnt/data/sea120_next/test_native_120.py:47> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.171 seconds
+Executing <Task finished name='Task-117' coro=<Native.test_manual_charge() done, defined at /mnt/data/sea120_next/test_native_120.py:50> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.157 seconds
+Executing <Task finished name='Task-162' coro=<StabilityController.test_hdo_gap_during_run() done, defined at /mnt/data/sea120_next/test_stability_111.py:47> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.154 seconds
+Executing <Task finished name='Task-167' coro=<StabilityController.test_loss_of_lock_logs_and_preserves_snapshot() done, defined at /mnt/data/sea120_next/test_stability_111.py:99> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.105 seconds
+Executing <Task finished name='Task-172' coro=<StabilityController.test_restore_unconfirmed_program_does_not_block_others() done, defined at /mnt/data/sea120_next/test_stability_111.py:65> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.150 seconds
+Executing <Task finished name='Task-182' coro=<StabilityController.test_transition_dedup_and_command_ids() done, defined at /mnt/data/sea120_next/test_stability_111.py:89> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.102 seconds
+Executing <Task finished name='Task-187' coro=<StabilityController.test_unavailable_program_does_not_block_disable() done, defined at /mnt/data/sea120_next/test_stability_111.py:24> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.144 seconds
 ----------------------------------------------------------------------
-Ran 76 tests in 2.084s
+Ran 110 tests in 6.129s
 
 OK (skipped=36)
 
-Python AST / compileall, JSON, YAML, node --check: OK.
-Verze 1.1.1 v manifestu, konstantách, frontendu a exportu: OK.
-Produkční engine a přídavný YAML 2.6.3: binárně identické se vstupem 1.1.0.
-40 skutečně provedených offline testů, 36 přeskočeno (chybí původní diagnostické archivy).
-HA Core a fyzické zařízení nejsou nainstalovány ani připojeny; integrace v HA / skutečný Modbus readback nebyly ověřeny.
+Python compileall: OK
+Node --check: OK
+HA Core / physical Deye / Zappi: NOT TESTED

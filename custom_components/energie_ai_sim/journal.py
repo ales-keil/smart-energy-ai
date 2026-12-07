@@ -8,6 +8,8 @@ from .monitoring import validity,record_events,evaluate,get,put
 from .adapter import prepare,summer,MAPPED
 from .engine import ai_engine,energy_forecast,energy_charge,site_stats,energy_accounts
 from .live import atomic,own_states
+from .mode_coordinator import Coordinator, DEFAULT as MODE_DEFAULT
+from .data_backup import recover_interrupted
 LOG=logging.getLogger(__name__)
 def pack(x):return zlib.compress(encode(x),3)
 def unpack(x):return json.loads(zlib.decompress(x))
@@ -31,6 +33,13 @@ class Journal:
         self.live_context={}
         self.live_plan=None
         self.model_path=self.folder/'learned_model.json'
+        self.mode_config=copy.deepcopy(MODE_DEFAULT)
+        self.mode_coordinator=Coordinator()
+        recover_interrupted(self)
+    def mode_settings_fallback(self):
+        from .live import DEFAULT, import_settings
+        if not self.options.get('paired',True):return {**DEFAULT,**{k:v for k,v in self.options.items() if k in DEFAULT}}
+        return DEFAULT
     def connect(self):
         self.folder.mkdir(exist_ok=True)
         if shutil.disk_usage(self.folder).free<512*1024**2:raise OSError('Méně než 512 MiB volného místa')
@@ -66,8 +75,9 @@ class Journal:
             for k in ('capacity_sample','capacity_segment','forecast_live','charge_test_session'):m.pop(k,None)
             return m,'Vlastní model – jednorázová kopie 2.x ('+str(source.relative_to(self.base))+')'
         except (OSError,ValueError):return {},'Model 2.x nedostupný, výchozí odhad'
-    def tick(self,s,t,events=()):
+    def tick(self,s,t,events=(),physical=None):
         with self.lock,closing(self.connect()) as c,c:
+            if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
             raw=copy.deepcopy(s)
             notes=prepare(s,t,self.options)
             s=normalize(s)
@@ -126,7 +136,16 @@ class Journal:
             r.update(plan_id=getattr(self,'sid',None) if p else None,legacy_id=rid,
                      reason=p.get('reason'),guard=policy.runtime_block(p,planning,prices,t) if p else '',
                      soc_reported=s.get(n.SOC,{}).get('reported'))
-            r['profile_id']=digest([self.options,self.local_settings])
+            r['profile_id']=digest([self.options,self.local_settings,self.mode_config])
+            try:
+                sim_raw={**(physical or {}),**raw}
+                sim_states=own_states(sim_raw,t,self.options,self.local_settings or self.mode_settings_fallback())
+                # Legacy comparison remains independent; own mode settings never change the external system.
+                r['automation_sim']=self.mode_coordinator.evaluate(sim_states,t,self.mode_config,p,planning_model,self.runtime_mode if not self.options.get('paused') else 'STOP',raw=sim_raw,opts=self.options,settings=self.local_settings or self.mode_settings_fallback())
+            except Exception as exc:
+                LOG.exception('Vyhodnocení společného SIM řadiče selhalo')
+                r['automation_sim']={'mode':self.runtime_mode,'error':str(exc),'commands':[],'decisions':[],'blocked':[]}
+            
             r['input_quality']={k:{'state':raw.get(k,{}).get('state'),'reported':raw.get(k,{}).get('reported'),'unit':raw.get(k,{}).get('attributes',{}).get('unit_of_measurement')} for k in (n.SOC,n.NT,n.DUR,n.HDO_VALID,n.HDO_SCHEDULE,PRICE,*POWER.values(),MAPPED['plug'],MAPPED['wallstatus'])}
             live=copy.deepcopy(self.live_context)
             approved=self.live_plan
@@ -135,7 +154,7 @@ class Journal:
             r.update(live_plan_id=live.get('plan_id'),live_run_id=live.get('run_id'),
                      live_phase=live.get('phase'),live_status=live.get('status'),
                      live_error=live.get('error'),live_target=live.get('target'),
-                     live_kw=live.get('kw'),live_action=live.get('action'),
+                     live_kw=live.get('kw'),live_action=live.get('action'),live_owners=live.get('owners',[]),
                      live_recovery_pending=live.get('recovery_pending'),
                      price_reported=raw.get(PRICE,{}).get('reported'),
                      hdo_reported=raw.get(n.HDO_SCHEDULE,{}).get('reported'))
@@ -201,6 +220,7 @@ class Journal:
     def export(self):
         # Serialize export and cleanup with observation writes; no unexported sample is removed.
         with self.export_lock,self.lock,closing(sqlite3.connect(self.path,timeout=10)) as c:
+            if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
             c.execute('PRAGMA query_only=ON')
             c.execute('BEGIN')
             path=self.folder/'energie_ai_sim_export.zip'

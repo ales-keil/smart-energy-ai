@@ -1,0 +1,143 @@
+"""Consistent archive of operation data. Never replay a physical recovery journal.
+Backup and restore require STOP and the live gate; journal lock protects SQLite/model.
+A pre-restore archive is retained; restore is all-or-rollback on ordinary I/O failure.
+"""
+import hashlib,json,os,shutil,sqlite3,tempfile,zipfile
+from contextlib import closing
+from datetime import datetime,timezone
+from pathlib import Path
+from .live import atomic
+from .model_store import read_model
+
+SCHEMA=1
+DATA={'comparison.sqlite','learned_model.json','live_events.jsonl','live_events.jsonl.1'}
+MAX_TOTAL=20*1024**3
+
+def names(folder):
+    return sorted(p.name for p in folder.iterdir() if p.is_file() and (p.name in DATA or (p.name.startswith('archive_') and p.suffix=='.zip')))
+def sha(path):
+    h=hashlib.sha256()
+    with path.open('rb') as f:
+        for chunk in iter(lambda:f.read(1024*1024),b''):h.update(chunk)
+    return h.hexdigest()
+def validate_db(path):
+    with closing(sqlite3.connect(f'{path.as_uri()}?mode=ro',uri=True)) as c:
+        if c.execute('PRAGMA integrity_check').fetchone()!=('ok',):raise ValueError('Poškozená SQLite')
+        required={'monitor','samples','snapshots','forecasts','reference_soc','changes','incidents'}
+        if not required<= {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}:raise ValueError('Neznámé schéma SQLite')
+def stamp():return datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
+def fsync_dir(path):
+    fd=os.open(path,os.O_RDONLY)
+    try:os.fsync(fd)
+    finally:os.close(fd)
+def archive_locked(journal,settings,mode_config,kind='data'):
+    folder=journal.folder;directory=folder/'backup';directory.mkdir(parents=True,exist_ok=True)
+    final=directory/(kind+'_'+stamp()+'.zip')
+    with tempfile.TemporaryDirectory(dir=directory) as tmp:
+        tmp=Path(tmp);db=tmp/'comparison.sqlite'
+        with closing(journal.connect()) as src,closing(sqlite3.connect(db)) as dst:src.backup(dst)
+        validate_db(db)
+        sources={k:folder/k for k in names(folder) if k!='comparison.sqlite'};sources[db.name]=db
+        meta={'schema':SCHEMA,'created':datetime.now(timezone.utc).isoformat(),'settings':settings,'mode_config':mode_config,'options':journal.options,'files':{k:{'size':p.stat().st_size,'sha256':sha(p)} for k,p in sources.items()}}
+        zpath=tmp/'archive.zip'
+        with zipfile.ZipFile(zpath,'w',zipfile.ZIP_DEFLATED,compresslevel=3,allowZip64=True) as z:
+            z.writestr('manifest.json',json.dumps(meta,ensure_ascii=False,allow_nan=False))
+            for k,p in sources.items():z.write(p,k)
+            # For forensics only. Restore must never load this file as a recovery journal.
+            if (folder/'live_state.json').is_file():z.write(folder/'live_state.json','audit/live_state.json')
+        with zpath.open('rb') as f:os.fsync(f.fileno())
+        with zipfile.ZipFile(zpath) as z:
+            if z.testzip() is not None:raise ValueError('Poškozený archiv')
+        os.replace(zpath,final);fsync_dir(directory)
+    return final
+
+def extract(path,target):
+    target.mkdir(parents=True,exist_ok=True)
+    with zipfile.ZipFile(path) as z:
+        if len(set(z.namelist()))!=len(z.namelist()) or sum(x.file_size for x in z.infolist())>MAX_TOTAL:raise ValueError('Neplatná velikost nebo duplicitní soubor')
+        if z.getinfo('manifest.json').file_size>1024*1024:raise ValueError('Manifest příliš velký')
+        m=json.loads(z.read('manifest.json'))
+        if m.get('schema')!=SCHEMA or not isinstance(m.get('files'),dict) or 'comparison.sqlite' not in m['files']:raise ValueError('Neplatné schéma zálohy')
+        allowed={'manifest.json','audit/live_state.json',*m['files']}
+        if set(z.namelist())-allowed:raise ValueError('Neznámé soubory v záloze')
+        for name,info in m['files'].items():
+            if Path(name).name!=name or (name not in DATA and not(name.startswith('archive_') and name.endswith('.zip'))):raise ValueError('Nepovolená cesta')
+            if z.getinfo(name).file_size!=info['size']:raise ValueError('Neplatná velikost '+name)
+            with z.open(name) as source,(target/name).open('wb') as out:shutil.copyfileobj(source,out,1024*1024)
+            if sha(target/name)!=info['sha256']:raise ValueError('Kontrolní součet nesouhlasí '+name)
+    validate_db(target/'comparison.sqlite')
+    if (target/'learned_model.json').exists():read_model(target/'learned_model.json')
+    return m
+
+def apply_locked(journal,stage,manifest,reset_session=True):
+    folder=journal.folder
+    # No open SQLite connections under journal.lock; WAL has to be checkpointed before replacement.
+    if journal.path.exists():
+        with closing(sqlite3.connect(journal.path,timeout=10)) as c:
+            if c.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()[0]:raise OSError('SQLite je používána')
+    for suffix in ('-wal','-shm'):
+        Path(str(journal.path)+suffix).unlink(missing_ok=True)
+    for name in names(folder):
+        if name not in manifest['files']: (folder/name).unlink()
+    for name in manifest['files']:
+        with (stage/name).open('rb') as f:os.fsync(f.fileno())
+        os.replace(stage/name,folder/name)
+    # Restored historical endpoints must not be joined to new measurements.
+    if reset_session:
+        with closing(sqlite3.connect(journal.path,timeout=10)) as db,db:
+            for key in ('site_ledger','live_ledger'):
+                row=db.execute('SELECT value FROM monitor WHERE key=?',(key,)).fetchone()
+                if row:
+                    ledger=json.loads(row[0]);ledger.pop('sample',None)
+                    if key=='live_ledger':ledger['lots']=[];ledger['inventory_initialized']=False
+                    db.execute('UPDATE monitor SET value=? WHERE key=?',(json.dumps(ledger,ensure_ascii=False,allow_nan=False),key))
+    fsync_dir(folder)
+    journal.plan={};journal.key=None;journal.force=True;journal.soc_at_plan=None;journal.last_export='';journal.mode_coordinator.memory={};journal.mode_coordinator.last=None
+    # Stale session endpoints must not be used to calculate new measured energy or learning.
+    if reset_session and journal.model_path.exists():
+        m=read_model(journal.model_path)
+        for k in ('capacity_sample','capacity_segment','forecast_live','charge_test_session','charge_session','test_session'):m.pop(k,None)
+        atomic(journal.model_path,m)
+
+def recover_interrupted(journal):
+    """Called before startup observation. Roll back interrupted restore; fail closed if invalid."""
+    marker=journal.folder/'restore_pending.json'
+    if not marker.exists():return
+    info=json.loads(marker.read_text());name=info['archive']
+    if Path(name).name!=name or not name.startswith('before_restore_'):raise ValueError('Neplatný žurnál obnovy')
+    with journal.lock,tempfile.TemporaryDirectory(dir=journal.folder) as tmp:
+        stage=Path(tmp);m=extract(journal.folder/'backup'/name,stage);apply_locked(journal,stage,m,False)
+        # Roll back only software settings; never restore a physical command/snapshot.
+        live=journal.folder/'live_state.json'
+        if live.exists():
+            data=json.loads(live.read_text())
+            if data.get('mode')!='STOP' or data.get('snapshot') or data.get('pending'):raise ValueError('Nelze vrátit nastavení při aktivní obnově zařízení')
+            data.update(settings=m['settings'],mode_config=m['mode_config']);atomic(live,data)
+        marker.unlink();fsync_dir(journal.folder)
+
+def maintenance(journal,action,settings,mode_config):
+    from .live import clean_settings
+    from .mode_coordinator import clean
+    with journal.export_lock,journal.lock:
+        directory=journal.folder/'backup';directory.mkdir(parents=True,exist_ok=True)
+        if action=='backup':
+            path=archive_locked(journal,settings,mode_config)
+            atomic(directory/'latest_data.json',{'archive':path.name})
+            return {'path':str(path)}
+        if action!='restore':raise ValueError('Neznámá operace zálohy')
+        latest=directory/'latest_data.json'
+        if not latest.is_file():raise ValueError('Úplná záloha neexistuje')
+        name=json.loads(latest.read_text())['archive']
+        if Path(name).name!=name or not name.startswith('data_'):raise ValueError('Neplatný odkaz na zálohu')
+        with tempfile.TemporaryDirectory(dir=directory) as tmp:
+            stage=Path(tmp)/'new';m=extract(directory/name,stage)
+            new_settings=clean_settings(m['settings']);new_modes=clean(m['mode_config'])
+            # HA's config-entry store is not owned by this archive. Never silently map a different device.
+            if m['options']!=journal.options:raise ValueError('Mapování entit se liší; nejprve obnov odpovídající konfiguraci HA')
+            previous=archive_locked(journal,settings,mode_config,'before_restore')
+            marker=journal.folder/'restore_pending.json';atomic(marker,{'archive':previous.name})
+            try:apply_locked(journal,stage,m)
+            except BaseException:
+                rollback=Path(tmp)/'rollback';old=extract(previous,rollback);apply_locked(journal,rollback,old,False);marker.unlink();fsync_dir(journal.folder);raise
+            # The live gate will persist new settings and remove marker only after success.
+            return {'path':str(directory/name),'settings':new_settings,'mode_config':new_modes,'marker':str(marker)}

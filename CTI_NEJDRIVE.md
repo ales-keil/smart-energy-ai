@@ -1,5 +1,8 @@
 # Aktualizace 1.1.2 přes GitHub
 
+> Pozor: tento dokument popisuje stabilní instalaci 1.1.2. Větev dev.2 je pouze kandidát pro vývoj/SIM; neinstalujte ji jako produkční aktualizaci. Při testu nechte starou 2.6.4 v řízení zařízení a integraci v SIM. Nekopírujte zámek 2.6.3 na 2.6.4. Před samostatným LIVE je nutné ověření skutečného HA, Deye/Zappi a všech souběhů. Viz DEV_1_2_0.md.
+
+
 Před aktualizací STOP a potvrzená obnova, záloha HA. V Marketplace vyberte aktualizaci Smart Energy AI, nebo přidejte odkaz `https://github.com/ales-keil/smart-energy-ai`. Restartujte HA, ověřte 1.1.2 a režim SIM. Konfiguraci ani data nemažte. Původní 2.6.4 ponechte jako řadič.
 
 Čtyři panely: Automatizace, Přehled a plán, Diagnostika, Nastavení automatizací. Generování ZIP přímo v Diagnostice. LIVE aktivace je od 1.1.2 pod horním tlačítkem Ostrý provoz / nastavení; parametry a převzetí nastavení jsou v posledním panelu. Po změně parametrů přepočítejte LIVE náhled. Následující původní postup bezpečnostních podmínek 1.1.1 zůstává v platnosti s touto změnou UI. **Zámkový YAML 2.6.3 není určen pro 2.6.4, proto u 2.6.4 zatím pouze SIM.**

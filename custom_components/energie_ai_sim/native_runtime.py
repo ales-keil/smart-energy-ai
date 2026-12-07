@@ -1,0 +1,207 @@
+"""Experimental standalone native runtime for the known Deye/Zappi installation.
+One owner, one durable gateway. Existing 2.6.3 bridge is not changed by this module.
+The conservative arbitration deliberately serializes competing battery/car work.
+"""
+import copy, datetime as dt, math, time
+from .automation_modes import sale, battery
+from .automation_modes.common import CAR, LOW, EXPORT, ZAPPI, PLUG, Decision, nt_ok, value, within, make
+from .engine import energy_charge as charge, controller264 as ref, energy_plan_policy as policy
+from .mode_coordinator import inject, intents
+from .compare import POWER, state, measured, inputs, n, digest
+
+
+def ownership(raw,opts):
+    """Absence of the known legacy controller is mandatory, not a universal lock."""
+    from .live import STOP, OWNER, SCRIPT_KEYS, FLAGS
+    legacy={STOP,OWNER,'sensor.nt_baterie_plan','input_text.auto_rizeni_zurnal','input_text.fve_prodej_zurnal','input_text.nt_baterie_prodej'}
+    legacy.update('script.'+k for k in SCRIPT_KEYS);legacy.update('input_boolean.'+k for k in FLAGS)
+    return not opts.get('paired',True) and not any(k in raw for k in legacy)
+
+def errors(raw,t,opts,cfg,arming=False):
+    from .live import ALARMS, CONTROLS, SOLAR, CHARGING, TOU, fresh, control_ok, baseline, WALL
+    e=[];selected=opts.get('entities',{})
+    if not ownership(raw,opts):e.append('Samostatný LIVE vyžaduje odstraněný původní řadič 2.x a samostatný profil')
+    if opts.get('paused') or opts.get('hdo_source')=='manual':e.append('Pozastaveno nebo neověřený ruční HDO pro LIVE')
+    expected={'soc':n.SOC,'nt':n.NT,'duration':n.DUR,'schedule':n.HDO_SCHEDULE,'expiry':n.HDO_VALID,'battery':n.BP,'grid':POWER['grid'],'house':POWER['house']}
+    if any(selected.get(k)!=v for k,v in expected.items()) or opts.get('invert_grid') or opts.get('invert_battery'):e.append('Samostatný LIVE pouze pro známé mapování Deye/HDO')
+    if any(measured(raw,k,t) is None for k in (n.SOC,n.BP,POWER['grid'],POWER['house'])) or not within(measured(raw,n.SOC,t),0,100) or raw.get(n.SOC,{}).get('attributes',{}).get('unit_of_measurement')!='%':e.append('Chybí živé měření Deye')
+    if any(raw.get(k,{}).get('attributes',{}).get('unit_of_measurement')!='W' for k in (n.BP,POWER['grid'],POWER['house'])):e.append('LIVE vyžaduje výkony ve W')
+    if any(not fresh(raw,k,t,300) or state(raw,k)!='off' for k in ALARMS):e.append('Alarm nebo nedostupná ochrana Deye')
+    h=ref.hdo_info(raw,t)
+    if not h['valid'] or h['conflict'] or not h['live_fresh'] or state(raw,n.NT) not in ('on','off') or not any(a['start']<=t<a['end'] for a in h.get('intervals',[])):
+        # Reference hdo_info has no exposed full intervals on older builds; validate raw schedule independently.
+        rows=raw.get(n.HDO_SCHEDULE,{}).get('attributes',{}).get('schedule') or []
+        if not h['valid'] or h['conflict'] or not h['live_fresh'] or state(raw,n.NT) not in ('on','off') or not any((ref.timestamp(a.get('start')) or 0)<=t<(ref.timestamp(a.get('end')) or 0) for a in rows if isinstance(a,dict)):
+            e.append('HDO není platné nebo aktuální')
+    if any(not control_ok(raw,k,state(raw,k),t) for k in CONTROLS) or not fresh(raw,SOLAR,t,300) or state(raw,SOLAR)!='on':e.append('Neplatné ovládací registry Deye')
+    wants_car=any(cfg['enabled'][k] for k in ('auto_nt','auto_fve','auto_grid'))
+    wallbox=opts.get('wallbox') or ZAPPI in raw or wants_car
+    if wallbox:
+        if not fresh(raw,ZAPPI,t,180) or state(raw,ZAPPI) not in ('Stopped','Fast') or not fresh(raw,PLUG,t,180) or not within(value(raw,WALL,t),0,100000) or raw.get(WALL,{}).get('attributes',{}).get('unit_of_measurement')!='W':e.append('Nedostupný nebo neznámý stav Zappi')
+        if wants_car and (not opts.get('vehicle') or selected.get('carsoc')!=CAR or selected.get('car')!=WALL or selected.get('plug')!=PLUG):e.append('Auto vyžaduje známý profil Zappi a SOC vozidla')
+        if wants_car and not {'Stopped','Fast'}<=set(raw.get(ZAPPI,{}).get('attributes',{}).get('options',[])):e.append('Zappi nepodporuje Stopped/Fast')
+        if arming and (state(raw,ZAPPI)!='Stopped' or not within(value(raw,WALL,t),0,100) or state(raw,PLUG)=='Charging'):e.append('Před převzetím musí být Zappi zastavené')
+    if arming:e+=baseline(raw,t)
+    if not any(cfg['enabled'].values()):e.append('Není povolen žádný režim')
+    return list(dict.fromkeys(e))
+
+def control_ok(raw,e,v,t):
+    from .live import control_ok as battery_ok, fresh
+    if e==ZAPPI:return v in ('Stopped','Fast') and fresh(raw,e,t,180) and v in raw.get(e,{}).get('attributes',{}).get('options',[])
+    return battery_ok(raw,e,v,t)
+
+def stopped(raw,t):
+    from .live import WALL, fresh
+    return ZAPPI not in raw or (fresh(raw,ZAPPI,t,180) and state(raw,ZAPPI)=='Stopped' and within(value(raw,WALL,t),0,100) and fresh(raw,PLUG,t,180) and state(raw,PLUG)!='Charging')
+
+def no_grid(raw,t):
+    from .live import CHARGING, fresh
+    return all(fresh(raw,k,t,300) and state(raw,k)=='Disabled' for k in CHARGING) and within(measured(raw,n.BP,t),-100,100000)
+
+def desired(raw,t,opts,cfg,settings,plan,mem,existing=None):
+    from .live import own_states, action_for
+    s=inject(own_states(raw,t,opts,settings),t,cfg);h=ref.hdo_info(s,t)
+    dec=intents(s,t,h,cfg,mem);sd=dec['manual_sale'];hd=dec['house_nt']
+    cd=next((dec[k] for k in ('auto_grid','auto_fve','auto_nt') if dec[k].requested),None)
+    p=cfg['parameters']
+    # A new owner never takes an actuator while another owner has an open snapshot.
+    if sd.requested:
+        if not stopped(raw,t):return None,'Prodej čeká na fyzický STOP Zappi'
+        if not no_grid(raw,t):return None,'Prodej čeká na ukončení nabíjení baterie'
+        mem.setdefault('sale_started',t)
+        return sale.manual_sale(s,raw,t,cfg,mem,sd,existing)
+    manual=cfg['enabled']['manual_charge'] and p['charge_from']<=t<p['charge_to']
+    # Car gets priority over charging; no unverified simultaneous FAST and charging.
+    if cd:
+        if not no_grid(raw,t):
+            mem.pop('car_safe_since',None);mem.pop('car_safe_report',None)
+            return None,'Auto čeká na potvrzené vypnutí Grid / skutečný výkon baterie'
+        if not existing or existing.get('kind')!='car':
+            if not stopped(raw,t):
+                mem.pop('car_safe_since',None);mem.pop('car_safe_report',None)
+                return None,'Auto čeká na potvrzený STOP Zappi'
+            report=raw[n.BP]['reported']
+            if 'car_safe_since' not in mem or t-mem.get('last_safe_check',t)>30 or t<mem['car_safe_since']:
+                mem['car_safe_since']=t;mem['car_safe_report']=report
+            mem['last_safe_check']=t
+            if t-mem['car_safe_since']<30 or report<=mem['car_safe_report']:return None,'Čekám na 30 s nových fyzických měření před FAST'
+        owners=[cd.mode];vals=dict(cd.commands)
+        if hd.requested:owners.append(hd.mode);vals.update(hd.commands)
+        mem['previous_car']=cd.mode
+        end=(h['current_end']-60*p['auto_nt_stop']) if cd.mode=='auto_nt' else t+86400
+        if existing and existing.get('kind')=='car':end=min(end,existing['end'])
+        if hd.requested:end=min(end,h['current_end']-300)
+        return make('car',owners,vals,end,'car:'+cd.mode+(':'+hd.mode if hd.requested else '')),'Auto '+cd.mode
+    mem.pop('car_safe_since',None);mem.pop('car_safe_report',None);mem.pop('previous_car',None)
+    if hd.requested:
+        if not stopped(raw,t):return None,'Domácnost čeká na STOP Zappi mimo vlastnictví'
+        # Use the schedule boundary for a stable action ID; countdown may be rounded.
+        end=min(h['current_end'],next((w['end'] for w in h['windows'] if w['start']<=t<w['end']),h['current_end']))
+        return make('house',[hd.mode],hd.commands,end-300,'house:'+str(int(end//300))),'Domácnost NT'
+    if manual:
+        if not stopped(raw,t):return None,'Ruční nabití čeká na STOP Zappi'
+        return battery.manual_charge(s,raw,t,cfg)
+    if cfg['enabled']['battery_ai'] and plan.get('windows'):
+        if not stopped(raw,t):return None,'Baterie AI čeká na STOP Zappi'
+        a,why=action_for(plan,s,raw,t,settings)
+        if a:return make(a['mode'],['battery_ai'],a['values'],a['end'],'ai:'+a['key'],a['target'],a['kw']),why
+        return None,why
+    return None,'Čekám podle nastavení'
+
+async def tick(live):
+    """Only Live.send is allowed to perform a service call."""
+    from .live import CHARGING, EXPORT, equal, baseline, fresh
+    d=live.data;raw=live.raw();t=time.time();cfg=live.mode_config();opts=live.co.journal.options
+    if d.get('snapshot') and (d['mode']!='LIVE' or d['phase']=='restore'):
+        await live.restore(raw);return
+    if not ownership(raw,opts):
+        d['mode']='STOP';d['phase']='restore' if d.get('snapshot') else 'idle';live.status='KRITICKÉ: ztraceno výhradní vlastnictví';await live.persist();return
+    e=errors(raw,t,opts,cfg)
+    if e:
+        live.status='; '.join(e)
+        if d.get('snapshot'):d['mode']='STOP';d['phase']='restore';await live.persist()
+        return
+    mem=d.setdefault('native_memory',{});old=d.get('action') if d.get('snapshot') else None
+    action,why=desired(raw,t,opts,cfg,live.settings(),d.get('plan',{}),mem,old);live.status=why
+    audit={'owners':(action or {}).get('owners',[]),'kind':(action or {}).get('kind'),'reason':why,'key':(action or {}).get('key')}
+    if audit!=getattr(live,'_native_decision',None):
+        live._native_decision=audit;await live.event('native_decision',decision=audit,parameters=cfg['parameters'])
+    if old:
+        if not action or action['key']!=old['key'] or t>=old['end'] or action['end']+5<old['end'] or (old.get('kw') is not None and (action.get('kw') or 0)+.1<old['kw']):
+            soc=measured(raw,n.SOC,t)
+            if old['kind'] in ('charge','sell') and (t>=old['end'] or (soc is not None and old.get('target') is not None and (soc>=old['target'] if old['kind']=='charge' else soc<=old['target']+1))):
+                d.setdefault('done',[]).append(old['key'])
+            d['phase']='restore';await live.persist();return
+        if d['phase'] in ('prepare','enable') and t-d.get('started',t)>240:
+            d['mode']='STOP';d['phase']='restore';live.status='Příprava nepotvrzena';await live.persist();return
+        enable={k:v for k,v in old['values'].items() if k in CHARGING or k in (EXPORT,ZAPPI)};prepare={k:v for k,v in old['values'].items() if k not in enable}
+        if d['phase']=='prepare':
+            if await live.batch(raw,prepare):d['phase']='enable';await live.persist()
+        elif d['phase']=='enable':
+            if any(not equal(state(raw,k),v) for k,v in prepare.items()):d['mode']='STOP';d['phase']='restore';await live.persist();return
+            if await live.batch(raw,enable):d['phase']='run';d['flow_deadline']=t+300;await live.persist();await live.event('native_running',action=old)
+        elif d['phase']=='run':
+            if any(not control_ok(raw,k,v,t) or not equal(state(raw,k),v) for k,v in old['values'].items()):
+                d['mode']='STOP';d['phase']='restore';live.status='Nesoulad ovládání';await live.persist();return
+            if old['kind'] in ('charge','sell'):
+                bp=measured(raw,n.BP,t);grid=measured(raw,POWER['grid'],t)
+                flow=bp is not None and (bp<-100 if old['kind']=='charge' else bp>100 and grid is not None and grid<-100)
+                if flow:d['flow_deadline']=t+300
+                elif t>=d.get('flow_deadline',t):d['mode']='STOP';d['phase']='restore';live.status='Skutečný tok nepotvrzen';await live.persist()
+        return
+    if not action or action['key'] in d.get('done',[]):return
+    e=baseline(raw,t)
+    if e:live.status='; '.join(e);return
+    if any(not control_ok(raw,k,v,t) for k,v in action['values'].items()):live.status='Rozsah / volby zařízení nepodporují plán';return
+    if any(not control_ok(raw,k,state(raw,k),t) for k in action['values']):live.status='Chybí platná původní hodnota';return
+    # Reference 2.6.4 decides whether an AI battery start is appropriate, then the native gateway applies stricter controls.
+    if action.get('owners')==['battery_ai']:
+        from .live import own_states
+        reference_states=inject(own_states(raw,t,opts,live.settings()),t,cfg)
+        model=await live.hass.async_add_executor_job(live.co.journal.model)
+        reference=await live.hass.async_add_executor_job(ref.plan,{'states':reference_states,'now':t,'ai':copy.deepcopy(d.get('plan')), 'charge_model':model[0]},{})
+        if action['kind']=='charge' and reference.get('phase') not in ('prepare','adjust','charge'):
+            live.status='2.6.4: '+reference.get('status','Bez požadavku');return
+        if action['kind']=='sell' and reference.get('command')!='sale_start':
+            live.status='2.6.4: '+reference.get('status','Bez požadavku');return
+        await live.event('reference_decision',reference=reference)
+    d.update(snapshot={k:state(raw,k) for k in action['values']},action=action,phase='prepare',started=t)
+    await live.persist();await live.event('native_snapshot',snapshot=d['snapshot'],action=action)
+
+async def restore_values(live,raw,snap):
+    """Restore only the owned resources, STOP/disable before restoring dependent values."""
+    from .live import CHARGING, TIMES, POWERS, SOCS, TOU, GRID, WALL, equal, fresh
+    d=live.data;action=d.get('action') or {};kind=action.get('kind');t=time.time()
+    expected={'charge':set(CHARGING+TIMES+POWERS+SOCS+[TOU,GRID]),'sell':{LOW,EXPORT},'house':{LOW}}.get(kind)
+    if kind=='car':expected={ZAPPI,LOW} if LOW in action.get('values',{}) else {ZAPPI}
+    if not expected or set(snap)!=expected or set(action.get('values',{}))!=expected:raise ValueError('Neplatná záloha samostatného režimu')
+    if kind=='charge':
+        if any(snap[k]!='Disabled' for k in CHARGING):raise ValueError('Neplatná záloha Grid programů')
+        if not await live.restore_batch(raw,{k:'Disabled' for k in CHARGING}):
+            d.pop('native_disable_since',None);return False
+        # All six actual programs must have been reported again after disable.
+        if 'native_disable_since' not in d:
+            d['native_disable_since']=t;await live.persist();return False
+        if any(raw.get(k,{}).get('reported',0)<=d['native_disable_since'] for k in CHARGING):return False
+        vals={k:v for k,v in snap.items() if k not in CHARGING}
+    elif kind=='sell':
+        if not 0<=ref.number(snap[EXPORT],-1)<=20:raise ValueError('Neplatný původní export')
+        export=snap[EXPORT]
+        if action.get('owners')==['manual_sale'] and d['mode']=='LIVE' and not live.error:export=live.mode_config()['parameters']['sale_after']
+        if not 0<=ref.number(export,-1)<=20:raise ValueError('Neplatný bezpečný export po prodeji')
+        if not await live.restore_batch(raw,{EXPORT:export}):return False
+        vals={LOW:snap[LOW]}
+    elif kind=='car':
+        if snap[ZAPPI]!='Stopped':raise ValueError('Neplatný původní stav Zappi')
+        if not await live.restore_batch(raw,{ZAPPI:'Stopped'}):
+            d.pop('native_stop_since',None);return False
+        if not stopped(raw,t):
+            d.pop('native_stop_since',None);live.status='Čekám na fyzický STOP a pokles výkonu Zappi';return False
+        if 'native_stop_since' not in d:
+            d['native_stop_since']=t;await live.persist();return False
+        # The reference waits for physical/cloud STOP for 180 s. Old reports cannot count.
+        if t<d['native_stop_since'] or t-d['native_stop_since']<180 or any(raw.get(k,{}).get('reported',0)<=d['native_stop_since'] for k in (ZAPPI,WALL)):
+            live.status='Čekám na potvrzený STOP Zappi (180 s)';return False
+        vals={LOW:snap[LOW]} if LOW in snap else {}
+    else:vals=snap
+    return await live.restore_batch(raw,vals)

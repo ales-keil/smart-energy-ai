@@ -1,5 +1,8 @@
 # Doplnění 1.1.2
 
+> Dev.2: `automation_sim` v SQLite a exportu obsahuje záměry sedmi režimů, reference, návrh společné brány, bezpečnostní blokace a hypotetickou obnovu. `live_owners` identifikuje potvrzené vlastnictví; `native_decision`, `reference_decision`, `native_snapshot`, `native_running` doplňují trvalý LIVE žurnál. Diagnostika obsahuje úplnou zálohu ZIP (SQLite, model, logy, nastavení, retenční archivy) a obnovu pouze v bezpečném STOP. Podrobnosti a omezení viz DEV_1_2_0.md.
+
+
 Panel Diagnostika soustředí poslední měření, změny vstupů, upozornění a chybějící entity. Tlačítko **Vygenerovat diagnostická data / ZIP** volá autentizovaný administrátorský endpoint, který vytvoří stávající export. Nemění režim ani schválený plán a neposílá příkazy zařízení. Zobrazí cestu k souboru nebo chybu. Export je soukromý a neukládá se na GitHub. Stávající formát a postup archivace zachovány.
 
 # Diagnostika — Smart Energy AI 1.1.1

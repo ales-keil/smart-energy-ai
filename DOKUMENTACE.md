@@ -1,5 +1,8 @@
 # Dokumentace — Smart Energy AI 1.1.1
 
+> Dev.2: `automation_modes/` odděluje rozhodování režimů od dopravy povelů. `mode_coordinator.py` sdílí nastavení, arbitráž a SIM; `native_runtime.py` je společná stavová mašina LIVE. `Live.send` je jediná brána zápisu s žurnálem před povely. `data_backup.py` spravuje úplnou provozní zálohu a rollback. Nepoužívají se externí pomocníci v samostatném profilu. Viz DEV_1_2_0.md.
+
+
 ## Princip
 
 Integrace používá existující HA senzory. SIM počítá návrh plánu a sleduje skutečné toky; neřídí zařízení. LIVE je opt-in experimentální řadič pouze baterie Deye. Po restartu se LIVE automaticky neobnovuje, nedokončené zápisy se rekonstruují ze žurnálu.

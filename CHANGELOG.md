@@ -1,5 +1,13 @@
 # Historie verzí – Smart Energy AI
 
+## 1.2.0-dev.2 — 2026-12-07 (vývojová větev; nevydáno)
+
+- Samostatné režimové moduly a společná brána vlastnictví, bezpečnosti, zápisu a obnovy. Sedm vlastních režimů, SIM všech režimů, experimentální samostatný LIVE se schválením. Rozhodovací modul 2.6.4 je podmínkou startu AI v LIVE.
+- Vlastní přepínače, stavové senzory, čísla, datum/čas, STOP povely a ovládání ve čtyřech desktopových panelech; přepínače parametrů bez pomocníků.
+- Úplná ZIP záloha provozní SQLite, modelu, logů, retenčních archivů a nastavení; ověřené kontrolní součty, pre-restore záloha a rollback. Žádné obnovení historického fyzického povelu. Stejné mapování HA je podmínka obnovy.
+- Diagnostika rozhodnutí reference a samostatné brány, vlastníků, důvodů a návrhů obnovy; žádné fiktivní fyzické potvrzení v SIM. Ruční nabíjení oceňováno podle ověřeného NT/VT.
+- 74 prošlo / 36 přeskočeno; skutečný HA a fyzické zařízení neověřeny. Konzervativní serializace místo souběhu 3 kW, bez úplné shody adaptivního plánu a přechodových stavů 2.6.4. Podrobnosti [DEV_1_2_0.md](DEV_1_2_0.md).
+
 ## 1.2.0-dev.1 — 2026-12-07 (pracovní větev; nevydáno)
 
 - Ruční HDO, validace intervalů a DST, detekce a filtrování entit.
