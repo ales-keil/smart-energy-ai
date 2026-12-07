@@ -26,7 +26,7 @@ def evaluate(s,t,h,cfg,mem,plan,model,blocked):
 def manual_charge(s,raw,t,cfg):
     from ..live import CHARGING, POWERS, SOCS, TOU, GRID, prog
     p=cfg['parameters'];b=charge.read(s,t)
-    if not b['fresh'] or b['bms_kw'] is None:return None,'Chybí BMS'
+    if not b['fresh'] or b['bms_kw'] is None or not within(b['soc'],0,100) or not within(b['bms_max_a'],0,2000):return None,'Chybí ověřený BMS limit / SOC'
     target=min(99,p['charge_target']);power=min(p['charge_kw'],b['bms_kw'])
     if target<=b['soc'] or power<.1:return None,'Cíl dosažen / BMS nepovoluje výkon'
     if target<ref.number(state(raw,LOW),100):return None,'Cíl je pod Low SOC'

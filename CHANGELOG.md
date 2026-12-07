@@ -1,12 +1,19 @@
 # Historie verzí – Smart Energy AI
 
+## 1.2.7 — 2026-12-07 (blok 08/11, vývojová verze)
+
+- Obousměrný přechod auto ↔ baterie přes bezpečnou obnovu a novou transakci; potvrzení všech šesti výkonových registrů před Grid, měřený DC limit nejvýše 3 kW a nižší schválený/BMS limit, 30 s souvislého potvrzení a nový report před FAST. Při souběhu se nejprve vypíná Grid; pak se čeká na potvrzený STOP. Bez garance okamžitého hardwarového/AC limitu.
+- Domácnost NT: nejbližší potvrzený konec okna minus 5 min. Převzetí původního snapshotu Low SOC mezi domácností a autem bez mezilehlého obnovení při pokračující ochraně, s atomickým uložením. Výhradní prodej má přednost.
+- Ruční prodej: aktuální čtvrthodina pro cenovou podmínku, ukončovací západka a reset při změně povolení, zachování bezpečného exportního rozsahu; ruční nabíjení vyžaduje ověřený BMS max limit a SOC.
+- Regrese obou směrů souběhu, hranice 3000 W, mezera v pozorování, předání domácnosti a ukončení prodeje. CI bloku 08 čeká, reálné HA a HW stále neověřeny.
+
 ## 1.2.6 — 2026-12-07 (blok 07/11, vývojová verze)
 
 - Auto NT: nejbližší potvrzený konec okna, předstih STOP, omezení restartu podle skutečně zbývajícího NT; odpojení pro reset hystereze musí mít nový report.
 - Auto FVE: zachováno řízení FAST podle SOC rezervy; startovací hystereze platí až do skutečného FAST. Plné auto a ukončené nabíjení nejsou nový požadavek startu.
 - Nový FAST v NT/FVE/Grid: čerstvé fyzické měření, stejný režim a nepřerušené potvrzení bezpečné přípravy. Skutečný tok je zvlášť potvrzen novým měřením výkonu. Po 300 s bez toku STOP a bezpečná obnova, bez automatického LIVE.
 - Obnova: 180 s průběžně ověřovaného STOP a výkonu do 100 W; nové známé reporty konektoru, režimu a výkonu. Neznámý stav či mezera pozorování resetuje časovač; původní Low SOC se neobnovuje před potvrzením. Doplněny diagnostické události a regresní testy.
-- CI bloku 07 čeká. Reálné zařízení a Marketplace zatím neověřeny; souběhy Deye a domácnost jsou blok 08.
+- CI 47932523244 úspěšné (181 testů, 145 prošlo, 36 přeskočeno). Reálné zařízení a Marketplace zatím neověřeny; souběhy Deye a domácnost jsou blok 08.
 
 ## 1.2.5 — 2026-12-07 (blok 06/11, vývojová verze)
 

@@ -4,8 +4,9 @@ from pathlib import Path
 from unittest.mock import patch
 import test_native_120 as fixtures
 from test_live_110 import epoch,make_plan
-from energie_ai_sim.live import Live,DEFAULT,n,POWERS,CHARGING,LOW,ZAPPI,PLUG,state
-from energie_ai_sim.native_runtime import overlap_safe
+from energie_ai_sim.live import Live,DEFAULT,n,POWERS,CHARGING,LOW,ZAPPI,PLUG,WALL,EXPORT,PRICE,state
+from energie_ai_sim.native_runtime import overlap_safe,overlap_start_safe,house_action
+from energie_ai_sim.automation_modes import sale
 from energie_ai_sim.device_profile import aliases
 from energie_ai_sim.journal import Journal,pack,unpack
 from energie_ai_sim.monitoring import put,get
@@ -54,7 +55,100 @@ class Overlap(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await self.l.notify_phone('Test','Test'));self.assertEqual(calls[0][:2],('notify','mobile_app_test'))
         self.co.journal.options['notify_service']='switch.turn_on';self.assertFalse(await self.l.notify_phone('Test','Test'));self.assertEqual(len(calls),1)
 
+
+    async def test_exact_cap_and_observation_gap(self):
+        await self.prepare()
+        raw=self.l.raw();action=self.l.data['action'];mem=self.l.data['native_memory']
+        raw[n.BP]['state']='-3001'
+        self.assertFalse(overlap_safe(raw,self.co.t,action))
+        raw[n.BP]['state']='-2900'
+        self.assertFalse(overlap_start_safe(raw,self.co.t+31,action,mem))
+
+class Handoffs(unittest.IsolatedAsyncioTestCase):
+    asyncSetUp=fixtures.Native.asyncSetUp
+    setmode=fixtures.Native.setmode
+    arm=fixtures.Native.arm
+    tick=fixtures.Native.tick
+    until=fixtures.Native.until
+    stop=fixtures.Native.stop
+
+    def physical(self):
+        # Explicit test double for device physics; no production writes here.
+        grid=any(state(self.co.s,k)=='Grid' for k in CHARGING)
+        fast=state(self.co.s,ZAPPI)=='Fast'
+        power=min(float(state(self.co.s,k)) for k in POWERS)
+        self.co.s[n.BP]['state']=str(-min(4500,power*.95) if grid else 0)
+        self.co.s[WALL]['state']='3000' if fast else '0'
+        self.co.s[PLUG]['state']='Charging' if fast else 'EV Connected'
+        if grid and fast:self.assertLessEqual(power,3000)
+
+    def battery_setup(self):
+        self.co.s[n.SOC]['attributes']['BMS Charging Current']=100
+        self.co.s[n.SOC]['attributes']['BMS Max Charging Current']=100
+        self.co.s[PLUG]['state']='EV Connected'
+        return dict(charge_from=self.co.t-60,charge_to=self.co.t+3600,charge_target=80,charge_kw=10)
+
+    async def wait_kind(self,kind,limit=250):
+        for _ in range(limit):
+            await self.tick();self.physical()
+            if self.l.data['phase']=='run' and self.l.data['action']['kind']==kind:return
+        self.fail(self.l.status+' '+str(self.l.data['phase']))
+
+    async def test_battery_first_then_car(self):
+        self.setmode('manual_charge',**self.battery_setup());await self.arm();await self.wait_kind('charge')
+        self.assertGreater(abs(float(state(self.co.s,n.BP))),3000)
+        await self.l.command({'command':'set_mode_enabled','key':'auto_grid','value':True})
+        await self.wait_kind('charge_car')
+        self.assertTrue(all(float(state(self.co.s,k))<=3000 for k in POWERS))
+        self.assertEqual(self.l.data['snapshot'][LOW],'25')
+        self.assertEqual(state(self.co.s,ZAPPI),'Fast')
+
+    async def test_car_first_then_battery(self):
+        self.setmode('auto_grid',**self.battery_setup());await self.arm();await self.wait_kind('car')
+        self.assertEqual(state(self.co.s,ZAPPI),'Fast')
+        await self.l.command({'command':'set_mode_enabled','key':'manual_charge','value':True})
+        before=len(self.co.hass.services.calls)
+        await self.wait_kind('charge_car')
+        calls=self.co.hass.services.calls[before:]
+        stop_at=next(i for i,(e,v,t) in enumerate(calls) if e==ZAPPI and v=='Stopped')
+        grid_at=next(i for i,(e,v,t) in enumerate(calls) if e in CHARGING and v=='Grid')
+        fast_at=next(i for i,(e,v,t) in enumerate(calls) if e==ZAPPI and v=='Fast')
+        self.assertLess(stop_at,grid_at);self.assertLess(grid_at,fast_at)
+        self.assertEqual(float(self.l.data['snapshot'][LOW]),25.0)
+
+    async def test_house_to_car_and_back_keeps_original_snapshot(self):
+        self.setmode('house_nt');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.wait_kind('house')
+        self.assertEqual(float(state(self.co.s,LOW)),99)
+        await self.l.command({'command':'set_mode_enabled','key':'auto_grid','value':True})
+        await self.wait_kind('car')
+        self.assertEqual(self.l.data['snapshot'][LOW],'25')
+        await self.l.command({'command':'stop_car_modes'})
+        await self.wait_kind('house')
+        self.assertEqual(self.l.data['snapshot'],{LOW:'25'})
+        self.assertFalse(any(e==LOW and float(v)==25 for e,v,t in self.co.hass.services.calls))
+        await self.stop();self.assertEqual(float(state(self.co.s,LOW)),25)
+
+    async def test_sale_price_stop_restores_configured_export_and_latches(self):
+        self.setmode('manual_sale',sale_price_limit=True,sale_min_price=5000,sale_after=10)
+        await self.arm();await self.wait_kind('sell')
+        self.co.s[PRICE]['state']='4000'
+        await self.until('idle')
+        self.assertEqual(float(state(self.co.s,EXPORT)),10)
+        self.assertEqual(float(state(self.co.s,LOW)),25)
+        self.assertTrue(self.l.data['native_memory']['sale_done'])
+        self.co.s[PRICE]['state']='6000';await self.tick(3)
+        self.assertEqual(self.l.data['phase'],'idle')
+        await self.l.command({'command':'set_mode_enabled','key':'manual_sale','value':False})
+        await self.l.command({'command':'set_mode_enabled','key':'manual_sale','value':True})
+        self.assertNotIn('sale_done',self.l.data['native_memory'])
+
+
 class Data(unittest.TestCase):
+    def test_house_cutoff_uses_earliest_confirmed_nt_end(self):
+        t=epoch(2);h=dict(valid=True,conflict=False,live_fresh=True,nt=True,remaining=10,current_end=t+600,windows=[{'start':t,'end':t+360}])
+        self.assertEqual(house_action(h,t)['end'],t+60)
+        h['windows'][0]['end']=t+300;self.assertIsNone(house_action(h,t))
+
     def test_map_aliases_reject_duplicate_and_wrong_domain(self):
         self.assertEqual(aliases({'device_registers':{LOW:'number.other_low'}})[LOW],'number.other_low')
         for value in (ZAPPI,POWERS[0]):
