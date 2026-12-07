@@ -4,18 +4,41 @@ No device transport in this module.
 """
 import copy, datetime as dt, time
 from .engine import energy_adaptive as adapt, energy_plan_policy as policy, energy_preferences as pref, controller264 as ref
-from .compare import inputs, n, digest, state, measured
+from .compare import inputs, n, digest, state, measured, POWER
 from .monitoring import validity
 from .mode_coordinator import inject
+
+
+def input_snapshot(s,t,h,prices,b,horizon):
+    return {'at':t,'prices':{k:v for k,v in prices.items() if int(t//900)*900<=dt.datetime.fromisoformat(k).timestamp()<horizon},
+            'soc':measured(s,n.SOC,t),'house':measured(s,POWER['house'],t),'pv':measured(s,POWER['pv'],t),
+            'bms':b['bms_kw'],'nt':state(s,n.NT),'ends':[w['end'] for w in h.get('windows',[]) if t<w['end']<=horizon]}
+
+
+def input_changes(previous,current,t,settings):
+    if not previous:return []
+    reasons=[]
+    previous_prices={k:v for k,v in previous.get('prices',{}).items() if dt.datetime.fromisoformat(k).timestamp()>=int(t//900)*900}
+    if previous_prices!=current['prices']:reasons.append('ceny')
+    if previous.get('nt')!=current['nt'] or [x for x in previous.get('ends',[]) if x>t]!=current['ends']:reasons.append('HDO')
+    for key,threshold,label in [('soc',settings['odchylka_soc'],'SOC'),('house',500,'spotřeba'),('pv',500,'FVE'),('bms',.5,'BMS')]:
+        a,b=previous.get(key),current.get(key)
+        if a is not None and b is not None and abs(a-b)>=threshold:reasons.append(label)
+        elif (a is None)!=(b is None):reasons.append(label)
+    return reasons
 
 
 def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase):
     from .live import own_states,trusted_prices,valid_plan
     s=inject(own_states(raw,t,opts,settings),t,cfg)
     h=ref.hdo_info(s,t);prices=trusted_prices(s,t)
-    _,_,_,_,errors=inputs(s,t)
-    if errors or validity(s,t,h,prices) or adapt.hdo_block(s,h):return None,'Neplatné vstupy adaptivního plánu'
+    b,_,_,_,errors=inputs(s,t)
+    if errors or validity(s,t,h,prices) or adapt.hdo_block(s,h) or dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat() not in prices:return None,'Neplatné vstupy adaptivního plánu'
     if not old.get('windows'):return None,'Bez schváleného plánu'
+    horizon=old.get('horizon_end',0)
+    if horizon<=t:return None,'Schválený horizont skončil; vyžaduje nové schválení'
+    signature=input_snapshot(s,t,h,prices,b,horizon)
+    ctx.setdefault('input_baseline',signature)
     ctx.setdefault('ai_cache',{})['plan']=old
     is_charge=active_action and active_action.get('kind') in ('charge','charge_car') and 'battery_ai' in active_action.get('owners',[])
     ctx['phase']='charge' if is_charge and phase=='run' else 'idle' if not active_action else 'busy'
@@ -23,6 +46,16 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase):
     if is_charge:ctx['timer_window']=[t,active_action['end']]
     else:ctx.pop('timer_window',None)
     reason=adapt.observe(ctx,s,t,'tick',h)
+    manual=ctx.get('manual_request')
+    if manual is not None and not 0<=t-manual<=3600:
+        ctx.pop('manual_request',None);ctx['manual_result']='Požadavek vypršel';manual=None
+    changes=input_changes(ctx.get('input_baseline'),signature,t,settings)
+    if not active_action and phase=='idle':
+        if manual is not None and t-ctx.get('last_manual_attempt',-1e20)>=30:
+            ctx['last_manual_attempt']=t;reason='manual'
+        elif settings.get('prepocet_vstupy',True) and changes and t-ctx.get('last_inputs_attempt',-1e20)>=60*settings['prepocet_interval']:
+            ctx['last_inputs_attempt']=t;reason=reason or 'inputs'
+    elif manual is not None and not reason:return None,'Ruční přepočet čeká na ukončení aktivní transakce'
     # Detect actual SOC deviation once at a completed, measured boundary.
     a=ctx.setdefault('adaptive',{});notice=ctx.setdefault('soc_notice',{});soc=measured(s,n.SOC,t)
     if not active_action and soc is not None:
@@ -38,7 +71,7 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase):
                         reason=reason or 'soc_deviation'
                 elif notice.pop('deviation_active',False):notice['return_at']=t
     cache=ctx.get('cache',{'version':25,'plan':old});cache=dict(cache,plan=old)
-    if not active_action and settings['auto_doplnit'] and t-ctx.get('last_extend_attempt',-1e20)>=300:
+    if reason!='manual' and not active_action and settings['auto_doplnit'] and t-ctx.get('last_extend_attempt',-1e20)>=300:
         ctx['last_extend_attempt']=t
         def extend(p):
             planning=dict(s,__compute_deadline__=time.monotonic()+8)
@@ -48,7 +81,7 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase):
         ctx['cache']=cache
         if selection=='extended' and valid_plan(cache['plan'],t):return cache['plan'],'Doplněn další den'
     current=policy.active(old,t)
-    if not active_action and settings['auto_doplnit'] and current.get('conditional') and t-ctx.get('last_conditional_attempt',-1e20)>=300:
+    if reason!='manual' and not active_action and settings['auto_doplnit'] and current.get('conditional') and t-ctx.get('last_conditional_attempt',-1e20)>=300:
         ctx['last_conditional_attempt']=t
         planning=dict(s,__compute_deadline__=time.monotonic()+8)
         q=policy.commercial_plan(planning,h,prices,model,t)
@@ -78,6 +111,9 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase):
             if last_success is None:a.pop('last_success',None)
             else:a['last_success']=last_success
             return None,'Změna by porušila souvislost aktivního plánu'
+    ctx['input_baseline']=signature
+    if reason=='manual':ctx.pop('manual_request',None);ctx['manual_result']='Přepočet přijat'
+    if reason=='inputs':return q,'Přepočet po změně: '+', '.join(changes)
     return q,a.get('status','Přepočteno')
 
 async def update(live,raw,t):
@@ -86,7 +122,7 @@ async def update(live,raw,t):
     old=d.get('plan',{});prior_context=copy.deepcopy(d.get('adaptive_runtime',{}));ctx=copy.deepcopy(prior_context)
     # Keep regular 5s device checks cheap. Track charge start/end each cycle;
     # expensive calculation only when policy determines a replan is due.
-    enabled=settings['prepocet_behem'] or settings['prepocet_po'] or settings['auto_doplnit'] or settings['odchylka_rezim']!=pref.NOTIFY or settings['notify_odchylka'] or settings['notify_navrat']
+    enabled=ctx.get('manual_request') is not None or settings.get('prepocet_vstupy',True) or settings['prepocet_behem'] or settings['prepocet_po'] or settings['auto_doplnit'] or settings['odchylka_rezim']!=pref.NOTIFY or settings['notify_odchylka'] or settings['notify_navrat']
     if not enabled:return
     if t-ctx.get('last_check',-1e20)<30:return
     ctx['last_check']=t
@@ -107,9 +143,12 @@ async def update(live,raw,t):
         b_after,h_after,_,_,input_errors=inputs(after,now)
         b_before=inputs(before,t)[0]
         old_soc=measured(before,n.SOC,t);new_soc=measured(after,n.SOC,now)
-        if (errors(current,now,opts,cfg) or input_errors or validity(after,now,h_after,trusted_prices(after,now)) or b_before['bms_kw']!=b_after['bms_kw'] or not valid_plan(q,now) or trusted_prices(before,t)!=trusted_prices(after,now) or state(before,n.NT)!=state(after,n.NT) or old_soc is None or new_soc is None or abs(old_soc-new_soc)>1 or int(t//900)!=int(now//900)):
+        if (live.health_errors() or getattr(live.co,'configuration_pending',False) or errors(current,now,opts,cfg) or input_errors or validity(after,now,h_after,trusted_prices(after,now)) or b_before['bms_kw']!=b_after['bms_kw'] or not valid_plan(q,now) or trusted_prices(before,t)!=trusted_prices(after,now) or state(before,n.NT)!=state(after,n.NT) or old_soc is None or new_soc is None or abs(old_soc-new_soc)>1 or int(t//900)!=int(now//900) or any((x is None)!=(y is None) or x is not None and y is not None and abs(x-y)>500 for x,y in [(measured(before,POWER[k],t),measured(after,POWER[k],now)) for k in ('house','pv')])):
             q=None;d['adaptive_status']='Podmínky se změnily; zachován původní plán'
             # Keep the after-charge trigger retryable when adoption was rejected.
+            for key in ('input_baseline','manual_request','manual_result'):
+                if key in prior_context:ctx[key]=prior_context[key]
+                else:ctx.pop(key,None)
             prior=prior_context.get('adaptive',{})
             a=ctx.setdefault('adaptive',{})
             if 'pending_after' in prior:a['pending_after']=prior['pending_after']
@@ -117,8 +156,11 @@ async def update(live,raw,t):
             if 'last_success' in prior:a['last_success']=prior['last_success']
             else:a.pop('last_success',None)
     if q:
-        previous=d['plan_id'];d['plan']=q;d['plan_id']=digest([q,settings,cfg]);d['done']=[k for k in d.get('done',[]) if isinstance(k,str)]
-        await live.persist();await live.event('adaptive_plan',previous_plan_id=previous,plan=q,reason=why)
+        previous=d['plan_id'];previous_done=copy.deepcopy(d.get('done',[]));d['plan']=q;d['plan_id']=digest([q,settings,cfg]);d['done']=[k for k in d.get('done',[]) if isinstance(k,str)]
+        try:await live.persist()
+        except Exception:
+            d.update(plan=old,plan_id=previous,done=previous_done,adaptive_runtime=prior_context,adaptive_status='Nový plán nelze uložit; původní plán zachován');raise
+        await live.event('adaptive_plan',previous_plan_id=previous,plan=q,reason=why)
         if settings['notify_plan']:
             # Match reference: notify during charge only for changed sale windows, at most every 15 min.
             during=q.get('adaptive_reason')=='during'

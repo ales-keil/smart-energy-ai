@@ -34,7 +34,7 @@ EXTRA=set(CONTROLS+['sensor.el999hb_state_of_charge']+[SOLAR,LOCK,MARK,STOP,OWNE
 # Only whitelisted local settings are imported, never old enables/journals or secrets.
 NUM={'kapacita':(50,1,1000),'nabijeni_kw':(12,.1,15),'prodej_kw':(4.6,.1,15),'min_soc':(20,20,95),'nakup_cena':(3.5,0,50),'ucinnost_cyklu':(85,50,100),'min_cena':(7,0,100),'spotreba_kw':(.7,0,30),'dum_rezerva_soc':(10,0,70),'hystereze_prodeje':(5,1,70),'pred_koncem_nt':(5,2,60),'nocni_cil_soc':(95,0,99),'nocni_rezerva_min':(30,0,120),'min_vysledek_kc':(10,0,10000),'ucinnost':(90,50,100),'prepocet_interval':(15,5,60),'cena_vt':(6,0,50),'odchylka_soc':(5,1,50),'auto_doplnit_minuta':(870,0,1439)}
 SELECT={'ekonomika':list(policy.MODES),'vykon_rezim':['Dosavadní nastavení','Nastavený výkon','Aktuální BMS','Adaptivní BMS a historie'],'strategie_nabijeni':['Dosavadní nastavení','Pouze pro plánovaný prodej','Maximální využití NT','Adaptivní podle cen a domu','Maximalizace následného prodeje'],'strategie_prodeje':['Dosavadní nastavení','Souvislý prodej','Cenové špičky','Kombinace podle cen','AI preference'],'rezerva_rezim':['Dosavadní nastavení','Pevná rezerva','Dynamická podle spotřeby','Pevná + dynamická'],'spotreba_rezim':['Dosavadní nastavení','Pevná spotřeba','Historie','Historie + aktuální trend'],'odchylka_rezim':[pref.NOTIFY,pref.REPLAN,pref.MAJOR],'logovani':['DEBUG','NORMAL'],'export_obdobi':['7 dní','24 hodin','30 dní','Vše']}
-BOOL={'rezerva_dum':True,'bms_plan':True,'nt_do99':True,'nocni_dve_faze':True,'tyden95':False,'test_nabijeni':False,'prepocet_behem':False,'prepocet_po':False,'auto_doplnit':False,'notify_plan':False,'notify_odchylka':False,'notify_navrat':False}
+BOOL={'rezerva_dum':True,'bms_plan':True,'nt_do99':True,'nocni_dve_faze':True,'tyden95':False,'test_nabijeni':False,'prepocet_behem':False,'prepocet_po':False,'prepocet_vstupy':True,'auto_doplnit':False,'notify_plan':False,'notify_odchylka':False,'notify_navrat':False,'notify_sale_end':True}
 DEFAULT={**{k:v[0] for k,v in NUM.items()},**{k:(policy.OPT if k=='ekonomika' else v[0]) for k,v in SELECT.items()},**BOOL}
 DEFAULT['export_obdobi']='Vše'
 
@@ -252,7 +252,7 @@ class Live:
   if (self.data.get('snapshot') or self.data['mode']=='LIVE') and (saved is None and any(k!=v for k,v in actual.items()) or saved is not None and actual!=saved):return False
   return native.ownership(raw,self.co.journal.options)
  def valid_control(self,raw,e,v,t):return native.control_ok(raw,e,v,t) if self.data.get('native') else control_ok(raw,e,v,t)
- def public(self):return dict(car_flow_confirmed=bool(self.data.get('car_flow_confirmed')),configuration_pending=getattr(self.co,'configuration_pending',False),corrupt=self.corrupt,command_pending=bool(self.pending),adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.data['mode'],phase=self.data['phase'],status=self.status,error=self.error,settings=self.settings(),preview=self.preview,plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot')),legacy_locked=interlock(self.raw()),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL})
+ def public(self):return dict(replan_pending=self.data['mode']=='LIVE' and self.data.get('adaptive_runtime',{}).get('manual_request') is not None,replan_result=self.data.get('adaptive_runtime',{}).get('manual_result'),car_flow_confirmed=bool(self.data.get('car_flow_confirmed')),configuration_pending=getattr(self.co,'configuration_pending',False),corrupt=self.corrupt,command_pending=bool(self.pending),adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.data['mode'],phase=self.data['phase'],status=self.status,error=self.error,settings=self.settings(),preview=self.preview,plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot')),legacy_locked=interlock(self.raw()),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL})
  async def start(self):
   if not self.error:
    try:await self.persist()
@@ -355,6 +355,7 @@ class Live:
     if cmd=='stop_all_modes':
      cfg=self.mode_config();cfg['enabled']={k:False for k in cfg['enabled']};self.data['mode_config']=cfg
     self.generation+=1;self.preview=None
+    self.data.get('adaptive_runtime',{}).pop('manual_request',None)
     self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle';self.status='STOP – obnova' if self.data.get('snapshot') else 'STOP – bez zápisu';await self.persist();await self.event('stop')
    elif cmd=='ack_error':
     if self.corrupt or self.data.get('snapshot') or self.data['mode']=='LIVE':raise ValueError('Nejdříve ověřte a dokončete obnovu')
@@ -365,6 +366,16 @@ class Live:
    elif cmd=='sim':
     if self.error or self.data.get('snapshot'):raise ValueError('Nejdřív dokončete obnovu a vyřešte chybu')
     self.data['mode']='SIM';self.status='Simulace – bez zápisu';await self.persist()
+   elif cmd=='live_recalculate':
+    if self.data['mode']!='LIVE' or not self.data.get('native') or not self.mode_config()['enabled']['battery_ai'] or self.corrupt or self.error or self.health_errors() or getattr(self.co,'configuration_pending',False):raise ValueError('Ruční přepočet vyžaduje schválený samostatný LIVE s povolenou baterií AI')
+    if not valid_plan(self.data.get('plan',{}),time.time()):raise ValueError('Neplatný horizont; vyžaduje nové schválení')
+    ctx=self.data.setdefault('adaptive_runtime',{});previous=copy.deepcopy(ctx)
+    if ctx.get('manual_request') is None:
+     ctx['manual_request']=time.time();ctx['manual_result']='Požadavek přijat';ctx.pop('last_manual_attempt',None);ctx.pop('last_check',None)
+     try:await self.persist()
+     except Exception:self.data['adaptive_runtime']=previous;raise
+     await self.event('live_recalculate_requested',deferred=bool(self.data.get('snapshot')))
+    self.data['adaptive_status']='Ruční přepočet čeká na bezpečný okamžik'
    elif cmd=='diagnostic_settings':
     values=body.get('settings')
     if not isinstance(values,dict) or set(values)-{'logovani','export_obdobi'}:raise ValueError('Neplatné nastavení diagnostiky')
@@ -418,6 +429,7 @@ class Live:
      mem=self.data.setdefault('native_memory',{});mem.pop('sale_started',None);mem.pop('sale_done',None)
     try:await self.persist()
     except Exception:self.data['mode_config']=before;self.data['native_memory']=previous_memory;raise
+    if not cfg['enabled']['battery_ai'] and self.data.get('adaptive_runtime',{}).pop('manual_request',None) is not None:await self.persist()
     self.co.journal.mode_config=cfg;self.co.journal.force=True
     self.generation+=1;self.preview=None;await self.event('mode_settings',settings=cfg)
    elif cmd in ('data_backup','data_restore'):
@@ -617,6 +629,9 @@ class Live:
    self.status='KRITICKÉ: hodnoty obnoveny, nelze uložit potvrzení'
    return
   self.status='Obnova potvrzena';await self.event('restored')
+  action=previous.get('action') or {}
+  if action.get('kind')=='sell' and 'manual_sale' in action.get('owners',[]) and self.settings()['notify_sale_end']:
+   await self.notify_phone('Ruční prodej ukončen','Obnova Deye potvrzena. '+str((self.data.get('last_sale_end') or {}).get('reason','')))
  async def tick(self):
   if self.data['mode']=='LIVE' and self.health_errors():
    self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle'

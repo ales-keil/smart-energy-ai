@@ -183,7 +183,7 @@ def apply(cache,s,hdo,prices,model,now,db,reason,compute):
  if not strict_carry(q,old,s,now):return skip('Přísná ekonomika: nelze potvrdit přínos včetně předchozího nákupu; plán zachován')
  q['elapsed_plan']=past_windows(old,now)
  q['adaptive_at']=now;q['adaptive_reason']=reason
- a['last_success']=now;a['status']={'during':'Přepočteno během nabíjení','after':'Přepočteno po nabíjení','soc_deviation':'Přepočteno po odchylce SOC'}.get(reason,'Přepočteno')
+ a['last_success']=now;a['status']={'during':'Přepočteno během nabíjení','after':'Přepočteno po nabíjení','soc_deviation':'Přepočteno po odchylce SOC','manual':'Ruční přepočet LIVE dokončen','inputs':'Přepočteno po změně vstupů'}.get(reason,'Přepočteno')
  if reason=='after':a.pop('pending_after',None)
  return dict(cache,plan=q,slot=int(now//900),soc=policy.num(policy.state(s,SOC),0)),True
 
