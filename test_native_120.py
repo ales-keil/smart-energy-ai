@@ -117,3 +117,29 @@ class Sim(unittest.TestCase):
   s,_=fixtures(epoch(2));s[CAR]={'state':'30','reported':epoch(2),'attributes':{}};s[PLUG]['state']='EV Connected';cfg=copy.deepcopy(MODES);cfg=change(cfg,'enabled','auto_nt',True);cfg=change(cfg,'enabled','house_nt',True);cfg['enabled']['battery_ai']=False;c=Coordinator();r=c.evaluate(s,epoch(2),cfg,{}, {},'SIM');self.assertEqual(len(r['decisions']),7);self.assertIn('auto_nt',r['selected']);self.assertIn('house_nt',r['selected']);self.assertTrue(r['commands']);self.assertFalse(c.evaluate(s,epoch(2),cfg,{}, {},'STOP')['commands'])
  def test_conflict_and_no_fake_confirmation(self):
   t=epoch(2);s,_=fixtures(t);s[CAR]={'state':'30','reported':t,'attributes':{}};s[PLUG]['state']='EV Connected';s[CHARGING[2]]['state']='Grid';s[n.BP]['state']='-4000';cfg=change(MODES,'enabled','auto_nt',True);r=Coordinator().evaluate(s,t,cfg,{}, {},'SIM');self.assertNotIn('auto_nt',r['selected']);self.assertFalse(any(c['entity']==ZAPPI and c['value']=='Fast' for c in r['commands']))
+
+
+class PartialSettings(unittest.IsolatedAsyncioTestCase):
+ async def test_partial_api_preserves_other_parameters(self):
+  from test_live_110 import FakeCo,epoch
+  from energie_ai_sim.live import Live,DEFAULT
+  from energie_ai_sim.mode_coordinator import DEFAULT as MODES
+  with tempfile.TemporaryDirectory() as d:
+   co=FakeCo(d,epoch(2));co.journal.options['paired']=False
+   l=Live(co,co.journal.folder)
+   await l.command({'command':'settings','settings':{'kapacita':77,'nabijeni_kw':4}})
+   await l.command({'command':'settings','settings':{'min_soc':32}})
+   self.assertEqual(l.settings()['kapacita'],77);self.assertEqual(l.settings()['nabijeni_kw'],4)
+   self.assertEqual(l.settings()['min_soc'],32)
+   await l.command({'command':'mode_settings','parameters':{'auto_nt_target':88,'sale_power':2000}})
+   await l.command({'command':'mode_settings','parameters':{'auto_grid_target':91}})
+   self.assertEqual(l.mode_config()['parameters']['auto_nt_target'],88)
+   self.assertEqual(l.mode_config()['parameters']['sale_power'],2000)
+   self.assertEqual(l.mode_config()['parameters']['auto_grid_target'],91)
+   loaded=Live(co,co.journal.folder)
+   self.assertEqual(loaded.settings(),l.settings());self.assertEqual(loaded.mode_config(),l.mode_config())
+   with self.assertRaises(ValueError):await l.command({'command':'settings','settings':{'min_soc':101}})
+   self.assertEqual(l.settings()['min_soc'],32)
+   co.configuration_pending=True
+   with self.assertRaises(ValueError):await l.command({'command':'preview'})
+   self.assertFalse(co.hass.services.calls)

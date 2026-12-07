@@ -84,6 +84,68 @@ def candidates(key,states,preferred=None):
     return sorted(found,key=lambda e:(e!=preferred,e))
 
 
+def source_domains(key):
+    """Match the selector domain to the same contract used for validation."""
+    if key in ('nt','stop'):return ['binary_sensor','input_boolean']
+    if key in ('amps','maxamps','cartarget'):return ['sensor','number','input_number']
+    if key=='expiry':return ['sensor','input_datetime']
+    return ['sensor']
+
+
+def selectable(key,entity_id,attrs,state=None):
+    """Manual choices may have generic names; automatic suggestions stay conservative.
+    BMS current limits, prices and HDO retain their stricter semantic contracts.
+    """
+    if entity_id.partition('.')[0] not in source_domains(key):return False
+    if key in ('soc','carsoc','volts'):
+        unit=attrs.get('unit_of_measurement')
+        if unit!=('V' if key=='volts' else '%'):return False
+        dc=attrs.get('device_class')
+        if dc not in (None,'voltage' if key=='volts' else 'battery'):return False
+        name=(entity_id+' '+str(attrs.get('friendly_name',''))).lower()
+        if key=='volts' and any(x in name for x in ('grid','phase','mains','ac_voltage')):return False
+        if key!='volts' and any(x in name for x in ('humidity','moisture','target','cilove','cílové')):return False
+        if state not in (None,'unknown','unavailable'):
+            try:value=float(state)
+            except (TypeError,ValueError):return False
+            if not math.isfinite(value) or not ((30<=value<=70) if key=='volts' else (0<=value<=100)):return False
+        return True
+    if key in ('battery','grid','pv','house','car','heater'):
+        return attrs.get('unit_of_measurement') in ('W','kW') and attrs.get('device_class') in (None,'power')
+    return compatible(key,entity_id,attrs,state)
+
+
+def selection_candidates(key,states,preferred=None):
+    found=[s.entity_id for s in states if selectable(key,s.entity_id,s.attributes,s.state)]
+    return sorted(found,key=lambda e:(e!=preferred,e))
+
+
+def merge_selected(previous,submitted,keys,clearable=()):
+    """Omission preserves an existing mapping; removal is an explicit action."""
+    result=dict(previous)
+    for key in keys:
+        if key in clearable and submitted.get('clear_'+key) is True:
+            result.pop(key,None)
+        elif submitted.get(key):
+            result[key]=submitted[key]
+    return result
+
+
+def selection_valid(key,selected,previous,get_state):
+    if not selected:return True
+    st=get_state(selected)
+    if st is None or st.state in ('unknown','unavailable'):
+        return selected==previous
+    return selectable(key,selected,st.attributes,st.state)
+
+
+def duplicate_measurements(entities):
+    """Independent measurements must not be aliases of the very same source."""
+    roles=('soc','carsoc','battery','grid','pv','house','car','heater')
+    values=[entities[k] for k in roles if entities.get(k)]
+    return len(values)!=len(set(values))
+
+
 def hdo_form_values(options):
     """Two visible From/To pairs per group, additional intervals in one field.
     Stored text remains backwards-compatible; 24:00 is a legal end only.

@@ -6,7 +6,7 @@ import json, logging, os, shutil, sqlite3, sys, threading, time, uuid, zipfile, 
 from datetime import datetime, timezone
 from .const import VERSION, CONTROL_MAX_AGE
 from .config_check import missing_settings, LABELS
-from .setup_sources import compatible
+from .setup_sources import selectable
 
 LOG = logging.getLogger(__name__)
 FILES = ('runtime.jsonl', 'runtime.jsonl.1', 'runtime.jsonl.2')
@@ -116,7 +116,7 @@ def source_checks(opts, get_state, now):
         age=now-stamp.timestamp() if stamp is not None else None
         max_age=24*3600 if key=='price' else 36*3600 if key=='tomorrow' else 180 if key in ('nt','duration') else CONTROL_MAX_AGE if key in ('soc','battery','grid','house','pv','car','amps','volts','maxamps','carsoc') else None
         # Unit/semantic filter is advisory for saved configurations; actual planner validates its own input contract.
-        ok=compatible(key,entity,st.attributes,st.state)
+        ok=selectable(key,entity,st.attributes,st.state)
         status='WARNING' if not ok or max_age is not None and (age is None or not 0<=age<=max_age) else 'OK'
         add(LABELS[key],status,f'{entity}: {st.state}; jednotka {st.attributes.get("unit_of_measurement","—")}; stáří {round(age,1) if age is not None else "—"} s'+('; ověř typ nebo aktuálnost' if status=='WARNING' else ''))
     # Advisory readback validation only. A complete LIVE safety check remains in the controller.
