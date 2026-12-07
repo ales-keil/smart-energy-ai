@@ -1,9 +1,16 @@
 # Historie verzí – Smart Energy AI
 
+## 1.2.0-dev.3 — 2026-12-07 (opravný kandidát pro SIM)
+
+- Verze webové komponenty i URL jsou jedinečné, aby nový panel nekolidoval se starým registrovaným prvkem. Chyby API a čekání na první data jsou zobrazeny, panel umožňuje opakovaný pokus. Backend vrací příčinu neúspěšné inicializace/aktualizace v odpovědi 503, JSON je normalizován. Příčina konkrétního selhání na uživatelově HA dosud neověřena bez systémového logu.
+- Vlastní STOP domácích automatizací a odblokování po STOP bez startu. Neobchází potvrzenou obnovu a ochrany LIVE.
+- Grafy pro dnes a zítra s časovou a cenovou osou, rozšířená FIFO tabulka, technické statistiky úložiště/modelu/vzorků, výběr úplné zálohy k obnově.
+- 78 offline testů prošlo, 36 přeskočeno bez historických archivů, z toho tři browserové scénáře s mock API. Skutečný HA a fyzické zařízení nebyly dostupné.
+- Kandidát není 1:1 náhradou 2.6.4: souběh 3 kW, adaptivní aktualizace schváleného plánu, univerzální LIVE mapování a další body v DEV_1_2_0.md nejsou hotové.
+
 ## 1.2.0-dev.2 — 2026-12-07 (testovací kandidát)
 
-### Distribuce
-- Zpřístupnění kandidáta na `main` na žádost správce pro instalaci a sběr dat v SIM. Řídicí kód beze změny oproti otestovanému commitu `8654437`; nejde o stabilní 1.2.0. GitHub Release/tag zatím nevytvořen.
+- Kandidát byl následně zpřístupněn na main pro SIM, řídicí kód beze změny.
 
 - Samostatné režimové moduly a společná brána vlastnictví, bezpečnosti, zápisu a obnovy. Sedm vlastních režimů, SIM všech režimů, experimentální samostatný LIVE se schválením. Rozhodovací modul 2.6.4 je podmínkou startu AI v LIVE.
 - Vlastní přepínače, stavové senzory, čísla, datum/čas, STOP povely a ovládání ve čtyřech desktopových panelech; přepínače parametrů bez pomocníků.

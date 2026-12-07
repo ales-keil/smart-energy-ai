@@ -1,6 +1,10 @@
+# Kontrola 1.2.0-dev.3
+
+Opravný kandidát: 78 úspěšných offline testů, 36 přeskočených. Testováno znovunačtení panelu i při existující staré webové komponentě, chybová odpověď API a následná obnova dostupnosti, STOP domácnosti, odblokování bez startu a výběr archivu. Nejde o ověřený skutečný HA Core ani o důkaz příčiny výpadku na konkrétní instalaci. Žádné oslabení bezpečnostních limitů LIVE. Rozdíly a nedokončené funkce zůstávají v DEV_1_2_0.md.
+
 # Pracovní audit 1.2.0-dev.1
 
-> Vývojová větev dev.2: 110 testů, 74 úspěšných / 36 přeskočených. Dva browserové testy s mock HA API. Test skutečného HA a Deye/Zappi ani plná 1:1 shoda s 2.6.4 neprovedeny. Konzervativní odlišnosti, rizika a předpoklady jsou v DEV_1_2_0.md. Řídicí kód beze změny zpřístupněn na main pro testovací instalaci SIM; produkční ověření stále chybí.
+> Vývojová větev dev.2: 110 testů, 74 úspěšných / 36 přeskočených. Dva browserové testy s mock HA API. Test skutečného HA a Deye/Zappi ani plná 1:1 shoda s 2.6.4 neprovedeny. Konzervativní odlišnosti, rizika a předpoklady jsou v DEV_1_2_0.md. Dev.2 byl zpřístupněn na main pro SIM.
 
 
 Výsledek a otevřené podmínky vydání viz [DEV_1_2_0.md](DEV_1_2_0.md). Není ověřený samostatný řadič a nesmí být vydán jako hotová náhrada 2.6.4.

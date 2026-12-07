@@ -1,17 +1,17 @@
 # Smart Energy AI
 
-**Aktuální větev main: 1.2.0-dev.2 — testovací aktualizace pouze pro SIM.** Publikováno na žádost správce repozitáře. Nejde o stabilní vydání ani náhradu produkčního řízení 2.6.4. Viz [rozsah, bezpečnost a rozdíly](DEV_1_2_0.md).
+**Aktuální main: 1.2.0-dev.3 — opravný testovací kandidát pro SIM.** Viz [rozsah, bezpečnost a rozdíly](DEV_1_2_0.md). Není to stabilní náhrada řízení 2.6.4.
 
 Energetická integrace pro Home Assistant: Deye, HDO, spotové ceny, baterie, skutečná měření a samostatný adaptivní model.
 
-Poslední stabilizační základ 1.1.2 je dostupný v commitu `8114ee3d6fe10742e84bfb44f5a67e92857059c2`.
+Předchozí stabilizační základ 1.1.2 je dostupný v commitu `8114ee3d6fe10742e84bfb44f5a67e92857059c2`.
 
 ## Instalace / aktualizace z GitHubu (vestavěný Marketplace, HA 2026.11+)
 
 1. Zálohujte HA; před aktualizací ukončete LIVE přes STOP a ověřte obnovu Deye.
 2. Nastavení → Marketplace → Přidat z odkazu: `https://github.com/ales-keil/smart-energy-ai` (u nainstalované integrace použijte aktualizaci).
 3. Nainstalujte / aktualizujte Smart Energy AI a restartujte HA. Při první instalaci přidejte integraci přes Nastavení → Zařízení a služby. Při aktualizaci ji neodebírejte.
-4. Zkontrolujte verzi 1.2.0-dev.2 a SIM, původní 2.6.4 ponechte v řízení zařízení. Nekopírujte YAML zámku 2.6.3 na 2.6.4.
+4. Zkontrolujte verzi 1.2.0-dev.3 a SIM, původní 2.6.4 ponechte v řízení zařízení. Nekopírujte YAML zámku 2.6.3 na 2.6.4.
 
 ## Ruční instalace (alternativa)
 
@@ -29,7 +29,9 @@ Nejde o ověřenou bezobslužnou náhradu původního řadiče. LIVE vyžaduje k
 - [Kumulativní historie](CHANGELOG.md)
 - [Audit](AUDIT.md) a [výsledky testů](TESTY.txt)
 
-Repozitář je veřejný, obsahuje identifikátory referenčního profilu. Neukládejte provozní data, zálohy ani exporty. Jde o vlastní integraci, nikoliv součást HA Core. Aktualizace z větve main je dostupná pro testování; pokud Marketplace používá tagované GitHub Releases, může být nutné vybrat příslušné vydání. GitHub Release/tag nebyl vytvořen; skutečnou aktualizaci v živém HA zatím nelze ověřit.
+Repozitář je veřejný, obsahuje identifikátory referenčního profilu. Neukládejte provozní data, zálohy ani exporty. Jde o vlastní integraci, nikoliv součást HA Core. Kandidát je dostupný ve větvi main, bez tagovaného GitHub Release. Skutečná instalace v HA zatím neověřena.
 
-## Rozsah 1.2.0-dev.2
-Čtyři desktopové panely, potvrzení LIVE v horní liště, diagnostický export přímo z panelu. Dev.2 přidává vlastní režimy Auto NT/FVE/Grid, domácnost NT, ruční nabití/prodej, SIM všech režimů, experimentální samostatný řadič a úplnou zálohu provozních dat. Plnou shodu s 2.6.4 a provoz na HA/Deye/Zappi zatím neprokazuje.
+## Rozsah 1.2.0-dev.3
+Čtyři desktopové panely, potvrzení LIVE v horní liště, diagnostický export přímo z panelu. Dev.2 přidal vlastní režimy Auto NT/FVE/Grid, domácnost NT, ruční nabití/prodej, SIM všech režimů, experimentální samostatný řadič a úplnou zálohu provozních dat. Plnou shodu s 2.6.4 a provoz na HA/Deye/Zappi zatím neprokazuje.
+
+Dev.3 opravuje kolizi verzí webové komponenty, zpřístupňuje chyby API, přidává STOP domácnosti, odblokování bez startu, grafy dnes/zítra, detailní FIFO a výběr zálohy. Pokud panel po restartu neodpovídá, zkontrolujte stav integrace a systémový protokol Home Assistant; nemažte data.

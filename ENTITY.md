@@ -25,3 +25,6 @@ Přesné identifikátory z existujícího profilu se při nové instalaci předv
 V režimu LIVE se navíc kontroluje `number.deye_stridac_battery_low_soc`, `number.deye_stridac_export_surplus_power`, `switch.deye_stridac_export_surplus`, `select.deye_stridac_time_of_use`, `switch.deye_stridac_battery_grid_charging` a šest programů (`charging`, `time`, `power`, `soc`), kooperativní zámek 2.6.3 a bezpečné ukončení původních skriptů. Neobcházet chybějící entity náhradní konstantou.
 
 Výstupní senzory integrace jsou read-only: režim a fáze LIVE, stav, SOC, BMS, skutečné toky, návrh simulace, referenční plán, shoda plánů, odchylka SOC, stav exportu a verze. Tlačítka Přepočítat simulaci a Export porovnání do ZIP. Volitelné entity auta/bojleru se zobrazují podle voleb. Není nutné vytvářet další helpery pro SIM.
+
+## Dev.3
+Přidána tlačítka STOP domácích automatizací (`stop_house_modes`) a Odblokovat po STOP bez startu (`unblock`). Odblokování je možné jen po potvrzené obnově bez chyby a vypne všechny vlastní režimy; převede řadič do SIM bez fyzických povelů.

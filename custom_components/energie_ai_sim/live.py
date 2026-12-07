@@ -339,6 +339,9 @@ class Live:
    elif cmd=='ack_error':
     if self.corrupt or self.data.get('snapshot') or self.data['mode']=='LIVE':raise ValueError('Nejdříve ověřte a dokončete obnovu')
     self.error='';self.status='STOP – vyžaduje nové schválení';self.data['mode']='STOP';await self.persist()
+   elif cmd=='unblock':
+    if self.data['mode']!='STOP' or self.error or self.corrupt or self.data.get('snapshot') or self.pending:raise ValueError('Nejdřív STOP a potvrzená obnova bez chyby')
+    cfg=self.mode_config();cfg['enabled']={k:False for k in cfg['enabled']};self.data.update(mode='SIM',mode_config=cfg);self.status='Simulace – odblokováno bez startu';self.generation+=1;self.preview=None;await self.persist();await self.event('unblock')
    elif cmd=='sim':
     if self.error or self.data.get('snapshot'):raise ValueError('Nejdřív dokončete obnovu a vyřešte chybu')
     self.data['mode']='SIM';self.status='Simulace – bez zápisu';await self.persist()
@@ -352,7 +355,7 @@ class Live:
     try:await self.persist()
     except Exception:self.data['settings']=previous;raise
     self.co.journal.local_settings=changed;self.co.journal.force=True;self.generation+=1;self.preview=None;await self.event('settings',settings=self.settings())
-   elif cmd in ('set_mode_enabled','set_mode_parameter','mode_settings','stop_car_modes'):
+   elif cmd in ('set_mode_enabled','set_mode_parameter','mode_settings','stop_car_modes','stop_house_modes'):
     if self.error or self.corrupt:raise ValueError('Nejdříve vyřeš chybu')
     in_live=self.data['mode']=='LIVE'
     if self.data.get('snapshot') and not in_live:raise ValueError('Nejdříve dokonči obnovu')
@@ -360,7 +363,7 @@ class Live:
     cfg=self.mode_config()
     if cmd.startswith('stop_'):
      for k in cfg['enabled']:
-      if cmd=='stop_all_modes' or k.startswith('auto_'):cfg['enabled'][k]=False
+      if (cmd=='stop_car_modes' and k.startswith('auto_')) or (cmd=='stop_house_modes' and not k.startswith('auto_')):cfg['enabled'][k]=False
     elif cmd=='mode_settings':
      cfg=clean_modes({'enabled':cfg['enabled'],'parameters':body.get('parameters')})
     else:
@@ -378,7 +381,7 @@ class Live:
     if body.get('confirm')!=cmd:raise ValueError('Nutné potvrzení zálohy/obnovy')
     from .data_backup import maintenance, recover_interrupted, fsync_dir
     self.generation+=1;self.preview=None
-    result=await self.hass.async_add_executor_job(maintenance,self.co.journal,cmd[5:],self.settings(),self.mode_config())
+    result=await self.hass.async_add_executor_job(maintenance,self.co.journal,cmd[5:],self.settings(),self.mode_config(),body.get('archive'))
     if cmd=='data_restore':
      previous=copy.deepcopy(self.data);self.data.update(settings=result['settings'],mode_config=result['mode_config'])
      try:await self.persist()

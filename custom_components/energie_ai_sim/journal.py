@@ -209,6 +209,12 @@ class Journal:
             incidents=[dict(id=i,ts=ts,kind=k,message=m) for i,ts,k,m in c.execute('SELECT id,ts,kind,message FROM incidents ORDER BY ts DESC LIMIT 30')]
             pending=list(c.execute('SELECT id,ts,message FROM incidents WHERE delivered=0 AND ts>=? ORDER BY ts',(t-900,))) if enabled and self.options.get('alerts',True) else []
             r['last_alert']=incidents[0]['message'] if incidents else None
+            # Read-only health details collected in the executor, not the HA event loop.
+            try:
+                files=[x for x in self.folder.rglob('*') if x.is_file() and not x.is_symlink()]
+                r['diagnostic_stats']={'size_mb':round(sum(x.stat().st_size for x in files)/1024**2,2),'free_mb':round(shutil.disk_usage(self.folder).free/1024**2,1),'model_kb':round(self.model_path.stat().st_size/1024,2) if self.model_path.exists() else None,'charge_samples':sum(n.number(v.get('n'),0) for v in model.get('charge_characteristic',{}).values() if isinstance(v,dict)),'load_samples':sum(n.number(v.get('n'),0) for v in model.get('load',{}).values() if isinstance(v,dict)),'forecast_samples':model.get('forecast_error',{}).get('n',0),'stored_samples':c.execute('SELECT count(*) FROM samples').fetchone()[0],'backups':sorted((x.name for x in (self.folder/'backup').glob('data_*.zip') if x.is_file() and not x.is_symlink()),reverse=True)}
+            except (OSError,ValueError,TypeError,AttributeError):
+                LOG.exception('Nepodařilo se načíst technické statistiky');r['diagnostic_stats']={}
             changes=[json.loads(x[0]) for x in c.execute('SELECT data FROM changes ORDER BY ts DESC LIMIT 60')]
             return dict(incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
                         timeline=timeline.build(s,h,p,t) if p else [],prices=prices,nt=h.get('windows',[]),

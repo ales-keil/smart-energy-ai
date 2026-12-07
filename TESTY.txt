@@ -1,19 +1,19 @@
-Smart Energy AI 1.2.0-dev.2 – offline test report
+Smart Energy AI 1.2.0-dev.3 – offline test report
 2026-12-07
 
-Executing <Task finished name='Task-2' coro=<Controller.test_alarm_triggers_restore() done, defined at /mnt/data/sea120_next/test_live_110.py:132> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.150 seconds
-Executing <Task finished name='Task-47' coro=<Controller.test_restart_recovery() done, defined at /mnt/data/sea120_next/test_live_110.py:128> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.159 seconds
-Executing <Task finished name='Task-62' coro=<Controller.test_snapshot_before_write_and_stop_restore() done, defined at /mnt/data/sea120_next/test_live_110.py:124> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.160 seconds
-Executing <Task finished name='Task-72' coro=<Native.test_ai_reference_charge() done, defined at /mnt/data/sea120_next/test_native_120.py:54> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.170 seconds
-Executing <Task finished name='Task-87' coro=<Native.test_car_modes() done, defined at /mnt/data/sea120_next/test_native_120.py:47> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.171 seconds
-Executing <Task finished name='Task-117' coro=<Native.test_manual_charge() done, defined at /mnt/data/sea120_next/test_native_120.py:50> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.157 seconds
-Executing <Task finished name='Task-162' coro=<StabilityController.test_hdo_gap_during_run() done, defined at /mnt/data/sea120_next/test_stability_111.py:47> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.154 seconds
-Executing <Task finished name='Task-167' coro=<StabilityController.test_loss_of_lock_logs_and_preserves_snapshot() done, defined at /mnt/data/sea120_next/test_stability_111.py:99> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.105 seconds
-Executing <Task finished name='Task-172' coro=<StabilityController.test_restore_unconfirmed_program_does_not_block_others() done, defined at /mnt/data/sea120_next/test_stability_111.py:65> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.150 seconds
-Executing <Task finished name='Task-182' coro=<StabilityController.test_transition_dedup_and_command_ids() done, defined at /mnt/data/sea120_next/test_stability_111.py:89> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.102 seconds
-Executing <Task finished name='Task-187' coro=<StabilityController.test_unavailable_program_does_not_block_disable() done, defined at /mnt/data/sea120_next/test_stability_111.py:24> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.144 seconds
+Executing <Task finished name='Task-35' coro=<Controller.test_alarm_triggers_restore() done, defined at /mnt/data/sea120_fix/test_live_110.py:132> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.137 seconds
+Executing <Task finished name='Task-60' coro=<Controller.test_hdo_lag_preserves_plan() done, defined at /mnt/data/sea120_fix/test_live_110.py:120> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.100 seconds
+Executing <Task finished name='Task-80' coro=<Controller.test_restart_recovery() done, defined at /mnt/data/sea120_fix/test_live_110.py:128> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.142 seconds
+Executing <Task finished name='Task-95' coro=<Controller.test_snapshot_before_write_and_stop_restore() done, defined at /mnt/data/sea120_fix/test_live_110.py:124> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.134 seconds
+Executing <Task finished name='Task-105' coro=<Native.test_ai_reference_charge() done, defined at /mnt/data/sea120_fix/test_native_120.py:54> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.190 seconds
+Executing <Task finished name='Task-120' coro=<Native.test_car_modes() done, defined at /mnt/data/sea120_fix/test_native_120.py:47> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.187 seconds
+Executing <Task finished name='Task-150' coro=<Native.test_manual_charge() done, defined at /mnt/data/sea120_fix/test_native_120.py:50> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.169 seconds
+Executing <Task finished name='Task-195' coro=<StabilityController.test_hdo_gap_during_run() done, defined at /mnt/data/sea120_fix/test_stability_111.py:47> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.137 seconds
+Executing <Task finished name='Task-205' coro=<StabilityController.test_restore_unconfirmed_program_does_not_block_others() done, defined at /mnt/data/sea120_fix/test_stability_111.py:65> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.185 seconds
+Executing <Task finished name='Task-210' coro=<StabilityController.test_stale_running_register() done, defined at /mnt/data/sea120_fix/test_stability_111.py:39> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.102 seconds
+Executing <Task finished name='Task-220' coro=<StabilityController.test_unavailable_program_does_not_block_disable() done, defined at /mnt/data/sea120_fix/test_stability_111.py:24> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.151 seconds
 ----------------------------------------------------------------------
-Ran 110 tests in 6.129s
+Ran 114 tests in 7.034s
 
 OK (skipped=36)
 

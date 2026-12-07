@@ -1,9 +1,11 @@
-# Aktualizace 1.1.2 přes GitHub
+# Aktualizace 1.2.0-dev.3 přes GitHub
 
-> Pozor: aktuální `main` obsahuje 1.2.0-dev.2, testovací aktualizaci pouze pro SIM. Následující historické postupy 1.1.x nejsou návodem k aktivaci samostatného LIVE v dev.2. Při testu nechte starou 2.6.4 v řízení zařízení a integraci v SIM. Nekopírujte zámek 2.6.3 na 2.6.4. Před samostatným LIVE je nutné ověření skutečného HA, Deye/Zappi a všech souběhů. Viz DEV_1_2_0.md.
+> Pozor: main obsahuje opravný kandidát 1.2.0-dev.3 pouze pro SIM. Historické postupy 1.1.x níže nejsou návodem k samostatnému LIVE. Při testu nechte starou 2.6.4 v řízení zařízení a integraci v SIM. Nekopírujte zámek 2.6.3 na 2.6.4. Před samostatným LIVE je nutné ověření skutečného HA, Deye/Zappi a všech souběhů. Viz DEV_1_2_0.md.
 
 
-Před aktualizací STOP a potvrzená obnova, záloha HA. V Marketplace vyberte aktualizaci Smart Energy AI, nebo přidejte odkaz `https://github.com/ales-keil/smart-energy-ai`. Restartujte HA, ověřte 1.2.0-dev.2 a režim SIM. Konfiguraci ani data nemažte. Původní 2.6.4 ponechte jako řadič.
+Před aktualizací STOP a potvrzená obnova, záloha HA. V Marketplace vyberte aktualizaci Smart Energy AI, nebo přidejte odkaz `https://github.com/ales-keil/smart-energy-ai`. Restartujte HA, ověřte 1.2.0-dev.3 a režim SIM. Konfiguraci ani data nemažte. Původní 2.6.4 ponechte jako řadič.
+
+Po restartu otevřete panel v novém prohlížečovém okně nebo Ctrl+F5. Pokud se měření nenačítají, zkontrolujte stav integrace v Nastavení → Zařízení a služby, použijte Znovu načíst a v Nastavení → Systém → Protokoly vyhledejte energie_ai_sim. Nemažte konfiguraci ani provozní data.
 
 Čtyři panely: Automatizace, Přehled a plán, Diagnostika, Nastavení automatizací. Generování ZIP přímo v Diagnostice. LIVE aktivace je od 1.1.2 pod horním tlačítkem Ostrý provoz / nastavení; parametry a převzetí nastavení jsou v posledním panelu. Po změně parametrů přepočítejte LIVE náhled. Následující původní postup bezpečnostních podmínek 1.1.1 zůstává v platnosti s touto změnou UI. **Zámkový YAML 2.6.3 není určen pro 2.6.4, proto u 2.6.4 zatím pouze SIM.**
 

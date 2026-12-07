@@ -8,6 +8,7 @@ from homeassistant.components import frontend,panel_custom
 from homeassistant.components.http import HomeAssistantView,StaticPathConfig
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from .adapter import mapping,MAPPED
+from .const import VERSION
 from .compare import REF,STOP,n
 from .monitoring import compact,clock
 from .live import Live,EXTRA
@@ -18,7 +19,8 @@ from homeassistant.components import persistent_notification
 
 DOMAIN='energie_ai_sim'
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v120dev2'
+URL='/energie_ai_sim_assets_v120dev3'
+COMPONENT='energie-ai-sim-panel-v120dev3'
 LOG=logging.getLogger(__name__)
 PLATFORMS=['sensor','button','number','select','switch','datetime']
 
@@ -110,8 +112,11 @@ class View(HomeAssistantView):
     async def get(self,request):
         if not request['hass_user'].is_admin:raise web.HTTPForbidden()
         co=self.hass.data.get(DOMAIN,{}).get('monitor')
-        if not co or not co.last_update_success or not co.data:raise web.HTTPServiceUnavailable()
-        return web.json_response(dict(co.data,live=co.live.public()),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str))
+        if not co or not co.last_update_success or not co.data:
+            error=getattr(co,'last_exception',None) if co else None
+            setup=self.hass.data.get(DOMAIN,{}).get('setup_error')
+            return web.json_response({'version':VERSION,'error':str(error or setup or 'Čekám na první měření / integrace není inicializována')},status=503,headers={'Cache-Control':'no-store'})
+        return web.json_response(plain(dict(co.data,live=co.live.public())),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
 
 class ControlView(HomeAssistantView):
     url='/api/energie_ai_sim/control'
@@ -121,10 +126,13 @@ class ControlView(HomeAssistantView):
     def monitor(self,request):
         if not request['hass_user'].is_admin:raise web.HTTPForbidden()
         co=self.hass.data.get(DOMAIN,{}).get('monitor')
-        if co is None or co.closed:raise web.HTTPServiceUnavailable()
+        if co is None or co.closed:raise web.HTTPServiceUnavailable(text=self.hass.data.get(DOMAIN,{}).get('setup_error') or 'Integrace není inicializována')
         return co
     async def get(self,request):
-        return web.json_response(self.monitor(request).live.public(),headers={'Cache-Control':'no-store'})
+        try:co=self.monitor(request)
+        except web.HTTPServiceUnavailable as exc:
+            return web.json_response({'version':VERSION,'error':exc.text},status=503,headers={'Cache-Control':'no-store'})
+        return web.json_response(plain(co.live.public()),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
     async def post(self,request):
         co=self.monitor(request)
         try:
@@ -142,7 +150,7 @@ class ControlView(HomeAssistantView):
             co.journal.runtime_mode=result['mode']
             co.journal.local_settings=co.live.data.get('settings')
             co.journal.mode_config=co.live.mode_config()
-            return web.json_response(result,headers={'Cache-Control':'no-store'})
+            return web.json_response(plain(result),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
         except (ValueError,TypeError,KeyError) as exc:
             return web.json_response({'error':str(exc)},status=400)
 
@@ -157,9 +165,15 @@ async def reload_entry(hass,entry):
     await hass.config_entries.async_reload(entry.entry_id)
 
 async def async_setup_entry(hass,entry):
-    journal=await hass.async_add_executor_job(make_journal,hass.config.config_dir,dict(entry.options))
-    co=Monitor(hass,entry,journal)
-    co.live=await hass.async_add_executor_job(Live,co,journal.folder)
+    try:
+        journal=await hass.async_add_executor_job(make_journal,hass.config.config_dir,dict(entry.options))
+        co=Monitor(hass,entry,journal)
+        co.live=await hass.async_add_executor_job(Live,co,journal.folder)
+    except Exception as exc:
+        hass.data[DOMAIN]['setup_error']=f'{type(exc).__name__}: {exc}'
+        LOG.exception('Inicializace Smart Energy AI selhala')
+        raise
+    hass.data[DOMAIN].pop('setup_error',None)
     journal.runtime_mode=co.live.data['mode']
     journal.local_settings=co.live.data.get('settings')
     journal.mode_config=co.live.mode_config()
@@ -178,7 +192,7 @@ async def async_setup_entry(hass,entry):
     except Exception:
         LOG.exception('První diagnostický výpočet selhal; obnova zůstává aktivní')
     try:
-        await panel_custom.async_register_panel(hass,webcomponent_name='energie-ai-sim-panel',frontend_url_path=PANEL,sidebar_title='Smart Energy AI',sidebar_icon='mdi:chart-timeline-variant',module_url=URL+'/panel.js',require_admin=True)
+        await panel_custom.async_register_panel(hass,webcomponent_name=COMPONENT,frontend_url_path=PANEL,sidebar_title='Smart Energy AI',sidebar_icon='mdi:chart-timeline-variant',module_url=URL+'/panel.js',require_admin=True)
     except Exception:
         LOG.exception('Registrace panelu selhala; řadič zůstává aktivní')
     try:

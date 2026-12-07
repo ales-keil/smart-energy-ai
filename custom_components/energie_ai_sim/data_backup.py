@@ -115,7 +115,7 @@ def recover_interrupted(journal):
             data.update(settings=m['settings'],mode_config=m['mode_config']);atomic(live,data)
         marker.unlink();fsync_dir(journal.folder)
 
-def maintenance(journal,action,settings,mode_config):
+def maintenance(journal,action,settings,mode_config,archive=None):
     from .live import clean_settings
     from .mode_coordinator import clean
     with journal.export_lock,journal.lock:
@@ -126,9 +126,11 @@ def maintenance(journal,action,settings,mode_config):
             return {'path':str(path)}
         if action!='restore':raise ValueError('Neznámá operace zálohy')
         latest=directory/'latest_data.json'
-        if not latest.is_file():raise ValueError('Úplná záloha neexistuje')
-        name=json.loads(latest.read_text())['archive']
-        if Path(name).name!=name or not name.startswith('data_'):raise ValueError('Neplatný odkaz na zálohu')
+        if archive is None:
+            if not latest.is_file():raise ValueError('Úplná záloha neexistuje')
+            name=json.loads(latest.read_text())['archive']
+        else:name=archive
+        if not isinstance(name,str) or Path(name).name!=name or not name.startswith('data_') or not name.endswith('.zip') or not (directory/name).is_file() or (directory/name).is_symlink():raise ValueError('Neplatný odkaz na zálohu')
         with tempfile.TemporaryDirectory(dir=directory) as tmp:
             stage=Path(tmp)/'new';m=extract(directory/name,stage)
             new_settings=clean_settings(m['settings']);new_modes=clean(m['mode_config'])
