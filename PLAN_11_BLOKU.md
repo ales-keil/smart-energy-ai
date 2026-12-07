@@ -1,6 +1,6 @@
 # Smart Energy AI — závazný plán 11 bloků a předání vývoje
 
-Aktualizace: 2026-12-07. Stav: blok 01 dokončen (dokumentace); 10 bloků čeká. Bez zásahu do funkčního kódu a bez změny verze.
+Aktualizace: 2026-12-07. Stav: blok 01 dokončen; blok 02 rozpracován ve větvi block-02-1.2.1, čeká kontrolu CI a akceptaci. Bez zásahu do funkčního kódu a bez změny verze.
 Repozitář: ales-keil/smart-energy-ai, větev main. Výchozí manifest ověřen: 1.2.0-rc.2, doména energie_ai_sim.
 Tento dokument má přednost před staršími plány vývoje tam, kde se požadavky změnily. Historické dokumenty zůstávají zachovány.
 
@@ -22,7 +22,7 @@ Tento dokument má přednost před staršími plány vývoje tam, kde se požada
 | ID | Stav | Oblast | Akceptační kritérium |
 |---|---|---|---|
 | 01 | Dokončeno – dokumentace | Dokumentace a evidence | Jediný aktuální rozcestník, stav všech bloků, rozhodnutí, historie změn, související soubory, testy a další krok. |
-| 02 | Čeká | Čistá instalace a odstranění legacy importu | Instalace na čistý HA bez 2.x; vlastní senzory, binary senzory, přepínače, čísla, volby, tlačítka, časové parametry, panely a storage vzniknou bez ručního YAML. Odstranění importu 2.x včetně UI/služeb/testů; vlastní data a upgrade integrace zachovány. |
+| 02 | Implementace ve větvi, čeká ověření | Čistá instalace a odstranění legacy importu | Instalace na čistý HA bez 2.x; vlastní senzory, binary senzory, přepínače, čísla, volby, tlačítka, časové parametry, panely a storage vzniknou bez ručního YAML. Odstranění importu 2.x včetně UI/služeb/testů; vlastní data a upgrade integrace zachovány. |
 | 03 | Čeká | Konfigurace a mapování | Průvodce se ptá na chybějící povinné hodnoty, rozlišuje volitelné moduly, validuje doménu/jednotky/rozsah/dostupnost, zachová všechna ostatní nastavení při změně jednoho parametru a po reloadu/restartu. |
 | 04 | Čeká | Self-check a lifecycle | Kontrola při instalaci, startu, změně konfigurace, pravidelně a na vyžádání: entity, služby, registry, čerstvost, jednotky, storage, DB, model, plánovač, API a konflikty řízení. Výsledek OK/WARN/ERROR, příčina a postup nápravy. Při chybě bezpečný režim, audit i při částečném startu. |
 | 05 | Čeká | Diagnostika a export | Podrobné strukturované logy s časem, režimem, korelací rozhodnutí, vstupy, stavem a důvody; žádné automatické mazání; export kompletního ZIP a ruční Smazat diagnostická data. Ochrana aktivního recovery žurnálu, redakce tajných údajů, signalizace místa na disku. Stávající cesta se nemění. |
@@ -111,3 +111,8 @@ Stav zjištěný z manifestu, stromu repozitáře a dostupné dokumentace RC.2 n
 - Ověřen existující prerelease v1.2.0-rc.2 a předchozí úspěšný CI běh. Testy aplikace v tomto dokumentačním bloku nově nespouštěny; nový CI výsledek po dokumentačním commitu je samostatný.
 - Původní dokumenty a checksummované soubory ponechány beze změny. Verze, kód, data a tagy nezměněny.
 - Stav 1/11. Další blok 02 připraven, implementaci zahájit až na další pokyn.
+
+### 2026-12-07 — blok 02 / 1.2.1
+- Zadavatel požaduje číselné verze bez RC; další verze 1.2.1. Číselné označení neznamená produkční akceptaci.
+- Ve větvi block-02-1.2.1 odstraněn import parametrů, modelu a historie 2.x, nastavena výchozí samostatná konfigurace, povoleno založení integrace při nedostupných zdrojích, zachovány vlastní upgrady a obnovovací ochrana. Starý aktivní párový žurnál je výjimka pouze kvůli bezpečné obnově, nikoli novému párovému řízení.
+- Commity d3f9e3848f985dc3ae4c767d7e5da7dd3589d036 a 389b5033ddb9a0cde15b6dfafd56929a15c955ba. Upraven manifest, const, frontend, konfigurace, runtime, testy a návody. Čeká skutečný výsledek CI a test čistého HA; blok není označen jako dokončený. Žádné mazání provozních dat a žádný produkční release.
