@@ -1,0 +1,57 @@
+name: Publish numbered SIM candidate
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact numeric manifest version
+        required: true
+        type: string
+      confirm_sim_only:
+        description: Confirm test prerelease only, not validated for physical LIVE
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: smart-energy-ai-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_sim_only
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require all three validation workflows on this exact main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_VERSION: ${{ inputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          version=$(python3 -c 'import json; print(json.load(open("custom_components/energie_ai_sim/manifest.json"))["version"])')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$version" = "$REQUESTED_VERSION"
+          sha256sum --strict -c SHA256SUMS.txt
+          for workflow in ci-release.yml marketplace-validation.yml real-ha-smoke.yml; do
+            result=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" -f head_sha="$GITHUB_SHA" -f branch=main -f event=push -F per_page=20 --jq '.workflow_runs | sort_by(.created_at) | last | .conclusion // "pending"')
+            echo "$workflow: $result"
+            test "$result" = success
+          done
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to replace it."; exit 1
+          fi
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            test "$(git rev-list -n 1 "$tag")" = "$GITHUB_SHA"
+          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false --title "Smart Energy AI $version – SIM" --notes "Testovací vydání pro SIM. Před aktualizací zálohujte HA a dokončete případnou fyzickou obnovu. Přímá instalace přes nativní Marketplace s povolením prerelease, bez migrace z 2.6.4. Skutečné Deye/Zappi a LIVE vyžadují provozní akceptaci. Viz AUDIT.md a CHANGELOG.md."

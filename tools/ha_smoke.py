@@ -40,6 +40,8 @@ def wait_ready(config,previous):
     log=config/'energie_ai_sim_data/runtime.jsonl'
     deadline=time.monotonic()+240
     while time.monotonic()<deadline:
+        running=run('docker','inspect','--format','{{.State.Running}}',NAME,capture_output=True).stdout.strip()
+        if running!='true':raise RuntimeError('Home Assistant container exited before confirmed startup')
         if log.exists():
             records=[]
             for line in log.read_text(encoding='utf-8').splitlines():
@@ -75,7 +77,7 @@ def main(config):
     entry=dict(entry_id=ENTRY,version=2,minor_version=1,domain=DOMAIN,title='Smart Energy AI',
                data={},options={'paired':False,'entities':{}},source='user',unique_id=DOMAIN,
                disabled_by=None,pref_disable_new_entities=False,pref_disable_polling=False,
-               subentries=[],created_at='2026-01-01T00:00:00+00:00',modified_at='2026-01-01T00:00:00+00:00')
+               subentries=[],discovery_keys={},created_at='2026-01-01T00:00:00+00:00',modified_at='2026-01-01T00:00:00+00:00')
     storage=config/'.storage/core.config_entries'
     write(storage,dict(version=1,minor_version=5,key='core.config_entries',data={'entries':[entry]}))
     boot(config);wait_ready(config,0);stop()

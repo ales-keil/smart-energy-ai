@@ -192,3 +192,6 @@ Stav zjištěný z manifestu, stromu repozitáře a dostupné dokumentace RC.2 n
 
 ### 2026-12-08 – validační kontrola 1.3.0
 - PR #12, CI 47940497039: 162 prošlo, 36 přeskočeno. Marketplace 47940497130: chyba pořadí manifestu a chybějící topics, licence, brand. Technické opravy provedeny; licence čeká na rozhodnutí vlastníka, topics vyžadují nastavení GitHubu. Real HA 47940496964 běží. Bez release.
+
+### Druhá validační kontrola 1.3.0
+- Hassfest a brand/categories OK (47941111524); katalog vyžaduje pouze licenci a témata repozitáře. Offline/browser 47941111937 úspěšné. Core 47940496964: obě verze selhaly před načtením integrace kvůli chybějícímu discovery_keys v testovacím záznamu. Opraven fixture, přidána detekce ukončeného kontejneru. Čeká opakování. Přidán publish-sim.yml s přesnou kontrolou všech tří main CI a výslovným schválením SIM prerelease. Bez vydání.
