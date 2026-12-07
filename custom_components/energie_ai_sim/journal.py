@@ -270,41 +270,44 @@ class Journal:
             since=0 if days is None else latest-days*86400
             path=export_path(self.folder)
             tmp=path.with_suffix('.tmp')
-            with zipfile.ZipFile(tmp,'w',zipfile.ZIP_DEFLATED,compresslevel=3) as z:
-                with z.open('porovnani.csv','w',force_zip64=True) as raw,io.TextIOWrapper(raw,encoding='utf-8-sig',newline='') as f:
-                    fields=list(dict.fromkeys(k for data, in c.execute('SELECT data FROM samples WHERE ts>=? ORDER BY ts',(since,)) for k in unpack(data)))
-                    writer=csv.DictWriter(f,fieldnames=fields,delimiter=';')
-                    writer.writeheader()
-                    for data, in c.execute('SELECT data FROM samples WHERE ts>=? ORDER BY ts',(since,)):
-                        r=unpack(data)
-                        writer.writerow({k:("'"+v if isinstance(v,str) and v.startswith(('=','+','-','@')) else v) for k,v in r.items()})
-                with z.open('plany.jsonl','w',force_zip64=True) as f:
-                    for ident,ts,data in c.execute('SELECT * FROM snapshots ORDER BY ts'):
-                        f.write(encode(dict(id=ident,ts=ts,data=unpack(data)))+b'\n')
-                with z.open('predpoved_soc.csv','w',force_zip64=True) as raw,io.TextIOWrapper(raw,encoding='utf-8-sig',newline='') as f:
-                    writer=csv.writer(f,delimiter=';')
-                    writer.writerow(['plan_end_id','created_epoch','end_epoch','forecast_pct','measured_epoch','actual_pct','actual_minus_forecast_pp'])
-                    writer.writerows(c.execute('SELECT *,round(actual-soc,3) FROM forecasts WHERE until>=? ORDER BY until,created',(since,)))
-                with z.open('udalosti.jsonl','w',force_zip64=True) as f:
-                    for data, in c.execute('SELECT data FROM changes WHERE ts>=? ORDER BY ts',(since,)):f.write((data+chr(10)).encode())
-                with z.open('upozorneni.jsonl','w',force_zip64=True) as f:
-                    for i,t,k,m,sent in c.execute('SELECT * FROM incidents WHERE ts>=? ORDER BY ts',(since,)):
-                        f.write(encode(dict(id=i,ts=t,kind=k,message=m,ha_notification_created=bool(sent)))+bytes([10]))
-                with z.open('puvodni_plan_soc.csv','w',force_zip64=True) as raw,io.TextIOWrapper(raw,encoding='utf-8-sig',newline='') as f:
-                    w=csv.writer(f,delimiter=';')
-                    w.writerow(['end_epoch','created_epoch','forecast_pct','measured_epoch','actual_pct','actual_minus_forecast_pp'])
-                    w.writerows(c.execute('SELECT *,round(actual-soc,3) FROM reference_soc WHERE until>=? ORDER BY until',(since,)))
-                z.writestr('site_ledger.json',encode(get(c,'site_ledger',{})))
-                z.writestr('live_ledger.json',encode(get(c,'live_ledger',{})))
-                for name in ('learned_model.json','live_state.json'):
-                    f=self.folder/name
-                    if f.is_file() and not f.is_symlink():
-                        try:z.writestr(name,encode(redact(json.loads(f.read_text(encoding='utf-8')))))
-                        except (ValueError,TypeError,UnicodeError) as exc:z.writestr(name+'.error.txt','Nečitelný JSON: '+type(exc).__name__+'; originál zachován na disku.')
-                write_log_archive(z,self.folder)
-                z.writestr('diagnostic_manifest.json',encode(dict(version=VERSION,exported_at=time.time(),since=since,period=period,logs='all',retention='manual only',settings=redact(self.local_settings or self.mode_settings_fallback()),mode_config=redact(self.mode_config),options=redact(self.options))))
-                z.writestr('info.txt',f'Období: {period}; od epoch {since}; snímky plánů, logy, model a finanční evidence zůstávají úplné. Export nic nemaže.\nEnergie AI {VERSION} | UTC epoch v sekundách | výkony kW, ceny Kč/kWh, SOC % | battery + vybíjení, grid + odběr | prázdné = bez dat | match = shoda plánované akce a výkonu | export obsahuje soukromá data.')
-            os.replace(tmp,path)
+            fd=os.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600);os.close(fd)
+            try:
+                with zipfile.ZipFile(tmp,'w',zipfile.ZIP_DEFLATED,compresslevel=3) as z:
+                    with z.open('porovnani.csv','w',force_zip64=True) as raw,io.TextIOWrapper(raw,encoding='utf-8-sig',newline='') as f:
+                        fields=list(dict.fromkeys(k for data, in c.execute('SELECT data FROM samples WHERE ts>=? ORDER BY ts',(since,)) for k in unpack(data)))
+                        writer=csv.DictWriter(f,fieldnames=fields,delimiter=';')
+                        writer.writeheader()
+                        for data, in c.execute('SELECT data FROM samples WHERE ts>=? ORDER BY ts',(since,)):
+                            r=unpack(data)
+                            writer.writerow({k:("'"+v if isinstance(v,str) and v.startswith(('=','+','-','@')) else v) for k,v in r.items()})
+                    with z.open('plany.jsonl','w',force_zip64=True) as f:
+                        for ident,ts,data in c.execute('SELECT * FROM snapshots ORDER BY ts'):
+                            f.write(encode(dict(id=ident,ts=ts,data=unpack(data)))+b'\n')
+                    with z.open('predpoved_soc.csv','w',force_zip64=True) as raw,io.TextIOWrapper(raw,encoding='utf-8-sig',newline='') as f:
+                        writer=csv.writer(f,delimiter=';')
+                        writer.writerow(['plan_end_id','created_epoch','end_epoch','forecast_pct','measured_epoch','actual_pct','actual_minus_forecast_pp'])
+                        writer.writerows(c.execute('SELECT *,round(actual-soc,3) FROM forecasts WHERE until>=? ORDER BY until,created',(since,)))
+                    with z.open('udalosti.jsonl','w',force_zip64=True) as f:
+                        for data, in c.execute('SELECT data FROM changes WHERE ts>=? ORDER BY ts',(since,)):f.write((data+chr(10)).encode())
+                    with z.open('upozorneni.jsonl','w',force_zip64=True) as f:
+                        for i,t,k,m,sent in c.execute('SELECT * FROM incidents WHERE ts>=? ORDER BY ts',(since,)):
+                            f.write(encode(dict(id=i,ts=t,kind=k,message=m,ha_notification_created=bool(sent)))+bytes([10]))
+                    with z.open('puvodni_plan_soc.csv','w',force_zip64=True) as raw,io.TextIOWrapper(raw,encoding='utf-8-sig',newline='') as f:
+                        w=csv.writer(f,delimiter=';')
+                        w.writerow(['end_epoch','created_epoch','forecast_pct','measured_epoch','actual_pct','actual_minus_forecast_pp'])
+                        w.writerows(c.execute('SELECT *,round(actual-soc,3) FROM reference_soc WHERE until>=? ORDER BY until',(since,)))
+                    z.writestr('site_ledger.json',encode(get(c,'site_ledger',{})))
+                    z.writestr('live_ledger.json',encode(get(c,'live_ledger',{})))
+                    for name in ('learned_model.json','live_state.json'):
+                        f=self.folder/name
+                        if f.is_file() and not f.is_symlink():
+                            try:z.writestr(name,encode(redact(json.loads(f.read_text(encoding='utf-8')))))
+                            except (ValueError,TypeError,UnicodeError) as exc:z.writestr(name+'.error.txt','Nečitelný JSON: '+type(exc).__name__+'; originál zachován na disku.')
+                    write_log_archive(z,self.folder)
+                    z.writestr('diagnostic_manifest.json',encode(dict(version=VERSION,exported_at=time.time(),since=since,period=period,logs='all',retention='manual only',settings=redact(self.local_settings or self.mode_settings_fallback()),mode_config=redact(self.mode_config),options=redact(self.options))))
+                    z.writestr('info.txt',f'Období: {period}; od epoch {since}; snímky plánů, logy, model a finanční evidence zůstávají úplné. Export nic nemaže.\nEnergie AI {VERSION} | UTC epoch v sekundách | výkony kW, ceny Kč/kWh, SOC % | battery + vybíjení, grid + odběr | prázdné = bez dat | match = shoda plánované akce a výkonu | export obsahuje soukromá data.')
+                os.replace(tmp,path)
+            finally:tmp.unlink(missing_ok=True)
             c.rollback()
             self.last_export=dt.datetime.now(n.TZ).strftime('%d.%m. %H:%M:%S')
             return str(path)

@@ -8,7 +8,7 @@ from datetime import datetime,timezone
 from pathlib import Path
 from .live import atomic
 from .model_store import read_model
-from .runtime_audit import write_log_archive, is_log_name
+from .runtime_audit import write_log_archive, is_log_name, EXPORT_LOCK
 
 SCHEMA=1
 DATA={'comparison.sqlite','learned_model.json','live_events.jsonl','live_events.jsonl.1'}
@@ -119,7 +119,7 @@ def recover_interrupted(journal):
     if not marker.exists():return
     info=json.loads(marker.read_text());name=info['archive']
     if Path(name).name!=name or not name.startswith('before_restore_'):raise ValueError('Neplatný žurnál obnovy')
-    with journal.lock,tempfile.TemporaryDirectory(dir=journal.folder) as tmp:
+    with journal.lock,EXPORT_LOCK,tempfile.TemporaryDirectory(dir=journal.folder) as tmp:
         stage=Path(tmp);m=extract(journal.folder/'backup'/name,stage)
         # Check physical journal before modifying any data.
         live=journal.folder/'live_state.json';data=None
@@ -134,7 +134,7 @@ def recover_interrupted(journal):
 def maintenance(journal,action,settings,mode_config,archive=None):
     from .live import clean_settings
     from .mode_coordinator import clean
-    with journal.export_lock,journal.lock:
+    with journal.export_lock,journal.lock,EXPORT_LOCK:
         directory=journal.folder/'backup';directory.mkdir(parents=True,exist_ok=True)
         if action=='backup':
             path=archive_locked(journal,settings,mode_config)

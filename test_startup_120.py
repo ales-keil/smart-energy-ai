@@ -146,6 +146,16 @@ async def lifecycle():
                 try:await co.health_loop()
                 except asyncio.CancelledError:pass
             assert co.audit.self_check['trigger']=='periodic'
+            # Cleanup must require confirmation and not touch any persistent data.
+            req.payload={'command':'diagnostics_clear'}
+            response=await pkg.ControlView(hass).post(req);assert response.status==400
+            req.payload={'command':'diagnostics_clear','confirm':'diagnostics_clear'}
+            with patch.object(pkg,'clear_diagnostics',return_value=dict(removed=1,bytes=100,files=['runtime.jsonl'],failures=[])) as clear:
+                response=await pkg.ControlView(hass).post(req);assert response.status==200,response.text
+                assert json.loads(response.text)['removed']==1
+                clear.assert_called_once_with(co.audit.folder)
+            assert co.journal.path.exists() and co.live.data['mode']=='SIM'
+            assert 'diagnostics_cleared' in (co.audit.folder/'runtime.jsonl').read_text()
             from test_live_110 import epoch
             t=epoch(2);fixed,_=fixtures(t)
             available.update({k:state_obj(v) for k,v in fixed.items() if not k.startswith(('input_','script.','sensor.energie_','sensor.nt_baterie_plan','sensor.smart_energy_ai_legacy_interlock'))})

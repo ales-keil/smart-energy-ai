@@ -70,6 +70,7 @@ class Monitor(DataUpdateCoordinator):
         self.health_checked_monotonic=None
         self._health_blockers=['Čekám na úplný Self-check']
         self._storage_checks=[]
+        self._disk_status=None
         self._runtime_checks=[]
         self._source_checks=[]
 
@@ -213,6 +214,15 @@ class Monitor(DataUpdateCoordinator):
             self.publish_checks()
             await self.audit.record(self.hass,'self_check_complete','ERROR' if self.production_blockers() else 'WARNING' if summary['status']!='OK' else 'INFO',
                 trigger=trigger,summary=self.audit.self_check,checks=checks)
+            disk=next((r for r in self._storage_checks if r['name']=='Úložiště'),None)
+            if disk and disk['status']!=self._disk_status:
+                self._disk_status=disk['status']
+                try:
+                    ident='energie_ai_sim_disk_'+self.entry_id
+                    if disk['status'] in ('WARNING','ERROR'):
+                        persistent_notification.async_create(self.hass,disk['detail']+'; exportuj potřebné logy a podle potřeby ručně smaž diagnostické soubory.',title='Smart Energy AI – volné místo',notification_id=ident)
+                    else:persistent_notification.async_dismiss(self.hass,ident)
+                except Exception:LOG.exception('Upozornění na volné místo selhalo')
             if self._health_blockers!=previous:
                 try:
                     ident='energie_ai_sim_health_'+self.entry_id
@@ -381,7 +391,7 @@ class ControlView(HomeAssistantView):
         try:
             if not isinstance(body,dict):raise ValueError('Neplatný požadavek')
             cmd=str(body.get('command',''))[:100]
-            await co.audit.record(self.hass,'api_command',command=cmd)
+            await co.audit.record(self.hass,'api_command',command=cmd,request=body)
             if body.get('command')=='diagnostics_export':
                 # Independent of the control gate: export never sends a device command.
                 try:

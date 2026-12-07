@@ -1,6 +1,6 @@
 """Cumulative private startup/runtime audit, independent of SQLite and device writes."""
 from collections.abc import Mapping
-from contextlib import closing, ExitStack, contextmanager
+from contextlib import closing, ExitStack, contextmanager, nullcontext
 from pathlib import Path
 import json, logging, os, shutil, sqlite3, sys, threading, time, uuid, zipfile, tempfile, re, hashlib, stat
 from datetime import datetime, timezone
@@ -65,16 +65,24 @@ def log_snapshot(folder,streams=STREAMS):
 
 
 def write_log_archive(z,folder,prefix='',streams=STREAMS):
+    # Active handles survive rotation; numbered segments are immutable under EXPORT_LOCK.
+    # Limit open descriptors even after months of accumulated diagnostic segments.
     info={}
-    with log_snapshot(folder,streams) as sources:
-        for name,src,size in sources:
-            h=hashlib.sha256();left=size
-            with z.open(prefix+name,'w',force_zip64=True) as dst:
-                while left:
-                    data=src.read(min(left,1024*1024))
-                    if not data:raise OSError('Diagnostický stream se neočekávaně zkrátil: '+name)
-                    dst.write(data);h.update(data);left-=len(data)
-            info[prefix+name]={'size':size,'sha256':h.hexdigest()}
+    with EXPORT_LOCK,ExitStack() as stack:
+        with _LOCK:
+            sources=[]
+            for path in log_paths(folder,streams):
+                active=stack.enter_context(path.open('rb')) if path.name in streams else None
+                sources.append((path,active,os.fstat(active.fileno()).st_size if active else path.stat().st_size))
+        for path,active,size in sources:
+            h=hashlib.sha256();left=size;name=prefix+path.name
+            with (closing(path.open('rb')) if active is None else nullcontext(active)) as src:
+                with z.open(name,'w',force_zip64=True) as dst:
+                    while left:
+                        data=src.read(min(left,1024*1024))
+                        if not data:raise OSError('Diagnostický stream se neočekávaně zkrátil: '+name)
+                        dst.write(data);h.update(data);left-=len(data)
+            info[name]={'size':size,'sha256':h.hexdigest()}
     return info
 
 

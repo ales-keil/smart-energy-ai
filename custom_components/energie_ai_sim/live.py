@@ -225,7 +225,7 @@ class Live:
   level='ERROR' if kind=='error' else 'WARNING' if kind in ('restore_retry','phone_notification_error') or (kind=='transition' and ('KRITICKÉ' in str(data.get('status','')) or data.get('error'))) else 'INFO'
   rec={'version':VERSION,'ts':time.time(),'event':kind,'level':level,'plan_id':self.data.get('plan_id'),'run_id':self.data.get('run_id'),'mode':self.data['mode'],'phase':self.data['phase'],**data}
   try:await self.hass.async_add_executor_job(append_log,self.folder,'live_events.jsonl',rec)
-  except OSError:logging.getLogger(__name__).exception('Live journal write failed')
+  except Exception:logging.getLogger(__name__).exception('Live journal write failed')
  def raw(self):return self.co.collect(extra=True)
  def health_errors(self):
   check=getattr(self.co,'production_blockers',None)
