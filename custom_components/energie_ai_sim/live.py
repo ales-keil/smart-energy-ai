@@ -389,7 +389,7 @@ class Live:
     self.co.journal.local_settings=changed;self.co.journal.force=True;self.generation+=1;self.preview=None;await self.event('settings',settings=self.settings())
    elif cmd in ('set_mode_enabled','set_mode_parameter','mode_settings','stop_car_modes','stop_house_modes','stop_battery_modes'):
     if getattr(self.co,'configuration_pending',False) and not cmd.startswith('stop_') and not (cmd=='set_mode_enabled' and body.get('value') is False):raise ValueError('Nejprve dokonči konfiguraci')
-    if self.pending and cmd in ('set_mode_parameter','mode_settings'):raise ValueError('Nejprve dokonči probíhající povel')
+    if self.pending and (cmd in ('set_mode_parameter','mode_settings') or cmd=='set_mode_enabled' and body.get('value') is True):raise ValueError('Nejprve dokonči probíhající povel')
     if self.error or self.corrupt:raise ValueError('Nejdříve vyřeš chybu')
     in_live=self.data['mode']=='LIVE'
     if self.data.get('snapshot') and not in_live:raise ValueError('Nejdříve dokonči obnovu')
@@ -465,7 +465,9 @@ class Live:
    await self.publish_transition()
    # Notify native entities even when the last measurement cycle failed.
    notify=getattr(self.co,'async_update_listeners',None)
-   if callable(notify):notify()
+   if callable(notify):
+    try:notify()
+    except Exception:logging.getLogger(__name__).exception('Oznámení změny nativním entitám selhalo')
    return self.public()
  async def send(self,raw,e,v,restoring=False,force=False):
   t=time.time()

@@ -21,7 +21,7 @@ class ModeSetting(CoordinatorEntity):
         if self.group=='enabled' and self.value and live.data['mode']=='LIVE':return bool(live.data.get('native'))
         if getattr(self.coordinator,'configuration_pending',False):return False
         if live.data['mode']=='LIVE':return self.group=='enabled' and bool(live.data.get('native')) and live.data.get('phase')!='restore' and not live.pending and not live.health_errors()
-        return not live.data.get('snapshot') and not live.pending
+        return not live.data.get('snapshot') and (not live.pending or self.group=='enabled' and self.value)
     async def set_value(self,value):
         co=self.coordinator
         try:await co.live.command({'command':'set_mode_enabled' if self.group=='enabled' else 'set_mode_parameter','key':self.key,'value':value})
