@@ -1,0 +1,3336 @@
+input_number:
+  auto_nt_hystereze:
+    name: NT – hystereze auta
+    min: 1
+    max: 30
+    step: 1
+    mode: box
+    unit_of_measurement: '%'
+  auto_nt_stop_minuty:
+    name: NT – vypnout před koncem
+    min: 1
+    max: 60
+    step: 1
+    mode: box
+    unit_of_measurement: min
+  auto_nt_restart_minuty:
+    name: NT – minimum pro opakovaný start
+    min: 1
+    max: 180
+    step: 1
+    mode: box
+    unit_of_measurement: min
+  auto_fve_cilove_soc:
+    name: FVE – cílové SOC auta
+    min: 1
+    max: 100
+    step: 1
+    mode: box
+    unit_of_measurement: '%'
+  auto_fve_min_soc:
+    name: FVE – minimální SOC Deye
+    min: 0
+    max: 99
+    step: 1
+    mode: box
+    unit_of_measurement: '%'
+  auto_fve_hystereze:
+    name: FVE – hystereze Deye
+    min: 1
+    max: 100
+    step: 1
+    mode: box
+    unit_of_measurement: '%'
+  auto_grid_cilove_soc:
+    name: Grid – cílové SOC auta
+    min: 1
+    max: 100
+    step: 1
+    mode: box
+    unit_of_measurement: '%'
+  fve_prodej_low_soc:
+    name: Prodej – Low SOC
+    min: 0
+    max: 100
+    step: 1
+    mode: box
+    unit_of_measurement: '%'
+  fve_prodej_vykon:
+    name: Prodej – výkon
+    min: 0
+    max: 24000
+    step: 1
+    mode: box
+    unit_of_measurement: W
+  fve_prodej_vykon_po:
+    name: Prodej – výkon po ukončení
+    min: 0
+    max: 24000
+    step: 1
+    mode: box
+    unit_of_measurement: W
+  fve_prodej_min_soc:
+    name: Prodej – konečné SOC
+    min: 0
+    max: 100
+    step: 1
+    mode: box
+    unit_of_measurement: '%'
+  fve_prodej_min_cena:
+    name: Prodej – minimální cena
+    min: -100000
+    max: 100000
+    step: 1
+    mode: box
+    unit_of_measurement: Kč/MWh
+  auto_data_chyba_od:
+    name: Auto – výpadek dat od
+    min: 0
+    max: 4102444800
+    step: 1
+    mode: box
+  auto_zappi_rozpor_od:
+    name: Auto – rozpor cloudu od
+    min: 0
+    max: 4102444800
+    step: 1
+    mode: box
+input_boolean:
+  smart_energy_ai_legacy_lock:
+    name: Smart Energy AI – blokace zápisů 2.6.3
+    icon: mdi:lock
+  energie_centralni_stop:
+    name: Energie – centrální STOP aktivní
+    icon: mdi:stop-circle
+  domacnost_nizky_tarif:
+    name: Domácnost – nízký tarif
+  auto_nt_blokovano_stop:
+    name: Nepoužívaný pomocník původní verze
+  auto_rizeni_inicializovano:
+    name: Auto – interní stav inicializován
+  auto_odpojeni_potvrzeno:
+    name: Auto – potvrzené odpojení
+  fve_prodej_soc:
+    name: Použít limit SOC
+  fve_prodej_cas:
+    name: Použít limit délky
+  fve_prodej_cena:
+    name: Použít limit ceny
+  fve_prodej_plan:
+    name: Použít plánovač
+  fve_prodej_zapnuto:
+    name: Prodej zapnutý
+input_text:
+  domacnost_nt_stav:
+    name: Domácnost – stav NT
+    max: 255
+  auto_rizeni_zurnal:
+    name: Auto – interní stav (neměnit)
+    max: 255
+  auto_rizeni_zprava:
+    name: Auto – stav řízení
+    max: 255
+  auto_rizeni_vysledek:
+    name: Auto – poslední důvod ukončení
+    max: 255
+  fve_prodej_zurnal:
+    name: Prodej – interní stav
+    max: 255
+  fve_prodej_stav:
+    name: Prodej – stav
+    max: 255
+  fve_prodej_delka:
+    name: Prodej – délka HH:MM
+    max: 6
+  fve_prodej_duvod:
+    name: Prodej – poslední ukončení
+    max: 255
+  auto_zappi_povel:
+    name: Auto – poslední příkaz Zappi (neměnit)
+    max: 255
+script:
+  auto_fve_start:
+    alias: Auto FVE START
+    mode: queued
+    max: 10
+    sequence:
+    - action: script.auto_rizeni_krok
+      data:
+        command: FVE
+  auto_fve_stop:
+    alias: Auto FVE STOP
+    mode: queued
+    max: 10
+    sequence:
+    - action: script.auto_rizeni_krok
+      data:
+        command: stop_FVE
+  auto_grid_start:
+    alias: Auto Grid START
+    mode: queued
+    max: 10
+    sequence:
+    - action: script.auto_rizeni_krok
+      data:
+        command: Grid
+  auto_grid_stop:
+    alias: Auto Grid STOP
+    mode: queued
+    max: 10
+    sequence:
+    - action: script.auto_rizeni_krok
+      data:
+        command: stop_Grid
+  auto_spolecny_stop:
+    alias: STOP nabíjení auta – všechny režimy
+    sequence:
+    - action: script.auto_rizeni_krok
+      data:
+        command: stop_car
+  auto_nt_start:
+    alias: Auto NT zapnout
+    mode: queued
+    max: 10
+    sequence:
+    - action: script.auto_rizeni_krok
+      data:
+        command: NT
+  auto_nt_stop:
+    alias: Auto NT vypnout
+    mode: queued
+    max: 10
+    sequence:
+    - action: script.auto_rizeni_krok
+      data:
+        command: stop_NT
+  auto_nastavit_vychozi_parametry:
+    alias: Auto – jednorázově nastavit doporučené parametry
+    sequence:
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.auto_nt_hystereze
+      data:
+        value: 5
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.auto_nt_stop_minuty
+      data:
+        value: 5
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.auto_nt_restart_minuty
+      data:
+        value: 20
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.auto_fve_cilove_soc
+      data:
+        value: 80
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.auto_fve_min_soc
+      data:
+        value: 40
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.auto_fve_hystereze
+      data:
+        value: 10
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.auto_grid_cilove_soc
+      data:
+        value: 80
+  auto_rizeni_jadro:
+    alias: Auto – interní jádro (nespouštět přímo)
+    mode: queued
+    max: 100
+    fields:
+      command:
+        description: Interní příkaz
+        example: tick
+    sequence:
+    - condition: state
+      entity_id: input_boolean.smart_energy_ai_legacy_lock
+      state: "off"
+    - variables:
+        c: '{{ states(''input_text.auto_zappi_povel'')[3:] | from_json({}) if states(''input_text.auto_zappi_povel'').startswith(''v1:'')
+          else {} }}'
+        wall_power: '{{ states(''sensor.myenergi_wallbox1_power_charging'')|float(-1) }}'
+        mode_report: '{{ as_timestamp(states.select.myenergi_zappi_24038085_charge_mode.last_reported | default(states.select.myenergi_zappi_24038085_charge_mode.last_updated),0)
+          if states.select.myenergi_zappi_24038085_charge_mode is defined else 0 }}'
+        power_report: '{{ as_timestamp(states.sensor.myenergi_wallbox1_power_charging.last_reported | default(states.sensor.myenergi_wallbox1_power_charging.last_updated),0)
+          if states.sensor.myenergi_wallbox1_power_charging is defined else 0 }}'
+        plug_report: '{{ as_timestamp(states.sensor.myenergi_zappi_24038085_plug_status.last_reported | default(states.sensor.myenergi_zappi_24038085_plug_status.last_updated),0)
+          if states.sensor.myenergi_zappi_24038085_plug_status is defined else 0 }}'
+    - variables:
+        power_fresh: '{{ 0 <= as_timestamp(now())-power_report <= 180 and wall_power >= 0 }}'
+        plug_fresh: '{{ 0 <= as_timestamp(now())-plug_report <= 180 }}'
+    - variables:
+        zappi_stopped: '{{ c is mapping and c.get(''g'') == ''Stopped'' and as_timestamp(now())-c.get(''s'',0)|float >= 180
+          and is_state(''select.myenergi_zappi_24038085_charge_mode'',''Stopped'') and mode_report > c.get(''s'',0)|float
+          and as_timestamp(now())-mode_report <= 180 and power_fresh and power_report > c.get(''s'',0)|float and wall_power
+          <= 100 and not (plug_fresh and is_state(''sensor.myenergi_zappi_24038085_plug_status'',''Charging'')) }}'
+    - variables:
+        sale_owns: '{% set q=states(''input_text.fve_prodej_zurnal'')[3:]|from_json(dict(p=''error'')) if states(''input_text.fve_prodej_zurnal'').startswith(''v1:'')
+          else dict(p=''idle'',r=-1,h=false,e=0) if states(''input_text.fve_prodej_zurnal'') in ['''', ''unknown''] else dict(p=''error'')
+          %}{{ q is mapping and q.get(''p'') in [''pending'',''prepare'',''run'',''stop''] }}'
+    - variables:
+        cmd: '{{ command | default(''tick'') }}'
+        j: '{{ (states(''input_text.auto_rizeni_zurnal'')[3:] | from_json(dict(m=''bad''))) if states(''input_text.auto_rizeni_zurnal'').startswith(''v1:'')
+          else dict(m=''bad'') }}'
+    - if:
+      - condition: template
+        value_template: '{{ states(''input_text.auto_rizeni_zurnal'') in ['''', ''unknown''] and is_state(''input_boolean.auto_rizeni_inicializovano'',''off'')
+          and is_state(''input_boolean.auto_nt_aktivni'',''off'') and is_state(''select.myenergi_zappi_24038085_charge_mode'',''Stopped'')
+          }}'
+      then:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.auto_rizeni_inicializovano
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zurnal
+        data:
+          value: v1:{{ dict(m='none', p='idle', r=-1, n='none', t=j.get('t',0), h=j.get('h',false), hr=j.get('hr',-1)) | to_json
+            }}
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zprava
+        data:
+          value: Připraveno
+      - variables:
+          j: '{{ (states(''input_text.auto_rizeni_zurnal'')[3:] | from_json(dict(m=''bad''))) if states(''input_text.auto_rizeni_zurnal'').startswith(''v1:'')
+            else dict(m=''bad'') }}'
+    - if:
+      - condition: template
+        value_template: '{{ j is not mapping or j.m|default(''bad'') not in [''none'',''NT'',''FVE'',''Grid''] or j.p|default(''bad'')
+          not in [''idle'',''prepare'',''run'',''pause'',''stop''] or j.n|default(''bad'') not in [''none'',''NT'',''FVE'',''Grid'']
+          or not is_number(j.r|default(''bad'')) or (j.m == ''Grid'' and not 0 <= j.r|float <= 100) or (j.m == ''none'' and
+          j.p not in [''idle'',''stop'']) or (j.get(''h'',false) and not 0 <= j.get(''hr'',-1)|float(-1) <= 100) }}'
+      then:
+      - action: script.auto_zappi_poslat
+        data:
+          option: Stopped
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.nabijeni_auta_nizky_tarif
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zprava
+        data:
+          value: CHYBA interního stavu. Zappi STOP; ručně zkontrolujte Deye a žurnál.
+      - stop: Vyhodnocení dokončeno
+    - if:
+      - condition: template
+        value_template: "{{ is_state('input_boolean.energie_centralni_stop','on') }}"
+      then:
+      - if:
+        - condition: template
+          value_template: "{{ j.n != 'none' }}"
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_rizeni_zurnal
+          data:
+            value: "v1:{{ dict(j,n='none')|to_json }}"
+        - variables:
+            j: "{{ states('input_text.auto_rizeni_zurnal')[3:]|from_json({}) }}"
+      - variables:
+          cmd: >-
+            {{ 'stop' if j.p!='stop' and (j.m!='none' or not is_state('select.myenergi_zappi_24038085_charge_mode','Stopped')) else 'tick' }}
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.auto_rizeni_inicializovano
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.auto_nt_blokovano_stop
+    - variables:
+        house_minutes: |-
+          {% set s = states('sensor.cez_hdo_lowtariffduration_2850_601d25h2190000000001_1') | trim %}
+          {% set u = state_attr('sensor.cez_hdo_lowtariffduration_2850_601d25h2190000000001_1','unit_of_measurement') %}
+          {% if s | regex_match('^[0-9]+:[0-5][0-9](:[0-5][0-9])?$') %}
+            {% set t = s.split(':') %}
+            {{ t[0]|int * 60 + t[1]|int + (t[2]|int / 60 if t|length == 3 else 0) }}
+          {% elif is_number(s) and s|float >= 0 and u in ['min','s','h'] %}
+            {{ s|float * (1/60 if u == 's' else 60 if u == 'h' else 1) }}
+          {% else %}-1{% endif %}
+    - variables:
+        house_wants: '{{ not is_state(''input_boolean.energie_centralni_stop'',''on'') and is_state(''input_boolean.domacnost_nizky_tarif'',''on'') and is_state(''binary_sensor.cez_hdo_lowtariffactive_2850_601d25h2190000000001_1'',''on'')
+          and house_minutes > 5 and not sale_owns }}'
+    - if:
+      - condition: template
+        value_template: '{{ house_wants and not j.get(''h'',false) }}'
+      then:
+      - variables:
+          house_original: '{{ j.r if j.m == ''Grid'' else states(''input_number.endcharging_soc'')|float(-1) if j.m == ''NT''
+            else states(''number.deye_stridac_battery_low_soc'')|float(-1) }}'
+      - if:
+        - condition: template
+          value_template: '{{ 0 <= house_original|float(-1) <= 100 }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_rizeni_zurnal
+          data:
+            value: v1:{{ dict(m=j.m, p=j.p, r=j.r, n=j.n, t=j.get('t',0), h=true, hr=house_original) | to_json }}
+        - variables:
+            j: '{{ (states(''input_text.auto_rizeni_zurnal'')[3:] | from_json(dict(m=''bad''))) if states(''input_text.auto_rizeni_zurnal'').startswith(''v1:'')
+              else dict(m=''bad'') }}'
+        else:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.domacnost_nt_stav
+          data:
+            value: Čekám na platný původní Low SOC Deye
+    - if:
+      - condition: template
+        value_template: '{{ j.get(''h'',false) and house_wants }}'
+      then:
+      - if:
+        - condition: template
+          value_template: '{{ states(''number.deye_stridac_battery_low_soc'')|float(-1) != 99 }}'
+        then:
+        - action: script.energie_zapis
+          data:
+            entity: number.deye_stridac_battery_low_soc
+            value: 99
+            reason: Společný řadič – SOC / export / obnova
+          continue_on_error: true
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.domacnost_nt_stav
+        data:
+          value: '{{ ''Aktivní – domácnost NT, Low SOC 99 %'' if states(''number.deye_stridac_battery_low_soc'')|float(-1)
+            == 99 else ''Čekám na potvrzení Low SOC 99 %'' }}'
+    - if:
+      - condition: template
+        value_template: '{{ j.get(''h'',false) and not house_wants }}'
+      then:
+      - if:
+        - condition: template
+          value_template: '{{ j.m in [''NT'',''Grid''] }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.domacnost_nt_stav
+          data:
+            value: Čekám na konec nabíjení auta; potom obnovím původní Low SOC domácnosti
+        else:
+        - if:
+          - condition: template
+            value_template: '{{ (states(''number.deye_stridac_battery_low_soc'')|float(-1)-j.hr|float)|abs > 0.1 }}'
+          then:
+          - action: script.energie_zapis
+            data:
+              entity: number.deye_stridac_battery_low_soc
+              value: '{{ j.hr }}'
+              reason: Společný řadič – SOC / export / obnova
+            continue_on_error: true
+        - if:
+          - condition: template
+            value_template: '{{ (states(''number.deye_stridac_battery_low_soc'')|float(-1)-j.hr|float)|abs <= 0.1 }}'
+          then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_rizeni_zurnal
+            data:
+              value: v1:{{ dict(m=j.m, p=j.p, r=j.r, n=j.n, t=j.get('t',0), h=false, hr=-1) | to_json }}
+          - variables:
+              j: '{{ (states(''input_text.auto_rizeni_zurnal'')[3:] | from_json(dict(m=''bad''))) if states(''input_text.auto_rizeni_zurnal'').startswith(''v1:'')
+                else dict(m=''bad'') }}'
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.domacnost_nt_stav
+            data:
+              value: Ukončeno – původní Low SOC obnoveno
+          else:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.domacnost_nt_stav
+            data:
+              value: Čekám na potvrzení obnovy původního Low SOC
+    - if:
+      - condition: template
+        value_template: '{{ not j.get(''h'',false) and not house_wants }}'
+      then:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.domacnost_nt_stav
+        data:
+          value: '{{ ''Vypnuto'' if not is_state(''input_boolean.domacnost_nizky_tarif'',''on'') else ''Čekám na NT s více
+            než 5 minutami do konce'' }}'
+    - if:
+      - condition: template
+        value_template: '{{ is_state(''sensor.myenergi_zappi_24038085_plug_status'',''EV Disconnected'') and (as_timestamp(now())
+          - as_timestamp(states.sensor.myenergi_zappi_24038085_plug_status.last_changed)) >= 60 }}'
+      then:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.auto_odpojeni_potvrzeno
+    - if:
+      - condition: template
+        value_template: '{{ is_state(''input_boolean.auto_odpojeni_potvrzeno'',''on'') and states(''sensor.myenergi_zappi_24038085_plug_status'')
+          in [''EV Connected'',''Charging'',''Waiting for EV''] }}'
+      then:
+      - action: input_boolean.turn_off
+        target:
+          entity_id:
+          - input_boolean.auto_odpojeni_potvrzeno
+          - input_boolean.auto_nt_cil_dosazen
+          - input_boolean.auto_nt_blokovano_stop
+    - if:
+      - condition: template
+        value_template: '{{ cmd == ''stop_NT'' }}'
+      then:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.nabijeni_auta_nizky_tarif
+    - if:
+      - condition: template
+        value_template: '{{ cmd in [''stop_FVE'',''stop_Grid'',''stop_NT''] and j.m != cmd[5:] and j.n != cmd[5:] }}'
+      then:
+      - stop: Vyhodnocení dokončeno
+    - if:
+      - condition: template
+        value_template: '{{ cmd == ''sale_prepare'' }}'
+      then:
+      - if:
+        - condition: template
+          value_template: |-
+            {{ j.m == 'none' and j.p == 'idle' and j.n == 'none'
+             and is_state('input_boolean.auto_nt_aktivni','off')
+             and is_state('select.myenergi_zappi_24038085_charge_mode','Stopped')
+             and power_fresh and plug_fresh and wall_power <= 100
+             and states('sensor.myenergi_zappi_24038085_plug_status') in ['EV Disconnected','EV Connected','Waiting for EV']
+             and 0 <= as_timestamp(now())-mode_report <= 180
+             and as_timestamp(now())-as_timestamp(states.select.myenergi_zappi_24038085_charge_mode.last_changed,as_timestamp(now())) >= 180
+             and as_timestamp(now())-as_timestamp(states.sensor.myenergi_wallbox1_power_charging.last_changed,as_timestamp(now())) >= 180
+             and not (c is mapping and c.get('g') == 'Fast' and as_timestamp(now())-c.get('s',0)|float < 540) }}
+        then:
+        - action: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.nabijeni_auta_nizky_tarif
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_rizeni_zprava
+          data:
+            value: Wallbox již stabilně zastaven – bez dalšího STOP; kontroluji obnovu Deye
+        - action: shell_command.nt_baterie_backend
+          data:
+            payload: '{{ dict(kind=''audit'',package_version=''2.6.3'',ha_version=state_attr(''update.home_assistant_core_update'',''installed_version''),log_level=states(''input_select.nt_baterie_logovani''),stage=''observe'',reason=''Před prodejem: čerstvé Stopped a výkon do 100 W, stabilní
+              nejméně 180 s; bez dalšího STOP'',mode_report=mode_report,power_report=power_report,plug_report=plug_report)|to_json|base64_encode
+              }}'
+        - stop: Prodej může pokračovat po dokončení případné obnovy domácnosti
+      - variables:
+          cmd: stop
+    - if:
+      - condition: template
+        value_template: '{{ cmd in [''stop'',''stop_FVE'',''stop_Grid'',''stop_NT''] }}'
+      then:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_zappi_povel
+        data:
+          value: '{}'
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.nabijeni_auta_nizky_tarif
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_vysledek
+        data:
+          value: '{{ j.m ~ '': ruční STOP'' }}'
+      - if:
+        - condition: template
+          value_template: '{{ j.p|default('''') != ''stop'' }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_zappi_povel
+          data:
+            value: '{}'
+        - action: input_number.set_value
+          target:
+            entity_id: input_number.auto_zappi_rozpor_od
+          data:
+            value: 0
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zurnal
+        data:
+          value: v1:{{ dict(m=j.m, p='stop', r=j.r, n='none', t=0, h=j.get('h',false), hr=j.get('hr',-1)) | to_json }}
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zprava
+        data:
+          value: STOP – čekám na potvrzení Zappi a obnovení Deye
+      - variables:
+          j: '{{ (states(''input_text.auto_rizeni_zurnal'')[3:] | from_json(dict(m=''bad''))) if states(''input_text.auto_rizeni_zurnal'').startswith(''v1:'')
+            else dict(m=''bad'') }}'
+    - if:
+      - condition: template
+        value_template: '{{ cmd in [''NT'',''rearm''] }}'
+      then:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.nabijeni_auta_nizky_tarif
+    - if:
+      - condition: template
+        value_template: '{{ cmd in [''FVE'',''Grid''] }}'
+      then:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.nabijeni_auta_nizky_tarif
+      - if:
+        - condition: template
+          value_template: '{{ j.m == cmd and j.p in [''prepare'',''run'',''pause''] }}'
+        then:
+        - stop: Vyhodnocení dokončeno
+      - if:
+        - condition: template
+          value_template: '{{ j.m == ''none'' and j.p == ''idle'' and is_state(''select.myenergi_zappi_24038085_charge_mode'',''Stopped'')
+            }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_rizeni_zurnal
+          data:
+            value: v1:{{ dict(m=j.m, p=j.p, r=j.r, n=cmd, t=j.get('t',0), h=j.get('h',false), hr=j.get('hr',-1)) | to_json
+              }}
+        else:
+        - if:
+          - condition: template
+            value_template: '{{ j.p|default('''') != ''stop'' }}'
+          then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_zappi_povel
+            data:
+              value: '{}'
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.auto_zappi_rozpor_od
+            data:
+              value: 0
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_rizeni_zurnal
+          data:
+            value: v1:{{ dict(m=j.m, p='stop', r=j.r, n=cmd, t=0, h=j.get('h',false), hr=j.get('hr',-1)) | to_json }}
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zprava
+        data:
+          value: Přepínání – čekám na STOP a obnovení Deye
+      - variables:
+          j: '{{ (states(''input_text.auto_rizeni_zurnal'')[3:] | from_json(dict(m=''bad''))) if states(''input_text.auto_rizeni_zurnal'').startswith(''v1:'')
+            else dict(m=''bad'') }}'
+    - if:
+      - condition: template
+        value_template: '{{ is_state(''input_boolean.nabijeni_auta_nizky_tarif'',''on'') and (j.m in [''FVE'',''Grid''] or
+          j.n in [''FVE'',''Grid'']) and j.n != ''NT'' }}'
+      then:
+      - if:
+        - condition: template
+          value_template: '{{ j.p|default('''') != ''stop'' }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_zappi_povel
+          data:
+            value: '{}'
+        - action: input_number.set_value
+          target:
+            entity_id: input_number.auto_zappi_rozpor_od
+          data:
+            value: 0
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zurnal
+        data:
+          value: v1:{{ dict(m=j.m, p='stop', r=j.r, n='NT', t=0, h=j.get('h',false), hr=j.get('hr',-1)) | to_json }}
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zprava
+        data:
+          value: Přepínám na NT – dokončuji předchozí režim
+      - variables:
+          j: '{{ (states(''input_text.auto_rizeni_zurnal'')[3:] | from_json(dict(m=''bad''))) if states(''input_text.auto_rizeni_zurnal'').startswith(''v1:'')
+            else dict(m=''bad'') }}'
+    - if:
+      - condition: template
+        value_template: '{{ j.n == ''NT'' and not is_state(''input_boolean.nabijeni_auta_nizky_tarif'',''on'') }}'
+      then:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zurnal
+        data:
+          value: v1:{{ dict(m=j.m, p=j.p, r=j.r, n='none', t=j.get('t',0), h=j.get('h',false), hr=j.get('hr',-1)) | to_json
+            }}
+      - variables:
+          j: '{{ (states(''input_text.auto_rizeni_zurnal'')[3:] | from_json(dict(m=''bad''))) if states(''input_text.auto_rizeni_zurnal'').startswith(''v1:'')
+            else dict(m=''bad'') }}'
+    - variables:
+        c: '{{ states(''input_text.auto_zappi_povel'')[3:] | from_json({}) if states(''input_text.auto_zappi_povel'').startswith(''v1:'')
+          else {} }}'
+    - variables:
+        zappi_stopped: '{{ c is mapping and c.get(''g'') == ''Stopped'' and as_timestamp(now())-c.get(''s'',0)|float >= 180
+          and is_state(''select.myenergi_zappi_24038085_charge_mode'',''Stopped'') and mode_report > c.get(''s'',0)|float
+          and as_timestamp(now())-mode_report <= 180 and power_fresh and power_report > c.get(''s'',0)|float and wall_power
+          <= 100 and not (plug_fresh and is_state(''sensor.myenergi_zappi_24038085_plug_status'',''Charging'')) }}'
+    - if:
+      - condition: template
+        value_template: '{{ j.p == ''stop'' }}'
+      then:
+      - if:
+        - condition: template
+          value_template: '{{ not zappi_stopped }}'
+        then:
+        - action: script.auto_zappi_poslat
+          data:
+            option: Stopped
+        - variables:
+            c: '{{ states(''input_text.auto_zappi_povel'')[3:] | from_json({}) if states(''input_text.auto_zappi_povel'').startswith(''v1:'')
+              else {} }}'
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_rizeni_zprava
+          data:
+            value: '{{ ''STOP nepotvrzen – bez obnovy Deye; zkontrolujte Zappi/cloud'' if as_timestamp(now())-c.get(''s'',0)|float
+              >= 540 else ''Zastavuji – čekám na cloud Stopped a výkon do 100 W (nejméně 3 min)'' }}'
+        - if:
+          - condition: template
+            value_template: '{{ as_timestamp(now())-c.get(''s'',0)|float >= 540 }}'
+          then:
+          - action: persistent_notification.create
+            data:
+              title: Nabíjení auta – kontrola
+              message: Zappi nepotvrdilo zastavení ani po 3 pokusech. Deye se neobnovuje. Ověřte skutečný stav wallboxu. Další
+                ruční STOP obnoví pokusy.
+              notification_id: auto_rizeni_chyba
+        - stop: Vyhodnocení dokončeno
+      - variables:
+          restore: '{{ states(''input_number.endcharging_soc'')|float(-1) if j.m == ''NT'' else j.r|float(-1) }}'
+      - if:
+        - condition: template
+          value_template: '{{ j.m in [''NT'',''Grid''] and not j.get(''h'',false) }}'
+        then:
+        - if:
+          - condition: template
+            value_template: '{{ not 0 <= restore|float <= 100 }}'
+          then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_rizeni_zprava
+            data:
+              value: STOP potvrzen; chybí platná hodnota pro obnovení Deye
+          - stop: Vyhodnocení dokončeno
+        - if:
+          - condition: template
+            value_template: '{{ not is_number(states(''number.deye_stridac_battery_low_soc'')) or (states(''number.deye_stridac_battery_low_soc'')|float(-1)-restore|float)|abs
+              > 0.1 }}'
+          then:
+          - action: script.energie_zapis
+            data:
+              entity: number.deye_stridac_battery_low_soc
+              value: '{{ restore }}'
+              reason: Společný řadič – SOC / export / obnova
+            continue_on_error: true
+        - if:
+          - condition: template
+            value_template: '{{ not is_number(states(''number.deye_stridac_battery_low_soc'')) or (states(''number.deye_stridac_battery_low_soc'')|float(-1)-restore|float)|abs
+              > 0.1 }}'
+          then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_rizeni_zprava
+            data:
+              value: Zappi zastaveno – čekám na potvrzení obnovení Deye
+          - stop: Vyhodnocení dokončeno
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.auto_nt_aktivni
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zurnal
+        data:
+          value: v1:{{ dict(m='none', p='idle', r=-1, n=j.n, t=j.get('t',0), h=j.get('h',false), hr=j.get('hr',-1)) | to_json
+            }}
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zprava
+        data:
+          value: Ukončeno – Zappi STOP potvrzen, nastavení obnoveno
+      - variables:
+          j: '{{ (states(''input_text.auto_rizeni_zurnal'')[3:] | from_json(dict(m=''bad''))) if states(''input_text.auto_rizeni_zurnal'').startswith(''v1:'')
+            else dict(m=''bad'') }}'
+    - variables:
+        connected: '{{ states(''sensor.myenergi_zappi_24038085_plug_status'') in [''EV Connected'',''Charging'',''Waiting
+          for EV''] }}'
+        car: '{{ states(''sensor.el999hb_state_of_charge'')|float(-1) }}'
+        battery: '{{ states(''sensor.deye_stridac_battery'')|float(-1) }}'
+        minutes: |-
+          {% set s = states('sensor.cez_hdo_lowtariffduration_2850_601d25h2190000000001_1') | trim %}
+          {% set u = state_attr('sensor.cez_hdo_lowtariffduration_2850_601d25h2190000000001_1','unit_of_measurement') %}
+          {% if s | regex_match('^[0-9]+:[0-5][0-9](:[0-5][0-9])?$') %}
+            {% set t = s.split(':') %}
+            {{ t[0]|int * 60 + t[1]|int + (t[2]|int / 60 if t|length == 3 else 0) }}
+          {% elif is_number(s) and s|float >= 0 and u in ['min','s','h'] %}
+            {{ s|float * (1/60 if u == 's' else 60 if u == 'h' else 1) }}
+          {% else %}-1{% endif %}
+        stop_minutes: '{{ states(''input_number.auto_nt_stop_minuty'')|float(5) }}'
+        repeat_minutes: '{{ states(''input_number.auto_nt_restart_minuty'')|float(20) }}'
+        car_hyst: '{{ states(''input_number.auto_nt_hystereze'')|float(5) }}'
+        nt_target: '{{ states(''input_number.auto_cilove_soc'')|float(-1) }}'
+        fve_min: '{{ states(''input_number.auto_fve_min_soc'')|float(-1) }}'
+        fve_hyst: '{{ states(''input_number.auto_fve_hystereze'')|float(-1) }}'
+    - if:
+      - condition: template
+        value_template: '{{ j.m == ''none'' and j.n == ''NT'' }}'
+      then:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zurnal
+        data:
+          value: v1:{{ dict(m=j.m, p=j.p, r=j.r, n='none', t=j.get('t',0), h=j.get('h',false), hr=j.get('hr',-1)) | to_json
+            }}
+      - variables:
+          j: '{{ (states(''input_text.auto_rizeni_zurnal'')[3:] | from_json(dict(m=''bad''))) if states(''input_text.auto_rizeni_zurnal'').startswith(''v1:'')
+            else dict(m=''bad'') }}'
+    - if:
+      - condition: template
+        value_template: '{{ j.m == ''none'' }}'
+      then:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.auto_nt_aktivni
+      - if:
+        - condition: template
+          value_template: '{{ j.n in [''FVE'',''Grid''] }}'
+        then:
+        - if:
+          - condition: template
+            value_template: '{{ not connected or not 0 <= car <= 100 }}'
+          then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_rizeni_zprava
+            data:
+              value: Ruční START čeká na připojené auto a platné SOC
+          - stop: Vyhodnocení dokončeno
+        - if:
+          - condition: template
+            value_template: '{{ j.n == ''Grid'' and not (is_number(states(''number.deye_stridac_battery_low_soc'')) and 0
+              <= states(''number.deye_stridac_battery_low_soc'')|float(-1) <= 100) }}'
+          then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_rizeni_zprava
+            data:
+              value: Grid čeká na platný Low SOC Deye pro uložení
+          - stop: Vyhodnocení dokončeno
+        - if:
+          - condition: template
+            value_template: '{{ j.p|default('''') != ''prepare'' }}'
+          then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_zappi_povel
+            data:
+              value: '{}'
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.auto_zappi_rozpor_od
+            data:
+              value: 0
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_rizeni_zurnal
+          data:
+            value: v1:{{ dict(m=j.n, p='prepare', r=(j.hr if j.get('h',false) else states('number.deye_stridac_battery_low_soc')|float(-1))
+              if j.n == 'Grid' else -1, n='none', t=as_timestamp(now()), h=j.get('h',false), hr=j.get('hr',-1)) | to_json
+              }}
+        - variables:
+            j: '{{ (states(''input_text.auto_rizeni_zurnal'')[3:] | from_json(dict(m=''bad''))) if states(''input_text.auto_rizeni_zurnal'').startswith(''v1:'')
+              else dict(m=''bad'') }}'
+        else:
+        - if:
+          - condition: template
+            value_template: '{{ not is_state(''input_boolean.nabijeni_auta_nizky_tarif'',''on'') }}'
+          then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_rizeni_zprava
+            data:
+              value: NT automatika vypnuta
+          - stop: Vyhodnocení dokončeno
+        - if:
+          - condition: template
+            value_template: '{{ not is_state(''binary_sensor.cez_hdo_lowtariffactive_2850_601d25h2190000000001_1'',''on'')
+              }}'
+          then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_rizeni_zprava
+            data:
+              value: NT čeká na aktivní nízký tarif
+          - stop: Vyhodnocení dokončeno
+        - if:
+          - condition: template
+            value_template: '{{ not connected or not 0 <= car <= 100 or not 1 <= nt_target <= 100 }}'
+          then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_rizeni_zprava
+            data:
+              value: NT čeká na připojení / platné SOC a cíl
+          - stop: Vyhodnocení dokončeno
+        - if:
+          - condition: template
+            value_template: '{{ minutes < 0 }}'
+          then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_rizeni_zprava
+            data:
+              value: NT čeká – neznámý formát nebo nedostupný zbývající čas
+          - stop: Vyhodnocení dokončeno
+        - if:
+          - condition: template
+            value_template: '{{ minutes <= stop_minutes }}'
+          then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_rizeni_zprava
+            data:
+              value: NT zbývá příliš krátce – nabíjení se nespustí
+          - stop: Vyhodnocení dokončeno
+        - if:
+          - condition: template
+            value_template: '{{ car >= nt_target }}'
+          then:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.auto_nt_cil_dosazen
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_rizeni_zprava
+            data:
+              value: NT – cílové SOC dosaženo; čekám na pokles
+          - stop: Vyhodnocení dokončeno
+        - if:
+          - condition: template
+            value_template: '{{ is_state(''input_boolean.auto_nt_cil_dosazen'',''on'') and (car > nt_target-car_hyst or minutes
+              < repeat_minutes) }}'
+          then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_rizeni_zprava
+            data:
+              value: NT čeká na hysteresi auta a dostatek času pro opakovaný start
+          - stop: Vyhodnocení dokončeno
+        - if:
+          - condition: template
+            value_template: '{{ not is_state(''select.myenergi_zappi_24038085_charge_mode'',''Stopped'') }}'
+          then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_rizeni_zprava
+            data:
+              value: NT čeká – Zappi ovládáno mimo automatiku
+          - stop: Vyhodnocení dokončeno
+        - if:
+          - condition: template
+            value_template: '{{ not is_number(states(''input_number.endcharging_soc'')) or not 0 <= states(''input_number.endcharging_soc'')|float(-1)
+              <= 100 }}'
+          then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_rizeni_zprava
+            data:
+              value: NT – neplatná hodnota endcharging_soc
+          - stop: Vyhodnocení dokončeno
+        - if:
+          - condition: template
+            value_template: '{{ j.p|default('''') != ''prepare'' }}'
+          then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_zappi_povel
+            data:
+              value: '{}'
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.auto_zappi_rozpor_od
+            data:
+              value: 0
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_rizeni_zurnal
+          data:
+            value: v1:{{ dict(m='NT', p='prepare', r=-1, n='none', t=as_timestamp(now()), h=j.get('h',false), hr=j.get('hr',-1))
+              | to_json }}
+        - variables:
+            j: '{{ (states(''input_text.auto_rizeni_zurnal'')[3:] | from_json(dict(m=''bad''))) if states(''input_text.auto_rizeni_zurnal'').startswith(''v1:'')
+              else dict(m=''bad'') }}'
+    - variables:
+        target_soc: '{{ states(''input_number.auto_cilove_soc'' if j.m == ''NT'' else ''input_number.auto_fve_cilove_soc''
+          if j.m == ''FVE'' else ''input_number.auto_grid_cilove_soc'')|float(-1) }}'
+    - if:
+      - condition: template
+        value_template: '{{ j.m == ''NT'' }}'
+      then:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.auto_nt_aktivni
+      else:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.auto_nt_aktivni
+    - if:
+      - condition: template
+        value_template: '{{ j.m == ''NT'' and (not is_state(''input_boolean.nabijeni_auta_nizky_tarif'',''on'') or not is_state(''binary_sensor.cez_hdo_lowtariffactive_2850_601d25h2190000000001_1'',''on'')
+          or minutes < 0 or minutes <= stop_minutes) }}'
+      then:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_vysledek
+        data:
+          value: '{{ j.m ~ '': '' ~ ''NT ukončuji – konec časového okna, HDO, zákaz nebo neplatný čas'' }}'
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zprava
+        data:
+          value: NT ukončuji – konec časového okna, HDO, zákaz nebo neplatný čas
+      - if:
+        - condition: template
+          value_template: '{{ j.p|default('''') != ''stop'' }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_zappi_povel
+          data:
+            value: '{}'
+        - action: input_number.set_value
+          target:
+            entity_id: input_number.auto_zappi_rozpor_od
+          data:
+            value: 0
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zurnal
+        data:
+          value: v1:{{ dict(m=j.m, p='stop', r=j.r, n='none', t=0, h=j.get('h',false), hr=j.get('hr',-1)) | to_json }}
+      - action: script.auto_zappi_poslat
+        data:
+          option: Stopped
+      - stop: Vyhodnocení dokončeno
+    - if:
+      - condition: template
+        value_template: '{{ 0 <= car <= 100 and 1 <= target_soc <= 100 and car >= target_soc }}'
+      then:
+      - if:
+        - condition: template
+          value_template: '{{ j.m == ''NT'' }}'
+        then:
+        - action: input_boolean.turn_on
+          target:
+            entity_id: input_boolean.auto_nt_cil_dosazen
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_vysledek
+        data:
+          value: '{{ j.m ~ '': '' ~ ''Cíl dosažen – ukončuji a obnovuji nastavení'' }}'
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zprava
+        data:
+          value: Cíl dosažen – ukončuji a obnovuji nastavení
+      - if:
+        - condition: template
+          value_template: '{{ j.p|default('''') != ''stop'' }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_zappi_povel
+          data:
+            value: '{}'
+        - action: input_number.set_value
+          target:
+            entity_id: input_number.auto_zappi_rozpor_od
+          data:
+            value: 0
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zurnal
+        data:
+          value: v1:{{ dict(m=j.m, p='stop', r=j.r, n='none', t=0, h=j.get('h',false), hr=j.get('hr',-1)) | to_json }}
+      - action: script.auto_zappi_poslat
+        data:
+          option: Stopped
+      - stop: Vyhodnocení dokončeno
+    - if:
+      - condition: template
+        value_template: '{{ not connected or not 0 <= car <= 100 or not 1 <= target_soc <= 100 }}'
+      then:
+      - if:
+        - condition: template
+          value_template: '{{ states(''input_number.auto_data_chyba_od'')|float(0) <= 0 }}'
+        then:
+        - action: input_number.set_value
+          target:
+            entity_id: input_number.auto_data_chyba_od
+          data:
+            value: '{{ as_timestamp(now()) }}'
+      - if:
+        - condition: template
+          value_template: '{{ as_timestamp(now())-states(''input_number.auto_data_chyba_od'')|float(0) < 90 }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_rizeni_zprava
+          data:
+            value: Čekám na data auta – krátký výpadek (nejvýše 90 s)
+        - stop: Vyhodnocení dokončeno
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_vysledek
+        data:
+          value: '{{ j.m ~ '': '' ~ ''Ukončuji – neplatná data auta, odpojení nebo neplatný cíl'' }}'
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zprava
+        data:
+          value: Ukončuji – neplatná data auta, odpojení nebo neplatný cíl
+      - if:
+        - condition: template
+          value_template: '{{ j.p|default('''') != ''stop'' }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_zappi_povel
+          data:
+            value: '{}'
+        - action: input_number.set_value
+          target:
+            entity_id: input_number.auto_zappi_rozpor_od
+          data:
+            value: 0
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zurnal
+        data:
+          value: v1:{{ dict(m=j.m, p='stop', r=j.r, n='none', t=0, h=j.get('h',false), hr=j.get('hr',-1)) | to_json }}
+      - action: script.auto_zappi_poslat
+        data:
+          option: Stopped
+      - stop: Vyhodnocení dokončeno
+      else:
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.auto_data_chyba_od
+        data:
+          value: 0
+    - if:
+      - condition: template
+        value_template: '{{ j.m == ''FVE'' and (not 0 <= battery <= 100 or not 0 <= fve_min < 100 or not 1 <= fve_hyst <=
+          100 or fve_min+fve_hyst > 100) }}'
+      then:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_vysledek
+        data:
+          value: '{{ j.m ~ '': '' ~ ''FVE ukončuji – neplatné SOC Deye nebo minimum + hystereze > 100'' }}'
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zprava
+        data:
+          value: FVE ukončuji – neplatné SOC Deye nebo minimum + hystereze > 100
+      - if:
+        - condition: template
+          value_template: '{{ j.p|default('''') != ''stop'' }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_zappi_povel
+          data:
+            value: '{}'
+        - action: input_number.set_value
+          target:
+            entity_id: input_number.auto_zappi_rozpor_od
+          data:
+            value: 0
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zurnal
+        data:
+          value: v1:{{ dict(m=j.m, p='stop', r=j.r, n='none', t=0, h=j.get('h',false), hr=j.get('hr',-1)) | to_json }}
+      - action: script.auto_zappi_poslat
+        data:
+          option: Stopped
+      - stop: Vyhodnocení dokončeno
+    - if:
+      - condition: template
+        value_template: '{{ j.p == ''run'' }}'
+      then:
+      - if:
+        - condition: template
+          value_template: '{{ is_state(''select.myenergi_zappi_24038085_charge_mode'',''Fast'') or (power_fresh and wall_power
+            > 3000) or (plug_fresh and is_state(''sensor.myenergi_zappi_24038085_plug_status'',''Charging'')) }}'
+        then:
+        - action: input_number.set_value
+          target:
+            entity_id: input_number.auto_zappi_rozpor_od
+          data:
+            value: 0
+        else:
+        - if:
+          - condition: template
+            value_template: '{{ states(''input_number.auto_zappi_rozpor_od'')|float(0) <= 0 }}'
+          then:
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.auto_zappi_rozpor_od
+            data:
+              value: '{{ as_timestamp(now()) }}'
+        - if:
+          - condition: template
+            value_template: '{{ as_timestamp(now())-states(''input_number.auto_zappi_rozpor_od'')|float(0) >= 180 }}'
+          then:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.nabijeni_auta_nizky_tarif
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_rizeni_vysledek
+            data:
+              value: '{{ j.m ~ '': '' ~ ''Zappi 3 min nepotvrzuje Fast ani nabíjení – ukončuji'' }}'
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_rizeni_zprava
+            data:
+              value: Zappi 3 min nepotvrzuje Fast ani nabíjení – ukončuji
+          - if:
+            - condition: template
+              value_template: '{{ j.p|default('''') != ''stop'' }}'
+            then:
+            - action: input_text.set_value
+              target:
+                entity_id: input_text.auto_zappi_povel
+              data:
+                value: '{}'
+            - action: input_number.set_value
+              target:
+                entity_id: input_number.auto_zappi_rozpor_od
+              data:
+                value: 0
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_rizeni_zurnal
+            data:
+              value: v1:{{ dict(m=j.m, p='stop', r=j.r, n='none', t=0, h=j.get('h',false), hr=j.get('hr',-1)) | to_json }}
+          - action: script.auto_zappi_poslat
+            data:
+              option: Stopped
+          - stop: Vyhodnocení dokončeno
+    - if:
+      - condition: template
+        value_template: '{{ j.m == ''FVE'' and (battery <= fve_min or (j.p == ''pause'' and battery < fve_min+fve_hyst)) }}'
+      then:
+      - if:
+        - condition: template
+          value_template: '{{ j.p|default('''') != ''pause'' }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_zappi_povel
+          data:
+            value: '{}'
+        - action: input_number.set_value
+          target:
+            entity_id: input_number.auto_zappi_rozpor_od
+          data:
+            value: 0
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zurnal
+        data:
+          value: v1:{{ dict(m=j.m, p='pause', r=j.r, n=j.n, t=j.get('t',0), h=j.get('h',false), hr=j.get('hr',-1)) | to_json
+            }}
+      - action: script.auto_zappi_poslat
+        data:
+          option: Stopped
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zprava
+        data:
+          value: '{{ ''FVE pozastaveno – čekám na dobití Deye na '' ~ (fve_min+fve_hyst)|string ~ '' %'' if is_state(''select.myenergi_zappi_24038085_charge_mode'',''Stopped'')
+            else ''FVE pauza – STOP zatím nepotvrzen, opakuji'' }}'
+      - stop: Vyhodnocení dokončeno
+    - if:
+      - condition: template
+        value_template: '{{ j.p == ''pause'' and not zappi_stopped }}'
+      then:
+      - action: script.auto_zappi_poslat
+        data:
+          option: Stopped
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zprava
+        data:
+          value: FVE pauza – čekám na potvrzený STOP a pokles výkonu
+      - stop: Vyhodnocení dokončeno
+    - if:
+      - condition: template
+        value_template: '{{ j.p == ''pause'' }}'
+      then:
+      - if:
+        - condition: template
+          value_template: '{{ j.p|default('''') != ''prepare'' }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_zappi_povel
+          data:
+            value: '{}'
+        - action: input_number.set_value
+          target:
+            entity_id: input_number.auto_zappi_rozpor_od
+          data:
+            value: 0
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zurnal
+        data:
+          value: v1:{{ dict(m=j.m, p='prepare', r=j.r, n=j.n, t=as_timestamp(now()), h=j.get('h',false), hr=j.get('hr',-1))
+            | to_json }}
+      - variables:
+          j: '{{ (states(''input_text.auto_rizeni_zurnal'')[3:] | from_json(dict(m=''bad''))) if states(''input_text.auto_rizeni_zurnal'').startswith(''v1:'')
+            else dict(m=''bad'') }}'
+    - if:
+      - condition: template
+        value_template: '{{ j.p == ''prepare'' }}'
+      then:
+      - if:
+        - condition: template
+          value_template: '{{ j.get(''t'',0)|float(0) <= 0 }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_rizeni_zurnal
+          data:
+            value: v1:{{ dict(j,t=as_timestamp(now()))|to_json }}
+        - variables:
+            j: '{{ states(''input_text.auto_rizeni_zurnal'')[3:]|from_json({}) }}'
+      - if:
+        - condition: template
+          value_template: '{{ j.m in [''NT'',''Grid''] }}'
+        then:
+        - if:
+          - condition: template
+            value_template: '{{ not is_number(states(''number.deye_stridac_battery_low_soc'')) or (states(''number.deye_stridac_battery_low_soc'')|float(-1)-99)|abs
+              > 0.1 }}'
+          then:
+          - action: script.energie_zapis
+            data:
+              entity: number.deye_stridac_battery_low_soc
+              value: 99
+              reason: Společný řadič – SOC / export / obnova
+            continue_on_error: true
+        - if:
+          - condition: template
+            value_template: '{{ not is_number(states(''number.deye_stridac_battery_low_soc'')) or (states(''number.deye_stridac_battery_low_soc'')|float(-1)-99)|abs
+              > 0.1 }}'
+          then:
+          - if:
+            - condition: template
+              value_template: '{{ as_timestamp(now())-j.get(''t'',0)|float >= 180 }}'
+            then:
+            - variables:
+                problem: Deye nepotvrdilo Low SOC 99 % do 3 minut
+            - action: input_boolean.turn_off
+              target:
+                entity_id: input_boolean.nabijeni_auta_nizky_tarif
+            - action: input_text.set_value
+              target:
+                entity_id: input_text.auto_rizeni_vysledek
+              data:
+                value: '{{ j.m ~ '': start nepotvrzen – '' ~ problem }}'
+            - action: input_text.set_value
+              target:
+                entity_id: input_text.auto_rizeni_zprava
+              data:
+                value: '{{ ''Start nepotvrzen – '' ~ problem }}'
+            - action: input_text.set_value
+              target:
+                entity_id: input_text.auto_zappi_povel
+              data:
+                value: '{}'
+            - action: input_text.set_value
+              target:
+                entity_id: input_text.auto_rizeni_zurnal
+              data:
+                value: v1:{{ dict(m=j.m,p='stop',r=j.r,n='none',t=0,h=j.get('h',false),hr=j.get('hr',-1))|to_json }}
+            - action: script.auto_zappi_poslat
+              data:
+                option: Stopped
+            - action: persistent_notification.create
+              data:
+                title: Nabíjení auta – kontrola
+                message: '{{ problem }}'
+                notification_id: auto_rizeni_chyba
+            - stop: Vyhodnocení dokončeno
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_rizeni_zprava
+            data:
+              value: Příprava – čekám na potvrzení Low SOC Deye 99 %
+          - stop: Vyhodnocení dokončeno
+      - variables:
+          fresh_car: '{{ states(''sensor.el999hb_state_of_charge'')|float(-1) }}'
+          fresh_minutes: |-
+            {% set s = states('sensor.cez_hdo_lowtariffduration_2850_601d25h2190000000001_1') | trim %}
+            {% set u = state_attr('sensor.cez_hdo_lowtariffduration_2850_601d25h2190000000001_1','unit_of_measurement') %}
+            {% if s | regex_match('^[0-9]+:[0-5][0-9](:[0-5][0-9])?$') %}
+              {% set t = s.split(':') %}
+              {{ t[0]|int * 60 + t[1]|int + (t[2]|int / 60 if t|length == 3 else 0) }}
+            {% elif is_number(s) and s|float >= 0 and u in ['min','s','h'] %}
+              {{ s|float * (1/60 if u == 's' else 60 if u == 'h' else 1) }}
+            {% else %}-1{% endif %}
+          fresh_target: '{{ states(''input_number.auto_cilove_soc'' if j.m == ''NT'' else ''input_number.auto_fve_cilove_soc''
+            if j.m == ''FVE'' else ''input_number.auto_grid_cilove_soc'')|float(-1) }}'
+      - if:
+        - condition: template
+          value_template: '{{ states(''sensor.myenergi_zappi_24038085_plug_status'') not in [''EV Connected'',''Charging'',''Waiting
+            for EV''] or not 0 <= fresh_car <= 100 or not 1 <= fresh_target <= 100 }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_rizeni_vysledek
+          data:
+            value: '{{ j.m ~ '': '' ~ ''Start zrušen – změnila se platnost dat auta'' }}'
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_rizeni_zprava
+          data:
+            value: Start zrušen – změnila se platnost dat auta
+        - if:
+          - condition: template
+            value_template: '{{ j.p|default('''') != ''stop'' }}'
+          then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_zappi_povel
+            data:
+              value: '{}'
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.auto_zappi_rozpor_od
+            data:
+              value: 0
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_rizeni_zurnal
+          data:
+            value: v1:{{ dict(m=j.m, p='stop', r=j.r, n='none', t=0, h=j.get('h',false), hr=j.get('hr',-1)) | to_json }}
+        - action: script.auto_zappi_poslat
+          data:
+            option: Stopped
+        - stop: Vyhodnocení dokončeno
+      - if:
+        - condition: template
+          value_template: '{{ fresh_car >= fresh_target }}'
+        then:
+        - if:
+          - condition: template
+            value_template: '{{ j.m == ''NT'' }}'
+          then:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.auto_nt_cil_dosazen
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_rizeni_vysledek
+          data:
+            value: '{{ j.m ~ '': '' ~ ''Cíl dosažen během přípravy – nespouštím nabíjení'' }}'
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_rizeni_zprava
+          data:
+            value: Cíl dosažen během přípravy – nespouštím nabíjení
+        - if:
+          - condition: template
+            value_template: '{{ j.p|default('''') != ''stop'' }}'
+          then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_zappi_povel
+            data:
+              value: '{}'
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.auto_zappi_rozpor_od
+            data:
+              value: 0
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_rizeni_zurnal
+          data:
+            value: v1:{{ dict(m=j.m, p='stop', r=j.r, n='none', t=0, h=j.get('h',false), hr=j.get('hr',-1)) | to_json }}
+        - action: script.auto_zappi_poslat
+          data:
+            option: Stopped
+        - stop: Vyhodnocení dokončeno
+      - if:
+        - condition: template
+          value_template: '{{ j.m == ''NT'' and (not is_state(''input_boolean.nabijeni_auta_nizky_tarif'',''on'') or not is_state(''binary_sensor.cez_hdo_lowtariffactive_2850_601d25h2190000000001_1'',''on'')
+            or fresh_minutes < 0 or fresh_minutes <= states(''input_number.auto_nt_stop_minuty'')|float(5)) }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_rizeni_vysledek
+          data:
+            value: '{{ j.m ~ '': '' ~ ''Start NT zrušen – během přípravy se změnily podmínky tarifu'' }}'
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_rizeni_zprava
+          data:
+            value: Start NT zrušen – během přípravy se změnily podmínky tarifu
+        - if:
+          - condition: template
+            value_template: '{{ j.p|default('''') != ''stop'' }}'
+          then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_zappi_povel
+            data:
+              value: '{}'
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.auto_zappi_rozpor_od
+            data:
+              value: 0
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_rizeni_zurnal
+          data:
+            value: v1:{{ dict(m=j.m, p='stop', r=j.r, n='none', t=0, h=j.get('h',false), hr=j.get('hr',-1)) | to_json }}
+        - action: script.auto_zappi_poslat
+          data:
+            option: Stopped
+        - stop: Vyhodnocení dokončeno
+      - action: script.auto_zappi_poslat
+        data:
+          option: Fast
+      - variables:
+          c: '{{ states(''input_text.auto_zappi_povel'')[3:] | from_json({}) if states(''input_text.auto_zappi_povel'').startswith(''v1:'')
+            else {} }}'
+      - if:
+        - condition: template
+          value_template: '{{ not ((power_fresh and power_report > c.get(''s'',0)|float and wall_power > 3000) or (is_state(''select.myenergi_zappi_24038085_charge_mode'',''Fast'')
+            and mode_report > c.get(''s'',0)|float and as_timestamp(now())-mode_report <= 180 and as_timestamp(now())-as_timestamp(states.select.myenergi_zappi_24038085_charge_mode.last_changed)
+            >= 30 and as_timestamp(now())-c.get(''s'',0)|float >= 30)) }}'
+        then:
+        - if:
+          - condition: template
+            value_template: '{{ as_timestamp(now())-c.get(''s'',0)|float >= 540 }}'
+          then:
+          - variables:
+              problem: Zappi nepotvrdilo Fast ani nabíjení nad 3000 W po 3 pokusech
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.nabijeni_auta_nizky_tarif
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_rizeni_vysledek
+            data:
+              value: '{{ j.m ~ '': start nepotvrzen – '' ~ problem }}'
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_rizeni_zprava
+            data:
+              value: '{{ ''Start nepotvrzen – '' ~ problem }}'
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_zappi_povel
+            data:
+              value: '{}'
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.auto_rizeni_zurnal
+            data:
+              value: v1:{{ dict(m=j.m,p='stop',r=j.r,n='none',t=0,h=j.get('h',false),hr=j.get('hr',-1))|to_json }}
+          - action: script.auto_zappi_poslat
+            data:
+              option: Stopped
+          - action: persistent_notification.create
+            data:
+              title: Nabíjení auta – kontrola
+              message: '{{ problem }}'
+              notification_id: auto_rizeni_chyba
+          - stop: Vyhodnocení dokončeno
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_rizeni_zprava
+          data:
+            value: '{{ ''Spouštím – čekám na cloud Fast nebo výkon nad 3000 W; pokus '' ~ c.get(''n'',0)|string ~ ''/3'' }}'
+        - stop: Vyhodnocení dokončeno
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.auto_zappi_rozpor_od
+        data:
+          value: 0
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zurnal
+        data:
+          value: v1:{{ dict(m=j.m,p='run',r=j.r,n=j.n,t=j.get('t',0),h=j.get('h',false),hr=j.get('hr',-1))|to_json }}
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.auto_rizeni_zprava
+      data:
+        value: '{{ j.m ~ ('' – nabíjí, výkon '' ~ wall_power|round(0)|string ~ '' W'' if power_fresh and wall_power > 3000
+          else '' – čekám na potvrzení stavu cloudu (do 3 min)'' if states(''input_number.auto_zappi_rozpor_od'')|float(0)>0
+          else '' – Fast povoleno, výkon do 3000 W nebo nedostupný'') }}'
+    trace:
+      stored_traces: 100
+  fve_prodej_start:
+    alias: FVE Prodej start
+    sequence:
+    - action: script.auto_rizeni_krok
+      data:
+        command: sale_start
+  fve_prodej_stop:
+    alias: FVE Prodej stop
+    sequence:
+    - action: script.auto_rizeni_krok
+      data:
+        command: sale_stop
+  domacnost_spolecny_stop:
+    alias: STOP domácích automatizací
+    sequence:
+    - action: script.auto_rizeni_krok
+      data:
+        command: stop_home
+  fve_prodej_vychozi:
+    alias: Prodej – jednorázová inicializace
+    sequence:
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.fve_prodej_low_soc
+      data:
+        value: 20
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.fve_prodej_vykon
+      data:
+        value: 4800
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.fve_prodej_vykon_po
+      data:
+        value: 20
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.fve_prodej_min_soc
+      data:
+        value: 30
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.fve_prodej_min_cena
+      data:
+        value: 5000
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.fve_prodej_delka
+      data:
+        value: 01:00
+  auto_zappi_poslat:
+    alias: Auto – odeslat příkaz Zappi s odstupem
+    mode: queued
+    max: 20
+    sequence:
+    - condition: state
+      entity_id: input_boolean.smart_energy_ai_legacy_lock
+      state: "off"
+    - if:
+      - condition: template
+        value_template: |-
+          {% set active=namespace(grid=false) %}
+          {% for i in range(1,7) %}{% if states('select.deye_stridac_program_' ~ i ~ '_charging') in ['Grid','Both'] %}{% set active.grid=true %}{% endif %}{% endfor %}
+          {% set g=state_attr('sensor.nt_baterie_plan','souběh_auta') or {} %}
+          {% set needs=active.grid or g.get('required',false) %}
+          {% set bp=states('sensor.deye_stridac_battery_power') %}
+          {% set report=as_timestamp(states.sensor.deye_stridac_battery_power.last_reported|default(states.sensor.deye_stridac_battery_power.last_updated),0) if states.sensor.deye_stridac_battery_power is defined else 0 %}
+          {{ option|default('')=='Fast' and needs and not (g.get('allowed',false) and 0<=as_timestamp(now())-g.get('checked_at',0)<=90 and is_number(bp) and bp|float>=(-100 if g.get('pause_battery',false) else -3300) and 0<=as_timestamp(now())-report<=90) }}
+      then:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_rizeni_zprava
+        data:
+          value: Čekám na potvrzené omezení / zastavení nabíjení baterie před FAST
+      - stop: FAST blokován – skutečný výkon baterie ještě není potvrzen
+    - if:
+      - condition: template
+        value_template: '{{ option|default('''') == ''Fast'' and (is_state(''select.deye_stridac_program_1_charging'',''Grid'')
+          or is_state(''select.deye_stridac_program_2_charging'',''Grid'') or is_state(''select.deye_stridac_program_3_charging'',''Grid'')
+          or is_state(''select.deye_stridac_program_4_charging'',''Grid'') or is_state(''select.deye_stridac_program_5_charging'',''Grid'')
+          or is_state(''select.deye_stridac_program_6_charging'',''Grid'')) }}'
+      then:
+      - if:
+        - condition: template
+          value_template: '{{ not is_number(states(''number.deye_stridac_program_1_power'')) }}'
+        then:
+        - action: persistent_notification.create
+          data:
+            notification_id: nt_baterie_chyba
+            title: Energie – chyba řízení
+            message: Před startem auta nelze ověřit number.deye_stridac_program_1_power
+        - stop: Před startem auta nelze ověřit number.deye_stridac_program_1_power
+          error: true
+      - if:
+        - condition: template
+          value_template: '{{ is_number(states(''number.deye_stridac_program_1_power'')) and states(''number.deye_stridac_program_1_power'')|float
+            > 3000 }}'
+        then:
+        - action: script.energie_zapis
+          data:
+            entity: number.deye_stridac_program_1_power
+            value: '{{ (3000 / (state_attr(''number.deye_stridac_program_1_power'',''step'')|float(1)))|round(0,''floor'')
+              * (state_attr(''number.deye_stridac_program_1_power'',''step'')|float(1)) }}'
+            reason: Před Fast – rezerva pro nabíjení auta
+      - if:
+        - condition: template
+          value_template: '{{ not is_number(states(''number.deye_stridac_program_2_power'')) }}'
+        then:
+        - action: persistent_notification.create
+          data:
+            notification_id: nt_baterie_chyba
+            title: Energie – chyba řízení
+            message: Před startem auta nelze ověřit number.deye_stridac_program_2_power
+        - stop: Před startem auta nelze ověřit number.deye_stridac_program_2_power
+          error: true
+      - if:
+        - condition: template
+          value_template: '{{ is_number(states(''number.deye_stridac_program_2_power'')) and states(''number.deye_stridac_program_2_power'')|float
+            > 3000 }}'
+        then:
+        - action: script.energie_zapis
+          data:
+            entity: number.deye_stridac_program_2_power
+            value: '{{ (3000 / (state_attr(''number.deye_stridac_program_2_power'',''step'')|float(1)))|round(0,''floor'')
+              * (state_attr(''number.deye_stridac_program_2_power'',''step'')|float(1)) }}'
+            reason: Před Fast – rezerva pro nabíjení auta
+      - if:
+        - condition: template
+          value_template: '{{ not is_number(states(''number.deye_stridac_program_3_power'')) }}'
+        then:
+        - action: persistent_notification.create
+          data:
+            notification_id: nt_baterie_chyba
+            title: Energie – chyba řízení
+            message: Před startem auta nelze ověřit number.deye_stridac_program_3_power
+        - stop: Před startem auta nelze ověřit number.deye_stridac_program_3_power
+          error: true
+      - if:
+        - condition: template
+          value_template: '{{ is_number(states(''number.deye_stridac_program_3_power'')) and states(''number.deye_stridac_program_3_power'')|float
+            > 3000 }}'
+        then:
+        - action: script.energie_zapis
+          data:
+            entity: number.deye_stridac_program_3_power
+            value: '{{ (3000 / (state_attr(''number.deye_stridac_program_3_power'',''step'')|float(1)))|round(0,''floor'')
+              * (state_attr(''number.deye_stridac_program_3_power'',''step'')|float(1)) }}'
+            reason: Před Fast – rezerva pro nabíjení auta
+      - if:
+        - condition: template
+          value_template: '{{ not is_number(states(''number.deye_stridac_program_4_power'')) }}'
+        then:
+        - action: persistent_notification.create
+          data:
+            notification_id: nt_baterie_chyba
+            title: Energie – chyba řízení
+            message: Před startem auta nelze ověřit number.deye_stridac_program_4_power
+        - stop: Před startem auta nelze ověřit number.deye_stridac_program_4_power
+          error: true
+      - if:
+        - condition: template
+          value_template: '{{ is_number(states(''number.deye_stridac_program_4_power'')) and states(''number.deye_stridac_program_4_power'')|float
+            > 3000 }}'
+        then:
+        - action: script.energie_zapis
+          data:
+            entity: number.deye_stridac_program_4_power
+            value: '{{ (3000 / (state_attr(''number.deye_stridac_program_4_power'',''step'')|float(1)))|round(0,''floor'')
+              * (state_attr(''number.deye_stridac_program_4_power'',''step'')|float(1)) }}'
+            reason: Před Fast – rezerva pro nabíjení auta
+      - if:
+        - condition: template
+          value_template: '{{ not is_number(states(''number.deye_stridac_program_5_power'')) }}'
+        then:
+        - action: persistent_notification.create
+          data:
+            notification_id: nt_baterie_chyba
+            title: Energie – chyba řízení
+            message: Před startem auta nelze ověřit number.deye_stridac_program_5_power
+        - stop: Před startem auta nelze ověřit number.deye_stridac_program_5_power
+          error: true
+      - if:
+        - condition: template
+          value_template: '{{ is_number(states(''number.deye_stridac_program_5_power'')) and states(''number.deye_stridac_program_5_power'')|float
+            > 3000 }}'
+        then:
+        - action: script.energie_zapis
+          data:
+            entity: number.deye_stridac_program_5_power
+            value: '{{ (3000 / (state_attr(''number.deye_stridac_program_5_power'',''step'')|float(1)))|round(0,''floor'')
+              * (state_attr(''number.deye_stridac_program_5_power'',''step'')|float(1)) }}'
+            reason: Před Fast – rezerva pro nabíjení auta
+      - if:
+        - condition: template
+          value_template: '{{ not is_number(states(''number.deye_stridac_program_6_power'')) }}'
+        then:
+        - action: persistent_notification.create
+          data:
+            notification_id: nt_baterie_chyba
+            title: Energie – chyba řízení
+            message: Před startem auta nelze ověřit number.deye_stridac_program_6_power
+        - stop: Před startem auta nelze ověřit number.deye_stridac_program_6_power
+          error: true
+      - if:
+        - condition: template
+          value_template: '{{ is_number(states(''number.deye_stridac_program_6_power'')) and states(''number.deye_stridac_program_6_power'')|float
+            > 3000 }}'
+        then:
+        - action: script.energie_zapis
+          data:
+            entity: number.deye_stridac_program_6_power
+            value: '{{ (3000 / (state_attr(''number.deye_stridac_program_6_power'',''step'')|float(1)))|round(0,''floor'')
+              * (state_attr(''number.deye_stridac_program_6_power'',''step'')|float(1)) }}'
+            reason: Před Fast – rezerva pro nabíjení auta
+    - if:
+      - condition: template
+        value_template: "{{ is_state('input_boolean.energie_centralni_stop','on') and option|default('')=='Fast' }}"
+      then:
+      - stop: Centrální STOP – FAST zrušen
+    - variables:
+        c: '{{ states(''input_text.auto_zappi_povel'')[3:] | from_json({}) if states(''input_text.auto_zappi_povel'').startswith(''v1:'')
+          else {} }}'
+        goal: "{{ 'Stopped' if is_state('input_boolean.energie_centralni_stop','on') else option|default('') }}"
+    - if:
+      - condition: template
+        value_template: '{{ goal not in [''Fast'',''Stopped''] }}'
+      then:
+      - stop: Vyhodnocení dokončeno
+    - if:
+      - condition: template
+        value_template: '{{ c is not mapping or c.get(''g'') != goal }}'
+      then:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_zappi_povel
+        data:
+          value: v1:{{ dict(g=goal,s=as_timestamp(now()),l=0,n=0) | to_json }}
+      - variables:
+          c: '{{ states(''input_text.auto_zappi_povel'')[3:] | from_json({}) if states(''input_text.auto_zappi_povel'').startswith(''v1:'')
+            else {} }}'
+    - if:
+      - condition: template
+        value_template: '{{ c.get(''n'',0)|int < 3 and (c.get(''l'',0)|float == 0 or as_timestamp(now())-c.get(''l'',0)|float
+          >= 180) }}'
+      then:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.auto_zappi_povel
+        data:
+          value: v1:{{ dict(g=goal,s=c.s,l=as_timestamp(now()),n=c.get('n',0)|int+1) | to_json }}
+      - action: select.select_option
+        target:
+          entity_id: select.myenergi_zappi_24038085_charge_mode
+        data:
+          option: "{{ 'Stopped' if is_state('input_boolean.energie_centralni_stop','on') else goal }}"
+        continue_on_error: true
+    trace:
+      stored_traces: 100
+  auto_rizeni_puvodni:
+    alias: Energie – původní jádro prodeje a auta (interní)
+    mode: queued
+    max: 100
+    sequence:
+    - condition: state
+      entity_id: input_boolean.smart_energy_ai_legacy_lock
+      state: "off"
+    - variables:
+        arb: '{{ states(''input_text.nt_baterie_prodej'') | from_json({}) }}'
+    - variables:
+        cmd: "{{ 'stop_home' if is_state('input_boolean.energie_centralni_stop','on') else command|default('tick') }}"
+        x: '{{ states(''input_text.fve_prodej_zurnal'')[3:]|from_json(dict(p=''error'')) if states(''input_text.fve_prodej_zurnal'').startswith(''v1:'')
+          else dict(p=''idle'',r=-1,h=false,e=0) if states(''input_text.fve_prodej_zurnal'') in ['''', ''unknown''] else dict(p=''error'')
+          }}'
+    - if:
+      - condition: template
+        value_template: '{{ x is not mapping or x.get(''p'') not in [''idle'',''wait'',''pending'',''prepare'',''run'',''stop'']
+          }}'
+      then:
+      - if:
+        - condition: template
+          value_template: '{{ cmd == ''stop_car'' }}'
+        then:
+        - action: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.nabijeni_auta_nizky_tarif
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_zappi_povel
+          data:
+            value: '{}'
+        - action: script.auto_zappi_poslat
+          data:
+            option: Stopped
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_rizeni_zprava
+          data:
+            value: Nouzový STOP auta odeslán – chyba žurnálu prodeje, Deye beze změny
+        - action: persistent_notification.create
+          data:
+            title: Nabíjení auta – kontrola
+            message: 'STOP auta odeslán. Poškozený žurnál prodeje: nelze bezpečně obnovit Deye. Ověřte skutečný stav.'
+            notification_id: auto_rizeni_chyba
+        - stop: Vyhodnocení dokončeno
+      - if:
+        - condition: template
+          value_template: '{{ cmd == ''stop_home'' }}'
+        then:
+        - action: input_boolean.turn_off
+          target:
+            entity_id:
+            - input_boolean.domacnost_nizky_tarif
+            - input_boolean.fve_prodej_zapnuto
+        - if:
+          - condition: template
+            value_template: '{{ is_number((arb.get(''restore'') if arb|length > 0 else states(''input_number.fve_prodej_vykon_po'')))
+              and 0 <= (arb.get(''restore'') if arb|length > 0 else states(''input_number.fve_prodej_vykon_po''))|float <=
+              24000 }}'
+          then:
+          - action: script.energie_zapis
+            data:
+              entity: number.deye_stridac_export_surplus_power
+              value: '{{ (arb.get(''restore'') if arb|length > 0 else states(''input_number.fve_prodej_vykon_po''))|float
+                }}'
+              reason: Společný řadič – SOC / export / obnova
+            continue_on_error: true
+        - action: persistent_notification.create
+          data:
+            title: Nabíjení auta – kontrola
+            message: 'Domácí režimy vypnuty. Chyba žurnálu prodeje: ověřte exportní výkon a Low SOC ručně; nabíjení auta se
+              nemění.'
+            notification_id: auto_rizeni_chyba
+        - stop: Vyhodnocení dokončeno
+    - if:
+      - condition: template
+        value_template: '{{ x is not mapping or x.get(''p'') not in [''idle'',''wait'',''pending'',''prepare'',''run'',''stop'']
+          }}'
+      then:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.fve_prodej_stav
+        data:
+          value: Chyba žurnálu prodeje – ručně ověřte výkon a Low SOC
+      - stop: Vyhodnocení dokončeno
+    - if:
+      - condition: template
+        value_template: '{{ cmd == ''stop_car'' }}'
+      then:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.nabijeni_auta_nizky_tarif
+      - if:
+        - condition: template
+          value_template: '{{ x.p in [''pending'',''prepare'',''run'',''stop''] }}'
+        then:
+        - action: script.auto_zappi_poslat
+          data:
+            option: Stopped
+        else:
+        - action: script.auto_rizeni_jadro
+          data:
+            command: stop
+      - stop: Vyhodnocení dokončeno
+    - if:
+      - condition: template
+        value_template: '{{ cmd == ''stop_home'' }}'
+      then:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.domacnost_nizky_tarif
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.fve_prodej_zapnuto
+      - if:
+        - condition: template
+          value_template: '{{ x.p == ''idle'' }}'
+        then:
+        - action: script.auto_rizeni_jadro
+          data:
+            command: >-
+              {% set raw=states('input_text.auto_rizeni_zurnal') %}
+              {% set j=raw[3:]|from_json({}) if raw.startswith('v1:') else {} %}
+              {{ 'stop' if is_state('input_boolean.energie_centralni_stop','on') and (j.get('m')!='none' or j.get('n')!='none' or not is_state('select.myenergi_zappi_24038085_charge_mode','Stopped')) and j.get('p')!='stop' else 'tick' }}
+        - stop: Vyhodnocení dokončeno
+      - variables:
+          cmd: sale_stop
+    - if:
+      - condition: template
+        value_template: '{{ cmd == ''sale_start'' and x.p == ''idle'' }}'
+      then:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.fve_prodej_zapnuto
+    - if:
+      - condition: template
+        value_template: '{{ cmd in [''sale_stop'',''stop''] }}'
+      then:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.fve_prodej_zapnuto
+    - if:
+      - condition: template
+        value_template: '{{ x.p == ''idle'' and is_state(''input_boolean.fve_prodej_zapnuto'',''on'') }}'
+      then:
+      - variables:
+          length: '{{ states(''input_text.fve_prodej_delka'') }}'
+          planned: '{{ (arb|length > 0 or is_state(''input_boolean.fve_prodej_plan'',''on'')) }}'
+          start_at: '{{ (arb.get(''start'') if arb|length > 0 else as_timestamp(states(''input_datetime.fve_prodej_od''),0))
+            }}'
+          end_at: '{{ (arb.get(''end'') if arb|length > 0 else as_timestamp(states(''input_datetime.fve_prodej_do''),0)) }}'
+      - if:
+        - condition: template
+          value_template: '{{ (arb|length == 0 and is_state(''input_boolean.fve_prodej_cas'',''on'')) and not (length|regex_match(''^[0-9]{1,3}:[0-5][0-9]$'')
+            and (length.split('':'')[0]|int*60+length.split('':'')[1]|int)>0) }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.fve_prodej_duvod
+          data:
+            value: Neplatná délka HH:MM
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.fve_prodej_stav
+          data:
+            value: Neplatná délka HH:MM
+        - action: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.fve_prodej_zapnuto
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.fve_prodej_zurnal
+          data:
+            value: v1:{{ dict(p='idle',r=-1,e=0) | to_json }}
+        - stop: Vyhodnocení dokončeno
+      - if:
+        - condition: template
+          value_template: '{{ planned and (start_at<=0 or end_at<=start_at or end_at<=as_timestamp(now())) }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.fve_prodej_duvod
+          data:
+            value: Neplatný nebo již ukončený plán
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.fve_prodej_stav
+          data:
+            value: Neplatný nebo již ukončený plán
+        - action: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.fve_prodej_zapnuto
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.fve_prodej_zurnal
+          data:
+            value: v1:{{ dict(p='idle',r=-1,e=0) | to_json }}
+        - stop: Vyhodnocení dokončeno
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.fve_prodej_zurnal
+        data:
+          value: v1:{{ dict(p='wait',r=-1,a=start_at if planned else 0,e=end_at if planned else 0,d=(length.split(':')[0]|int*60+length.split(':')[1]|int)*60
+            if (arb|length == 0 and is_state('input_boolean.fve_prodej_cas','on')) else 0) | to_json }}
+      - variables:
+          x: '{{ states(''input_text.fve_prodej_zurnal'')[3:]|from_json(dict(p=''error'')) if states(''input_text.fve_prodej_zurnal'').startswith(''v1:'')
+            else dict(p=''idle'',r=-1,h=false,e=0) if states(''input_text.fve_prodej_zurnal'') in ['''', ''unknown''] else
+            dict(p=''error'') }}'
+      - action: persistent_notification.create
+        data:
+          title: FVE Prodej
+          message: Prodej je zapnutý. Při zahájení ukončí nabíjení auta a dočasně převezme řízení před NT domácnosti.
+          notification_id: fve_prodej
+    - if:
+      - condition: template
+        value_template: '{{ x.p == ''wait'' }}'
+      then:
+      - if:
+        - condition: template
+          value_template: '{{ not is_state(''input_boolean.fve_prodej_zapnuto'',''on'') }}'
+        then:
+        - if:
+          - condition: template
+            value_template: '{{ cmd == ''stop'' }}'
+          then:
+          - action: script.auto_rizeni_jadro
+            data:
+              command: stop
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.fve_prodej_duvod
+          data:
+            value: Ruční vypnutí / zrušení plánu
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.fve_prodej_stav
+          data:
+            value: Ruční vypnutí / zrušení plánu
+        - action: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.fve_prodej_zapnuto
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.fve_prodej_zurnal
+          data:
+            value: v1:{{ dict(p='idle',r=-1,e=0) | to_json }}
+        - stop: Vyhodnocení dokončeno
+      - if:
+        - condition: template
+          value_template: '{{ x.a > as_timestamp(now()) }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.fve_prodej_stav
+          data:
+            value: Čekám na začátek plánu
+        - action: script.auto_rizeni_jadro
+          data:
+            command: '{{ cmd if cmd not in [''sale_start'',''sale_stop''] else ''tick'' }}'
+        - stop: Vyhodnocení dokončeno
+      - variables:
+          why: |-
+            {% set soc=states('sensor.deye_stridac_battery')|float(-1) %}
+            {% if x.get('e',0)>0 and as_timestamp(now())>=x.e %}Časový limit / konec plánu
+            {% elif (arb|length > 0 or is_state('input_boolean.fve_prodej_soc','on')) and not 0<=soc<=100 %}Nedostupné SOC baterie
+            {% elif (arb|length > 0 or is_state('input_boolean.fve_prodej_soc','on')) and soc<=(([states('input_number.nt_baterie_min_soc')|float(100), arb.get('min',0)|float(0)]|max) if arb|length > 0 else states('input_number.fve_prodej_min_soc'))|float(100) %}Dosaženo minimální SOC
+            {% elif (arb|length == 0 and is_state('input_boolean.fve_prodej_cena','on')) and (not is_number(states('sensor.current_sell_electricity_price_15min')) or state_attr('sensor.current_sell_electricity_price_15min','unit_of_measurement')!='Kč/MWh') %}Nedostupná nebo neplatná cena
+            {% elif (arb|length == 0 and is_state('input_boolean.fve_prodej_cena','on')) and states('sensor.current_sell_electricity_price_15min')|float < states('input_number.fve_prodej_min_cena')|float(100000) %}Cena pod limitem
+            {% endif %}
+      - if:
+        - condition: template
+          value_template: '{{ why != '''' }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.fve_prodej_duvod
+          data:
+            value: '{{ why }}'
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.fve_prodej_stav
+          data:
+            value: '{{ why }}'
+        - action: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.fve_prodej_zapnuto
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.fve_prodej_zurnal
+          data:
+            value: v1:{{ dict(p='idle',r=-1,e=0) | to_json }}
+        - stop: Vyhodnocení dokončeno
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.fve_prodej_zurnal
+        data:
+          value: v1:{{ dict(x,p='pending',t=as_timestamp(now()) if x.p != 'stop' else x.get('t',as_timestamp(now()))) | to_json
+            }}
+      - variables:
+          x: '{{ states(''input_text.fve_prodej_zurnal'')[3:]|from_json(dict(p=''error'')) if states(''input_text.fve_prodej_zurnal'').startswith(''v1:'')
+            else dict(p=''idle'',r=-1,h=false,e=0) if states(''input_text.fve_prodej_zurnal'') in ['''', ''unknown''] else
+            dict(p=''error'') }}'
+      - action: script.auto_rizeni_jadro
+        data:
+          command: sale_prepare
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.fve_prodej_stav
+        data:
+          value: Čekám na ukončení auta a obnovu Deye
+    - if:
+      - condition: template
+        value_template: '{{ x.p in [''pending'',''prepare'',''run''] and not is_state(''input_boolean.fve_prodej_zapnuto'',''on'')
+          }}'
+      then:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.fve_prodej_zurnal
+        data:
+          value: v1:{{ dict(x,p='stop',t=as_timestamp(now()) if x.p != 'stop' else x.get('t',as_timestamp(now()))) | to_json
+            }}
+      - variables:
+          x: '{{ states(''input_text.fve_prodej_zurnal'')[3:]|from_json(dict(p=''error'')) if states(''input_text.fve_prodej_zurnal'').startswith(''v1:'')
+            else dict(p=''idle'',r=-1,h=false,e=0) if states(''input_text.fve_prodej_zurnal'') in ['''', ''unknown''] else
+            dict(p=''error'') }}'
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.fve_prodej_duvod
+        data:
+          value: Ruční vypnutí
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.fve_prodej_stav
+        data:
+          value: Ukončuji prodej
+    - if:
+      - condition: template
+        value_template: '{{ x.p == ''idle'' }}'
+      then:
+      - if:
+        - condition: template
+          value_template: '{{ cmd not in [''sale_start'',''sale_stop''] }}'
+        then:
+        - action: script.auto_rizeni_jadro
+          data:
+            command: '{{ cmd }}'
+      - stop: Vyhodnocení dokončeno
+    - if:
+      - condition: template
+        value_template: '{{ x.p == ''pending'' }}'
+      then:
+      - action: script.auto_rizeni_jadro
+        data:
+          command: tick
+      - variables:
+          j: '{{ (states(''input_text.auto_rizeni_zurnal'')[3:] | from_json(dict(m=''bad''))) if states(''input_text.auto_rizeni_zurnal'').startswith(''v1:'')
+            else dict(m=''bad'') }}'
+      - if:
+        - condition: template
+          value_template: '{{ j.m != ''none'' or j.p != ''idle'' or j.get(''h'',false) }}'
+        then:
+        - stop: Vyhodnocení dokončeno
+      - if:
+        - condition: template
+          value_template: '{{ not is_number(states(''number.deye_stridac_battery_low_soc'')) }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.fve_prodej_stav
+          data:
+            value: Čekám na platné Low SOC
+        - stop: Vyhodnocení dokončeno
+      - variables:
+          duration_end: '{{ as_timestamp(now())+x.d if x.d>0 else 0 }}'
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.fve_prodej_zurnal
+        data:
+          value: v1:{{ dict(p='prepare',r=states('number.deye_stridac_battery_low_soc')|float,e=([x.e,duration_end]|select('gt',0)|list|min)
+            if x.e>0 or duration_end>0 else 0) | to_json }}
+      - variables:
+          x: '{{ states(''input_text.fve_prodej_zurnal'')[3:]|from_json(dict(p=''error'')) if states(''input_text.fve_prodej_zurnal'').startswith(''v1:'')
+            else dict(p=''idle'',r=-1,h=false,e=0) if states(''input_text.fve_prodej_zurnal'') in ['''', ''unknown''] else
+            dict(p=''error'') }}'
+    - if:
+      - condition: template
+        value_template: '{{ x.p in [''prepare'',''run''] }}'
+      then:
+      - variables:
+          why: |-
+            {% set soc=states('sensor.deye_stridac_battery')|float(-1) %}
+            {% if x.get('e',0)>0 and as_timestamp(now())>=x.e %}Časový limit / konec plánu
+            {% elif (arb|length > 0 or is_state('input_boolean.fve_prodej_soc','on')) and not 0<=soc<=100 %}Nedostupné SOC baterie
+            {% elif (arb|length > 0 or is_state('input_boolean.fve_prodej_soc','on')) and soc<=(([states('input_number.nt_baterie_min_soc')|float(100), arb.get('min',0)|float(0)]|max) if arb|length > 0 else states('input_number.fve_prodej_min_soc'))|float(100) %}Dosaženo minimální SOC
+            {% elif (arb|length == 0 and is_state('input_boolean.fve_prodej_cena','on')) and (not is_number(states('sensor.current_sell_electricity_price_15min')) or state_attr('sensor.current_sell_electricity_price_15min','unit_of_measurement')!='Kč/MWh') %}Nedostupná nebo neplatná cena
+            {% elif (arb|length == 0 and is_state('input_boolean.fve_prodej_cena','on')) and states('sensor.current_sell_electricity_price_15min')|float < states('input_number.fve_prodej_min_cena')|float(100000) %}Cena pod limitem
+            {% endif %}
+      - if:
+        - condition: template
+          value_template: '{{ why != '''' }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.fve_prodej_zurnal
+          data:
+            value: v1:{{ dict(x,p='stop',t=as_timestamp(now()) if x.p != 'stop' else x.get('t',as_timestamp(now()))) | to_json
+              }}
+        - variables:
+            x: '{{ states(''input_text.fve_prodej_zurnal'')[3:]|from_json(dict(p=''error'')) if states(''input_text.fve_prodej_zurnal'').startswith(''v1:'')
+              else dict(p=''idle'',r=-1,h=false,e=0) if states(''input_text.fve_prodej_zurnal'') in ['''', ''unknown''] else
+              dict(p=''error'') }}'
+        - action: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.fve_prodej_zapnuto
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.fve_prodej_duvod
+          data:
+            value: '{{ why }}'
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.fve_prodej_stav
+          data:
+            value: Ukončuji – {{ why }}
+    - if:
+      - condition: template
+        value_template: '{{ x.p == ''prepare'' }}'
+      then:
+      - action: script.energie_zapis
+        data:
+          entity: number.deye_stridac_battery_low_soc
+          value: '{{ (([states(''input_number.nt_baterie_min_soc'')|float(100), arb.get(''min'',0)|float(0)]|max) if arb|length
+            > 0 else states(''input_number.fve_prodej_low_soc''))|float }}'
+          reason: Společný řadič – SOC / export / obnova
+        continue_on_error: true
+      - if:
+        - condition: template
+          value_template: '{{ (states(''number.deye_stridac_battery_low_soc'')|float(-1)-(([states(''input_number.nt_baterie_min_soc'')|float(100),
+            arb.get(''min'',0)|float(0)]|max) if arb|length > 0 else states(''input_number.fve_prodej_low_soc''))|float)|abs
+            > 0.1 }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.fve_prodej_stav
+          data:
+            value: Čekám na potvrzení Low SOC pro prodej
+        - stop: Vyhodnocení dokončeno
+      - action: script.energie_zapis
+        data:
+          entity: number.deye_stridac_export_surplus_power
+          value: '{{ (states(''input_number.nt_baterie_prodej_kw'')|float * 1000 if arb|length > 0 else states(''input_number.fve_prodej_vykon''))|float
+            }}'
+          reason: Společný řadič – SOC / export / obnova
+        continue_on_error: true
+      - if:
+        - condition: template
+          value_template: '{{ states(''number.deye_stridac_export_surplus_power'')|float(-1) != (states(''input_number.nt_baterie_prodej_kw'')|float
+            * 1000 if arb|length > 0 else states(''input_number.fve_prodej_vykon''))|float }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.fve_prodej_stav
+          data:
+            value: Čekám na potvrzení výkonu prodeje
+        - stop: Vyhodnocení dokončeno
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.fve_prodej_zurnal
+        data:
+          value: v1:{{ dict(x,p='run',t=as_timestamp(now()) if x.p != 'stop' else x.get('t',as_timestamp(now()))) | to_json
+            }}
+      - variables:
+          x: '{{ states(''input_text.fve_prodej_zurnal'')[3:]|from_json(dict(p=''error'')) if states(''input_text.fve_prodej_zurnal'').startswith(''v1:'')
+            else dict(p=''idle'',r=-1,h=false,e=0) if states(''input_text.fve_prodej_zurnal'') in ['''', ''unknown''] else
+            dict(p=''error'') }}'
+    - if:
+      - condition: template
+        value_template: '{{ x.p == ''run'' }}'
+      then:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.fve_prodej_stav
+        data:
+          value: Prodej aktivní
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.domacnost_nt_stav
+        data:
+          value: '{{ ''Pozastaveno – přednost má FVE Prodej'' if is_state(''input_boolean.domacnost_nizky_tarif'',''on'')
+            else ''Vypnuto'' }}'
+      - stop: Vyhodnocení dokončeno
+    - if:
+      - condition: template
+        value_template: '{{ x.p == ''stop'' }}'
+      then:
+      - if:
+        - condition: template
+          value_template: '{{ x.r < 0 }}'
+        then:
+        - action: script.auto_rizeni_jadro
+          data:
+            command: tick
+        - variables:
+            j: '{{ (states(''input_text.auto_rizeni_zurnal'')[3:] | from_json(dict(m=''bad''))) if states(''input_text.auto_rizeni_zurnal'').startswith(''v1:'')
+              else dict(m=''bad'') }}'
+        - if:
+          - condition: template
+            value_template: '{{ j.m != ''none'' or j.p != ''idle'' or j.get(''h'',false) }}'
+          then:
+          - stop: Vyhodnocení dokončeno
+      - action: script.energie_zapis
+        data:
+          entity: number.deye_stridac_export_surplus_power
+          value: '{{ (arb.get(''restore'') if arb|length > 0 else states(''input_number.fve_prodej_vykon_po''))|float }}'
+          reason: Společný řadič – SOC / export / obnova
+        continue_on_error: true
+      - if:
+        - condition: template
+          value_template: '{{ states(''number.deye_stridac_export_surplus_power'')|float(-1) != (arb.get(''restore'') if arb|length
+            > 0 else states(''input_number.fve_prodej_vykon_po''))|float }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.fve_prodej_stav
+          data:
+            value: Čekám na potvrzení výkonu po prodeji
+        - stop: Vyhodnocení dokončeno
+      - if:
+        - condition: template
+          value_template: '{{ as_timestamp(now())-x.get(''t'',as_timestamp(now())) < 30 or as_timestamp(now())-as_timestamp(states.number.deye_stridac_export_surplus_power.last_changed)
+            < 30 }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.fve_prodej_stav
+          data:
+            value: Ověřuji 30 s stabilního výkonu po ukončení
+        - stop: Vyhodnocení dokončeno
+      - if:
+        - condition: template
+          value_template: '{{ x.r >= 0 }}'
+        then:
+        - action: script.energie_zapis
+          data:
+            entity: number.deye_stridac_battery_low_soc
+            value: '{{ x.r }}'
+            reason: Společný řadič – SOC / export / obnova
+          continue_on_error: true
+        - if:
+          - condition: template
+            value_template: '{{ (states(''number.deye_stridac_battery_low_soc'')|float(-1)-x.r)|abs > 0.1 }}'
+          then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.fve_prodej_stav
+            data:
+              value: Čekám na obnovu původního Low SOC
+          - stop: Vyhodnocení dokončeno
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.fve_prodej_zapnuto
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.fve_prodej_zurnal
+        data:
+          value: v1:{{ dict(p='idle',r=-1,h=false,e=0) | to_json }}
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.fve_prodej_stav
+        data:
+          value: Prodej ukončen – nastavení obnoveno
+      - action: script.auto_rizeni_jadro
+        data:
+          command: tick
+    trace:
+      stored_traces: 100
+  energie_zapis:
+    alias: Energie – zapsat a ověřit hodnotu
+    mode: queued
+    max: 100
+    sequence:
+    - condition: state
+      entity_id: input_boolean.smart_energy_ai_legacy_lock
+      state: "off"
+    - variables:
+        before: '{{ states(entity) }}'
+        domain: '{{ entity.split(''.'')[0] }}'
+    - if:
+      - condition: template
+        value_template: '{{ states(entity)|string == value|string }}'
+      then:
+      - stop: Beze změny
+    - action: shell_command.nt_baterie_backend
+      data:
+        payload: '{{ dict(kind=''audit'',package_version=''2.6.3'',ha_version=state_attr(''update.home_assistant_core_update'',''installed_version''),log_level=states(''input_select.nt_baterie_logovani''),stage=''before'',entity=entity|string,before=before|string,value=value|string,actual=states(entity)|string,reason=reason|default(''Řadič
+          FVE'')) | to_json | base64_encode }}'
+      response_variable: audit_result
+      continue_on_error: true
+    - event: energie_ai_audit
+      event_data:
+        entity: '{{ entity }}'
+        before: '{{ before }}'
+        requested: '{{ value }}'
+        actual: '{{ states(entity) }}'
+        reason: '{{ reason|default(''Řadič'') }}'
+        time: '{{ now().isoformat() }}'
+        stage: before
+    - if:
+      - condition: template
+        value_template: '{{ audit_result.returncode != 0 }}'
+      then:
+      - action: persistent_notification.create
+        data:
+          notification_id: nt_baterie_chyba
+          title: Energie – chyba řízení
+          message: Nelze uložit záznam před změnou. Zápis do střídače neproveden.
+      - stop: Nelze uložit záznam před změnou. Zápis do střídače neproveden.
+        error: true
+    - choose:
+      - conditions:
+        - condition: template
+          value_template: '{{ domain == ''number'' }}'
+        sequence:
+        - action: number.set_value
+          target:
+            entity_id: '{{ entity }}'
+          data:
+            value: '{{ value|float }}'
+          continue_on_error: true
+      - conditions:
+        - condition: template
+          value_template: '{{ domain == ''select'' }}'
+        sequence:
+        - action: select.select_option
+          target:
+            entity_id: '{{ entity }}'
+          data:
+            option: '{{ value }}'
+          continue_on_error: true
+      - conditions:
+        - condition: template
+          value_template: '{{ domain == ''switch'' }}'
+        sequence:
+        - action: '{{ ''switch.turn_on'' if value == ''on'' else ''switch.turn_off'' }}'
+          target:
+            entity_id: '{{ entity }}'
+          continue_on_error: true
+      - conditions:
+        - condition: template
+          value_template: "{{ domain == 'time' and entity in ['time.deye_stridac_program_1_time','time.deye_stridac_program_2_time','time.deye_stridac_program_3_time','time.deye_stridac_program_4_time','time.deye_stridac_program_5_time','time.deye_stridac_program_6_time'] }}"
+        sequence:
+        - action: time.set_value
+          target:
+            entity_id: '{{ entity }}'
+          data:
+            time: '{{ value }}'
+          continue_on_error: true
+      default:
+      - action: persistent_notification.create
+        data:
+          notification_id: nt_baterie_chyba
+          title: Energie – chyba řízení
+          message: Nepovolený typ entity pro zápis
+      - stop: Nepovolený typ entity pro zápis
+        error: true
+    - wait_template: '{{ (is_number(states(entity)) and is_number(value) and (states(entity)|float-value|float)|abs<0.01)
+        or states(entity)|string==value|string }}'
+      timeout: 00:00:15
+      continue_on_timeout: true
+    - action: shell_command.nt_baterie_backend
+      data:
+        payload: '{{ dict(kind=''audit'',package_version=''2.6.3'',ha_version=state_attr(''update.home_assistant_core_update'',''installed_version''),log_level=states(''input_select.nt_baterie_logovani''),stage=''after'',entity=entity|string,before=before|string,value=value|string,actual=states(entity)|string,reason=reason|default(''Řadič
+          FVE'')) | to_json | base64_encode }}'
+      response_variable: audit_result
+      continue_on_error: true
+    - event: energie_ai_audit
+      event_data:
+        entity: '{{ entity }}'
+        before: '{{ before }}'
+        requested: '{{ value }}'
+        actual: '{{ states(entity) }}'
+        reason: '{{ reason|default(''Řadič'') }}'
+        time: '{{ now().isoformat() }}'
+        stage: after
+    - if:
+      - condition: template
+        value_template: '{{ not wait.completed or audit_result.returncode != 0 }}'
+      then:
+      - action: persistent_notification.create
+        data:
+          notification_id: nt_baterie_chyba
+          title: Energie – chyba řízení
+          message: 'Změna nebyla potvrzena nebo zalogována: {{ entity }} → {{ value }}. Ověřte střídač.'
+      - stop: 'Změna nebyla potvrzena nebo zalogována: {{ entity }} → {{ value }}. Ověřte střídač.'
+        error: true
+  energie_centralni_stop:
+    alias: Energie – CENTRÁLNÍ STOP
+    icon: mdi:stop-circle
+    mode: single
+    sequence:
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.energie_centralni_stop
+    - action: input_boolean.turn_off
+      target:
+        entity_id:
+        - input_boolean.nt_baterie_zapnuto
+        - input_boolean.nt_baterie_plan_zapnuto
+        - input_boolean.fve_prodej_zapnuto
+        - input_boolean.fve_prodej_plan
+        - input_boolean.domacnost_nizky_tarif
+        - input_boolean.nabijeni_auta_nizky_tarif
+      continue_on_error: true
+    - action: script.auto_rizeni_krok
+      data:
+        command: central_stop
+        force_stop: true
+  energie_centralni_povolit:
+    alias: Energie – odblokovat po STOP (bez startu režimů)
+    icon: mdi:lock-open-variant
+    mode: single
+    sequence:
+    - condition: state
+      entity_id: input_boolean.smart_energy_ai_legacy_lock
+      state: "off"
+    - if:
+      - condition: template
+        value_template: |-
+          {% set a=states('input_text.auto_rizeni_zurnal') %}
+          {% set b=states('input_text.fve_prodej_zurnal') %}
+          {% set j=a[3:]|from_json({}) if a.startswith('v1:') else {} %}
+          {% set sale=b[3:]|from_json({}) if b.startswith('v1:') else {} %}
+          {% set flags=['input_boolean.nt_baterie_zapnuto','input_boolean.nt_baterie_plan_zapnuto','input_boolean.fve_prodej_zapnuto','input_boolean.fve_prodej_plan','input_boolean.domacnost_nizky_tarif','input_boolean.nabijeni_auta_nizky_tarif'] %}
+          {% set ns=namespace(off=true) %}{% for e in flags %}{% if not is_state(e,'off') %}{% set ns.off=false %}{% endif %}{% endfor %}
+          {% set heartbeat=states('sensor.energie_rizeni_posledni_ok')|float(0) %}
+          {% set power=states('sensor.myenergi_wallbox1_power_charging') %}
+          {% set report=as_timestamp(states.sensor.myenergi_wallbox1_power_charging.last_reported|default(states.sensor.myenergi_wallbox1_power_charging.last_updated),0) if states.sensor.myenergi_wallbox1_power_charging is defined else 0 %}
+          {% set mode_report=as_timestamp(states.select.myenergi_zappi_24038085_charge_mode.last_reported|default(states.select.myenergi_zappi_24038085_charge_mode.last_updated),0) if states.select.myenergi_zappi_24038085_charge_mode is defined else 0 %}
+          {{ ns.off and j.get('m')=='none' and j.get('p')=='idle' and j.get('n')=='none' and not j.get('h',false)
+             and sale.get('p')=='idle' and states('input_text.nt_baterie_prodej')=='{}'
+             and state_attr('sensor.nt_baterie_plan','faze')=='idle' and not state_attr('sensor.nt_baterie_plan','vlastni_prodej')
+             and is_state('script.auto_rizeni_krok','off') and is_state('script.energie_centralni_stop','off')
+             and heartbeat>=as_timestamp(states.input_boolean.energie_centralni_stop.last_changed,0)
+             and 0<=as_timestamp(now())-heartbeat<=120
+             and is_state('select.myenergi_zappi_24038085_charge_mode','Stopped') and not is_state('sensor.myenergi_zappi_24038085_plug_status','Charging')
+             and is_number(power) and 0<=power|float<=100 and 0<=as_timestamp(now())-report<=180 and 0<=as_timestamp(now())-mode_report<=180 }}
+      then:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.energie_centralni_stop
+      else:
+      - action: persistent_notification.create
+        data:
+          notification_id: energie_centralni_stop
+          title: Energie – STOP zůstává aktivní
+          message: Obnova Deye nebo zastavení auta ještě nebyly potvrzeny. Zkontrolujte žurnály a skutečný stav zařízení.
+      - stop: Nelze bezpečně odblokovat – čekám na ověření
+        error: true
+  auto_rizeni_krok:
+    alias: Společný řadič auta, domácnosti, prodeje a baterie
+    mode: queued
+    max: 10
+    max_exceeded: silent
+    sequence:
+    - condition: state
+      entity_id: input_boolean.smart_energy_ai_legacy_lock
+      state: "off"
+    - variables:
+        command: "{{ 'central_stop' if is_state('input_boolean.energie_centralni_stop','on') and command|default('tick') not in ['replan','save_plan','diagnostic'] else command|default('tick') }}"
+    - if:
+      - condition: template
+        value_template: "{{ command=='central_stop' }}"
+      then:
+      - action: input_boolean.turn_off
+        target:
+          entity_id:
+          - input_boolean.nt_baterie_zapnuto
+          - input_boolean.nt_baterie_plan_zapnuto
+          - input_boolean.fve_prodej_zapnuto
+          - input_boolean.fve_prodej_plan
+          - input_boolean.domacnost_nizky_tarif
+          - input_boolean.nabijeni_auta_nizky_tarif
+        continue_on_error: true
+      - if:
+        - condition: template
+          value_template: "{{ force_stop|default(false) }}"
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.auto_zappi_povel
+          data:
+            value: '{}'
+          continue_on_error: true
+      - if:
+        - condition: template
+          value_template: >-
+            {{ force_stop|default(false) or not is_state('select.myenergi_zappi_24038085_charge_mode','Stopped') or 'Fast' in states('input_text.auto_zappi_povel') }}
+        then:
+        - action: script.auto_zappi_poslat
+          data:
+            option: Stopped
+          continue_on_error: true
+    - action: shell_command.nt_baterie_backend
+      data:
+        payload: |-
+          {% macro safe_json(x) -%}
+          {%- if x is mapping -%}
+          { {%- for k,v in x.items() -%}{{ k|string|to_json }}:{{ safe_json(v) }}{% if not loop.last %},{% endif %}{%- endfor -%} }
+          {%- elif x is none or x is string or x is number or x is boolean -%}{{ x|to_json }}
+          {%- elif x is iterable -%}[{%- for v in x -%}{{ safe_json(v) }}{% if not loop.last %},{% endif %}{%- endfor -%}]
+          {%- else -%}{{ x|string|to_json }}{%- endif -%}
+          {%- endmacro %}
+          {% set ns=namespace(items={}) %}
+          {% for e in ['update.home_assistant_core_update','input_number.nt_baterie_odchylka_soc','input_select.nt_baterie_vykon_rezim', 'input_select.nt_baterie_strategie_nabijeni', 'input_select.nt_baterie_strategie_prodeje', 'input_select.nt_baterie_rezerva_rezim', 'input_select.nt_baterie_spotreba_rezim', 'input_select.nt_baterie_odchylka_rezim', 'input_select.nt_baterie_logovani', 'input_select.nt_baterie_export_obdobi', 'input_boolean.nt_baterie_test_nabijeni', 'input_number.nt_baterie_spotreba_kw', 'sensor.deye_stridac_battery_current', 'sensor.deye_stridac_battery_voltage','number.deye_stridac_battery_max_charging_current','number.deye_stridac_battery_grid_charging_current','number.deye_stridac_battery_generator_charging_current', 'input_number.nt_baterie_nocni_rezerva_min','input_boolean.nt_baterie_prepocet_behem','input_boolean.nt_baterie_prepocet_po','input_number.nt_baterie_prepocet_interval','input_number.energie_bilance_cena_vt','input_boolean.nt_baterie_bms_plan','input_boolean.nt_baterie_nocni_dve_faze','input_boolean.nt_baterie_tyden95','input_boolean.nt_baterie_casova_pojistka','sensor.deye_stridac_battery_temperature','sensor.deye_stridac_battery_temp','input_boolean.nt_baterie_auto_doplnit','input_datetime.nt_baterie_auto_doplnit_cas','input_select.nt_baterie_ekonomika','input_number.nt_baterie_min_vysledek_kc','input_boolean.nt_baterie_notify_plan','input_boolean.nt_baterie_notify_odchylka','input_boolean.nt_baterie_notify_navrat','input_boolean.energie_centralni_stop','input_boolean.fve_prodej_soc','input_number.fve_prodej_min_soc','input_boolean.fve_prodej_cas','input_boolean.fve_prodej_cena','input_number.fve_prodej_min_cena','select.myenergi_zappi_24038085_charge_mode','sensor.myenergi_zappi_24038085_status','input_text.auto_zappi_povel','input_boolean.domacnost_nizky_tarif','input_boolean.fve_prodej_plan','input_datetime.fve_prodej_od','input_datetime.fve_prodej_do','input_number.auto_nt_stop_minuty','input_number.auto_cilove_soc','sensor.el999hb_state_of_charge','input_number.fve_prodej_vykon','input_text.fve_prodej_stav','input_text.auto_rizeni_zprava','input_boolean.nt_baterie_rezerva_dum', 'input_number.nt_baterie_dum_rezerva_soc', 'sensor.deye_stridac_external_power', 'sensor.deye_stridac_pv_power', 'input_number.nt_baterie_ucinnost_cyklu', 'input_boolean.nt_baterie_nt_do99', 'input_number.nt_baterie_nocni_cil_soc', 'sensor.cez_hdo_schedule_2850_601d25h2190000000001_1', 'sensor.cez_hdo_data_valid_until_2850_601d25h2190000000001_1', 'sensor.cez_hdo_lowtariffstart_2850_601d25h2190000000001_1', 'sensor.cez_hdo_lowtariffend_2850_601d25h2190000000001_1', 'input_number.nt_baterie_pred_koncem_nt', 'input_number.nt_baterie_hystereze_prodeje', 'input_text.fve_prodej_duvod', 'sensor.deye_stridac_battery', 'sensor.deye_stridac_battery_power', 'sensor.deye_stridac_load_ups_power', 'binary_sensor.cez_hdo_lowtariffactive_2850_601d25h2190000000001_1', 'sensor.cez_hdo_lowtariffduration_2850_601d25h2190000000001_1', 'input_text.fve_prodej_zurnal', 'input_text.auto_rizeni_zurnal', 'input_text.nt_baterie_prodej', 'input_boolean.nt_baterie_zapnuto', 'input_boolean.fve_prodej_zapnuto', 'input_boolean.nabijeni_auta_nizky_tarif', 'sensor.myenergi_wallbox1_power_charging', 'sensor.myenergi_zappi_24038085_plug_status', 'sensor.current_sell_electricity_price_15min', 'sensor.tomorrow_sell_electricity_15min_order', 'number.deye_stridac_export_surplus_power', 'switch.deye_stridac_export_surplus', 'select.deye_stridac_time_of_use', 'switch.deye_stridac_battery_grid_charging', 'number.deye_stridac_program_1_power', 'number.deye_stridac_program_1_soc', 'select.deye_stridac_program_1_charging', 'time.deye_stridac_program_1_time', 'number.deye_stridac_program_2_power', 'number.deye_stridac_program_2_soc', 'select.deye_stridac_program_2_charging', 'time.deye_stridac_program_2_time', 'number.deye_stridac_program_3_power', 'number.deye_stridac_program_3_soc', 'select.deye_stridac_program_3_charging', 'time.deye_stridac_program_3_time', 'number.deye_stridac_program_4_power', 'number.deye_stridac_program_4_soc', 'select.deye_stridac_program_4_charging', 'time.deye_stridac_program_4_time', 'number.deye_stridac_program_5_power', 'number.deye_stridac_program_5_soc', 'select.deye_stridac_program_5_charging', 'time.deye_stridac_program_5_time', 'number.deye_stridac_program_6_power', 'number.deye_stridac_program_6_soc', 'select.deye_stridac_program_6_charging', 'time.deye_stridac_program_6_time', 'input_boolean.nt_baterie_plan_zapnuto', 'input_datetime.nt_baterie_od', 'input_datetime.nt_baterie_do', 'input_number.nt_baterie_nabijeni_kw', 'input_number.nt_baterie_prodej_kw', 'input_number.nt_baterie_min_cena', 'input_number.nt_baterie_min_soc', 'input_number.nt_baterie_nakup_cena', 'input_number.nt_baterie_kapacita', 'input_number.nt_baterie_ucinnost', 'input_number.nt_baterie_plan_soc', 'input_number.nt_baterie_plan_kw'] %}
+          {% set v=states[e] %}
+          {% if v is defined and v is not none %}
+          {% set ns.items=dict(ns.items, **{e:dict(state=v.state,attributes=(safe_json(v.attributes)|from_json),reported=as_timestamp(v.last_reported|default(v.last_updated),0))}) %}
+          {% endif %}
+          {% endfor %}
+          {% for v in (states.sensor or []) if 'deye' in v.entity_id and 'battery_' in v.entity_id and (v.entity_id.endswith('_min_cell_temperature') or is_state('input_select.nt_baterie_logovani','DEBUG') and (v.entity_id.endswith('_temperature') or v.entity_id.endswith('_current') or v.entity_id.endswith('_voltage') or v.entity_id.endswith('_soh') or v.entity_id.endswith('_imbalance') or v.entity_id.endswith('_cycles') or v.entity_id.endswith('_capacity') or v.entity_id.split('_')[-1] in ['1','2','3','4','5','6','7','8','9','10'])) %}
+          {% set ns.items=dict(ns.items, **{v.entity_id:dict(state=v.state,reported=as_timestamp(v.last_reported|default(v.last_updated),0))}) %}
+          {% endfor %}
+          {% for v in (states.binary_sensor or []) if 'deye' in v.entity_id and 'battery_' in v.entity_id and (v.entity_id.endswith('_alarm') or v.entity_id.endswith('_fault')) %}
+          {% set ns.items=dict(ns.items, **{v.entity_id:dict(state=v.state,reported=as_timestamp(v.last_reported|default(v.last_updated),0))}) %}
+          {% endfor %}
+          {{ dict(kind=(command|default('tick'))[3:] if (command|default('tick')).startswith('ai_') else 'plan',now=as_timestamp(now()),command=command|default('tick'),package_version='2.6.3',ha_version=(ns.items.get('update.home_assistant_core_update',{}).get('attributes',{}).get('installed_version','nezjištěna')),states=ns.items)|to_json|base64_encode }}
+      response_variable: backend
+      continue_on_error: true
+    - variables:
+        backend: '{{ backend if backend is defined and backend is mapping else {} }}'
+    - variables:
+        decoded: '{{ backend.get("stdout", "") | from_json({}) if backend is mapping else {} }}'
+    - if:
+      - condition: template
+        value_template: '{{ backend is not mapping or backend.get("returncode",1) != 0 or decoded is not mapping or (not decoded.get("diagnostic_only",false) and ("actions" not in decoded or "status" not in decoded)) }}'
+      then:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.nt_baterie_stav
+        data:
+          value: 'CHYBA plánovače: {{ (backend.get(''stderr'') or ''Bez odpovědi / neplatný JSON'')|truncate(190,true) }}'
+      - action: persistent_notification.create
+        data:
+          notification_id: nt_baterie_chyba
+          title: Energie – chyba řízení
+          message: 'Chyba plánovače / souborové zálohy: {{ (backend.get(''stderr'') or ''Bez odpovědi / neplatný JSON'')|truncate(500) }}. Další kroky nebyly provedeny.'
+      - stop: 'Chyba plánovače / souborové zálohy: {{ (backend.get(''stderr'') or ''Bez odpovědi / neplatný JSON'')|truncate(500) }}. Další kroky nebyly provedeny.'
+        error: true
+    - variables:
+        p: '{{ decoded }}'
+    - if:
+      - condition: template
+        value_template: '{{ p.get("diagnostic_only",false) }}'
+      then:
+      - action: persistent_notification.create
+        data:
+          notification_id: energie_ai_diagnostika
+          title: Energie AI – diagnostika vytvořena
+          message: 'Poslední soubor {{ p.path }}, historie {{ p.history }}, ZIP {{ p.get(''export'',''—'') }}, počet vyhodnocených variant {{ p.variants }}. Zařízení ani uložený plán nebyly změněny.'
+      - stop: Diagnostika vytvořena – bez řízení zařízení
+    - if:
+      - condition: template
+        value_template: '{{ p.get(''preview_only'',false) }}'
+      then:
+      - if:
+        - condition: template
+          value_template: '{{ p.get("saved_only",false) }}'
+        then:
+        - event: nt_baterie_plan
+          event_data:
+            plan: '{{ p }}'
+        else:
+        - event: nt_baterie_nahled
+          event_data:
+            plan: '{{ p }}'
+      - action: script.turn_on
+        target:
+          entity_id: script.energie_ai_oznameni_planu
+        data:
+          variables:
+            notifications: '{{ p.get("plan_notifications",[]) }}'
+        continue_on_error: true
+      - stop: Plán zpracován – bez řízení zařízení
+    - if:
+      - condition: template
+        value_template: "{{ is_state('input_boolean.energie_centralni_stop','on') and command!='central_stop' }}"
+      then:
+      - stop: Centrální STOP – staré rozhodnutí se neprovede
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.nt_baterie_stav
+      data:
+        value: '{{ p.status|truncate(250,true) }}'
+    - event: nt_baterie_plan
+      event_data:
+        plan: '{{ p }}'
+    - repeat:
+        for_each: '{{ p.alerts }}'
+        sequence:
+        - action: script.nt_baterie_oznameni
+          data:
+            message: '{{ repeat.item }}'
+    - repeat:
+        for_each: '{{ p.actions }}'
+        sequence:
+        - if:
+          - condition: template
+            value_template: "{{ is_state('input_boolean.energie_centralni_stop','on') and command!='central_stop' }}"
+          then:
+          - stop: Centrální STOP – zbytek starého rozhodnutí zrušen
+        - choose:
+          - conditions:
+            - condition: template
+              value_template: '{{ repeat.item.entity.startswith(''input_text.'') }}'
+            sequence:
+            - action: input_text.set_value
+              target:
+                entity_id: '{{ repeat.item.entity }}'
+              data:
+                value: '{{ repeat.item.value }}'
+          - conditions:
+            - condition: template
+              value_template: '{{ repeat.item.entity.startswith(''input_boolean.'') }}'
+            sequence:
+            - action: '{{ ''input_boolean.turn_on'' if repeat.item.value == ''on'' else ''input_boolean.turn_off'' }}'
+              target:
+                entity_id: '{{ repeat.item.entity }}'
+          - conditions:
+            - condition: template
+              value_template: '{{ repeat.item.entity.startswith(''input_number.'') }}'
+            sequence:
+            - action: input_number.set_value
+              target:
+                entity_id: '{{ repeat.item.entity }}'
+              data:
+                value: '{{ repeat.item.value }}'
+          - conditions:
+            - condition: template
+              value_template: '{{ repeat.item.entity.startswith(''input_select.'') }}'
+            sequence:
+            - action: input_select.select_option
+              target:
+                entity_id: '{{ repeat.item.entity }}'
+              data:
+                option: '{{ repeat.item.value }}'
+          - conditions:
+            - condition: template
+              value_template: '{{ repeat.item.entity == "input_datetime.nt_baterie_auto_doplnit_cas" }}'
+            sequence:
+            - action: input_datetime.set_datetime
+              target:
+                entity_id: '{{ repeat.item.entity }}'
+              data:
+                time: '{{ repeat.item.value }}'
+          - conditions:
+            - condition: template
+              value_template: '{{ repeat.item.entity.startswith(''input_datetime.'') }}'
+            sequence:
+            - action: input_datetime.set_datetime
+              target:
+                entity_id: '{{ repeat.item.entity }}'
+              data:
+                datetime: '{{ repeat.item.value }}'
+          default:
+          - action: script.energie_zapis
+            data:
+              entity: '{{ repeat.item.entity }}'
+              value: '{{ repeat.item.value }}'
+              reason: '{{ repeat.item.reason }}'
+    - if:
+      - condition: template
+        value_template: "{{ not p.get('hold',false) and (command=='central_stop' or not is_state('input_boolean.energie_centralni_stop','on')) }}"
+      then:
+      - action: script.auto_rizeni_puvodni
+        data:
+          command: '{{ p.command }}'
+    - event: energie_rizeni_ok
+      event_data:
+        time: '{{ as_timestamp(now()) }}'
+    - action: script.turn_on
+      target:
+        entity_id: script.energie_ai_oznameni_planu
+      data:
+        variables:
+          notifications: '{{ p.get("plan_notifications",[]) }}'
+      continue_on_error: true
+    trace:
+      stored_traces: 20
+  nt_baterie_stop:
+    alias: Baterie NT – STOP a obnovit původní nastavení
+    sequence:
+    - action: script.auto_rizeni_krok
+      data:
+        command: batt_stop
+  nt_baterie_oznameni:
+    alias: Baterie NT – příjemci upozornění (zde přidat zařízení)
+    mode: queued
+    max: 10
+    sequence:
+    - action: persistent_notification.create
+      data:
+        notification_id: nt_baterie_upozorneni
+        title: Baterie NT / prodej
+        message: '{{ message }}'
+    - device_id: 5229d2ce5b0f16c2f555cb0e1355db1f
+      domain: mobile_app
+      type: notify
+      title: Baterie NT / prodej
+      message: '{{ message }}'
+      continue_on_error: true
+  nt_baterie_vychozi:
+    alias: Baterie NT – jednorázově výchozí parametry
+    sequence:
+    - if:
+      - condition: template
+        value_template: '{{ is_state(''input_boolean.nt_baterie_zapnuto'',''on'') or is_state(''input_boolean.nt_baterie_plan_zapnuto'',''on'')
+          }}'
+      then:
+      - stop: Nejdřív vypnout novou automatiku
+        error: true
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.nt_baterie_nabijeni_kw
+      data:
+        value: 3
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.nt_baterie_prodej_kw
+      data:
+        value: 4.8
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.nt_baterie_min_cena
+      data:
+        value: 7
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.nt_baterie_min_soc
+      data:
+        value: 30
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.nt_baterie_nakup_cena
+      data:
+        value: 3.5
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.nt_baterie_kapacita
+      data:
+        value: 50
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.nt_baterie_ucinnost
+      data:
+        value: 90
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.nt_baterie_plan_soc
+      data:
+        value: 99
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.nt_baterie_plan_kw
+      data:
+        value: 3
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.nt_baterie_pred_koncem_nt
+      data:
+        value: 5
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.nt_baterie_hystereze_prodeje
+      data:
+        value: 10
+  nt_baterie_v17_inicializace:
+    alias: Baterie NT – doplnit rezervu v1.7 (jednou)
+    sequence:
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.nt_baterie_pred_koncem_nt
+      data:
+        value: 5
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.nt_baterie_hystereze_prodeje
+      data:
+        value: 10
+  baterie_ai_backup:
+    alias: Záloha AI
+    mode: single
+    sequence:
+    - action: script.auto_rizeni_krok
+      data:
+        command: ai_backup
+  baterie_ai_reset:
+    alias: Reset učení AI
+    mode: single
+    sequence:
+    - action: script.auto_rizeni_krok
+      data:
+        command: ai_reset
+  baterie_ai_restore:
+    alias: Obnova AI
+    mode: single
+    sequence:
+    - action: script.auto_rizeni_krok
+      data:
+        command: ai_restore
+  baterie_ai_v2_inicializace:
+    alias: Baterie AI v2 – pouze nové výchozí hodnoty
+    sequence:
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.nt_baterie_ucinnost_cyklu
+      data:
+        value: 85
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.nt_baterie_dum_rezerva_soc
+      data:
+        value: 10
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.nt_baterie_rezerva_dum
+  baterie_ai_prepocitat:
+    alias: Baterie AI – přepočítat a uložit plán
+    mode: single
+    sequence:
+    - action: script.auto_rizeni_krok
+      data:
+        command: save_plan
+  baterie_ai_nahled:
+    alias: Baterie AI – pouze náhled (bez uložení)
+    mode: single
+    sequence:
+    - action: script.auto_rizeni_krok
+      data:
+        command: replan
+  baterie_ai_diagnostika:
+    alias: Baterie AI – vygenerovat diagnostická data
+    mode: single
+    sequence:
+    - action: script.energie_ai_export_krok
+      data:
+        command: diagnostic
+  energie_ai_export_krok:
+    alias: Energie AI – samostatný export diagnostiky
+    mode: single
+    sequence:
+    - variables:
+        command: diagnostic
+    - action: shell_command.nt_baterie_backend
+      data:
+        payload: |-
+          {% macro safe_json(x) -%}
+          {%- if x is mapping -%}
+          { {%- for k,v in x.items() -%}{{ k|string|to_json }}:{{ safe_json(v) }}{% if not loop.last %},{% endif %}{%- endfor -%} }
+          {%- elif x is none or x is string or x is number or x is boolean -%}{{ x|to_json }}
+          {%- elif x is iterable -%}[{%- for v in x -%}{{ safe_json(v) }}{% if not loop.last %},{% endif %}{%- endfor -%}]
+          {%- else -%}{{ x|string|to_json }}{%- endif -%}
+          {%- endmacro %}
+          {% set ns=namespace(items={}) %}
+          {% for e in ['update.home_assistant_core_update','input_number.nt_baterie_odchylka_soc','input_select.nt_baterie_vykon_rezim', 'input_select.nt_baterie_strategie_nabijeni', 'input_select.nt_baterie_strategie_prodeje', 'input_select.nt_baterie_rezerva_rezim', 'input_select.nt_baterie_spotreba_rezim', 'input_select.nt_baterie_odchylka_rezim', 'input_select.nt_baterie_logovani', 'input_select.nt_baterie_export_obdobi', 'input_boolean.nt_baterie_test_nabijeni', 'input_number.nt_baterie_spotreba_kw', 'sensor.deye_stridac_battery_current', 'sensor.deye_stridac_battery_voltage','number.deye_stridac_battery_max_charging_current','number.deye_stridac_battery_grid_charging_current','number.deye_stridac_battery_generator_charging_current', 'input_number.nt_baterie_nocni_rezerva_min','input_boolean.nt_baterie_prepocet_behem','input_boolean.nt_baterie_prepocet_po','input_number.nt_baterie_prepocet_interval','input_number.energie_bilance_cena_vt','input_boolean.nt_baterie_bms_plan','input_boolean.nt_baterie_nocni_dve_faze','input_boolean.nt_baterie_tyden95','input_boolean.nt_baterie_casova_pojistka','sensor.deye_stridac_battery_temperature','sensor.deye_stridac_battery_temp','input_boolean.nt_baterie_auto_doplnit','input_datetime.nt_baterie_auto_doplnit_cas','input_select.nt_baterie_ekonomika','input_number.nt_baterie_min_vysledek_kc','input_boolean.nt_baterie_notify_plan','input_boolean.nt_baterie_notify_odchylka','input_boolean.nt_baterie_notify_navrat','input_boolean.energie_centralni_stop','input_boolean.fve_prodej_soc','input_number.fve_prodej_min_soc','input_boolean.fve_prodej_cas','input_boolean.fve_prodej_cena','input_number.fve_prodej_min_cena','select.myenergi_zappi_24038085_charge_mode','sensor.myenergi_zappi_24038085_status','input_text.auto_zappi_povel','input_boolean.domacnost_nizky_tarif','input_boolean.fve_prodej_plan','input_datetime.fve_prodej_od','input_datetime.fve_prodej_do','input_number.auto_nt_stop_minuty','input_number.auto_cilove_soc','sensor.el999hb_state_of_charge','input_number.fve_prodej_vykon','input_text.fve_prodej_stav','input_text.auto_rizeni_zprava','input_boolean.nt_baterie_rezerva_dum', 'input_number.nt_baterie_dum_rezerva_soc', 'sensor.deye_stridac_external_power', 'sensor.deye_stridac_pv_power', 'input_number.nt_baterie_ucinnost_cyklu', 'input_boolean.nt_baterie_nt_do99', 'input_number.nt_baterie_nocni_cil_soc', 'sensor.cez_hdo_schedule_2850_601d25h2190000000001_1', 'sensor.cez_hdo_data_valid_until_2850_601d25h2190000000001_1', 'sensor.cez_hdo_lowtariffstart_2850_601d25h2190000000001_1', 'sensor.cez_hdo_lowtariffend_2850_601d25h2190000000001_1', 'input_number.nt_baterie_pred_koncem_nt', 'input_number.nt_baterie_hystereze_prodeje', 'input_text.fve_prodej_duvod', 'sensor.deye_stridac_battery', 'sensor.deye_stridac_battery_power', 'sensor.deye_stridac_load_ups_power', 'binary_sensor.cez_hdo_lowtariffactive_2850_601d25h2190000000001_1', 'sensor.cez_hdo_lowtariffduration_2850_601d25h2190000000001_1', 'input_text.fve_prodej_zurnal', 'input_text.auto_rizeni_zurnal', 'input_text.nt_baterie_prodej', 'input_boolean.nt_baterie_zapnuto', 'input_boolean.fve_prodej_zapnuto', 'input_boolean.nabijeni_auta_nizky_tarif', 'sensor.myenergi_wallbox1_power_charging', 'sensor.myenergi_zappi_24038085_plug_status', 'sensor.current_sell_electricity_price_15min', 'sensor.tomorrow_sell_electricity_15min_order', 'number.deye_stridac_export_surplus_power', 'switch.deye_stridac_export_surplus', 'select.deye_stridac_time_of_use', 'switch.deye_stridac_battery_grid_charging', 'number.deye_stridac_program_1_power', 'number.deye_stridac_program_1_soc', 'select.deye_stridac_program_1_charging', 'time.deye_stridac_program_1_time', 'number.deye_stridac_program_2_power', 'number.deye_stridac_program_2_soc', 'select.deye_stridac_program_2_charging', 'time.deye_stridac_program_2_time', 'number.deye_stridac_program_3_power', 'number.deye_stridac_program_3_soc', 'select.deye_stridac_program_3_charging', 'time.deye_stridac_program_3_time', 'number.deye_stridac_program_4_power', 'number.deye_stridac_program_4_soc', 'select.deye_stridac_program_4_charging', 'time.deye_stridac_program_4_time', 'number.deye_stridac_program_5_power', 'number.deye_stridac_program_5_soc', 'select.deye_stridac_program_5_charging', 'time.deye_stridac_program_5_time', 'number.deye_stridac_program_6_power', 'number.deye_stridac_program_6_soc', 'select.deye_stridac_program_6_charging', 'time.deye_stridac_program_6_time', 'input_boolean.nt_baterie_plan_zapnuto', 'input_datetime.nt_baterie_od', 'input_datetime.nt_baterie_do', 'input_number.nt_baterie_nabijeni_kw', 'input_number.nt_baterie_prodej_kw', 'input_number.nt_baterie_min_cena', 'input_number.nt_baterie_min_soc', 'input_number.nt_baterie_nakup_cena', 'input_number.nt_baterie_kapacita', 'input_number.nt_baterie_ucinnost', 'input_number.nt_baterie_plan_soc', 'input_number.nt_baterie_plan_kw'] %}
+          {% set v=states[e] %}
+          {% if v is defined and v is not none %}
+          {% set ns.items=dict(ns.items, **{e:dict(state=v.state,attributes=(safe_json(v.attributes)|from_json),reported=as_timestamp(v.last_reported|default(v.last_updated),0))}) %}
+          {% endif %}
+          {% endfor %}
+          {% for v in (states.sensor or []) if 'deye' in v.entity_id and 'battery_' in v.entity_id and (v.entity_id.endswith('_min_cell_temperature') or is_state('input_select.nt_baterie_logovani','DEBUG') and (v.entity_id.endswith('_temperature') or v.entity_id.endswith('_current') or v.entity_id.endswith('_voltage') or v.entity_id.endswith('_soh') or v.entity_id.endswith('_imbalance') or v.entity_id.endswith('_cycles') or v.entity_id.endswith('_capacity') or v.entity_id.split('_')[-1] in ['1','2','3','4','5','6','7','8','9','10'])) %}
+          {% set ns.items=dict(ns.items, **{v.entity_id:dict(state=v.state,reported=as_timestamp(v.last_reported|default(v.last_updated),0))}) %}
+          {% endfor %}
+          {% for v in (states.binary_sensor or []) if 'deye' in v.entity_id and 'battery_' in v.entity_id and (v.entity_id.endswith('_alarm') or v.entity_id.endswith('_fault')) %}
+          {% set ns.items=dict(ns.items, **{v.entity_id:dict(state=v.state,reported=as_timestamp(v.last_reported|default(v.last_updated),0))}) %}
+          {% endfor %}
+          {{ dict(kind=(command|default('tick'))[3:] if (command|default('tick')).startswith('ai_') else 'plan',now=as_timestamp(now()),command=command|default('tick'),package_version='2.6.3',ha_version=(ns.items.get('update.home_assistant_core_update',{}).get('attributes',{}).get('installed_version','nezjištěna')),states=ns.items)|to_json|base64_encode }}
+      response_variable: backend
+      continue_on_error: true
+    - variables:
+        backend: '{{ backend if backend is defined and backend is mapping else {} }}'
+    - variables:
+        p: '{{ backend.get("stdout", "") | from_json({}) if backend is mapping else {} }}'
+    - if:
+      - condition: template
+        value_template: '{{ backend.get("returncode",1) == 0 and p is mapping and p.get("diagnostic_only",false) }}'
+      then:
+      - action: persistent_notification.create
+        data:
+          notification_id: energie_ai_diagnostika
+          title: Energie AI – diagnostika vytvořena
+          message: ZIP {{ p.get("export","—") }}, poslední soubor {{ p.path }}, historie {{ p.history }}. Zařízení ani uložený plán nebyly změněny.
+      else:
+      - action: persistent_notification.create
+        data:
+          notification_id: energie_ai_diagnostika
+          title: Energie AI – export se nezdařil
+          message: '{{ (backend.get("stderr") or "Bez odpovědi / neplatný JSON")|truncate(500) }}. Řízení zařízení nebylo změněno.'
+  energie_ai_oznameni_planu:
+    alias: Energie AI – volitelné zprávy o plánu
+    mode: queued
+    max: 10
+    sequence:
+    - repeat:
+        for_each: '{{ notifications | default([]) }}'
+        sequence:
+        - if:
+          - condition: template
+            value_template: >-
+              {{ (repeat.item.kind == 'change' and is_state('input_boolean.nt_baterie_notify_plan','on'))
+              or repeat.item.kind in ['deviation','diagnostic']
+              or (repeat.item.kind == 'return' and is_state('input_boolean.nt_baterie_notify_navrat','on')) }}
+          then:
+          - action: script.nt_baterie_oznameni
+            data:
+              message: '{{ repeat.item.message }}'
+            continue_on_error: true
+automation:
+- id: auto_rizeni_nt_fve_grid_v1
+  alias: Auto – kontrola NT FVE Grid
+  mode: single
+  triggers:
+  - trigger: time_pattern
+    seconds: /30
+  - trigger: homeassistant
+    event: start
+  - trigger: state
+    entity_id:
+    - select.myenergi_zappi_24038085_charge_mode
+    - number.deye_stridac_battery_low_soc
+    - sensor.myenergi_zappi_24038085_plug_status
+    - sensor.el999hb_state_of_charge
+    - sensor.deye_stridac_battery
+    - binary_sensor.cez_hdo_lowtariffactive_2850_601d25h2190000000001_1
+    - sensor.cez_hdo_lowtariffduration_2850_601d25h2190000000001_1
+    - input_boolean.domacnost_nizky_tarif
+    - input_boolean.nabijeni_auta_nizky_tarif
+    - input_number.auto_cilove_soc
+    - input_number.endcharging_soc
+    - input_number.auto_nt_hystereze
+    - input_number.auto_nt_stop_minuty
+    - input_number.auto_nt_restart_minuty
+    - input_number.auto_fve_cilove_soc
+    - input_number.auto_fve_min_soc
+    - input_number.auto_fve_hystereze
+    - input_number.auto_grid_cilove_soc
+    to: null
+  - trigger: state
+    entity_id:
+    - sensor.current_sell_electricity_price_15min
+    - sensor.deye_stridac_battery
+    - input_boolean.fve_prodej_zapnuto
+    - input_boolean.fve_prodej_soc
+    - input_boolean.fve_prodej_cena
+    - input_number.fve_prodej_min_soc
+    - input_number.fve_prodej_min_cena
+    - number.deye_stridac_export_surplus_power
+    to: null
+  - trigger: state
+    entity_id:
+    - sensor.myenergi_wallbox1_power_charging
+    - sensor.myenergi_zappi_24038085_status
+    to: null
+  - trigger: state
+    entity_id:
+    - input_boolean.nt_baterie_zapnuto
+    - input_boolean.nt_baterie_plan_zapnuto
+    - input_datetime.nt_baterie_od
+    - input_datetime.nt_baterie_do
+    - input_number.nt_baterie_nabijeni_kw
+    - input_number.nt_baterie_prodej_kw
+    - input_number.nt_baterie_min_cena
+    - input_number.nt_baterie_min_soc
+    - input_number.nt_baterie_nakup_cena
+    - input_number.nt_baterie_kapacita
+    - input_number.nt_baterie_ucinnost
+    - input_number.nt_baterie_plan_soc
+    - input_number.nt_baterie_plan_kw
+    to: null
+  - trigger: state
+    entity_id:
+    - sensor.cez_hdo_schedule_2850_601d25h2190000000001_1
+    - sensor.cez_hdo_data_valid_until_2850_601d25h2190000000001_1
+    - sensor.cez_hdo_lowtariffstart_2850_601d25h2190000000001_1
+    - sensor.cez_hdo_lowtariffend_2850_601d25h2190000000001_1
+    - input_number.nt_baterie_pred_koncem_nt
+    - input_number.nt_baterie_hystereze_prodeje
+    to: null
+  - trigger: state
+    entity_id:
+    - sensor.tomorrow_sell_electricity_15min_order
+    - sensor.current_sell_electricity_price_15min
+    - sensor.cez_hdo_schedule_2850_601d25h2190000000001_1
+  - trigger: state
+    entity_id:
+    - input_boolean.nt_baterie_rezerva_dum
+    - input_number.nt_baterie_dum_rezerva_soc
+    - input_number.nt_baterie_ucinnost_cyklu
+    - input_boolean.nt_baterie_nt_do99
+    - input_boolean.nt_baterie_auto_doplnit
+    - input_datetime.nt_baterie_auto_doplnit_cas
+    - input_select.nt_baterie_ekonomika
+    - input_number.nt_baterie_min_vysledek_kc
+    - input_boolean.nt_baterie_prepocet_behem
+    - input_boolean.nt_baterie_prepocet_po
+    - input_number.nt_baterie_prepocet_interval
+    - input_number.nt_baterie_nocni_cil_soc
+    - input_number.nt_baterie_nocni_rezerva_min
+    - input_boolean.nt_baterie_bms_plan
+    - input_boolean.nt_baterie_nocni_dve_faze
+    - input_boolean.nt_baterie_tyden95
+    - input_boolean.nt_baterie_casova_pojistka
+    - input_boolean.energie_centralni_stop
+    - input_boolean.fve_prodej_plan
+    - input_datetime.fve_prodej_od
+    - input_datetime.fve_prodej_do
+    to: null
+  actions:
+  - action: script.auto_rizeni_krok
+    data:
+      command: tick
+  trace:
+    stored_traces: 100
+  max_exceeded: silent
+template:
+- sensor:
+  - name: Smart Energy AI legacy interlock
+    unique_id: smart_energy_ai_legacy_interlock
+    default_entity_id: sensor.smart_energy_ai_legacy_interlock
+    state: "2.6.3-interlock-1"
+- binary_sensor:
+  - name: Energie centralni stop aktivni
+    unique_id: energie_centralni_stop_aktivni
+    default_entity_id: binary_sensor.energie_centralni_stop_aktivni
+    state: "{{ is_state('input_boolean.energie_centralni_stop','on') }}"
+- sensor:
+  - name: Auto řízení režim
+    unique_id: auto_rizeni_rezim
+    default_entity_id: sensor.auto_rizeni_rezim
+    state: '{% set j = (states(''input_text.auto_rizeni_zurnal'')[3:] | from_json(dict(m=''bad''))) if states(''input_text.auto_rizeni_zurnal'').startswith(''v1:'')
+      else dict(m=''bad'') %}{{ j.get(''m'',''chyba'') if j is mapping else ''chyba'' }}'
+  - name: Auto řízení fáze
+    unique_id: auto_rizeni_faze
+    default_entity_id: sensor.auto_rizeni_faze
+    state: '{% set j = (states(''input_text.auto_rizeni_zurnal'')[3:] | from_json(dict(m=''bad''))) if states(''input_text.auto_rizeni_zurnal'').startswith(''v1:'')
+      else dict(m=''bad'') %}{{ j.get(''p'',''chyba'') if j is mapping else ''chyba'' }}'
+  - name: Auto Grid uložené Low SOC
+    unique_id: auto_grid_ulozene_low_soc
+    default_entity_id: sensor.auto_grid_ulozene_low_soc
+    state: '{% set j = (states(''input_text.auto_rizeni_zurnal'')[3:] | from_json(dict(m=''bad''))) if states(''input_text.auto_rizeni_zurnal'').startswith(''v1:'')
+      else dict(m=''bad'') %}{{ j.r if j is mapping and j.m == ''Grid'' else ''—'' }}'
+  - name: Auto NT zbývá minut
+    unique_id: auto_nt_zbyva_minut
+    default_entity_id: sensor.auto_nt_zbyva_minut
+    state: |-
+      {% set s = states('sensor.cez_hdo_lowtariffduration_2850_601d25h2190000000001_1') | trim %}
+      {% set u = state_attr('sensor.cez_hdo_lowtariffduration_2850_601d25h2190000000001_1','unit_of_measurement') %}
+      {% if s | regex_match('^[0-9]+:[0-5][0-9](:[0-5][0-9])?$') %}
+        {% set t = s.split(':') %}
+        {{ t[0]|int * 60 + t[1]|int + (t[2]|int / 60 if t|length == 3 else 0) }}
+      {% elif is_number(s) and s|float >= 0 and u in ['min','s','h'] %}
+        {{ s|float * (1/60 if u == 's' else 60 if u == 'h' else 1) }}
+      {% else %}-1{% endif %}
+    unit_of_measurement: min
+  - name: Auto NT stav
+    unique_id: auto_nt_stav
+    default_entity_id: sensor.auto_nt_stav
+    state: |-
+      {% set j = (states('input_text.auto_rizeni_zurnal')[3:] | from_json(dict(m='bad'))) if states('input_text.auto_rizeni_zurnal').startswith('v1:') else dict(m='bad') %}
+      {% if j is not mapping or j.get('m') not in ['none','NT','FVE','Grid'] %}Chyba interního stavu
+      {% elif j.get('m') == 'NT' %}{{ states('input_text.auto_rizeni_zprava') }}
+      {% elif j.get('n') == 'NT' %}Čeká na dokončení přepnutí / připojení auta
+      {% elif 'NT' == 'NT' and is_state('input_boolean.nabijeni_auta_nizky_tarif','on') %}{{ states('input_text.auto_rizeni_zprava') if j.get('m') == 'none' else 'Čeká na předání řízení' }}
+      {% elif states('input_text.auto_rizeni_vysledek').startswith('NT:') %}{{ 'Vypnuto – ' ~ states('input_text.auto_rizeni_vysledek')[3:] }}
+      {% else %}Vypnuto{% endif %}
+  - name: Auto FVE stav
+    unique_id: auto_fve_stav
+    default_entity_id: sensor.auto_fve_stav
+    state: |-
+      {% set j = (states('input_text.auto_rizeni_zurnal')[3:] | from_json(dict(m='bad'))) if states('input_text.auto_rizeni_zurnal').startswith('v1:') else dict(m='bad') %}
+      {% if j is not mapping or j.get('m') not in ['none','NT','FVE','Grid'] %}Chyba interního stavu
+      {% elif j.get('m') == 'FVE' %}{{ states('input_text.auto_rizeni_zprava') }}
+      {% elif j.get('n') == 'FVE' %}Čeká na dokončení přepnutí / připojení auta
+      {% elif 'FVE' == 'NT' and is_state('input_boolean.nabijeni_auta_nizky_tarif','on') %}{{ states('input_text.auto_rizeni_zprava') if j.get('m') == 'none' else 'Čeká na předání řízení' }}
+      {% elif states('input_text.auto_rizeni_vysledek').startswith('FVE:') %}{{ 'Vypnuto – ' ~ states('input_text.auto_rizeni_vysledek')[4:] }}
+      {% else %}Vypnuto{% endif %}
+  - name: Auto Grid stav
+    unique_id: auto_grid_stav
+    default_entity_id: sensor.auto_grid_stav
+    state: |-
+      {% set j = (states('input_text.auto_rizeni_zurnal')[3:] | from_json(dict(m='bad'))) if states('input_text.auto_rizeni_zurnal').startswith('v1:') else dict(m='bad') %}
+      {% if j is not mapping or j.get('m') not in ['none','NT','FVE','Grid'] %}Chyba interního stavu
+      {% elif j.get('m') == 'Grid' %}{{ states('input_text.auto_rizeni_zprava') }}
+      {% elif j.get('n') == 'Grid' %}Čeká na dokončení přepnutí / připojení auta
+      {% elif 'Grid' == 'NT' and is_state('input_boolean.nabijeni_auta_nizky_tarif','on') %}{{ states('input_text.auto_rizeni_zprava') if j.get('m') == 'none' else 'Čeká na předání řízení' }}
+      {% elif states('input_text.auto_rizeni_vysledek').startswith('Grid:') %}{{ 'Vypnuto – ' ~ states('input_text.auto_rizeni_vysledek')[5:] }}
+      {% else %}Vypnuto{% endif %}
+  - name: FVE Prodej fáze
+    unique_id: fve_prodej_faze
+    default_entity_id: sensor.fve_prodej_faze
+    state: '{% set x=states(''input_text.fve_prodej_zurnal'')[3:]|from_json(dict(p=''error'')) if states(''input_text.fve_prodej_zurnal'').startswith(''v1:'')
+      else dict(p=''idle'',r=-1,h=false,e=0) if states(''input_text.fve_prodej_zurnal'') in ['''', ''unknown''] else dict(p=''error'')
+      %}{{ x.p }}'
+  - name: Prodej plánovaný konec
+    unique_id: fve_prodej_konec
+    default_entity_id: sensor.fve_prodej_konec
+    state: '{% set x=states(''input_text.fve_prodej_zurnal'')[3:]|from_json(dict(p=''error'')) if states(''input_text.fve_prodej_zurnal'').startswith(''v1:'')
+      else dict(p=''idle'',r=-1,h=false,e=0) if states(''input_text.fve_prodej_zurnal'') in ['''', ''unknown''] else dict(p=''error'')
+      %}{{ x.e | timestamp_custom(''%d.%m.%Y %H:%M'',true) if x is mapping and x.get(''e'',0)>0 and x.p!=''idle'' else ''Bez
+      časového omezení'' if x is mapping and x.p in [''prepare'',''run''] else ''—'' }}'
+  - name: Prodej zbývá
+    unique_id: fve_prodej_zbyva
+    default_entity_id: sensor.fve_prodej_zbyva
+    state: '{% set x=states(''input_text.fve_prodej_zurnal'')[3:]|from_json(dict(p=''error'')) if states(''input_text.fve_prodej_zurnal'').startswith(''v1:'')
+      else dict(p=''idle'',r=-1,h=false,e=0) if states(''input_text.fve_prodej_zurnal'') in ['''', ''unknown''] else dict(p=''error'')
+      %}{% if x is mapping and x.get(''e'',0)>0 and x.p in [''prepare'',''run''] %}{% set m=[0,((x.e-as_timestamp(now()))/60)|round(0,''ceil'')|int]|max
+      %}{{ ''%02d:%02d''|format(m//60,m%60) }}{% elif x is mapping and x.p in [''prepare'',''run''] %}Bez časového omezení{%
+      else %}—{% endif %}'
+- switch:
+  - name: Auto NT zapnuto
+    unique_id: auto_nt_zapnuto
+    default_entity_id: switch.auto_nt_zapnuto
+    state: '{{ is_state(''input_boolean.nabijeni_auta_nizky_tarif'',''on'') }}'
+    turn_on:
+    - action: script.auto_rizeni_krok
+      data:
+        command: NT
+    turn_off:
+    - action: script.auto_rizeni_krok
+      data:
+        command: stop_NT
+- switch:
+  - name: Auto FVE zapnuto
+    unique_id: auto_fve_zapnuto
+    default_entity_id: switch.auto_fve_zapnuto
+    state: '{% set j = (states(''input_text.auto_rizeni_zurnal'')[3:] | from_json(dict(m=''bad''))) if states(''input_text.auto_rizeni_zurnal'').startswith(''v1:'')
+      else dict(m=''bad'') %}{{ j is mapping and (j.get(''n'') == ''FVE'' or (j.get(''m'') == ''FVE'' and j.get(''p'') !=
+      ''stop'')) }}'
+    turn_on:
+    - action: script.auto_rizeni_krok
+      data:
+        command: FVE
+    turn_off:
+    - action: script.auto_rizeni_krok
+      data:
+        command: stop_FVE
+- switch:
+  - name: Auto Grid zapnuto
+    unique_id: auto_grid_zapnuto
+    default_entity_id: switch.auto_grid_zapnuto
+    state: '{% set j = (states(''input_text.auto_rizeni_zurnal'')[3:] | from_json(dict(m=''bad''))) if states(''input_text.auto_rizeni_zurnal'').startswith(''v1:'')
+      else dict(m=''bad'') %}{{ j is mapping and (j.get(''n'') == ''Grid'' or (j.get(''m'') == ''Grid'' and j.get(''p'') !=
+      ''stop'')) }}'
+    turn_on:
+    - action: script.auto_rizeni_krok
+      data:
+        command: Grid
+    turn_off:
+    - action: script.auto_rizeni_krok
+      data:
+        command: stop_Grid
+- switch:
+  - name: FVE Prodej zapnuto
+    unique_id: fve_prodej_zapnuto
+    default_entity_id: switch.fve_prodej_zapnuto
+    state: '{{ is_state(''input_boolean.fve_prodej_zapnuto'',''on'') and not (states(''input_text.nt_baterie_prodej'')|from_json({}))
+      }}'
+    turn_on:
+    - action: script.fve_prodej_start
+    turn_off:
+    - action: script.fve_prodej_stop
+input_datetime:
+  fve_prodej_od:
+    name: Prodej od
+    has_date: true
+    has_time: true
+  fve_prodej_do:
+    name: Prodej do
+    has_date: true
+    has_time: true

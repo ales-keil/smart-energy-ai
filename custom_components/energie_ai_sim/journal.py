@@ -1,0 +1,266 @@
+"""Private SQLite journal. Only the existing learned model is read outside this directory."""
+from .const import VERSION, RETENTION_DAYS
+import csv, io, json, logging, os, shutil, sqlite3, threading, zipfile, zlib
+from contextlib import closing
+from pathlib import Path
+from .compare import *
+from .monitoring import validity,record_events,evaluate,get,put
+from .adapter import prepare,summer,MAPPED
+from .engine import ai_engine,energy_forecast,energy_charge,site_stats,energy_accounts
+from .live import atomic,own_states
+LOG=logging.getLogger(__name__)
+def pack(x):return zlib.compress(encode(x),3)
+def unpack(x):return json.loads(zlib.decompress(x))
+class Journal:
+    def __init__(self,base,options):
+        self.base=Path(base)
+        self.folder=self.base/'energie_ai_sim_data'
+        self.path=self.folder/'comparison.sqlite'
+        self.options=options
+        self.lock=threading.Lock()
+        self.export_lock=threading.Lock()
+        self.soc_at_plan=None
+        self.force=True
+        self.plan={}
+        self.key=None
+        self.source='—'
+        self.last_export=''
+        self.runtime_mode='SIM'
+        self.local_settings=None
+        self.live_action='idle'
+        self.live_context={}
+        self.live_plan=None
+        self.model_path=self.folder/'learned_model.json'
+    def connect(self):
+        self.folder.mkdir(exist_ok=True)
+        if shutil.disk_usage(self.folder).free<512*1024**2:raise OSError('Méně než 512 MiB volného místa')
+        c=sqlite3.connect(self.path,timeout=10)
+        c.execute('PRAGMA journal_mode=WAL')
+        c.executescript("""
+        CREATE TABLE IF NOT EXISTS monitor(key TEXT PRIMARY KEY,value TEXT);
+        CREATE TABLE IF NOT EXISTS changes(id TEXT PRIMARY KEY,ts REAL,data TEXT);
+        CREATE INDEX IF NOT EXISTS changes_time ON changes(ts);
+        CREATE TABLE IF NOT EXISTS incidents(id TEXT PRIMARY KEY,ts REAL,kind TEXT,message TEXT,delivered INTEGER);
+        CREATE TABLE IF NOT EXISTS reference_soc(until REAL PRIMARY KEY,created REAL,soc REAL,observed REAL,actual REAL);
+        CREATE TABLE IF NOT EXISTS samples(id INTEGER PRIMARY KEY,ts REAL,data BLOB,matched INTEGER);
+        CREATE INDEX IF NOT EXISTS sample_time ON samples(ts);
+        CREATE TABLE IF NOT EXISTS snapshots(id TEXT PRIMARY KEY,ts REAL,data BLOB);
+        CREATE TABLE IF NOT EXISTS forecasts(id TEXT PRIMARY KEY,created REAL,until REAL,soc REAL,observed REAL,actual REAL);
+        CREATE INDEX IF NOT EXISTS forecast_end ON forecasts(until);
+        """)
+        return c
+    def model(self):
+        if self.model_path.exists():
+            try:
+                m=json.loads(self.model_path.read_text(encoding='utf-8'))
+                if not isinstance(m,dict):raise ValueError()
+                return m,'Vlastní naučený model 1.1'
+            except (OSError,ValueError):return {},'Vlastní model nedostupný – bez přepsání'
+        if not self.options.get('paired',True) or not self.options.get('read_model',True):return {},'Vlastní model – výchozí'
+        try:
+            with (self.base/'energie'/'baterie_ai_model.json').open(encoding='utf-8-sig') as f:m=json.load(f)
+            if not isinstance(m,dict):raise ValueError()
+            # Never carry half-finished sample sessions into an independent installation.
+            for k in ('capacity_sample','capacity_segment','forecast_live','charge_test_session'):m.pop(k,None)
+            return m,'Vlastní model – jednorázová kopie 2.x'
+        except (OSError,ValueError):return {},'Model 2.x nedostupný, výchozí odhad'
+    def tick(self,s,t,events=()):
+        with self.lock,closing(self.connect()) as c,c:
+            raw=copy.deepcopy(s)
+            notes=prepare(s,t,self.options)
+            s=normalize(s)
+            planning=own_states(raw,t,self.options,self.local_settings) if self.local_settings else dict(s,**{STOP:{'state':'off'}})
+            b,h,prices,spot,errors=inputs(planning,t)
+            model,source=self.model()
+            planning_model=copy.deepcopy(model)
+            # Observe real inputs in both SIM and LIVE; never learn from a fictitious simulation action.
+            if self.runtime_mode!='STOP' and not self.options.get('paused') and 'bez přepsání' not in source:
+                try:
+                    ai_engine.learning(model,planning,t);energy_forecast.update(model,planning,t);ai_engine.capacity_sample(model,planning,t)
+                    confirmed=(state(s,n.NT)=='on' and measured(s,n.BP,t) is not None and measured(s,n.BP,t)<-100)
+                    energy_charge.observe(model,planning,t,confirmed)
+                    energy_charge.test_observe(model,planning,t,confirmed)
+                    atomic(self.model_path,model)
+                except (OSError,ValueError,TypeError,KeyError):LOG.exception('Samostatné učení selhalo; původní 2.x beze změny')
+            errors.extend(validity(s,t,h,prices))
+            record_events(c,events,self.options.get('paired',True) and not self.options.get('paused'))
+            if self.options.get('paired',True) and state(s,n.ENABLE)!='on':notes.append('Automatika baterie 2.x není potvrzena jako zapnutá. Porovnání se týká pouze plánů.')
+            if self.options.get('paused') or self.runtime_mode=='STOP':errors.insert(0,'STOP simulace')
+            ref=reference(s,t)
+            period=60*self.options.get('minutes',5)
+            key=digest([int(t//period),int(t//900),state(s,n.NT),prices,[(max(int(t//900)*900,w['start']) if w['start']>t else 0,w['end']) for w in h.get('windows',[])],round(b['bms_kw'] or 0,2),bool(b['bms_kw']),b['soc'],car.planning_priority({},s,t),
+                        {k:state(planning,k) for k in planning if k.startswith(('input_number.','input_select.','input_boolean.','input_datetime.'))}])
+            if errors:
+                self.source='Výpočet pozastaven'
+                self.plan={}
+                self.force=True
+            elif self.force or key!=self.key or action(self.plan,t)!=action(self.plan,getattr(self,'last_tick',t)) or t-self.plan.get('created',0)>=period:
+                self.soc_at_plan=b['soc']
+                self.source=source
+                try:
+                    self.plan=calculate(planning,t,planning_model,h,prices)
+                    if not self.plan.get('windows'):errors.append(self.plan.get('reason') or 'Plán bez oken')
+                except Exception as exc:
+                    LOG.exception('Výpočet simulace selhal')
+                    self.plan={}
+                    errors.append('Chyba výpočtu '+type(exc).__name__)
+                self.key=key
+                self.force=True
+                snap=dict(options=self.options,states=planning,model=planning_model,plan=self.plan,now=t,version=VERSION,errors=errors)
+                self.sid=digest(snap)
+                c.execute('INSERT OR IGNORE INTO snapshots VALUES(?,?,?)',(self.sid,t,pack(snap)))
+                for w in self.plan.get('windows',[]):
+                    if n.number(w.get('end_soc')) is not None and w['end']>t:
+                        c.execute('INSERT OR IGNORE INTO forecasts VALUES(?,?,?,?,NULL,NULL)',(self.sid+':'+str(w['end']),t,w['end'],w['end_soc']))
+                self.force=bool(errors)
+            self.last_tick=t
+            p=self.plan
+            if not p and not errors:errors.append('Čekám na výpočet')
+            rid=digest(ref) if ref else None
+            if rid:c.execute('INSERT OR IGNORE INTO snapshots VALUES(?,?,?)',(rid,t,pack(dict(legacy=ref))))
+            r=row(s,t,b,h,spot,p,ref,' · '.join(errors),self.source)
+            if not self.options.get('paired',True):r['stop']='samostatný profil'
+            r.update(notes=notes,vehicle_soc=measured(s,MAPPED['carsoc'],t),wallbox=state(s,MAPPED['wallstatus']),plug=state(s,MAPPED['plug']),water=None,heater_kw=None,surplus_kw=None)
+            r.update(plan_id=getattr(self,'sid',None) if p else None,legacy_id=rid,
+                     reason=p.get('reason'),guard=policy.runtime_block(p,planning,prices,t) if p else '',
+                     soc_reported=s.get(n.SOC,{}).get('reported'))
+            r['profile_id']=digest([self.options,self.local_settings])
+            r['input_quality']={k:{'state':raw.get(k,{}).get('state'),'reported':raw.get(k,{}).get('reported'),'unit':raw.get(k,{}).get('attributes',{}).get('unit_of_measurement')} for k in (n.SOC,n.NT,n.DUR,n.HDO_VALID,n.HDO_SCHEDULE,PRICE,*POWER.values(),MAPPED['plug'],MAPPED['wallstatus'])}
+            live=copy.deepcopy(self.live_context)
+            approved=self.live_plan
+            if approved and approved['id']==live.get('plan_id'):
+                c.execute('INSERT OR IGNORE INTO snapshots VALUES(?,?,?)',(approved['id'],t,pack(dict(approved_live=approved))))
+            r.update(live_plan_id=live.get('plan_id'),live_run_id=live.get('run_id'),
+                     live_phase=live.get('phase'),live_status=live.get('status'),
+                     live_error=live.get('error'),live_target=live.get('target'),
+                     live_kw=live.get('kw'),live_action=live.get('action'),
+                     live_recovery_pending=live.get('recovery_pending'),
+                     price_reported=raw.get(PRICE,{}).get('reported'),
+                     hdo_reported=raw.get(n.HDO_SCHEDULE,{}).get('reported'))
+            r['live_owner']=state(raw,'sensor.energie_vlastnik_deye')
+            if live.get('phase')=='run' and live.get('mode')=='LIVE' and live.get('kw') is not None:
+                actual_kw=(-r['battery'] if r['battery'] is not None else None) if live.get('action')=='charge' else (-r['grid'] if r['grid'] is not None else None)
+                r['live_measured_kw']=actual_kw
+                r['live_delta_kw']=round(actual_kw-live['kw'],4) if actual_kw is not None else None
+            # Actual site meter accounting is independent of the controller's hypothetical plan.
+            # Never attribute SIM observations to the native LIVE trading ledger.
+            def info(e):return s.get(e,{})
+            site=get(c,'site_ledger',{})
+            energy=get(c,'live_ledger',{})
+            try:
+                sample=dict(time=t,grid_w=state(s,POWER['grid']),grid_unit=info(POWER['grid']).get('attributes',{}).get('unit_of_measurement'),grid_reported=info(POWER['grid']).get('reported'),tariff=state(s,n.NT),tariff_reported=info(n.NT).get('reported'),tariff_changed=info(n.NT).get('changed'),schedule=info(n.HDO_SCHEDULE).get('attributes',{}).get('schedule'),schedule_expiry=state(s,n.HDO_VALID),nt=state(planning,'input_number.nt_baterie_nakup_cena'),vt=state(planning,'input_number.energie_bilance_cena_vt'),sell=state(s,PRICE),sell_unit=info(PRICE).get('attributes',{}).get('unit_of_measurement'),sell_reported=info(PRICE).get('reported'),sell_attrs=dict(prices,unit_of_measurement='Kč/MWh'))
+                site_stats.update(site,sample);put(c,'site_ledger',site)
+                mode=self.live_action if self.runtime_mode=='LIVE' else 'idle'
+                # During non-LIVE periods track inventory as unknown cost basis, not trade revenue.
+                energy_accounts.update(energy,planning,t,mode,cap=ai_engine.cfg(planning,'kapacita',50));put(c,'live_ledger',energy)
+            except (ValueError,TypeError,KeyError,OverflowError):LOG.exception('Výpočet samostatné bilance selhal')
+            r['mode']=self.runtime_mode
+            r['site_stats']=site_stats.summary(site,t)
+            r['trade_stats']=energy_accounts.summary(energy,t)
+            r['soc_at_plan']=self.soc_at_plan if p else None
+            enabled=evaluate(c,s,t,r,p,ref,self.options,errors)
+            r.update(summer(s,t,self.options,r))
+            if r['summer'].startswith('Možný'):
+                start=get(c,'surplus_start',t)
+                if start is None or t-get(c,'surplus_last',0)>100 or t<start:start=t
+                put(c,'surplus_start',start)
+                put(c,'surplus_last',t)
+                if t-start<180:r['summer']='Čekám na 3 minuty stabilního přebytku'
+            else:put(c,'surplus_start',None)
+            if self.options.get('paused') or self.runtime_mode=='STOP':r['sim']=None
+            if r['sim']=='Nabíjení' and (r['sim_kw'] or 0)>(b['bms_kw'] or 0)+0.001:
+                notes.append('Plánovaný výkon překračuje aktuální BMS. Jde pouze o návrh plánovače.')
+            if p and t-p.get('created',t)>0 and not policy.active(p,t):
+                self.force=True
+            if r['soc'] is not None and 0<=r['soc']<=100:
+                stamp=r['soc_reported']
+                c.execute('UPDATE forecasts SET observed=?,actual=? WHERE observed IS NULL AND until BETWEEN ? AND ? AND created<?',
+                          (stamp,r['soc'],stamp-90,stamp,stamp))
+            c.execute('INSERT INTO samples(ts,data,matched) VALUES(?,?,?)',(t,pack(r),r['match']))
+            recent=[unpack(x[0]) for x in c.execute('SELECT data FROM samples WHERE ts>=? ORDER BY ts DESC LIMIT 60',(t-86400,))]
+            f=c.execute('SELECT created,until,soc,observed,actual FROM forecasts WHERE observed IS NOT NULL AND observed>=? ORDER BY observed DESC,created DESC LIMIT 1',(t-86400,)).fetchone()
+            count,paired,agreement=c.execute('SELECT count(*),count(matched),round(avg(matched)*100,1) FROM samples WHERE ts>=?',(t-86400,)).fetchone()
+            r.update(count=count,paired=paired,agreement=agreement,
+                     forecast=f,error=round(f[4]-f[2],2) if f else None,export=self.last_export,
+                     next_action=next((LABEL.get(w['mode'],w['mode'])+' '+dt.datetime.fromtimestamp(w['start'],n.TZ).strftime('%d.%m. %H:%M') for w in p.get('windows',[]) if w['end']>t and w['mode'] in ('charge','sell')),None))
+            earliest=c.execute('SELECT created,until,soc,observed,actual FROM forecasts WHERE until=? AND observed IS NOT NULL ORDER BY created LIMIT 1',(f[1],)).fetchone() if f else None
+            r['first_sim_error']=round(earliest[4]-earliest[2],2) if earliest else None
+            incidents=[dict(id=i,ts=ts,kind=k,message=m) for i,ts,k,m in c.execute('SELECT id,ts,kind,message FROM incidents ORDER BY ts DESC LIMIT 30')]
+            pending=list(c.execute('SELECT id,ts,message FROM incidents WHERE delivered=0 AND ts>=? ORDER BY ts',(t-900,))) if enabled and self.options.get('alerts',True) else []
+            r['last_alert']=incidents[0]['message'] if incidents else None
+            changes=[json.loads(x[0]) for x in c.execute('SELECT data FROM changes ORDER BY ts DESC LIMIT 60')]
+            return dict(incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
+                        timeline=timeline.build(s,h,p,t) if p else [],prices=prices,nt=h.get('windows',[]),
+                        recent=[{k:x.get(k) for k in ('ts','soc','battery','grid','sim','legacy','match','status','execution','phase')} for x in recent[:60]],
+                        series=[[x['ts'],x['soc']] for x in reversed(recent[::6])])
+    def delivered(self,ids):
+        with self.lock,closing(self.connect()) as c,c:
+            c.executemany('UPDATE incidents SET delivered=1 WHERE id=?',[(i,) for i in ids])
+    def export(self):
+        # Serialize export and cleanup with observation writes; no unexported sample is removed.
+        with self.export_lock,self.lock,closing(sqlite3.connect(self.path,timeout=10)) as c:
+            c.execute('PRAGMA query_only=ON')
+            c.execute('BEGIN')
+            path=self.folder/'energie_ai_sim_export.zip'
+            tmp=path.with_suffix('.tmp')
+            with zipfile.ZipFile(tmp,'w',zipfile.ZIP_DEFLATED,compresslevel=3) as z:
+                with z.open('porovnani.csv','w',force_zip64=True) as raw,io.TextIOWrapper(raw,encoding='utf-8-sig',newline='') as f:
+                    fields=list(dict.fromkeys(k for data, in c.execute('SELECT data FROM samples ORDER BY ts') for k in unpack(data)))
+                    writer=csv.DictWriter(f,fieldnames=fields,delimiter=';')
+                    writer.writeheader()
+                    for data, in c.execute('SELECT data FROM samples ORDER BY ts'):
+                        r=unpack(data)
+                        writer.writerow({k:("'"+v if isinstance(v,str) and v.startswith(('=','+','-','@')) else v) for k,v in r.items()})
+                with z.open('plany.jsonl','w',force_zip64=True) as f:
+                    for ident,ts,data in c.execute('SELECT * FROM snapshots ORDER BY ts'):
+                        f.write(encode(dict(id=ident,ts=ts,data=unpack(data)))+b'\n')
+                with z.open('predpoved_soc.csv','w',force_zip64=True) as raw,io.TextIOWrapper(raw,encoding='utf-8-sig',newline='') as f:
+                    writer=csv.writer(f,delimiter=';')
+                    writer.writerow(['plan_end_id','created_epoch','end_epoch','forecast_pct','measured_epoch','actual_pct','actual_minus_forecast_pp'])
+                    writer.writerows(c.execute('SELECT *,round(actual-soc,3) FROM forecasts ORDER BY until,created'))
+                with z.open('udalosti.jsonl','w',force_zip64=True) as f:
+                    for data, in c.execute('SELECT data FROM changes ORDER BY ts'):f.write((data+chr(10)).encode())
+                with z.open('upozorneni.jsonl','w',force_zip64=True) as f:
+                    for i,t,k,m,sent in c.execute('SELECT * FROM incidents ORDER BY ts'):
+                        f.write(encode(dict(id=i,ts=t,kind=k,message=m,ha_notification_created=bool(sent)))+bytes([10]))
+                with z.open('puvodni_plan_soc.csv','w',force_zip64=True) as raw,io.TextIOWrapper(raw,encoding='utf-8-sig',newline='') as f:
+                    w=csv.writer(f,delimiter=';')
+                    w.writerow(['end_epoch','created_epoch','forecast_pct','measured_epoch','actual_pct','actual_minus_forecast_pp'])
+                    w.writerows(c.execute('SELECT *,round(actual-soc,3) FROM reference_soc ORDER BY until'))
+                z.writestr('site_ledger.json',encode(get(c,'site_ledger',{})))
+                z.writestr('live_ledger.json',encode(get(c,'live_ledger',{})))
+                for name in ('learned_model.json','live_state.json','live_events.jsonl','live_events.jsonl.1'):
+                    f=self.folder/name
+                    if f.is_file():z.write(f,name)
+                z.writestr('info.txt',f'Energie AI {VERSION} | UTC epoch v sekundách | výkony kW, ceny Kč/kWh, SOC % | battery + vybíjení, grid + odběr | prázdné = bez dat | match = shoda plánované akce a výkonu | export obsahuje soukromá data.')
+            os.replace(tmp,path)
+            # The complete pre-cleanup export is committed before any deletion.
+            # Keep recent samples and permanent model/ledger/recovery files.
+            c.rollback()
+            cutoff=(c.execute("SELECT max(ts) FROM samples").fetchone()[0] or 0)-RETENTION_DAYS*86400
+            # Keep a separate dated archive whenever this export removes history.
+            # The normal export filename can be overwritten next time.
+            if c.execute('SELECT 1 FROM samples WHERE ts < ? LIMIT 1',(cutoff,)).fetchone() or any(c.execute(f'SELECT 1 FROM {table} WHERE {column} < ? LIMIT 1',(cutoff,)).fetchone() for table,column in (('changes','ts'),('incidents','ts'),('forecasts','until'),('reference_soc','until'),('snapshots','ts'))):
+                archive=self.folder/('archive_'+dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')+'.zip')
+                shutil.copyfile(path,archive)
+                with archive.open('rb') as f:os.fsync(f.fileno())
+                with zipfile.ZipFile(archive) as check:
+                    if check.testzip() is not None:raise OSError('Kontrola archivu před retencí selhala')
+                fd=os.open(self.folder,os.O_RDONLY)
+                try:os.fsync(fd)
+                finally:os.close(fd)
+            with closing(self.connect()) as maintenance,maintenance:
+                for table,column in (('samples','ts'),('changes','ts'),('incidents','ts'),('forecasts','until'),('reference_soc','until')):
+                    maintenance.execute(f'DELETE FROM {table} WHERE {column} < ?',(cutoff,))
+                # Preserve snapshots still referenced by retained samples, even if old.
+                candidates=[ident for ident, in maintenance.execute('SELECT id FROM snapshots WHERE ts < ?',(cutoff,))]
+                if candidates:
+                    referenced=set()
+                    for data, in maintenance.execute('SELECT data FROM samples'):
+                        sample=unpack(data)
+                        referenced.update(v for v in (sample.get('plan_id'),sample.get('legacy_id'),sample.get('live_plan_id')) if v)
+                    maintenance.executemany('DELETE FROM snapshots WHERE id=?',((ident,) for ident in candidates if ident not in referenced))
+            with closing(sqlite3.connect(self.path,timeout=10)) as maintenance:
+                maintenance.execute('PRAGMA wal_checkpoint(PASSIVE)')
+            self.last_export=dt.datetime.now(n.TZ).strftime('%d.%m. %H:%M:%S')
+            return str(path)

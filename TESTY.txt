@@ -1,0 +1,18 @@
+Executing <Task finished name='Task-2' coro=<Controller.test_alarm_triggers_restore() done, defined at /mnt/data/work111/test_live_110.py:132> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.240 seconds
+Executing <Task finished name='Task-47' coro=<Controller.test_restart_recovery() done, defined at /mnt/data/work111/test_live_110.py:128> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.164 seconds
+Executing <Task finished name='Task-62' coro=<Controller.test_snapshot_before_write_and_stop_restore() done, defined at /mnt/data/work111/test_live_110.py:124> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.154 seconds
+Executing <Task finished name='Task-77' coro=<StabilityController.test_hdo_gap_during_run() done, defined at /mnt/data/work111/test_stability_111.py:47> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.132 seconds
+Executing <Task finished name='Task-87' coro=<StabilityController.test_restore_unconfirmed_program_does_not_block_others() done, defined at /mnt/data/work111/test_stability_111.py:65> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.174 seconds
+Executing <Task finished name='Task-92' coro=<StabilityController.test_stale_running_register() done, defined at /mnt/data/work111/test_stability_111.py:39> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.122 seconds
+Executing <Task finished name='Task-97' coro=<StabilityController.test_transition_dedup_and_command_ids() done, defined at /mnt/data/work111/test_stability_111.py:89> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.137 seconds
+Executing <Task finished name='Task-102' coro=<StabilityController.test_unavailable_program_does_not_block_disable() done, defined at /mnt/data/work111/test_stability_111.py:24> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.177 seconds
+----------------------------------------------------------------------
+Ran 76 tests in 2.084s
+
+OK (skipped=36)
+
+Python AST / compileall, JSON, YAML, node --check: OK.
+Verze 1.1.1 v manifestu, konstantách, frontendu a exportu: OK.
+Produkční engine a přídavný YAML 2.6.3: binárně identické se vstupem 1.1.0.
+40 skutečně provedených offline testů, 36 přeskočeno (chybí původní diagnostické archivy).
+HA Core a fyzické zařízení nejsou nainstalovány ani připojeny; integrace v HA / skutečný Modbus readback nebyly ověřeny.

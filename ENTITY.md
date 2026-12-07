@@ -1,0 +1,24 @@
+# Vstupy a entity — Smart Energy AI 1.1.1
+
+Přesné identifikátory z existujícího profilu se při nové instalaci předvyplní, pokud existují. Průvodce nabízí výběr jiných entit pro SIM. Pro LIVE je podporován pouze původní Deye profil, nikoli libovolná náhrada entity. Úplný slovník a vysvětlivky v `fields.py` a `translations/cs.json`.
+
+| Vstup | Nutnost | Co vybrat |
+|---|---|---|
+| SOC baterie | Povinné | Skutečná baterie 0–100 %, nikoliv cíl nebo SOC auta |
+| Rozvrh HDO | Povinné | `schedule` se začátky, konci, NT/VT a časovou zónou |
+| Dnešní výkupní ceny | Povinné | Čtvrthodinová časová řada v Kč/MWh nebo Kč/kWh; ne pouze jedno číslo |
+| BMS nabíjecí proud a napětí | Podmíněné | Pokud nejsou v atributech SOC, samostatné senzory limitu proudu A a napětí V (30–70 V); nula znamená zákaz nabíjení |
+| Max. proud BMS, teplota | Volitelné | Zpřesnění výkonu, nižší z dostupných limitů |
+| Baterie, síť, FVE, dům | Volitelné pro SIM, baterie/síť/dům povinné pro LIVE | Okamžité výkony W nebo kW; baterie + vybíjení, síť + odběr. LIVE vyžaduje původní W profil |
+| Živý NT, odpočet a platnost HDO | Volitelné pro SIM, povinné LIVE | SIM může odvodit z rozvrhu; LIVE vyžaduje živé originální senzory |
+| Zítřejší ceny | Volitelné | Při absenci kratší plánovací horizont |
+| CENTRÁLNÍ STOP 2.x | Povinné pro párový profil | Stav původní automatizace, ne samotný STOP integrace |
+| Plán 2.x, vlastník, stavy 2.x | Volitelné pro SIM porovnání; povinné původní bezpečnostní entity pro LIVE | Referenční plán s `ai.windows`, stav řadiče, auto, domácnost NT |
+| Moduly baterie | Volitelné SIM, 22 známých alarmů/poruch povinných LIVE | Minimální teplota článku pro každý osazený modul; neosazený nevybírat |
+| Wallbox/auto | Volitelné SIM, stav odpojení Zappi povinný LIVE | Příkon, kabel, stav wallboxu; SOC auta a jeho cíl jen pro odhad |
+| Bojler | Volitelné | Teplota vody a příkon; pouze návrh přebytku, žádné ovládání |
+| Místní parametry | Povinné pro samostatný SIM profil | Kapacita kWh, stropy výkonu, min. SOC, nákupní/výkupní ceny, účinnost, spotřeba |
+
+V režimu LIVE se navíc kontroluje `number.deye_stridac_battery_low_soc`, `number.deye_stridac_export_surplus_power`, `switch.deye_stridac_export_surplus`, `select.deye_stridac_time_of_use`, `switch.deye_stridac_battery_grid_charging` a šest programů (`charging`, `time`, `power`, `soc`), kooperativní zámek 2.6.3 a bezpečné ukončení původních skriptů. Neobcházet chybějící entity náhradní konstantou.
+
+Výstupní senzory integrace jsou read-only: režim a fáze LIVE, stav, SOC, BMS, skutečné toky, návrh simulace, referenční plán, shoda plánů, odchylka SOC, stav exportu a verze. Tlačítka Přepočítat simulaci a Export porovnání do ZIP. Volitelné entity auta/bojleru se zobrazují podle voleb. Není nutné vytvářet další helpery pro SIM.

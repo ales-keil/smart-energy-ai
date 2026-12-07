@@ -1,0 +1,9 @@
+Executing <Task finished name='Task-2' coro=<Controller.test_alarm_triggers_restore() done, defined at /tmp/sea11/test_live_110.py:132> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.205 seconds
+Executing <Task finished name='Task-27' coro=<Controller.test_hdo_lag_preserves_plan() done, defined at /tmp/sea11/test_live_110.py:120> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.154 seconds
+Executing <Task finished name='Task-32' coro=<Controller.test_lock_loss_no_further_writes() done, defined at /tmp/sea11/test_live_110.py:130> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.113 seconds
+Executing <Task finished name='Task-47' coro=<Controller.test_restart_recovery() done, defined at /tmp/sea11/test_live_110.py:128> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.194 seconds
+Executing <Task finished name='Task-62' coro=<Controller.test_snapshot_before_write_and_stop_restore() done, defined at /tmp/sea11/test_live_110.py:124> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.240 seconds
+----------------------------------------------------------------------
+Ran 64 tests in 8.400s
+
+OK

@@ -1,0 +1,31 @@
+# Diagnostika — Smart Energy AI 1.1.1
+
+## Sběr dat a export
+
+Data jsou v `/config/energie_ai_sim_data/`. Tlačítko **Export porovnání do ZIP** vytvoří `energie_ai_sim_export.zip`. Pošli ho celý při kontrole nočního nabíjení, odchylek nebo chyb. Při běžném testu stačí 24–72 h reálných dat. Neodesílej diagnostiku do veřejného repozitáře.
+
+| Soubor | Obsah |
+|---|---|
+| `comparison.sqlite` | Měřené vzorky, plány, stav monitoru, přechody, incidenty a předpovědi |
+| `learned_model.json` | Vlastní naučený model, oddělený od 2.x |
+| `live_state.json` | Režim, fáze, schválený plán, záloha registrů, nepotvrzený příkaz; kritický pro obnovu |
+| `live_events.jsonl` + `.1` | Chronologie schválení, záloh, povelů, potvrzení, změn stavu, chyb a obnovy. Rotace 10 MiB + jedna předchozí generace |
+| `porovnani.csv` | Vzorky včetně SIM a LIVE plánů, skutečného SOC, BMS, výkonů, cen, zdrojů a kvality |
+| `plany.jsonl` | Kompletní vstupy, model a výstup SIM, reference 2.x a schválené LIVE plány (`approved_live`) |
+| `predpoved_soc.csv`, `puvodni_plan_soc.csv` | Předpovědi a jejich měřená odchylka v procentních bodech |
+| `udalosti.jsonl`, `upozorneni.jsonl` | Přechody zdrojů, plánů a incidenty |
+| `site_ledger.json`, `live_ledger.json` | Finanční a energetická bilance z pokrytých skutečných měření |
+
+## Propojení a jednotky
+
+- `ts` je Unix epoch v sekundách; `local` Europe/Prague. Výkony ve vzorcích kW, ceny Kč/kWh, SOC %. Surové jednotky a čas hlášení jsou v `input_quality`. Kladná baterie = vybíjení, kladná síť = odběr.
+- `plan_id` je SIM návrh, `legacy_id` je plán 2.x, `live_plan_id` identifikuje schválený LIVE plán. V `plany.jsonl` se hledá podle `id`. `live_run_id` identifikuje jedno schválení plánu; při migraci starého stavu může chybět.
+- `live_phase`, `live_status`, `live_error`, `live_recovery_pending` vysvětlují proč se provedla/neprovedla akce; `live_target`, `live_kw`, `live_measured_kw`, `live_delta_kw` ukazují cíl a odchylku v run. Pro nabíjení je měření příkon baterie, pro prodej čistý export do sítě; nejde o oddělený tok obchodované energie. `live_owner` popisuje původního vlastníka, zámek je samostatná kontrola.
+- V LIVE událostech `command_id` spojuje `command` (entity, previous, value, restore) a `confirmed` (value, latency_s). `restore_retry` uvádí nepovedený návrat, `transition` důvody a fázi, `arm` úplný schválený plán a nastavení. Chybějící potvrzení není důkaz fyzického zápisu.
+- Starší vzorky mohou postrádat nová pole, jsou nadále čitelné. CSV je sjednocené přes všechny dostupné sloupce; vnořené údaje jsou serializovány jako text. Nikdy nezaměňuj paralelní SIM návrh za vykonaný LIVE plán.
+
+## Retence, chyba a obnova
+
+Po ručním exportu se při existenci starších dat vytvoří samostatný datovaný ZIP, zkontroluje CRC a uloží na disk. Teprve poté se odstraní vzorky, změny, incidenty, ukončené předpovědi starší 90 dní od posledního vzorku a nepotřebné staré snapshoty. Zachovávají se snapshoty odkazované zbývajícími vzorky, finanční souhrny, naučený model a LIVE záloha. WAL checkpoint PASSIVE; SQLite nemusí fyzicky zmenšit soubor, uvolněné stránky využívá pro další data. Export drží zámek monitoringu, proto během velkého exportu může mít SIM zpoždění; LIVE běží odděleně. Bez exportu se historie nemaže. Datované archivy se samy nemažou; přesun na zálohovací úložiště je na správci.
+
+Při nedostatku místa (<512 MiB) diagnostika odmítá další databázové zápisy. Kritická obnova je oddělená od SQLite; může však vyžadovat ruční zásah při poškozeném disku, nedostupnosti registru nebo ztrátě zámku. Stavový žurnál nikdy nemažte jen proto, aby zmizelo varování. Při aktualizaci zastavte LIVE, dokončete obnovu a zálohujte data konzistentně.

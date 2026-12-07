@@ -1,0 +1,17 @@
+{
+  "domain": "energie_ai_sim",
+  "name": "Smart Energy AI",
+  "version": "1.1.1",
+  "config_flow": true,
+  "integration_type": "hub",
+  "iot_class": "local_polling",
+  "dependencies": [
+    "http",
+    "frontend",
+    "panel_custom",
+    "persistent_notification"
+  ],
+  "requirements": [],
+  "codeowners": [],
+  "documentation": "https://github.com/ales-keil/smart-energy-ai"
+}

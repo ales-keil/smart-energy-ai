@@ -1,0 +1,102 @@
+"""Charge readiness model; BMS attributes are advisory, never override hardware."""
+import math, datetime as dt
+from . import energy_preferences as pref
+import statistics
+from zoneinfo import ZoneInfo
+TZ=ZoneInfo('Europe/Prague'); P='sensor.deye_stridac_'
+DYNAMIC='input_boolean.nt_baterie_bms_plan'; TWO='input_boolean.nt_baterie_nocni_dve_faze'; WEEK='input_boolean.nt_baterie_tyden95'; TIMER='input_boolean.nt_baterie_casova_pojistka'
+def number(v,d=None):
+ try:
+  x=float(v);return x if math.isfinite(x) else d
+ except (ValueError,TypeError):return d
+def state(s,e,d=None):return s.get(e,{}).get('state',d)
+def enabled(s,e):return state(s,e)=='on'
+def fresh(s,e,now,age=300):return 0<=now-number(s.get(e,{}).get('reported'),-1e20)<=age
+def cfg(s,k,d):return number(state(s,'input_number.nt_baterie_'+k),d)
+def read(s,now):
+ a=s.get(P+'battery',{}).get('attributes',{}); valid=fresh(s,P+'battery',now) and 0<=number(state(s,P+'battery'),-1)<=100
+ i=number(a.get('BMS Charging Current'));v=number(a.get('BMS Voltage'));m=number(a.get('BMS Max Charging Current'))
+ temp=next((number(a[k]) for k in ('BMS Temperature','Battery Temperature','BMS Battery Temperature') if k in a and number(a[k]) is not None),None)
+ if temp is None:
+  for k in ('battery_temperature','battery_temp'):
+   if fresh(s,P+k,now) and number(state(s,P+k)) is not None:temp=number(state(s,P+k));break
+ # Use the coldest fresh module cell temperature for new adaptive modes.
+ if pref.state(s,pref.POWER)==pref.ADAPT or pref.state(s,pref.CHARGE)==pref.MAX_SALE:
+  cells=[number(state(s,k)) for k in s if k.endswith('_min_cell_temperature') and 'deye' in k and fresh(s,k,now)]
+  cells=[x for x in cells if x is not None and -40<=x<=100]
+  if cells:temp=min(cells)
+ if temp is not None and not -40<=temp<=100:temp=None
+ cap=min(i,m) if i is not None and m is not None and m>=0 else i
+ limit=cap*v/1000 if valid and cap is not None and 0<=cap<=2000 and v is not None and 30<=v<=70 else None
+ bp=number(state(s,P+'battery_power'));actual=max(0,-bp/1000) if bp is not None and fresh(s,P+'battery_power',now) else None
+ return dict(bms_current_a=i,bms_max_a=m,voltage_v=v,temperature_c=temp,soc=number(state(s,P+'battery')),bms_kw=limit,measured_kw=actual,fresh=valid)
+def bucket(soc,temp):return f'{int(max(0,min(99,soc))//10)*10}:{int(temp//5)*5 if temp is not None else "unknown"}'
+def observe(model,s,now,charging=False):
+ r=read(s,now);hist=model.setdefault('charge_characteristic',{})
+ if r['fresh'] and r['soc'] is not None and 95<=r['soc']<=100 and number(s[P+'battery'].get('reported'),0)>model.get('last_soc95',0):model['last_soc95']=number(s[P+'battery'].get('reported'),0)
+ if r['bms_kw'] is not None and now-model.get('last_bms_at',0)>=60:
+  model['last_bms_kw']=r['bms_kw'];model['last_bms_at']=now
+ if not charging or not r['fresh'] or r['soc'] is None or r['measured_kw'] is None or r['measured_kw']<.1:return
+ if now-model.get('charge_sample_at',0)<60:return
+ reported=number(s.get(P+'battery_power',{}).get('reported'))
+ if reported is None or reported<=model.get('charge_sample_reported',0):return
+ if number(state(s,'sensor.myenergi_wallbox1_power_charging'),0)>100 or state(s,'binary_sensor.energie_auto_rezerva')=='on':return
+ if number(state(s,P+'pv_power'),0)>100:return
+ if any(state(s,f'select.deye_stridac_program_{i}_charging') in ('Grid','Both') and number(state(s,f'number.deye_stridac_program_{i}_power'),0)<cfg(s,'nabijeni_kw',3)*1000-100 for i in range(1,7)):return
+ key=bucket(r['soc'],r['temperature_c']);old=hist.get(key,{});n=old.get('n',0);x=r['measured_kw'];hist[key]=dict(n=min(10000,n+1),kw=round(.8*old.get('kw',x)+.2*x,3),bms_kw=r['bms_kw'],at=now);model['charge_sample_at']=now;model['charge_sample_reported']=reported
+ # retain last observed reliable limit for a temporary missing report
+ if r['bms_kw'] is not None:model['last_bms_kw']=r['bms_kw'];model['last_bms_at']=now
+
+def estimate(s,model,now,requested,soc=None):
+ r=read(s,now);limit=requested;source='nastavený výkon'
+ if pref.dynamic(s) or (pref.state(s,pref.CHARGE)==pref.MAX_SALE and pref.state(s,pref.POWER)!=pref.FIXED):
+  b=r['bms_kw'];previous=model.get('last_bms_kw')
+  if b is not None:limit=min(limit,b);source='BMS (odhad pro celou sestavu)'
+  elif previous is not None:limit=min(limit,max(0,previous));source='poslední známý BMS limit – neaktuální'
+  else:source='BMS nedostupná – pouze nastavený odhad'
+  q=r['soc'] if soc is None else soc
+  if q is not None and pref.adaptive(s):
+   sample=model.get('charge_characteristic',{}).get(bucket(q,r['temperature_c']),{})
+   if sample.get('n',0)>=3 and now-sample.get('at',0)<14*86400:
+    # Recent live BMS increase takes precedence over obsolete lower samples.
+    if b is None or (sample.get('bms_kw') is not None and b<=sample['bms_kw']*1.3) or sample['kw']>=.7*b:limit=min(limit,sample['kw']);source+=' + historie SOC/teploty'
+   test=model.get('charge_test_last',{})
+   if test.get('samples',0)>=4 and 0<=now-test.get('at',0)<3600 and test.get('soc') is not None and bucket(q,r['temperature_c'])==bucket(test['soc'],test.get('temperature_c')) and b is not None and test.get('bms_kw') is not None and b<=test['bms_kw']*1.15:
+    limit=min(limit,test['kw']);source+=' + pětiminutové měření'
+ r.update(requested_kw=requested,available_kw=round(max(0,limit),3),source=source,last_soc95=model.get('last_soc95'),weekly_due=enabled(s,WEEK) and now-model.get('last_soc95',0)>=7*86400)
+ return r
+
+def time_layout(start,end,now):
+ """Six sorted minute boundaries, only one non-wrapping daily Grid interval.
+ Reject DST transition day, too short window and ambiguous midnight crossover.
+ Long windows are cut at midnight; next tick must explicitly re-arm.
+ """
+ here=dt.datetime.fromtimestamp(now,TZ);day=here.date();mid=dt.datetime.combine(day,dt.time(),TZ);nextmid=dt.datetime.combine(day+dt.timedelta(days=1),dt.time(),TZ)
+ if nextmid.timestamp()-mid.timestamp()!=86400:return None
+ a=max(0,int((max(start,mid.timestamp())-mid.timestamp())//60));b=min(1439,int((end-mid.timestamp())//60));current=(now-mid.timestamp())/60
+ if not a<=current<b or b-a<2:return None
+ boundaries={0,a,b}
+ for x in sorted(range(1,1440),key=lambda x:(a<x<b,abs(x%240),x)):
+  if len(boundaries)>=6:break
+  boundaries.add(x)
+ times=sorted(boundaries)
+ return [(f'{x//60:02d}:{x%60:02d}:00','Grid' if a<=x<b else 'Disabled') for x in times]
+
+
+def test_observe(model,s,now,charging):
+ if pref.state(s,pref.TEST)!='on' or pref.state(s,pref.CHARGE)!=pref.MAX_SALE or not charging or state(s,'input_boolean.energie_centralni_stop')=='on' or state(s,'binary_sensor.cez_hdo_lowtariffactive_2850_601d25h2190000000001_1')!='on':
+  model.pop('charge_test_session',None);return False
+ r=read(s,now)
+ if not r['fresh'] or not fresh(s,'sensor.myenergi_wallbox1_power_charging',now,180) or not fresh(s,P+'pv_power',now,180) or r['bms_kw'] is None or r['measured_kw'] is None or r['measured_kw']<.1 or number(state(s,'sensor.myenergi_wallbox1_power_charging'),0)>100 or number(state(s,P+'pv_power'),0)>100:
+  model.pop('charge_test_session',None);return False
+ if state(s,'binary_sensor.energie_auto_rezerva')=='on' or any(state(s,f'select.deye_stridac_program_{i}_charging') in ('Grid','Both') and number(state(s,f'number.deye_stridac_program_{i}_power'),0)<cfg(s,'nabijeni_kw',3)*1000-100 for i in range(1,7)):
+  model.pop('charge_test_session',None);return False
+ if model.get('charge_test_last',{}).get('at',0)>now-3600:return False
+ a=model.setdefault('charge_test_session',dict(start=now,rows=[]))
+ if a['rows'] and now-a['rows'][-1]['at']>90:a.update(start=now,rows=[])
+ reported=number(s.get(P+'battery_power',{}).get('reported'),0)
+ if not a['rows'] or reported>a['rows'][-1]['reported']:a['rows'].append(dict(at=now,reported=reported,**r))
+ if now-a['start']<300 or len(a['rows'])<5:return False
+ rows=a['rows'][1:];kw=statistics.median(x['measured_kw'] for x in rows)
+ model['charge_test_last']=dict(at=now,start=a['start'],kw=kw,samples=len(rows),soc=r['soc'],temperature_c=r['temperature_c'],bms_kw=r['bms_kw'],rows=rows)
+ model.pop('charge_test_session',None);return True

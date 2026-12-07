@@ -1,0 +1,437 @@
+{
+  "title": "Smart Energy AI",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Energie AI 1.0.1 • pouze simulace",
+        "description": "Pouze čtení. Vyber vybavení, které chceš sledovat. Ostatní části přeskočíme. Nastavení lze později změnit přes Konfigurovat. Pro souběh s 2.x ponech první dvě volby zapnuté.",
+        "data": {
+          "paired": "Porovnávat se stávající Energie AI 2.x",
+          "read_model": "Použít naučený model 2.x pouze ke čtení",
+          "paused": "STOP simulace",
+          "minutes": "Přepočet plánu (minuty)",
+          "wallbox": "Wallbox",
+          "vehicle": "Elektromobil",
+          "modules": "Teploty jednotlivých bateriových modulů",
+          "summer": "Letní režim • odhad přebytku pro bojler",
+          "alerts": "Upozornění SIM v Home Assistantu"
+        },
+        "data_description": {
+          "paired": "Zapnuto přebírá nastavení 2.x včetně CENTRÁLNÍHO STOP. Vypnuto nabídne vlastní základní parametry pro Deye.",
+          "read_model": "Jen při porovnání s 2.x. Bez souboru se použije výchozí odhad.",
+          "paused": "Pozastaví návrhy této integrace. Měření a deník zůstanou aktivní. Nijak neovlivní původní automatizaci.",
+          "minutes": "Měření se ukládá přibližně každých 30 sekund. Plán se navíc obnoví při změně důležitých vstupů.",
+          "wallbox": "Volitelné i bez senzoru vozidla. Sleduje příkon a stav nabíječky.",
+          "vehicle": "Volitelné i bez wallboxu. Sleduje nabití vozidla.",
+          "modules": "Volitelné. Lze vybrat až deset teplot. Vynech neosazené moduly.",
+          "summer": "Volitelné, nikdy nespíná. Pro výpočet vyber v měření síť, baterii a FVE.",
+          "alerts": "Při změně rušící okno 2.x nebo po 2 minutách bez očekávaného toku. Bez zpráv na telefon. Události se do místního deníku ukládají vždy."
+        }
+      },
+      "core": {
+        "title": "Deye • povinné vstupy",
+        "description": "Tyto tři entity jsou nezbytné pro výpočet. Vyber měřené hodnoty ze své instalace.",
+        "data": {
+          "soc": "Povinné · SOC baterie (%)",
+          "schedule": "Povinné · Rozvrh HDO",
+          "price": "Povinné · Dnešní výkupní ceny"
+        },
+        "data_description": {
+          "soc": "Skutečné nabití celé baterie z Deye, 0–100 %. Nepoužívej cílové SOC ani SOC auta. Měření musí být mladší než 5 minut.",
+          "schedule": "Senzor s atributem schedule. Každý úsek má start, end s časovou zónou a tariff NT nebo VT. Samotný přepínač tarifu nestačí.",
+          "price": "Čtvrthodinové ceny v Kč/MWh nebo Kč/kWh. Atributy mají čas začátku intervalu a číselnou cenu. Samotná aktuální cena nestačí."
+        }
+      },
+      "bms": {
+        "title": "Deye • limity BMS",
+        "description": "Deye často poskytuje proud a napětí přímo v atributech SOC. V tom případě nech samostatné vstupy prázdné. Bez platného limitu BMS se plánování pozastaví.",
+        "data": {
+          "amps": "Podle BMS · Povolený nabíjecí proud BMS (A)",
+          "volts": "Podle BMS · Napětí baterie (V)",
+          "maxamps": "Volitelné · Horní limit nabíjení BMS (A)",
+          "temp": "Volitelné · Teplota baterie (°C)"
+        },
+        "data_description": {
+          "amps": "Potřebný, pokud SOC nemá atribut BMS Charging Current. Vyber povolený limit, nikoli právě tekoucí proud. Nula znamená zákaz nabíjení.",
+          "volts": "Potřebné, pokud SOC nemá BMS Voltage. Celé nízkonapěťové úložiště Deye, podporováno 30–70 V. Bez údajů BMS zůstane pouze měření.",
+          "maxamps": "Další omezení proudu. Použije se nižší dostupný limit.",
+          "temp": "Pro odhad nabíjecího výkonu za chladu. Bez ní je odhad méně přesný."
+        }
+      },
+      "meters": {
+        "title": "Měření výkonu",
+        "description": "Doplňující měření. Bez nich zůstane plán dostupný. U opačného znaménka zapni převod níže.",
+        "data": {
+          "battery": "Volitelné · Výkon baterie (W nebo kW)",
+          "grid": "Volitelné · Výkon sítě (W nebo kW)",
+          "pv": "Volitelné · Výroba FVE (W nebo kW)",
+          "house": "Volitelné · Spotřeba domu (W nebo kW)",
+          "invert_grid": "Obrátit znaménko sítě",
+          "invert_battery": "Obrátit znaménko baterie"
+        },
+        "data_description": {
+          "battery": "Kladný při vybíjení, záporný při nabíjení. Bez něj nelze ověřit skutečné chování baterie.",
+          "grid": "Celkový tok na přípojce. Kladný odběr, záporná dodávka. Bez něj se nevyhodnotí přetok.",
+          "pv": "Celkový okamžitý výkon panelů. Nevybírej denní energii v kWh.",
+          "house": "Deye Load / UPS, stejná měřicí hranice jako ve 2.x. Pro odhad spotřeby.",
+          "invert_grid": "Zapni jen pokud je u tebe dodávka kladná.",
+          "invert_battery": "Zapni jen pokud je u tebe nabíjení kladné."
+        }
+      },
+      "tariffs": {
+        "title": "Tarif a zítřejší ceny",
+        "description": "Bez samostatných senzorů se časy a tarif odvodí z rozvrhu HDO.",
+        "data": {
+          "nt": "Volitelné · Aktuální nízký tarif",
+          "expiry": "Volitelné · Platnost rozvrhu do",
+          "duration": "Volitelné · Zbývající čas NT",
+          "tomorrow": "Volitelné · Zítřejší ceny"
+        },
+        "data_description": {
+          "nt": "Zapnuto = NT. Bez vybrané entity se tarif odvodí z rozvrhu. Rozpor s měřením zastaví plánování.",
+          "expiry": "Datum a čas konce platnosti. Bez entity se použije konec posledního intervalu.",
+          "duration": "Odpočet do konce právě probíhajícího NT. Bez entity se odvodí z rozvrhu.",
+          "tomorrow": "Pro plán na další den. Stejné jednotky jako dnes. Podporuje číslo i dvojici pořadí a cena. Bez dat se horizont zkrátí."
+        }
+      },
+      "legacy": {
+        "title": "Porovnání s 2.x",
+        "description": "Další strategie a limity se načítají z původních pomocníků 2.x. Při chybějícím povinném vstupu uvidíš důvod v panelu.",
+        "data": {
+          "stop": "Povinné · CENTRÁLNÍ STOP 2.x",
+          "ref": "Volitelné · Uložený plán 2.x",
+          "owner": "Volitelné · Kdo řídí Deye",
+          "controller": "Volitelné · Stav baterie 2.x",
+          "auto": "Volitelné · Stav auta 2.x",
+          "home": "Volitelné · Stav domácnosti NT"
+        },
+        "data_description": {
+          "stop": "Povinné v profilu 2.x. Vlastní SIM pokračuje i při STOP 2.x.",
+          "ref": "Nutné jen pro výpočet shody. Vyber senzor s atributem ai.windows. Náhled se ignoruje.",
+          "owner": "Text vlastníka zařízení pro porovnání.",
+          "controller": "Slovní stav původního řadiče.",
+          "auto": "Slovní stav nabíjení auta.",
+          "home": "Slovní stav ochrany baterie domácnosti."
+        }
+      },
+      "modules": {
+        "title": "Bateriové moduly",
+        "description": "Všechny senzory jsou doplňující. Nevyužité nech prázdné.",
+        "data": {
+          "cell1": "Volitelné · Modul 1 • nejnižší teplota článku (°C)",
+          "cell2": "Volitelné · Modul 2 • nejnižší teplota článku (°C)",
+          "cell3": "Volitelné · Modul 3 • nejnižší teplota článku (°C)",
+          "cell4": "Volitelné · Modul 4 • nejnižší teplota článku (°C)",
+          "cell5": "Volitelné · Modul 5 • nejnižší teplota článku (°C)",
+          "cell6": "Volitelné · Modul 6 • nejnižší teplota článku (°C)",
+          "cell7": "Volitelné · Modul 7 • nejnižší teplota článku (°C)",
+          "cell8": "Volitelné · Modul 8 • nejnižší teplota článku (°C)",
+          "cell9": "Volitelné · Modul 9 • nejnižší teplota článku (°C)",
+          "cell10": "Volitelné · Modul 10 • nejnižší teplota článku (°C)"
+        },
+        "data_description": {
+          "cell1": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.",
+          "cell2": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.",
+          "cell3": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.",
+          "cell4": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.",
+          "cell5": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.",
+          "cell6": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.",
+          "cell7": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.",
+          "cell8": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.",
+          "cell9": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.",
+          "cell10": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné."
+        }
+      },
+      "wallbox": {
+        "title": "Wallbox",
+        "description": "Všechny senzory jsou doplňující. Nevyužité nech prázdné.",
+        "data": {
+          "car": "Volitelné · Nabíjení auta (W nebo kW)",
+          "plug": "Volitelné · Připojení kabelu",
+          "wallstatus": "Volitelné · Stav wallboxu"
+        },
+        "data_description": {
+          "car": "Aktuální příkon wallboxu. Pomáhá určit prioritu auta. Bez elektromobilu nech prázdné.",
+          "plug": "Volitelné. Textový stav Zappi, například Charging. U jiných wallboxů rozhoduje hlavně měřený příkon.",
+          "wallstatus": "Volitelné. Pro deník, například čekání nebo nabíjení."
+        }
+      },
+      "vehicle": {
+        "title": "Elektromobil",
+        "description": "Všechny senzory jsou doplňující. Nevyužité nech prázdné.",
+        "data": {
+          "carsoc": "Volitelné · Nabití vozidla (%)",
+          "cartarget": "Volitelné · Cíl nabití auta (%)"
+        },
+        "data_description": {
+          "carsoc": "Volitelné. SOC trakční baterie auta. Bez něj se dosažení cíle auta neodhaduje.",
+          "cartarget": "Volitelné. Pomocník nebo číselný senzor s požadovaným SOC vozidla."
+        }
+      },
+      "summer": {
+        "title": "Letní přebytky • bojler",
+        "description": "Pouze okamžitý odhad pro pevný výkon. Bez měření sítě, baterie a FVE nelze určit přebytek. Bez teploty vody nevznikne doporučení.",
+        "data": {
+          "water": "Volitelné · Teplota vody (°C)",
+          "heater": "Volitelné · Skutečný příkon bojleru (W nebo kW)",
+          "heater_kw": "Příkon spirály (kW)",
+          "water_target": "Cílová teplota (°C)",
+          "summer_soc": "Minimální SOC pro ohřev (%)",
+          "margin_kw": "Rezerva výkonu (kW)"
+        },
+        "data_description": {
+          "water": "Volitelné. Bez aktuální teploty se ukáže jen dostupný přebytek, bez doporučení topit.",
+          "heater": "Volitelné. Umožní rozpoznat již běžící ohřev. Bez měření je návrh jen orientační.",
+          "heater_kw": "Jmenovitý příkon celého topného tělesa.",
+          "water_target": "Při dosažení cíle simulace další ohřev nenavrhne.",
+          "summer_soc": "Pod touto hranicí dostane přednost baterie.",
+          "margin_kw": "Tato část přebytku se ponechá domácnosti."
+        }
+      },
+      "limits": {
+        "title": "Samostatný profil Deye",
+        "description": "Zkontroluj hodnoty pro vlastní instalaci. Použijí se jen pro simulaci. Ekonomika zahrnuje hodnotu zásoby.",
+        "data": {
+          "kapacita": "Povinné · Kapacita baterie (kWh)",
+          "nabijeni_kw": "Povinné · Strop nabíjení (kW)",
+          "prodej_kw": "Povinné · Strop prodeje (kW)",
+          "min_soc": "Povinné · Minimální SOC (%)",
+          "nakup_cena": "Povinné · Nákup NT (Kč/kWh)",
+          "ucinnost_cyklu": "Povinné · Účinnost cyklu (%)",
+          "min_cena": "Povinné · Minimální cena prodeje (Kč/kWh)",
+          "spotreba_kw": "Povinné · Odhad spotřeby domu (kW)"
+        },
+        "data_description": {
+          "kapacita": "Celé úložiště, nikoli kapacita v Ah.",
+          "nabijeni_kw": "Nastavené maximum měniče. BMS může výkon dále omezit.",
+          "prodej_kw": "Povolený výkon dodávky do sítě pro modelový výpočet.",
+          "min_soc": "Základní rezerva baterie.",
+          "nakup_cena": "Celková nákupní cena v nízkém tarifu.",
+          "ucinnost_cyklu": "Kolik procent energie zbude po nabití a vybití.",
+          "min_cena": "Cenová podmínka pro plán prodeje.",
+          "spotreba_kw": "Průměrný příkon domácnosti."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Simulace je již nastavena. Použij Konfigurovat."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Energie AI 1.0.1 • pouze simulace",
+        "description": "Pouze čtení. Vyber vybavení, které chceš sledovat. Ostatní části přeskočíme. Nastavení lze později změnit přes Konfigurovat. Pro souběh s 2.x ponech první dvě volby zapnuté.",
+        "data": {
+          "paired": "Porovnávat se stávající Energie AI 2.x",
+          "read_model": "Použít naučený model 2.x pouze ke čtení",
+          "paused": "STOP simulace",
+          "minutes": "Přepočet plánu (minuty)",
+          "wallbox": "Wallbox",
+          "vehicle": "Elektromobil",
+          "modules": "Teploty jednotlivých bateriových modulů",
+          "summer": "Letní režim • odhad přebytku pro bojler",
+          "alerts": "Upozornění SIM v Home Assistantu"
+        },
+        "data_description": {
+          "paired": "Zapnuto přebírá nastavení 2.x včetně CENTRÁLNÍHO STOP. Vypnuto nabídne vlastní základní parametry pro Deye.",
+          "read_model": "Jen při porovnání s 2.x. Bez souboru se použije výchozí odhad.",
+          "paused": "Pozastaví návrhy této integrace. Měření a deník zůstanou aktivní. Nijak neovlivní původní automatizaci.",
+          "minutes": "Měření se ukládá přibližně každých 30 sekund. Plán se navíc obnoví při změně důležitých vstupů.",
+          "wallbox": "Volitelné i bez senzoru vozidla. Sleduje příkon a stav nabíječky.",
+          "vehicle": "Volitelné i bez wallboxu. Sleduje nabití vozidla.",
+          "modules": "Volitelné. Lze vybrat až deset teplot. Vynech neosazené moduly.",
+          "summer": "Volitelné, nikdy nespíná. Pro výpočet vyber v měření síť, baterii a FVE.",
+          "alerts": "Při změně rušící okno 2.x nebo po 2 minutách bez očekávaného toku. Bez zpráv na telefon. Události se do místního deníku ukládají vždy."
+        }
+      },
+      "core": {
+        "title": "Deye • povinné vstupy",
+        "description": "Tyto tři entity jsou nezbytné pro výpočet. Vyber měřené hodnoty ze své instalace.",
+        "data": {
+          "soc": "Povinné · SOC baterie (%)",
+          "schedule": "Povinné · Rozvrh HDO",
+          "price": "Povinné · Dnešní výkupní ceny"
+        },
+        "data_description": {
+          "soc": "Skutečné nabití celé baterie z Deye, 0–100 %. Nepoužívej cílové SOC ani SOC auta. Měření musí být mladší než 5 minut.",
+          "schedule": "Senzor s atributem schedule. Každý úsek má start, end s časovou zónou a tariff NT nebo VT. Samotný přepínač tarifu nestačí.",
+          "price": "Čtvrthodinové ceny v Kč/MWh nebo Kč/kWh. Atributy mají čas začátku intervalu a číselnou cenu. Samotná aktuální cena nestačí."
+        }
+      },
+      "bms": {
+        "title": "Deye • limity BMS",
+        "description": "Deye často poskytuje proud a napětí přímo v atributech SOC. V tom případě nech samostatné vstupy prázdné. Bez platného limitu BMS se plánování pozastaví.",
+        "data": {
+          "amps": "Podle BMS · Povolený nabíjecí proud BMS (A)",
+          "volts": "Podle BMS · Napětí baterie (V)",
+          "maxamps": "Volitelné · Horní limit nabíjení BMS (A)",
+          "temp": "Volitelné · Teplota baterie (°C)"
+        },
+        "data_description": {
+          "amps": "Potřebný, pokud SOC nemá atribut BMS Charging Current. Vyber povolený limit, nikoli právě tekoucí proud. Nula znamená zákaz nabíjení.",
+          "volts": "Potřebné, pokud SOC nemá BMS Voltage. Celé nízkonapěťové úložiště Deye, podporováno 30–70 V. Bez údajů BMS zůstane pouze měření.",
+          "maxamps": "Další omezení proudu. Použije se nižší dostupný limit.",
+          "temp": "Pro odhad nabíjecího výkonu za chladu. Bez ní je odhad méně přesný."
+        }
+      },
+      "meters": {
+        "title": "Měření výkonu",
+        "description": "Doplňující měření. Bez nich zůstane plán dostupný. U opačného znaménka zapni převod níže.",
+        "data": {
+          "battery": "Volitelné · Výkon baterie (W nebo kW)",
+          "grid": "Volitelné · Výkon sítě (W nebo kW)",
+          "pv": "Volitelné · Výroba FVE (W nebo kW)",
+          "house": "Volitelné · Spotřeba domu (W nebo kW)",
+          "invert_grid": "Obrátit znaménko sítě",
+          "invert_battery": "Obrátit znaménko baterie"
+        },
+        "data_description": {
+          "battery": "Kladný při vybíjení, záporný při nabíjení. Bez něj nelze ověřit skutečné chování baterie.",
+          "grid": "Celkový tok na přípojce. Kladný odběr, záporná dodávka. Bez něj se nevyhodnotí přetok.",
+          "pv": "Celkový okamžitý výkon panelů. Nevybírej denní energii v kWh.",
+          "house": "Deye Load / UPS, stejná měřicí hranice jako ve 2.x. Pro odhad spotřeby.",
+          "invert_grid": "Zapni jen pokud je u tebe dodávka kladná.",
+          "invert_battery": "Zapni jen pokud je u tebe nabíjení kladné."
+        }
+      },
+      "tariffs": {
+        "title": "Tarif a zítřejší ceny",
+        "description": "Bez samostatných senzorů se časy a tarif odvodí z rozvrhu HDO.",
+        "data": {
+          "nt": "Volitelné · Aktuální nízký tarif",
+          "expiry": "Volitelné · Platnost rozvrhu do",
+          "duration": "Volitelné · Zbývající čas NT",
+          "tomorrow": "Volitelné · Zítřejší ceny"
+        },
+        "data_description": {
+          "nt": "Zapnuto = NT. Bez vybrané entity se tarif odvodí z rozvrhu. Rozpor s měřením zastaví plánování.",
+          "expiry": "Datum a čas konce platnosti. Bez entity se použije konec posledního intervalu.",
+          "duration": "Odpočet do konce právě probíhajícího NT. Bez entity se odvodí z rozvrhu.",
+          "tomorrow": "Pro plán na další den. Stejné jednotky jako dnes. Podporuje číslo i dvojici pořadí a cena. Bez dat se horizont zkrátí."
+        }
+      },
+      "legacy": {
+        "title": "Porovnání s 2.x",
+        "description": "Další strategie a limity se načítají z původních pomocníků 2.x. Při chybějícím povinném vstupu uvidíš důvod v panelu.",
+        "data": {
+          "stop": "Povinné · CENTRÁLNÍ STOP 2.x",
+          "ref": "Volitelné · Uložený plán 2.x",
+          "owner": "Volitelné · Kdo řídí Deye",
+          "controller": "Volitelné · Stav baterie 2.x",
+          "auto": "Volitelné · Stav auta 2.x",
+          "home": "Volitelné · Stav domácnosti NT"
+        },
+        "data_description": {
+          "stop": "Povinné v profilu 2.x. Vlastní SIM pokračuje i při STOP 2.x.",
+          "ref": "Nutné jen pro výpočet shody. Vyber senzor s atributem ai.windows. Náhled se ignoruje.",
+          "owner": "Text vlastníka zařízení pro porovnání.",
+          "controller": "Slovní stav původního řadiče.",
+          "auto": "Slovní stav nabíjení auta.",
+          "home": "Slovní stav ochrany baterie domácnosti."
+        }
+      },
+      "modules": {
+        "title": "Bateriové moduly",
+        "description": "Všechny senzory jsou doplňující. Nevyužité nech prázdné.",
+        "data": {
+          "cell1": "Volitelné · Modul 1 • nejnižší teplota článku (°C)",
+          "cell2": "Volitelné · Modul 2 • nejnižší teplota článku (°C)",
+          "cell3": "Volitelné · Modul 3 • nejnižší teplota článku (°C)",
+          "cell4": "Volitelné · Modul 4 • nejnižší teplota článku (°C)",
+          "cell5": "Volitelné · Modul 5 • nejnižší teplota článku (°C)",
+          "cell6": "Volitelné · Modul 6 • nejnižší teplota článku (°C)",
+          "cell7": "Volitelné · Modul 7 • nejnižší teplota článku (°C)",
+          "cell8": "Volitelné · Modul 8 • nejnižší teplota článku (°C)",
+          "cell9": "Volitelné · Modul 9 • nejnižší teplota článku (°C)",
+          "cell10": "Volitelné · Modul 10 • nejnižší teplota článku (°C)"
+        },
+        "data_description": {
+          "cell1": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.",
+          "cell2": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.",
+          "cell3": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.",
+          "cell4": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.",
+          "cell5": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.",
+          "cell6": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.",
+          "cell7": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.",
+          "cell8": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.",
+          "cell9": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.",
+          "cell10": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné."
+        }
+      },
+      "wallbox": {
+        "title": "Wallbox",
+        "description": "Všechny senzory jsou doplňující. Nevyužité nech prázdné.",
+        "data": {
+          "car": "Volitelné · Nabíjení auta (W nebo kW)",
+          "plug": "Volitelné · Připojení kabelu",
+          "wallstatus": "Volitelné · Stav wallboxu"
+        },
+        "data_description": {
+          "car": "Aktuální příkon wallboxu. Pomáhá určit prioritu auta. Bez elektromobilu nech prázdné.",
+          "plug": "Volitelné. Textový stav Zappi, například Charging. U jiných wallboxů rozhoduje hlavně měřený příkon.",
+          "wallstatus": "Volitelné. Pro deník, například čekání nebo nabíjení."
+        }
+      },
+      "vehicle": {
+        "title": "Elektromobil",
+        "description": "Všechny senzory jsou doplňující. Nevyužité nech prázdné.",
+        "data": {
+          "carsoc": "Volitelné · Nabití vozidla (%)",
+          "cartarget": "Volitelné · Cíl nabití auta (%)"
+        },
+        "data_description": {
+          "carsoc": "Volitelné. SOC trakční baterie auta. Bez něj se dosažení cíle auta neodhaduje.",
+          "cartarget": "Volitelné. Pomocník nebo číselný senzor s požadovaným SOC vozidla."
+        }
+      },
+      "summer": {
+        "title": "Letní přebytky • bojler",
+        "description": "Pouze okamžitý odhad pro pevný výkon. Bez měření sítě, baterie a FVE nelze určit přebytek. Bez teploty vody nevznikne doporučení.",
+        "data": {
+          "water": "Volitelné · Teplota vody (°C)",
+          "heater": "Volitelné · Skutečný příkon bojleru (W nebo kW)",
+          "heater_kw": "Příkon spirály (kW)",
+          "water_target": "Cílová teplota (°C)",
+          "summer_soc": "Minimální SOC pro ohřev (%)",
+          "margin_kw": "Rezerva výkonu (kW)"
+        },
+        "data_description": {
+          "water": "Volitelné. Bez aktuální teploty se ukáže jen dostupný přebytek, bez doporučení topit.",
+          "heater": "Volitelné. Umožní rozpoznat již běžící ohřev. Bez měření je návrh jen orientační.",
+          "heater_kw": "Jmenovitý příkon celého topného tělesa.",
+          "water_target": "Při dosažení cíle simulace další ohřev nenavrhne.",
+          "summer_soc": "Pod touto hranicí dostane přednost baterie.",
+          "margin_kw": "Tato část přebytku se ponechá domácnosti."
+        }
+      },
+      "limits": {
+        "title": "Samostatný profil Deye",
+        "description": "Zkontroluj hodnoty pro vlastní instalaci. Použijí se jen pro simulaci. Ekonomika zahrnuje hodnotu zásoby.",
+        "data": {
+          "kapacita": "Povinné · Kapacita baterie (kWh)",
+          "nabijeni_kw": "Povinné · Strop nabíjení (kW)",
+          "prodej_kw": "Povinné · Strop prodeje (kW)",
+          "min_soc": "Povinné · Minimální SOC (%)",
+          "nakup_cena": "Povinné · Nákup NT (Kč/kWh)",
+          "ucinnost_cyklu": "Povinné · Účinnost cyklu (%)",
+          "min_cena": "Povinné · Minimální cena prodeje (Kč/kWh)",
+          "spotreba_kw": "Povinné · Odhad spotřeby domu (kW)"
+        },
+        "data_description": {
+          "kapacita": "Celé úložiště, nikoli kapacita v Ah.",
+          "nabijeni_kw": "Nastavené maximum měniče. BMS může výkon dále omezit.",
+          "prodej_kw": "Povolený výkon dodávky do sítě pro modelový výpočet.",
+          "min_soc": "Základní rezerva baterie.",
+          "nakup_cena": "Celková nákupní cena v nízkém tarifu.",
+          "ucinnost_cyklu": "Kolik procent energie zbude po nabití a vybití.",
+          "min_cena": "Cenová podmínka pro plán prodeje.",
+          "spotreba_kw": "Průměrný příkon domácnosti."
+        }
+      }
+    },
+    "abort": {
+      "live_active": "Stop LIVE and complete device restoration first."
+    }
+  }
+}

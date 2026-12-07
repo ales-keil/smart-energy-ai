@@ -1,0 +1,480 @@
+"""Opt-in native battery controller for the verified Deye/2.6.3 bridge.
+No device calls in SIM. Durable intent before write; confirm in subsequent samples.
+Restart never resumes trading automatically. No legacy service is called.
+"""
+from .const import VERSION, CONTROL_MAX_AGE, PRICE_MAX_AGE, TOMORROW_PRICE_MAX_AGE
+import asyncio, copy, datetime as dt, json, math, os, tempfile, time, logging
+from pathlib import Path
+from .compare import STOP, PRICE, POWER, state, measured, digest, normalize, n, inputs, calculate
+from .adapter import prepare
+from .monitoring import validity
+from .engine import energy_charge as charge, energy_plan_policy as policy, ai_engine, energy_forecast
+from .profile import KEYS
+
+LOCK='input_boolean.smart_energy_ai_legacy_lock'
+MARK='sensor.smart_energy_ai_legacy_interlock'
+OWNER='sensor.energie_vlastnik_deye'
+SCRIPT_KEYS=['auto_rizeni_jadro','auto_rizeni_puvodni','auto_zappi_poslat','energie_zapis','auto_rizeni_krok','energie_centralni_stop','energie_centralni_povolit']
+FLAGS=['nt_baterie_zapnuto','nt_baterie_plan_zapnuto','fve_prodej_zapnuto','fve_prodej_plan','domacnost_nizky_tarif','nabijeni_auta_nizky_tarif']
+P='deye_stridac_'
+LOW='number.'+P+'battery_low_soc'; EXPORT='number.'+P+'export_surplus_power'; SOLAR='switch.'+P+'export_surplus'
+TOU='select.'+P+'time_of_use'; GRID='switch.'+P+'battery_grid_charging'
+WALL='sensor.myenergi_wallbox1_power_charging'; ZAPPI='select.myenergi_zappi_24038085_charge_mode'; PLUG='sensor.myenergi_zappi_24038085_plug_status'
+def prog(i,f):return ('select' if f=='charging' else 'time' if f=='time' else 'number')+'.'+P+f'program_{i}_{f}'
+CHARGING=[prog(i,'charging') for i in range(1,7)]
+TIMES=[prog(i,'time') for i in range(1,7)]
+POWERS=[prog(i,'power') for i in range(1,7)]
+SOCS=[prog(i,'soc') for i in range(1,7)]
+CONTROLS=CHARGING+TIMES+POWERS+SOCS+[TOU,GRID,LOW,EXPORT]
+ALARMS=sorted(k for k in KEYS if k.startswith('binary_sensor.') and 'battery' in k and k.endswith(('_alarm','_fault')))
+EXTRA=set(CONTROLS+[SOLAR,LOCK,MARK,STOP,OWNER,WALL,ZAPPI,PLUG,n.NT,n.DUR,n.HDO_VALID,n.HDO_SCHEDULE,n.SOC,n.BP,'sensor.nt_baterie_plan','input_text.auto_rizeni_zurnal','input_text.fve_prodej_zurnal','input_text.nt_baterie_prodej','binary_sensor.energie_centralni_stop_aktivni','sensor.energie_rizeni_posledni_ok']+['script.'+k for k in SCRIPT_KEYS]+['input_boolean.'+k for k in FLAGS]+ALARMS)
+# Only whitelisted local settings are imported, never old enables/journals or secrets.
+NUM={'kapacita':(50,1,1000),'nabijeni_kw':(12,.1,15),'prodej_kw':(4.6,.1,15),'min_soc':(20,20,95),'nakup_cena':(3.5,0,50),'ucinnost_cyklu':(85,50,100),'min_cena':(7,0,100),'spotreba_kw':(.7,0,30),'dum_rezerva_soc':(10,0,70),'hystereze_prodeje':(5,1,70),'pred_koncem_nt':(5,2,60),'nocni_cil_soc':(95,0,99),'nocni_rezerva_min':(30,0,120),'min_vysledek_kc':(10,0,10000),'ucinnost':(90,50,100),'prepocet_interval':(15,5,60),'cena_vt':(6,0,50)}
+SELECT={'ekonomika':list(policy.MODES),'vykon_rezim':['Dosavadní nastavení','Nastavený výkon','Aktuální BMS','Adaptivní BMS a historie'],'strategie_nabijeni':['Dosavadní nastavení','Pouze pro plánovaný prodej','Maximální využití NT','Adaptivní podle cen a domu','Maximalizace následného prodeje'],'strategie_prodeje':['Dosavadní nastavení','Souvislý prodej','Cenové špičky','Kombinace podle cen','AI preference'],'rezerva_rezim':['Dosavadní nastavení','Pevná rezerva','Dynamická podle spotřeby','Pevná + dynamická'],'spotreba_rezim':['Dosavadní nastavení','Pevná spotřeba','Historie','Historie + aktuální trend']}
+BOOL={'rezerva_dum':True,'bms_plan':True,'nt_do99':True,'nocni_dve_faze':True,'tyden95':False,'test_nabijeni':False}
+DEFAULT={**{k:v[0] for k,v in NUM.items()},**{k:(policy.OPT if k=='ekonomika' else v[0]) for k,v in SELECT.items()},**BOOL}
+
+def clean_settings(raw):
+ if not isinstance(raw,dict) or set(raw)-set(DEFAULT):raise ValueError('Neznámý parametr')
+ out=dict(DEFAULT,**raw)
+ for k,(d,lo,hi) in NUM.items():
+  x=n.number(out[k]);
+  if x is None or not lo<=x<=hi:raise ValueError('Neplatný rozsah '+k)
+  out[k]=x
+ for k,v in SELECT.items():
+  if out[k] not in v:raise ValueError('Neplatná volba '+k)
+ for k in BOOL:
+  if type(out[k]) is not bool:raise ValueError('Neplatný přepínač '+k)
+ return out
+
+def import_settings(s):
+ d=dict(DEFAULT)
+ for k in NUM:
+  v=n.number(state(s,'input_number.energie_bilance_cena_vt' if k=='cena_vt' else 'input_number.nt_baterie_'+k));lo,hi=NUM[k][1:]
+  if v is not None:d[k]=max(lo,min(hi,v))
+ for k,v in SELECT.items():
+  x=state(s,'input_select.nt_baterie_'+k)
+  if x in v:d[k]=x
+ for k in BOOL:
+  x=state(s,'input_boolean.nt_baterie_'+k)
+  if x in ('on','off'):d[k]=x=='on'
+ return clean_settings(d)
+
+def own_states(raw,t,opts,settings):
+ s=copy.deepcopy(raw);prepare(s,t,opts);normalize(s)
+ for k in list(s):
+  if k.startswith(('input_number.nt_baterie_','input_select.nt_baterie_','input_boolean.nt_baterie_','input_datetime.nt_baterie_','input_boolean.fve_prodej_','input_text.fve_prodej_','input_text.auto_rizeni_','input_text.nt_baterie_','input_boolean.auto_','input_boolean.nabijeni_auta_','input_boolean.domacnost_')):s.pop(k)
+ for k,v in settings.items():
+  if k=='cena_vt':s['input_number.energie_bilance_cena_vt']={'state':str(v),'reported':t};continue
+  d='input_number' if k in NUM else 'input_select' if k in SELECT else 'input_boolean';s[d+'.nt_baterie_'+k]={'state':('on' if v else 'off') if k in BOOL else str(v),'reported':t,'attributes':{}}
+ for k in FLAGS:s['input_boolean.'+k]={'state':'off'}
+ s[STOP]={'state':'off'};s[n.ENABLE]={'state':'on'}
+ s['input_boolean.nt_baterie_casova_pojistka']={'state':'on'}
+ s['input_text.nt_baterie_prodej']={'state':'{}'}
+ return s
+
+def atomic(path,value):
+ path.parent.mkdir(parents=True,exist_ok=True)
+ fd,tmp=tempfile.mkstemp(dir=path.parent,prefix=path.name+'.')
+ try:
+  with os.fdopen(fd,'w',encoding='utf-8') as f:json.dump(value,f,ensure_ascii=False,allow_nan=False);f.flush();os.fsync(f.fileno())
+  os.replace(tmp,path)
+  fd=os.open(path.parent,os.O_RDONLY);os.fsync(fd);os.close(fd)
+ finally:
+  if os.path.exists(tmp):os.unlink(tmp)
+
+def equal(a,b):
+ x,y=n.number(a),n.number(b);return abs(x-y)<.01 if x is not None and y is not None else str(a)==str(b)
+
+def fresh(s,k,t,age=180):return 0<=t-n.number(s.get(k,{}).get('reported'),-1e20)<=age
+
+def interlock(s):return state(s,LOCK)=='on' and state(s,MARK)=='2.6.3-interlock-1'
+
+def legacy_errors(s,t,arming=False):
+ errors=[]
+ if not interlock(s):errors.append('Chybí potvrzený zámek 2.6.3-interlock-1')
+ if state(s,STOP)!='on':errors.append('CENTRÁLNÍ STOP 2.6.3 není aktivní')
+ if any(state(s,'input_boolean.'+k)!='off' for k in FLAGS):errors.append('Některý původní režim není vypnutý')
+ a=n.journal(state(s,'input_text.auto_rizeni_zurnal'));b=n.journal(state(s,'input_text.fve_prodej_zurnal'))
+ if a.get('m')!='none' or a.get('p')!='idle' or a.get('n')!='none' or a.get('h') or b.get('p')!='idle' or state(s,'input_text.nt_baterie_prodej')!='{}':errors.append('Původní žurnály nejsou bezpečně ukončeny')
+ r=s.get('sensor.nt_baterie_plan',{}).get('attributes',{})
+ if r.get('faze')!='idle' or r.get('vlastni_prodej') or state(s,OWNER)!='Volno':errors.append('Původní řadič nepotvrdil obnovu / Volno')
+ if arming:
+  if any(state(s,'script.'+k)!='off' or n.number(s.get('script.'+k,{}).get('attributes',{}).get('current'),0)!=0 for k in SCRIPT_KEYS):errors.append('Čekám na dokončení skriptů 2.6.3')
+ return errors
+
+def control_ok(s,e,v,t):
+ if e not in CONTROLS or not fresh(s,e,t,CONTROL_MAX_AGE) or state(s,e) in (None,'unknown','unavailable'):return False
+ a=s[e].get('attributes',{})
+ if e.startswith('number.'):
+  x=n.number(v);lo=n.number(a.get('min'));hi=n.number(a.get('max'));step=n.number(a.get('step'),1)
+  return None not in (x,lo,hi) and lo<=x<=hi and step>0 and abs((x-lo)/step-round((x-lo)/step))<.001
+ if e.startswith('select.'):return v in a.get('options',[])
+ if e.startswith('switch.'):return v in ('on','off')
+ try:dt.time.fromisoformat(v);return True
+ except (ValueError,TypeError):return False
+
+def safety(s,t,opts):
+ e=legacy_errors(s,t)
+ if opts.get('paused'):e.append('Integrace je pozastavena')
+ # This release deliberately supports only the existing low-voltage Deye profile.
+ sel=opts.get('entities',{})
+ if not opts.get('paired',True) or sel.get('soc')!=n.SOC or sel.get('nt')!=n.NT or sel.get('duration')!=n.DUR or sel.get('schedule')!=n.HDO_SCHEDULE or sel.get('expiry')!=n.HDO_VALID or sel.get('battery')!=n.BP or sel.get('grid')!=POWER['grid'] or opts.get('invert_grid') or opts.get('invert_battery'):e.append('LIVE vyžaduje ověřený původní profil Deye a živé HDO/odpočet/platnost, baterii a síť')
+ if measured(s,POWER['house'],t) is None or s.get(POWER['house'],{}).get('attributes',{}).get('unit_of_measurement')!='W':e.append('Chybí živá spotřeba domu ve W')
+ if not fresh(s,n.NT,t,300) or state(s,n.NT) not in ('on','off') or not fresh(s,n.DUR,t,300):e.append('Neaktuální živé HDO')
+ if any(measured(s,k,t) is None for k in (n.SOC,n.BP,POWER['grid'])):e.append('Chybí živé měření SOC / baterie / sítě')
+ for k in (n.BP,POWER['grid']):
+  if s.get(k,{}).get('attributes',{}).get('unit_of_measurement')!='W':e.append('LIVE vyžaduje W: '+k)
+ # Preserve priority of the car; no Zappi writes in this release.
+ if not fresh(s,WALL,t) or not fresh(s,ZAPPI,t) or not fresh(s,PLUG,t) or not 0<=n.number(state(s,WALL),-1)<=100 or state(s,ZAPPI)!='Stopped' or state(s,PLUG)!='EV Disconnected':e.append('Auto není prokazatelně odpojeno a zastaveno')
+ # LIVE is limited to this verified 10-module profile; disappearing sensors fail closed.
+ if any(k not in s for k in ALARMS):e.append('Chybí některý z 22 alarmů/poruch Deye (10 modulů + sestava)')
+ if any(state(s,k)!='off' or not fresh(s,k,t,300) for k in ALARMS):e.append('Alarm / porucha / neaktuální stav modulu')
+ return e
+
+def baseline(s,t):
+ errors=[]
+ if any(not control_ok(s,k,state(s,k),t) for k in CONTROLS):errors.append('Neplatné nebo neaktuální ovládací entity Deye')
+ if any(state(s,k)!='Disabled' for k in CHARGING):errors.append('Program 1–6 Charging musí být Disabled')
+ if state(s,TOU)!='Week':errors.append('Time of Use musí být Week')
+ if state(s,SOLAR)!='on' or not fresh(s,SOLAR,t,300):errors.append('Export Surplus není potvrzen')
+ if not 0<=n.number(state(s,EXPORT),-1)<=20:errors.append('Výchozí exportní limit musí být 0–20 W')
+ if not 20<=n.number(state(s,LOW),-1)<=99:errors.append('Výchozí Low SOC musí být 20–99 %')
+ return errors
+
+def valid_plan(plan,t):
+ ws=plan.get('windows')
+ if not isinstance(ws,list) or not ws or len(ws)>200:return False
+ last=-1
+ for w in ws:
+  if not isinstance(w,dict):return False
+  a,b,p=n.number(w.get('start')),n.number(w.get('end')),n.number(w.get('power'))
+  if None in (a,b,p) or a<last-0.01 or a>=b or p<0 or w.get('mode') not in ('hold','charge','sell'):return False
+  if w['mode']=='charge' and not 0<=n.number(w.get('end_soc'),-1)<=99:return False
+  last=b
+ return last>t
+
+def trusted_prices(s, t):
+ # Current feed takes precedence; a day-ahead feed may be older by design.
+ sources = ((PRICE, PRICE_MAX_AGE),
+            ('sensor.tomorrow_sell_electricity_15min_order', TOMORROW_PRICE_MAX_AGE))
+ return n.price_data({key: s[key] for key, limit in sources
+                      if key in s and fresh(s, key, t, limit-1)})
+
+
+def action_for(plan,s,raw,t,settings):
+ w=policy.active(plan,t);mode=w.get('mode');h=n.hdo_info(s,t);b=charge.read(s,t)
+ if not w or mode not in ('charge','sell') or w.get('conditional') or w.get('manual'):return None,'Čekám podle schváleného plánu'
+ if not h['valid'] or h['conflict'] or validity(s,t,h,{}) or state(raw,n.NT) not in ('on','off') or any(state(raw,k) in (None,'unknown','unavailable') for k in (n.HDO_SCHEDULE,n.HDO_VALID)):return None,'HDO: čekám na platné údaje; plán zachován'
+ if any(not control_ok(raw,k,state(raw,k),t) for k in CONTROLS) or not fresh(raw,SOLAR,t,CONTROL_MAX_AGE) or state(raw,SOLAR)!='on':return None,'Neaktuální nebo neplatný registr Deye'
+ if not b['fresh'] or b['soc'] is None or not 0<=b['soc']<=100 or b['bms_kw'] is None:return None,'Chybí platné SOC/BMS'
+ prices=trusted_prices(s,t)
+ spot=prices.get(dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat())
+ if spot is None:return None,'Chybí aktuální ověřená cena'
+ if mode=='sell' and spot<0:return None,'Záporná aktuální výkupní cena'
+ block=policy.runtime_block(plan,s,prices,t)
+ if block:return None,block
+ if mode=='charge':
+  if not h['nt'] or h['remaining'] is None or h['remaining']<=settings['pred_koncem_nt']:return None,'Čekám na potvrzený NT'
+  target=min(99,math.ceil(n.number(w.get('end_soc'),-1)));power=min(settings['nabijeni_kw'],n.number(w.get('power'),0),b['bms_kw'])
+  if target<=b['soc'] or target<n.number(state(raw,LOW),100) or power<.1:return None,'Cíl dosažen / BMS nepovoluje výkon'
+  # The device-side timer ends independently of HA; never extend beyond approved end.
+  scheduled_end=next((x['end'] for x in h['windows'] if x['start']<=t<x['end']),t)
+  end=min(w['end'],min(h['current_end'] or t,scheduled_end,h['expiry'])-settings['pred_koncem_nt']*60)
+  layout=charge.time_layout(w['start'],end,t)
+  if layout is None or end-t<180:return None,'Nelze vytvořit bezpečné časové okno'
+  vals={**{e:state(raw,e) for e in SOCS},**{e:math.floor(power*1000/max(1,n.number(raw[e]['attributes'].get('step'),1)))*max(1,n.number(raw[e]['attributes'].get('step'),1)) for e in POWERS},TOU:'Week',GRID:'on'}
+  for i,(clock,ch) in enumerate(layout,1):
+   vals[prog(i,'time')]=clock;vals[prog(i,'charging')]=ch
+   if ch=='Grid':vals[prog(i,'soc')]=target
+  return dict(mode=mode,end=end,key=f'{w["start"]}:{w["end"]}',values=vals,target=target,kw=power),'Nabíjení'
+ # Preserve physical Low SOC and use live BMS discharge limit. No discharge limit is ever increased.
+ a=s.get(n.SOC,{}).get('attributes',{}); amps=n.number(a.get('BMS Discharging Current'));volts=b['voltage_v']; maxa=n.number(a.get('BMS Max Discharging Current'))
+ if amps is None or maxa is None or volts is None or min(amps,maxa)<=0:return None,'BMS nepovoluje vybíjení'
+ load=measured(s,POWER['house'],t)
+ if load is None:return None,'Chybí měření spotřeby domu pro prodej'
+ floor=max(n.number(plan.get('sale_floor'),100),ai_engine.sale_floor(s),n.number(state(raw,LOW),100))
+ kw=min(settings['prodej_kw'],n.number(w.get('power'),0),max(0,min(amps,maxa)*volts/1000-max(0,load/1000)))
+ step=max(1,n.number(raw[EXPORT]['attributes'].get('step'),1));watts=math.floor(kw*1000/step)*step
+ if b['soc']<=floor+1 or watts<100 or w['end']-t<90:return None,'Prodej: nedostatek energie nebo času'
+ return dict(mode=mode,end=w['end'],key=f'{w["start"]}:{w["end"]}',values={LOW:math.ceil(floor),EXPORT:watts},target=floor,kw=watts/1000),'Prodej'
+
+class Live:
+ def __init__(self,co,folder):
+  self.co=co;self.hass=co.hass;self.folder=Path(folder);self.path=self.folder/'live_state.json';self.model_path=self.folder/'learned_model.json';self.event_path=self.folder/'live_events.jsonl';self.gate=asyncio.Lock();self.preview=None;self.generation=0;self.task=None;self.closing=False;self.error='';self.status='Simulace – bez zápisu';self.pending=None;self.corrupt=False;self._last_transition=None;self._restore_retry={}
+  self.data={'version':VERSION,'mode':'SIM','settings':None,'plan':{},'snapshot':{},'phase':'idle','done':[]}
+  if self.path.exists():
+   try:
+    old=json.loads(self.path.read_text());
+    if not isinstance(old,dict) or old.get('mode') not in ('SIM','STOP','LIVE') or not isinstance(old.get('snapshot'),dict):raise ValueError('invalid journal')
+    self.data.update(old);self.data['version']=VERSION;self.pending=old.get('pending')
+    if old.get('mode')=='LIVE' or old.get('snapshot'):self.data['mode']='STOP';self.data['phase']='restore' if old.get('snapshot') else 'idle';self.status='Restart – bez automatického startu'
+   except Exception:self.error='Nečitelný live_state.json; obnovu nelze potvrdit';self.data['mode']='STOP';self.corrupt=True
+ async def persist(self):
+  if self.corrupt:raise ValueError('Poškozený žurnál se nesmí přepsat')
+  self.data['pending']=copy.deepcopy(self.pending)
+  await self.hass.async_add_executor_job(atomic,self.path,copy.deepcopy(self.data))
+ async def event(self,kind,**data):
+  level='ERROR' if kind=='error' else 'WARNING' if kind=='restore_retry' or (kind=='transition' and ('KRITICKÉ' in str(data.get('status','')) or data.get('error'))) else 'INFO'
+  rec={'version':VERSION,'ts':time.time(),'event':kind,'level':level,'plan_id':self.data.get('plan_id'),'run_id':self.data.get('run_id'),'mode':self.data['mode'],'phase':self.data['phase'],**data}
+  def append():
+   self.folder.mkdir(parents=True,exist_ok=True)
+   if self.event_path.exists() and self.event_path.stat().st_size>10*1024**2:os.replace(self.event_path,self.event_path.with_suffix('.jsonl.1'))
+   with self.event_path.open('a',encoding='utf8') as f:f.write(json.dumps(rec,ensure_ascii=False,default=str)+'\n')
+  try:await self.hass.async_add_executor_job(append)
+  except OSError:logging.getLogger(__name__).exception('Live journal write failed')
+ def raw(self):return self.co.collect(extra=True)
+ def settings(self):return self.data.get('settings') or dict(DEFAULT)
+ def public(self):return dict(mode=self.data['mode'],phase=self.data['phase'],status=self.status,error=self.error,settings=self.settings(),preview=self.preview,plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot')),legacy_locked=interlock(self.raw()),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL})
+ async def start(self):
+  if not self.error:
+   try:await self.persist()
+   except OSError as exc:self.error='Žurnál nelze uložit: '+str(exc);self.data['mode']='STOP'
+  background=getattr(self.hass,'async_create_background_task',None)
+  self.task=background(self.loop(),'smart_energy_ai_live') if background else self.hass.async_create_task(self.loop())
+ def telemetry(self):
+  action=self.data.get('action') or {}
+  return dict(plan_id=self.data.get('plan_id'),run_id=self.data.get('run_id'),
+              mode=self.data['mode'],phase=self.data['phase'],status=self.status,
+              error=self.error,action=action.get('mode'),target=action.get('target'),
+              kw=action.get('kw'),recovery_pending=bool(self.data.get('snapshot')))
+ async def publish_transition(self):
+  current=self.telemetry()
+  self.co.journal.live_context=current
+  self.co.journal.runtime_mode=current['mode']
+  self.co.journal.live_action=current['action'] if current['mode']=='LIVE' and current['phase']=='run' else 'idle'
+  plan_id=current['plan_id']
+  if plan_id and (self.co.journal.live_plan or {}).get('id')!=plan_id:
+   self.co.journal.live_plan=dict(id=plan_id,plan=copy.deepcopy(self.data.get('plan',{})),settings=copy.deepcopy(self.settings()),version=VERSION)
+  if current!=self._last_transition:
+   self._last_transition=copy.deepcopy(current)
+   await self.event('transition',**{k:v for k,v in current.items() if k not in ('plan_id','run_id')})
+   if current['recovery_pending'] and ('KRITICKÉ' in self.status or self.error):
+    try:
+     from homeassistant.components import persistent_notification
+     persistent_notification.async_create(self.hass,self.status+' '+self.error,title='Smart Energy AI – obnova',notification_id='smart_energy_ai_live_fault')
+    except (ImportError,AttributeError):pass
+    except Exception:logging.getLogger(__name__).exception('Upozornění o obnově se nepodařilo vytvořit')
+ async def loop(self):
+  while not self.closing:
+   async with self.gate:
+    if self.closing:return
+    try:
+     await self.tick()
+     await self.publish_transition()
+    except asyncio.CancelledError:raise
+    except Exception as exc:
+     self.error='Chyba řadiče: '+str(exc)
+     self.data['mode']='STOP'
+     self.data['phase']='restore' if self.data.get('snapshot') else 'idle'
+     try:await self.persist()
+     except Exception:logging.getLogger(__name__).exception('Nepodařilo se uložit STOP; záloha může vyžadovat ruční obnovu')
+     if self.telemetry()!=self._last_transition:await self.event('error',message=self.error)
+     await self.publish_transition()
+     try:
+      from homeassistant.components import persistent_notification
+      persistent_notification.async_create(self.hass,self.error,title='Smart Energy AI – STOP / kontrola obnovy',notification_id='smart_energy_ai_live_fault')
+     except (ImportError,AttributeError):pass
+     except Exception:logging.getLogger(__name__).exception('Upozornění STOP se nepodařilo vytvořit')
+   await asyncio.sleep(5)
+ async def command(self,body):
+  cmd=body.get('command')
+  if cmd=='preview':
+   async with self.gate:
+    if self.closing:raise ValueError('Integrace se ukončuje')
+    if self.data['mode']=='LIVE' or self.data.get('snapshot'):raise ValueError('Nejdřív STOP a obnova')
+    if self.error:raise ValueError(self.error)
+    settings=copy.deepcopy(self.settings());raw=self.raw();t=time.time();opts=copy.deepcopy(self.co.journal.options);generation=self.generation
+   def work():
+    s=own_states(raw,t,opts,settings);b,h,prices,spot,err=inputs(s,t)
+    prices=trusted_prices(s,t);err+=validity(s,t,h,prices)
+    if not prices or dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat() not in prices:err.append('Chybí aktuální ověřená cena')
+    if err:raise ValueError('; '.join(err))
+    model=self.co.journal.model()[0]
+    p=calculate(s,t,model,h,prices)
+    if not p.get('windows') or not valid_plan(p,t):raise ValueError(p.get('reason','Prázdný nebo neplatný plán'))
+    return {'id':digest([p,settings]),'created':t,'soc':b['soc'],'plan':p,'settings':settings}
+   result=await self.hass.async_add_executor_job(work)
+   async with self.gate:
+    if self.closing or generation!=self.generation or settings!=self.settings() or self.data['mode']=='LIVE' or self.data.get('snapshot'):raise ValueError('Stav se změnil, přepočítejte znovu')
+    self.preview=result;await self.event('preview',plan=result)
+    return self.public()
+  async with self.gate:
+   if self.closing:raise ValueError('Integrace se ukončuje')
+   if cmd=='stop':
+    self.generation+=1;self.preview=None
+    self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle';self.status='STOP – obnova' if self.data.get('snapshot') else 'STOP – bez zápisu';await self.persist();await self.event('stop')
+   elif cmd=='ack_error':
+    if self.corrupt or self.data.get('snapshot') or self.data['mode']=='LIVE':raise ValueError('Nejdříve ověřte a dokončete obnovu')
+    self.error='';self.status='STOP – vyžaduje nové schválení';self.data['mode']='STOP';await self.persist()
+   elif cmd=='sim':
+    if self.error or self.data.get('snapshot'):raise ValueError('Nejdřív dokončete obnovu a vyřešte chybu')
+    self.data['mode']='SIM';self.status='Simulace – bez zápisu';await self.persist()
+   elif cmd in ('import','settings'):
+    if self.data['mode']=='LIVE' or self.data.get('snapshot') or self.error:raise ValueError('Změna nastavení pouze mimo LIVE a obnovu')
+    self.data['settings']=import_settings(self.raw()) if cmd=='import' else clean_settings(body.get('settings'));self.preview=None;await self.persist();await self.event('settings',settings=self.settings())
+   elif cmd=='arm':
+    if self.error or self.data.get('snapshot') or self.data['mode']=='LIVE':raise ValueError('Nejdříve bezpečný STOP bez obnovy')
+    if body.get('confirm')!='OSTRY PROVOZ' or not self.preview or body.get('id')!=self.preview['id']:raise ValueError('Nutný schválený náhled a výslovné potvrzení')
+    raw=self.raw();t=time.time();e=safety(raw,t,self.co.journal.options)+legacy_errors(raw,t,True)+baseline(raw,t)
+    if not 0<=t-self.preview['created']<=300 or abs(n.number(state(raw,n.SOC),-100)-self.preview['soc'])>3:e.append('Náhled zastaral / SOC se změnilo')
+    s=own_states(raw,t,self.co.journal.options,self.settings());_,h,prices,_,errors=inputs(s,t);e+=errors+validity(s,t,h,trusted_prices(s,t))
+    if dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat() not in trusted_prices(s,t):e.append('Chybí aktuální ověřená cena')
+    if self.preview['settings']!=self.settings():e.append('Změněné nastavení')
+    if body.get('ack_sale_risk') is not True:e.append('Potvrďte omezení časové pojistky prodeje a opakování programu nabíjení')
+    if e:raise ValueError('; '.join(dict.fromkeys(e)))
+    self.data.update(mode='LIVE',phase='idle',plan=self.preview['plan'],plan_id=self.preview['id'],run_id=digest([self.preview['id'],t]),done=[]);self.status='LIVE – schválený plán';await self.persist();await self.event('arm',plan_id=self.data['plan_id'],plan=self.data['plan'],settings=self.settings())
+   else:raise ValueError('Neznámý příkaz')
+   await self.publish_transition()
+   return self.public()
+ async def send(self,raw,e,v,restoring=False):
+  t=time.time()
+  if not interlock(raw):raise ValueError('Zámek 2.6.3 není potvrzen; žádný zápis')
+  if not restoring and self.data['mode']!='LIVE':raise ValueError('Zápis zakázán mimo LIVE')
+  if not control_ok(raw,e,v,t):raise ValueError('Neplatná ovládací entita nebo hodnota '+e)
+  if self.pending:
+   p=self.pending
+   if p['entity']==e and equal(p['value'],v):
+    if equal(state(raw,e),v) and fresh(raw,e,t,300) and raw[e]['reported']>=p['at']:
+     self.pending=None;await self.persist();await self.event('confirmed',entity=e,value=v,command_id=p.get('id'),latency_s=round(t-p['at'],3));return True
+    if t-p['at']>60:raise ValueError('Nepotvrzený příkaz '+e)
+    return False
+   self.pending=None
+  if equal(state(raw,e),v):return True
+  self.pending=dict(entity=e,value=v,at=t,restore=restoring,id=digest([self.data.get('run_id'),e,v,t]))
+  try:await self.persist()
+  except OSError:
+   if not restoring:raise
+   # The original recovery snapshot was committed before activation; try safe restoration even if disk is full.
+  await self.event('command',entity=e,previous=state(raw,e),value=v,restore=restoring,command_id=self.pending['id'])
+  # Re-read lock immediately before each native service call.
+  check=self.raw();now=time.time()
+  if not interlock(check):raise ValueError('Zámek se změnil před zápisem')
+  if not control_ok(check,e,v,now):raise ValueError('Registr se změnil před zápisem '+e)
+  if not restoring:
+   if safety(check,now,self.co.journal.options):raise ValueError('Bezpečnostní podmínky se změnily před zápisem')
+   normalized=own_states(check,now,self.co.journal.options,self.settings());a,_=action_for(self.data['plan'],normalized,check,now,self.settings())
+   if not a or a['key']!=self.data.get('action',{}).get('key'):raise ValueError('Platné okno se změnilo před zápisem')
+   old=self.data['action']
+   if a['kw']+.1<old['kw'] or a['end']+5<old['end']:raise ValueError('Dostupný výkon nebo časové okno se zkrátilo před zápisem')
+  domain=e.split('.')[0];service,field={'number':('set_value','value'),'select':('select_option','option'),'time':('set_value','time'),'switch':('turn_on' if v=='on' else 'turn_off',None)}[domain]
+  payload={'entity_id':e};
+  if field:payload[field]=float(v) if domain=='number' else v
+  await asyncio.wait_for(self.hass.services.async_call(domain,service,payload,blocking=True),timeout=10)
+  return False
+ async def batch(self,raw,values,restoring=False):
+  # At most one new register write per tick; subsequent ticks confirm before next.
+  if any(not control_ok(raw,e,v,time.time()) for e,v in values.items()):raise ValueError('Neaktuální registr při přípravě / obnově')
+  if self.pending and self.pending['entity'] in values:
+   if not await self.send(raw,self.pending['entity'],values[self.pending['entity']],restoring):return False
+  for e,v in values.items():
+   if not equal(state(raw,e),v):return await self.send(raw,e,v,restoring)
+  return True
+ async def restore_batch(self,raw,values):
+  """Restore available registers independently; keep unresolved intent durable."""
+  now=time.time()
+  unresolved=[]
+  for entity,value in values.items():
+   if not control_ok(raw,entity,value,now):
+    unresolved.append(entity)
+    continue
+   if equal(state(raw,entity),value):continue
+   if self._restore_retry.get(entity,0)>now:
+    unresolved.append(entity)
+    continue
+   try:
+    await self.send(raw,entity,value,True)
+   except Exception as exc:
+    self._restore_retry[entity]=now+60
+    self.status='KRITICKÉ: neúplná obnova '+entity
+    await self.event('restore_retry',entity=entity,message=str(exc))
+   return False
+  if unresolved:
+   self.status='KRITICKÉ: neúplná obnova: '+', '.join(unresolved)
+   return False
+  return not self.pending
+ async def restore(self,raw):
+  snap=self.data.get('snapshot',{});kind=self.data.get('action',{}).get('mode')
+  if not snap:return
+  if not interlock(raw):self.status='KRITICKÉ: zámek ztracen, ruční obnova nutná';return
+  # Serialize all pending writes, including a write from a later restoration stage.
+  # A missed readback is not a reason to block other available programs indefinitely.
+  if self.pending:
+   p=self.pending;now=time.time();entity=p['entity']
+   confirmed=(equal(state(raw,entity),p['value']) and fresh(raw,entity,now,CONTROL_MAX_AGE)
+              and raw[entity]['reported']>=p['at'])
+   if not confirmed and now-p['at']<60:return
+   if confirmed:
+    await self.event('confirmed',entity=entity,value=p['value'],command_id=p.get('id'),latency_s=round(now-p['at'],3))
+   else:
+    self._restore_retry[entity]=now+60
+    await self.event('restore_retry',entity=entity,message='Nepotvrzený zápis při obnově',command_id=p.get('id'))
+   self.pending=None
+   try:await self.persist()
+   except OSError:logging.getLogger(__name__).exception('Obnova: žurnál nedostupný, původní záloha zůstává')
+  if kind=='charge':
+   if set(snap)!=set(CHARGING+TIMES+POWERS+SOCS+[TOU,GRID]) or any(snap.get(e)!='Disabled' for e in CHARGING):raise ValueError('Neplatná záloha nabíjení')
+   if not await self.restore_batch(raw,{e:'Disabled' for e in CHARGING}):return
+   vals={e:v for e,v in snap.items() if e not in CHARGING}
+  elif kind=='sell':
+   if set(snap)!={LOW,EXPORT}:raise ValueError('Neplatná záloha prodeje')
+   if not await self.restore_batch(raw,{EXPORT:snap[EXPORT]}):return
+   vals={LOW:snap[LOW]}
+  else:raise ValueError('Neznámá záloha, nutná ruční obnova')
+  if not await self.restore_batch(raw,vals):return
+  # Keep the recovery intent in memory if final durable confirmation fails.
+  previous=copy.deepcopy(self.data)
+  self.data['snapshot']={};self.data['phase']='idle';self.data.pop('action',None)
+  try:await self.persist()
+  except OSError:
+   self.data=previous
+   self.status='KRITICKÉ: hodnoty obnoveny, nelze uložit potvrzení'
+   return
+  self.status='Obnova potvrzena';await self.event('restored')
+ async def tick(self):
+  if self.corrupt or (self.error and not self.data.get('snapshot')):return
+  if self.data['mode']!='LIVE' and not self.data.get('snapshot'):return
+  raw=self.raw();t=time.time();d=self.data
+  if d.get('snapshot') and (d['mode']!='LIVE' or d['phase']=='restore'):
+   await self.restore(raw);return
+  if not interlock(raw):d['mode']='STOP';d['phase']='restore' if d.get('snapshot') else 'idle';self.status='KRITICKÉ: ztracen výhradní zámek';await self.persist();return
+  errs=safety(raw,t,self.co.journal.options)
+  if errs:
+   self.status='; '.join(errs)
+   if d.get('snapshot'):d['mode']='STOP';d['phase']='restore';await self.persist()
+   return
+  if not valid_plan(d['plan'],t):
+   d['mode']='STOP';d['phase']='restore' if d.get('snapshot') else 'idle';self.status='Schválený plán vypršel nebo je neplatný';await self.persist();return
+  s=own_states(raw,t,self.co.journal.options,self.settings())
+  desired,why=action_for(d['plan'],s,raw,t,self.settings());self.status=why
+  if d.get('snapshot'):
+   a=d['action'];mode=a['mode'];w=policy.active(d['plan'],t)
+   # Use original snapshot for bounds during active operation; never re-arm or extend window.
+   soc=n.number(state(s,n.SOC),-1);b=charge.read(s,t)
+   if not desired or desired['key']!=a['key'] or desired['kw']+.1<a['kw'] or desired['end']+5<a['end'] or t>=a['end'] or (mode=='charge' and (soc>=a['target'] or b['bms_kw'] is None or b['bms_kw']+.1<a['kw'])) or (mode=='sell' and soc<=a['target']+1):
+    if t>=a['end'] or (mode=='charge' and soc>=a['target']) or (mode=='sell' and soc<=a['target']+1):d['done'].append(a['key'])
+    if not desired and why.startswith('Neaktuální'):d['mode']='STOP'
+    d['phase']='restore';await self.persist();return
+   if t-d.get('started',t)>240 and d['phase'] in ('prepare','enable'):
+    d['mode']='STOP';d['phase']='restore';self.status='Příprava nepotvrzena';await self.persist();return
+   if d['phase']=='prepare':
+    vals={k:v for k,v in a['values'].items() if k not in CHARGING and k!=EXPORT}
+    if await self.batch(raw,vals):d['phase']='enable';await self.persist()
+   elif d['phase']=='enable':
+    base={k:v for k,v in a['values'].items() if k not in CHARGING and k!=EXPORT}
+    if any(not equal(state(raw,k),v) for k,v in base.items()):d['mode']='STOP';d['phase']='restore';await self.persist();return
+    vals={k:v for k,v in a['values'].items() if k in CHARGING or k==EXPORT}
+    if await self.batch(raw,vals):d['phase']='run';d['flow_deadline']=t+300;await self.persist();await self.event('running',action=a)
+   elif d['phase']=='run':
+    if any(not control_ok(raw,k,v,t) or not equal(state(raw,k),v) for k,v in a['values'].items()) or (mode=='sell' and desired['kw']+.1<a['kw']):d['mode']='STOP';d['phase']='restore';self.status='Nesoulad ovládání / výkonového limitu';await self.persist();return
+    bp=measured(s,n.BP,t);grid=measured(s,POWER['grid'],t)
+    flow=bp is not None and (bp<-100 if mode=='charge' else bp>100 and grid is not None and grid<-100)
+    if flow:d['flow_deadline']=t+300
+    elif t>=d.get('flow_deadline',t):d['mode']='STOP';d['phase']='restore';self.status='Skutečný tok nepotvrzen';await self.persist()
+   return
+  if not desired or desired['key'] in d['done']:return
+  errors=baseline(raw,t)
+  if errors:self.status='; '.join(errors);return
+  if any(not control_ok(raw,k,v,t) for k,v in desired['values'].items()):self.status='Rozsah / volby Deye nepodporují plán';return
+  keys=list(desired['values']);d.update(snapshot={k:state(raw,k) for k in keys},action=desired,phase='prepare',started=t)
+  await self.persist();await self.event('snapshot',snapshot=d['snapshot'],action=desired,plan_id=d.get('plan_id'))

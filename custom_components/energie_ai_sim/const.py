@@ -1,0 +1,6 @@
+"""Release and safety policy constants."""
+VERSION = "1.1.1"
+CONTROL_MAX_AGE = 300  # seconds; confirm against actual Deye polling
+PRICE_MAX_AGE = 24 * 3600
+TOMORROW_PRICE_MAX_AGE = 36 * 3600
+RETENTION_DAYS = 90

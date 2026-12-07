@@ -1,0 +1,206 @@
+"""Opt-in adaptive planning. No device writes, never owns a sale or a timer.
+Only the existing controller executes a validated candidate.
+"""
+import copy
+import datetime as dt
+import time
+import math
+from . import energy_plan_policy as policy
+from . import energy_charge
+from . import energy_preferences as pref
+DURING='input_boolean.nt_baterie_prepocet_behem'
+AFTER='input_boolean.nt_baterie_prepocet_po'
+INTERVAL='input_number.nt_baterie_prepocet_interval'
+SOC='sensor.deye_stridac_battery'
+BP='sensor.deye_stridac_battery_power'
+NT='binary_sensor.cez_hdo_lowtariffactive_2850_601d25h2190000000001_1'
+
+def interval(s):
+ return max(5,min(60,policy.num(policy.state(s,INTERVAL),15)))*60
+
+def live_charge(s,now):
+ return (energy_charge.fresh(s,BP,now,180) and policy.num(policy.state(s,BP),0)<-100)
+
+def fresh_soc(s,now):
+ v=policy.num(policy.state(s,SOC),None)
+ return v is not None and 0<=v<=100 and energy_charge.fresh(s,SOC,now,180)
+
+def hdo_block(s,hdo):
+ """Never approve a new automatic plan with conflicting/unavailable tariff data."""
+ if hdo.get('conflict'):return 'HDO: rozpor rozvrhu a živého stavu; původní plán zachován'
+ if not hdo.get('valid'):return 'HDO: neplatný rozvrh; původní plán zachován'
+ if policy.state(s,NT) not in ('on','off'):return 'HDO: neznámý aktuální tarif; původní plán zachován'
+ if policy.state(s,NT)=='on' and (hdo.get('remaining') is None or hdo.get('remaining')<=0):return 'HDO: neznámý zbývající čas NT; původní plán zachován'
+ return ''
+
+def active_charge(db,now):
+ return policy.active(db.get('ai_cache',{}).get('plan',{}),now).get('mode')=='charge'
+
+def charge_still_needed(plan,s,now):
+ """An actually reached charge target is a real completion even before the window ends."""
+ w=policy.active(plan,now)
+ if w.get('mode')!='charge':return False
+ target=policy.num(w.get('end_soc'),None)
+ return target is None or not fresh_soc(s,now) or policy.num(policy.state(s,SOC),-1)<math.ceil(target)
+
+def observe(db,s,now,command,hdo=None):
+ """Persistent session marker; detect end only after the hardware restore phase.
+ Disabling AI/central stop clears the marker rather than scheduling a restart.
+ """
+ if policy.state(s,policy.STOP)=='on' or policy.state(s,policy.ENABLE)!='on' or command in ('central_stop','batt_stop','stop_home','sale_stop'):
+  db.pop('adaptive',None);db.pop('charge_test_replan',None);return None
+ reaction=pref.state(s,pref.DEVIATION);deviation=db.get('plan_deviation',{});test=db.get('charge_test_replan',False)
+ if not any(policy.state(s,e)=='on' for e in (DURING,AFTER)) and reaction not in (pref.REPLAN,pref.MAJOR) and not test:
+  db.pop('adaptive',None);return None
+ a=db.setdefault('adaptive',{});phase=db.get('phase','idle');owner=db.get('charge_owner')
+ if phase=='charge' and owner in ('ai','manual') and live_charge(s,now):
+  if not a.get('session'):
+   a.pop('pending_after',None);a.pop('completed_at',None)
+   a.update(session=True,owner=owner,started=now,last_attempt=now)
+  a['last_charging']=now
+ if phase=='idle':db.pop('charge_test_replan',None)
+ if phase=='idle' and a.get('session'):
+  a['session']=False
+  if a.get('last_charging') is not None:
+   a['completed_at']=now
+   if policy.state(s,AFTER)=='on':a['pending_after']=now
+ if command!='tick' or db.get('sale') or db.get('manual_pending') or db.get('pending_car_command') or not fresh_soc(s,now):return None
+ if policy.state(s,'input_boolean.fve_prodej_zapnuto')=='on':return None
+ if hdo is not None:
+  blocked=hdo_block(s,hdo)
+  if blocked:a['status']=blocked;return None
+  if a.get('status','').startswith('HDO:'):a['status']='HDO potvrzeno – původní plán zachován'
+ # A pending after-charge event is serviced once, when actual control is idle.
+ # Do not plan with an active manual reservation: retain it for the next tick.
+ if policy.state(s,'input_boolean.nt_baterie_plan_zapnuto')=='on':
+  from . import energy_timeline
+  start=energy_timeline.epoch(s,'input_datetime.nt_baterie_od')
+  end=energy_timeline.epoch(s,'input_datetime.nt_baterie_do')
+  if start is not None and end is not None and start<=now<end:return None
+ if phase=='charge' and owner=='ai' and live_charge(s,now) and test:
+  db.pop('charge_test_replan',None);return 'during'
+ # Waiting for NT, preparation or manual priority is not a finished charge.
+ if reaction in (pref.REPLAN,pref.MAJOR) and deviation.get('notified') and deviation.get('code')=='power' and deviation.get('mode')=='charge' and deviation.get('start',now)<=now<deviation.get('end',now) and now-a.get('last_deviation_attempt',0)>=900:
+  actual=deviation.get('actual_kw');planned=deviation.get('planned_kw',0)
+  significant=(actual is not None and planned-actual>=max(.5,planned*.25)) or abs(deviation.get('soc_error') or 0)>=policy.num(policy.state(s,'input_number.nt_baterie_odchylka_soc'),5)
+  if (reaction==pref.REPLAN or significant) and phase=='charge' and owner=='ai' and live_charge(s,now):
+   a['last_deviation_attempt']=now;return 'during'
+ if phase=='idle' and a.get('pending_after') is not None:
+  if policy.state(s,AFTER)!='on':a.pop('pending_after',None);return None
+  if now-a['pending_after']>3600:a.pop('pending_after',None);return None
+  if charge_still_needed(db.get('ai_cache',{}).get('plan',{}),s,now):
+   a['status']='Čekám na pokračování platného nabíjecího okna';return None
+  if now-a.get('last_after_attempt',0)<300:return None
+  a['last_after_attempt']=now;return 'after'
+ if phase=='charge' and owner=='ai' and a.get('session') and policy.state(s,DURING)=='on' and live_charge(s,now) and now-a.get('last_attempt',now)>=interval(s):
+  a['last_attempt']=now;return 'during'
+ return None
+
+def soc_replan_ready(db,pending,now):
+ """The independent SOC-reaction setting remains effective after measured charge.
+ A missed charge or an intermediate boundary cannot masquerade as its completion."""
+ if active_charge(db,now):return False
+ if pending.get('mode')=='sell':return True
+ a=db.get('adaptive',{});done=a.get('completed_at');last=a.get('last_charging');at=pending.get('at',now)
+ return (pending.get('mode')=='charge' and done is not None and last is not None
+         and 0<=now-done<=300 and abs(done-at)<=300 and abs(last-at)<=300)
+
+def past_windows(old,now):
+ """Keep the old *forecast*, not measured history, separate from executable plan."""
+ day=dt.datetime.fromtimestamp(now,policy.TZ).date()
+ cutoff=dt.datetime.combine(day-dt.timedelta(days=1),dt.time(),policy.TZ).timestamp()
+ result=[]
+ for w in old.get('elapsed_plan',[])+old.get('windows',[]):
+  if w['start']>=now or w['end']<=cutoff:continue
+  q=dict(w,start=max(w['start'],cutoff),end=min(w['end'],now))
+  if q['end']>q['start']:
+   # A truncated window did not necessarily reach its original forecast SOC.
+   if q['end']<w['end']:q.pop('end_soc',None)
+   result.append(q)
+ # The old executable suffix and the past forecast are disjoint by construction.
+ return sorted(result,key=lambda w:w['start'])
+
+def strict_carry(candidate,old,s,now):
+ """Do not turn planned past NT purchases into free stock by replanning.
+ Conservatively debit elapsed approved charge, without claiming past revenue.
+ This is a feasibility guard, not a reconstruction of actual trades.
+ """
+ if not policy.strict(s):return True
+ e=candidate.get('economics',{});prior=old.get('economics',{})
+ if not e.get('ok') or not prior.get('enabled') or prior.get('scope')!=policy.scope(s):return False
+ if prior.get('strategy') and prior['strategy']!=policy.state(s,policy.ECON):return False
+ if abs(policy.num(prior.get('buy_price'),-1)-policy.num(e.get('buy_price'),0))>1e-8:return False
+ # Retain conservative acquisition cost since the approved plan began, even if
+ # some elapsed sales may have occurred. Never count them as measured revenue.
+ past=past_windows(old,now)
+ # A forecast cost can be lower than the configured requested power when BMS
+ # is limiting. Use the actual configured ceiling for the elapsed acquisition.
+ # This may reject a feasible strict replan; it cannot inflate projected profit.
+ cap=policy.num(policy.state(s,'input_number.nt_baterie_nabijeni_kw'),12)
+ cost=sum(max(w.get('power',0),cap)*(w['end']-w['start'])/3600*prior['buy_price'] for w in past if w['mode']=='charge' and not w.get('manual') and not w.get('reserve_charge'))
+ cost+=sum(max(w.get('power',0),cap)*(w['end']-w['start'])/3600*prior['buy_price'] for w in past if w['mode']=='charge' and not w.get('manual') and w.get('reserve_charge'))
+ if cost<=1e-8:return True
+ if not e.get('cycles'):return False
+ cycles=copy.deepcopy(e['cycles']);cycles[0]['cost']+=cost;cycles[0]['net']-=cost;cycles[0]['prior_adaptive_cost']=round(cost,4)
+ cycles[0]['ok']=bool(cycles[0]['sell_kwh'] and cycles[0]['net']>=policy.minimum(s))
+ groups,ok=policy.aggregate(cycles,policy.minimum(s),policy.scope(s))
+ if not ok:return False
+ e.update(cycles=cycles,groups=groups,ok=True,net=round(sum(c['net'] for c in cycles),2),prior_adaptive_cost=round(cost,2))
+ return True
+
+def apply(cache,s,hdo,prices,model,now,db,reason,compute):
+ """Return (new cache, accepted). Never extend an approved horizon here.
+ During charge only accept a continuation; preserve an already armed timer.
+ Missing data/timeout -> keep approved plan and let normal controller run.
+ """
+ a=db.setdefault('adaptive',{});old=cache.get('plan',{})
+ if not reason or not old.get('windows') or old.get('horizon_end',0)<=now:return cache,False
+ def skip(msg):
+  a['status']=msg;return cache,False
+ blocked=hdo_block(s,hdo)
+ if blocked:return skip(blocked)
+ if reason=='after' and (a.get('pending_after') is None or not 0<=now-a['pending_after']<=3600 or policy.state(s,AFTER)!='on'):
+  return skip('Přepočet po nabíjení odmítnut: žádné potvrzené dokončení')
+ if reason=='after' and charge_still_needed(old,s,now) or reason=='soc_deviation' and policy.active(old,now).get('mode')=='charge':
+  return skip('Platné nabíjecí okno zachováno; čekám na jeho dokončení')
+ horizon=old['horizon_end']
+ # Limit to approved horizon. Appending another day is still independent.
+ limited={k:v for k,v in prices.items() if dt.datetime.fromisoformat(k).timestamp()<horizon}
+ planning=dict(s,__compute_deadline__=time.monotonic()+8)
+ if reason=='during' and db.get('timer_window'):planning['__active_timer_end__']=db['timer_window'][1]
+ try:q=compute(planning,hdo,limited,model,now)
+ except TimeoutError:return skip('Přepočet překročil časový rozpočet; původní plán zachován')
+ if not q.get('windows') or q.get('horizon_end',0)<horizon:return skip('Neúplné ceny; původní plán zachován')
+ if q['horizon_end']>horizon:return skip('Změna horizontu vyžaduje samostatné doplnění')
+ if reason=='during':
+  w=policy.active(q,now)
+  if w.get('mode')!='charge' or w.get('manual') or policy.num(w.get('end_soc'),-1)<=policy.num(policy.state(s,SOC),0):
+   return skip('Probíhající nabíjení zachováno; pokračování přepočtu po dokončení')
+  if db.get('timer_window') and abs(w['end']-db['timer_window'][1])>1:
+   return skip('Původní potvrzená časová pojistka zachována; přepočet po ukončení')
+ if not strict_carry(q,old,s,now):return skip('Přísná ekonomika: nelze potvrdit přínos včetně předchozího nákupu; plán zachován')
+ q['elapsed_plan']=past_windows(old,now)
+ q['adaptive_at']=now;q['adaptive_reason']=reason
+ a['last_success']=now;a['status']={'during':'Přepočteno během nabíjení','after':'Přepočteno po nabíjení','soc_deviation':'Přepočteno po odchylce SOC'}.get(reason,'Přepočteno')
+ if reason=='after':a.pop('pending_after',None)
+ return dict(cache,plan=q,slot=int(now//900),soc=policy.num(policy.state(s,SOC),0)),True
+
+def sale_fingerprint(p,now):
+ return tuple((max(now,w['start']),w['end'],w.get('power')) for w in p.get('windows',[]) if w['mode']=='sell' and w['end']>now)
+
+def status(db,s,now):
+ a=db.get('adaptive',{})
+ return dict(during=policy.state(s,DURING)=='on',after=policy.state(s,AFTER)=='on',interval_minutes=interval(s)/60,last_success=a.get('last_success'),status=a.get('status','Čekám na nabíjení'),next_at=a.get('last_attempt',now)+interval(s) if a.get('session') and policy.state(s,DURING)=='on' else None,pending_after=bool(a.get('pending_after')))
+
+
+def soc_observe(model,s,p,now):
+ """Measure forecast error once at a real boundary, not a fictional earlier plan."""
+ if not fresh_soc(s,now):return None
+ if policy.state(s,policy.ENABLE)!='on' or policy.state(s,policy.STOP)=='on':return None
+ ended=[w for w in p.get('windows',[]) if w.get('mode') in ('charge','sell') and not w.get('manual') and 0<=now-w['end']<=90 and w.get('end_soc') is not None]
+ if not ended:return None
+ w=max(ended,key=lambda q:q['end']);key=str(w['end'])+':'+str(w['mode'])
+ if model.get('last_soc_error_key')==key:return None
+ actual=policy.num(policy.state(s,SOC));error=actual-w['end_soc'];row=model.setdefault('soc_error',{'n':0,'mae':0.,'bias':0.});n=row['n'];weight=1/min(n+1,100)
+ row.update(n=n+1,mae=round((1-weight)*row['mae']+weight*abs(error),3),bias=round((1-weight)*row['bias']+weight*error,3),last=dict(at=now,planned=w['end_soc'],actual=actual,error=round(error,3),mode=w['mode']))
+ model['last_soc_error_key']=key;return row['last']

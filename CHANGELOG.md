@@ -1,0 +1,35 @@
+# Historie verzí – Smart Energy AI
+
+## 1.1.1 — 2026-12-07
+
+### Opraveno
+- LIVE-01: obnovování jednotlivých dostupných nabíjecích programů nezastaví nedostupný jiný program; neúplná záloha zůstává uložena, nepovolené zápisy při ztrátě vlastnictví jsou nadále blokovány.
+- LIVE-02: při zahájení i pokračování akce kontrola pokrytí aktuálního HDO; konec nabíjení omezen platností rozvrhu, intervalem NT a odpočtem. Při přechodné chybě zůstává plán uložen.
+- LIVE-03: průběžná kontrola aktuálnosti a rozsahů registrů Deye a opakovaná kontrola před zápisem. Zkrácené okno či snížený výkon vyvolá obnovu.
+- LIVE-04: oddělená kontrola stáří dnešního a zítřejšího cenového zdroje pro LIVE. Chybějící ověřená aktuální cena blokuje akci.
+- LIVE-05: záporná aktuální výkupní cena blokuje řízený prodej; původní optimalizátor zůstává nezměněný.
+- Obnova po restartu se spouští před první aktualizací monitoringu a registrací UI. Příkazy se odmítají při unload; změna konfigurace ruší starý náhled.
+- Oprava verze uloženého stavu při načtení 1.1.0, bez změny domény nebo cesty dat.
+
+### Změněno
+- Společné konstanty verze a bezpečnostních limitů; nový cache klíč panelu.
+- Diagnostika: ID schváleného plánu, běhu, jednotlivého povelu, původní a požadovaná hodnota, potvrzení a latence, změny fáze, blokace a neúplná obnova. Schválený plán ukládán také do SQLite.
+- Vzorky: paralelní SIM/LIVE identifikátory, stav a důvod, požadovaný a měřený výkon, odchylka, kvalita vstupů a aktuálnost; výpočet a učení z reálných měření zachovány.
+- Retence: 90 dní v aktivní SQLite až po ručním úspěšném exportu a kontrole datovaného archivu. Model, bilance a obnovovací stav zachovány. Archivy se samy nemažou.
+- Dokumentace, kumulativní historie, regresní testy a SHA256.
+
+### Ověření a známá omezení
+- 40/40 dostupných offline testů; dalších 36 přeskočeno bez původních diagnostických vstupů. HA Core a fyzický Deye neověřeny. První nasazení SIM, LIVE nadále experimentální.
+- Bez nezávislé fyzické pojistky prodeje; při výpadku HA může prodej pokračovat a TOU se může opakovat. Zámek je kooperativní. EV/bojler/domácnost NT pouze pozorování.
+- Bez změn optimalizátoru 2.6.3, UI rozložení a původního YAML balíčku.
+
+## 1.1.0 — 2026-12-07
+- Nativní experimentální řadič baterie LIVE, potvrzovaný náhled, STOP, uložení zálohy před zápisem, potvrzení registrů, obnova po restartu a kooperativní zámek pro 2.6.3.
+- Samostatný model, měřená finanční bilance, lokální nastavení, přenos produkčního plánovače 2.6.3.
+- Původní audit uváděl 64 offline testů s vlastními diagnostickými vstupy; nezávislá kontrola potvrdila 28 samostatných testů a odhalila LIVE-01 až LIVE-05.
+- Dokumentace a původní testovací výstup v `docs/historie_1_1_0/`.
+
+## 1.0.1 — před vydáním 1.1.0
+- Čistě pozorovací SIM integrace, porovnání s plánem 2.x, vyhodnocení toku, odchylek SOC, přechodů plánu a export SQLite/CSV/JSONL.
+- Konfigurační průvodce, volitelné senzory auta, bateriových modulů a letního režimu; žádné zápisy do měniče.
+- Historická dokumentace v `docs/historie_1_0_1/`. Datum nebylo ve vstupních podkladech jednoznačně doloženo, nevymýšlí se.

@@ -1,0 +1,34 @@
+# Dokumentace — Smart Energy AI 1.1.1
+
+## Princip
+
+Integrace používá existující HA senzory. SIM počítá návrh plánu a sleduje skutečné toky; neřídí zařízení. LIVE je opt-in experimentální řadič pouze baterie Deye. Po restartu se LIVE automaticky neobnovuje, nedokončené zápisy se rekonstruují ze žurnálu.
+
+| Modul | Odpovědnost |
+|---|---|
+| `__init__.py` | HA lifecycle, polling 30 s, REST API s ověřením správce, panel, koordinátor |
+| `config_flow.py`, `fields.py`, `translations/` | Průvodce konfigurací a povinné/volitelné vstupy |
+| `adapter.py`, `compare.py` | Normalizace kopie dat, plán a porovnání; bez ovládání |
+| `engine/` | Přenesený produkční optimalizátor, HDO, ceny, BMS, učení a finanční model |
+| `live.py` | Bezpečnostní kontroly, schválený plán, řízení a obnova; jediná cesta nativního zápisu |
+| `journal.py`, `monitoring.py` | SQLite, incidenty, porovnání, diagnostický export |
+| `const.py`, `manifest.json` | Verze, časové limity, metadata HA |
+| `frontend/panel.js`, `sensor.py`, `button.py` | Stávající panel a entity, ovládání prostřednictvím autorizovaného API |
+
+## Provozní režimy
+
+- **SIM:** žádný zápis do Deye/Zappi. Průběžné měření, vlastní učení, plán, srovnání s 2.x. Při CENTRÁLNÍM STOP původního řadiče může vlastní SIM plán stále běžet.
+- **STOP:** žádná nová akce. Je-li aktivní záloha LIVE, STOP nejprve dokončí bezpečnou obnovu dostupných registrů. Nejde o fyzický odpojovač.
+- **LIVE:** explicitní potvrzení správce a platný náhled (5 min). Nativní zápisy pouze při potvrzeném zámku, bezpečném stavu původního řadiče, odpojeném autu a kompletním známém profilu Deye. Při restartu nebo ztrátě zámku STOP; při ztrátě zámku žádný zápis ani obnova, dokud není vlastnictví potvrzeno.
+
+Stavový automat: idle → prepare → enable → run → restore → idle. Před prvním zápisem se uloží původní hodnoty. Potvrzení služby nestačí: čeká se na následnou hodnotu registru s časem hlášení. Jeden nový povel na cyklus (5 s), timeout readback 60 s; příprava max. 240 s. Poté kontrola reálného toku; bez potvrzeného toku 300 s ukončení. Obnova nabíjení nejprve zakáže dostupné programy, poté vrací čas, výkon, SOC, TOU a GRID. Prodej nejprve obnoví exportní limit, poté Low SOC. Neúplná obnova zachovává zálohu a signalizuje chybu; další dostupné programy se zkusí i při nedostupnosti jednoho. Po ztrátě zámku žádné nové zápisy. Nelze zaručit zastavení fyzického zařízení při výpadku HA nebo komunikace.
+
+## Bezpečnost a plán
+
+Řadič nikdy nezvyšuje BMS limit. HDO musí pokrýt aktuální čas a souhlasit s živým tarifem; pro nabíjení se konec omezí podle plánu, odpočtu, rozvrhu a jeho platnosti. Aktuální výkupní cena nesmí být záporná pro řízený prodej. Před každým příkazem se znovu zkontroluje vlastnictví, vstupy, rozsahy a schválené okno. Limity stáří: registry, SOC, BMS, výkony a živé HDO obvykle 300 s, Zappi 180 s; dnešní cenový zdroj <24 h a zítřejší <36 h. Tato nastavení nejsou zatím potvrzena skutečným pollingem a nepřepisují fyzické limity měniče. Kooperativní zámek nezabraňuje cizím automatizacím v přímém zápisu.
+
+Optimalizační algoritmus není měněn. LIVE plán se automaticky nepřepisuje, SIM návrh se počítá periodicky (výchozí 5 min, při změně klíčových vstupů i dříve). Čtení a vzorkování 30 s; události vybraných vstupů mohou vyvolat dřívější aktualizaci. Vlastní učení pracuje s reálnými hodnotami, ne virtuální baterií. Při prvním běhu může převzít jednorázovou kopii modelu 2.x; dále zapisuje jen do své složky. Finanční výsledky jsou odhady jen za pokryté vzorky.
+
+## Údržba a release
+
+Při změně verze aktualizovat konstantu, manifest, frontend a očekávání testů. Přidat změny do CHANGELOG, zachovat předchozí kapitoly, dokumentaci, ověřit offline testy, syntax a SHA256. Nezaměňovat offline mock s reálným testem HA. Nemazat nastavení, model, historii nebo obnovovací žurnál. Bez změny domény `energie_ai_sim`. Dlouhodobě refaktorovat pouze izolované moduly s regresními testy; žádný plošný přepis produkčního plánovače.
