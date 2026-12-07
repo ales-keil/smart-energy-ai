@@ -1,11 +1,18 @@
 # Historie verzí – Smart Energy AI
 
+## 1.2.8 — 2026-12-07 (blok 09/11, vývojová verze)
+
+- Automatický adaptivní přepočet při změně budoucích cen, HDO, SOC, spotřeby, FVE a BMS; kontrola 30 s, odstup pokusů dle existujícího intervalu, samostatný přepínač.
+- Ruční přepočet schváleného LIVE v panelu a nativním tlačítkem; uložený požadavek čeká na dokončení aktivní transakce, opakované pokusy 5 min, expirace 1 h. Zachování horizontu a aktivní pojistky. Po výpočtu opakovaná kontrola měření, bezpečnosti a atomická persistence plánu. Žádné samovolné spuštění LIVE.
+- Učení z fyzických reportů, ochrana před duplikovanými/budoucími vzorky kapacity a chybnými jednotkami. Bilance pouze potvrzeného LIVE toku, dnešní průběžné výsledky, známé a neznámé náklady odděleny, pokrytí a mezery po obdobích. Telefonní oznámení po potvrzeném ukončení ručního prodeje.
+- Nové regrese; CI bloku 09 čeká. Reálné HA, HW, telefonní notifikace a Marketplace nejsou ověřeny.
+
 ## 1.2.7 — 2026-12-07 (blok 08/11, vývojová verze)
 
 - Obousměrný přechod auto ↔ baterie přes bezpečnou obnovu a novou transakci; potvrzení všech šesti výkonových registrů před Grid, měřený DC limit nejvýše 3 kW a nižší schválený/BMS limit, 30 s souvislého potvrzení a nový report před FAST. Při souběhu se nejprve vypíná Grid; pak se čeká na potvrzený STOP. Bez garance okamžitého hardwarového/AC limitu.
 - Domácnost NT: nejbližší potvrzený konec okna minus 5 min. Převzetí původního snapshotu Low SOC mezi domácností a autem bez mezilehlého obnovení při pokračující ochraně, s atomickým uložením. Výhradní prodej má přednost.
 - Ruční prodej: aktuální čtvrthodina pro cenovou podmínku, ukončovací západka a reset při změně povolení, zachování bezpečného exportního rozsahu; ruční nabíjení vyžaduje ověřený BMS max limit a SOC.
-- Regrese obou směrů souběhu, hranice 3000 W, mezera v pozorování, předání domácnosti a ukončení prodeje. CI bloku 08 čeká, reálné HA a HW stále neověřeny.
+- Regrese obou směrů souběhu, hranice 3000 W, mezera v pozorování, předání domácnosti a ukončení prodeje. Opakované CI bloku 08 47934784476 úspěšné, reálné HA a HW stále neověřeny.
 
 ## 1.2.6 — 2026-12-07 (blok 07/11, vývojová verze)
 

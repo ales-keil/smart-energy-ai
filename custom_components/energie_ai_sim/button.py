@@ -5,7 +5,7 @@ from .sensor import device
 from . import DOMAIN
 
 async def async_setup_entry(hass,entry,async_add_entities):
-    async_add_entities([Local(entry.runtime_data,export) for export in (False,True)]+[SelfCheck(entry.runtime_data)]+[ModeStop(entry.runtime_data,key) for key in ('stop_all_modes','stop_car_modes','stop_house_modes','stop_battery_modes','unblock')])
+    async_add_entities([Local(entry.runtime_data,export) for export in (False,True)]+[SelfCheck(entry.runtime_data),LiveRecalculate(entry.runtime_data)]+[ModeStop(entry.runtime_data,key) for key in ('stop_all_modes','stop_car_modes','stop_house_modes','stop_battery_modes','unblock')])
 
 class Local(CoordinatorEntity,ButtonEntity):
     _attr_has_entity_name=True
@@ -50,3 +50,18 @@ class SelfCheck(CoordinatorEntity,ButtonEntity):
     async def async_press(self):
         try:await self.coordinator.full_check('button')
         except Exception as exc:raise HomeAssistantError('Self-check selhal: '+str(exc)) from exc
+
+
+class LiveRecalculate(CoordinatorEntity,ButtonEntity):
+    _attr_has_entity_name=True
+    _attr_device_info=device()
+    _attr_unique_id=DOMAIN+'_live_recalculate'
+    _attr_name='Přepočítat LIVE plán'
+    _attr_icon='mdi:calculator-variant'
+    @property
+    def available(self):
+        live=self.coordinator.live
+        return not live.closing and live.data['mode']=='LIVE' and live.native_profile() and live.mode_config()['enabled']['battery_ai'] and not live.error and not live.health_errors()
+    async def async_press(self):
+        try:await self.coordinator.live.command({'command':'live_recalculate'})
+        except (ValueError,OSError) as exc:raise HomeAssistantError(str(exc)) from exc

@@ -64,10 +64,15 @@ def sale_floor(s):
 def capacity_sample(model,s,now):
  """DC energy / SOC change over >=10 percentage points, single direction, fresh endpoints."""
  soc=val(s,P+'battery');power=val(s,P+'battery_power');old=model.get('capacity_sample')
- valid=soc is not None and power is not None and 0<soc<99 and all(fresh(s,P+k,now) for k in ('battery','battery_power'))
+ valid=soc is not None and power is not None and 0<soc<99 and abs(power)<=100000 and all(fresh(s,P+k,now) for k in ('battery','battery_power'))
+ valid=valid and s.get(P+'battery',{}).get('attributes',{}).get('unit_of_measurement')=='%' and s.get(P+'battery_power',{}).get('attributes',{}).get('unit_of_measurement')=='W'
  if not valid:model.pop('capacity_segment',None);model.pop('capacity_sample',None);return
+ report=num(s[P+'battery_power'].get('reported'));soc_report=num(s[P+'battery'].get('reported'))
+ if report is None or soc_report is None or abs(report-soc_report)>30:return
+ if old and (report<=old.get('reported',old['time']) or now<=old['time']):return
  direction=1 if power>200 else -1 if power<-200 else 0
- model['capacity_sample']=dict(time=now,soc=soc,power=power,direction=direction)
+ now=report
+ model['capacity_sample']=dict(time=now,reported=report,soc=soc,power=power,direction=direction)
  seg=model.get('capacity_segment')
  if not old or direction==0 or old['direction']!=direction or not 0<now-old['time']<=90:
   model['capacity_segment']=dict(soc=soc,energy=0,direction=direction);return
