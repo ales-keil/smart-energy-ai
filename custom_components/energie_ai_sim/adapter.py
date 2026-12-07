@@ -3,6 +3,7 @@ import datetime as dt
 from .compare import *
 from .fields import MAPPED,PARAMS
 from .profile import KEYS
+from .setup_sources import manual_schedule
 
 def mapping(opts):
     selected=opts.get('entities',{})
@@ -12,9 +13,9 @@ def mapping(opts):
             if k in MAPPED.values() or k.startswith(('update.','time.')):continue
             if not opts.get('wallbox') and ('zappi' in k or 'auto_rizeni' in k or 'nabijeni_auta' in k):continue
             if not opts.get('modules') and ('_battery_' in k and any('_'+str(i)+'_' in k for i in range(1,11))):continue
-            if k in (n.HDO_START,n.HDO_END) and selected.get('schedule')!=n.HDO_SCHEDULE:continue
+            if k in (n.HDO_START,n.HDO_END) and (opts.get('hdo_source')=='manual' or selected.get('schedule')!=n.HDO_SCHEDULE):continue
             result[k]=k
-    result.update({MAPPED[k]:v for k,v in selected.items() if k in MAPPED})
+    result.update({MAPPED[k]:v for k,v in selected.items() if k in MAPPED and not (opts.get('hdo_source')=='manual' and k in ('schedule','duration','expiry'))})
     return result
 
 def prepare(s,t,o):
@@ -56,11 +57,16 @@ def prepare(s,t,o):
             v=n.number(x[1] if isinstance(x,list) and len(x)>1 else x)
             if v is not None:a[key]=[0,v*scale] if k!=PRICE else v*scale
         if scale==1000 and n.number(state(s,k)) is not None:s[k]['state']=str(float(state(s,k))*scale)
+    if o.get('hdo_source')=='manual':
+        schedule=manual_schedule(o.get('hdo_workdays',''),o.get('hdo_weekend',''),t,o.get('hdo_timezone','Europe/Prague'))
+        inject(n.HDO_SCHEDULE,'manual')
+        attrs(n.HDO_SCHEDULE).update(schedule=schedule,source='manual')
+        notes.append('HDO: ruční rozvrh, nikoli fyzické potvrzení tarifu.')
     raw=s.get(n.HDO_SCHEDULE,{}).get('attributes',{}).get('schedule') or []
     intervals=[(n.timestamp(x.get('start')),n.timestamp(x.get('end')),x.get('tariff')) for x in raw if isinstance(x,dict)] if isinstance(raw,list) else []
     live=next(((end,tariff) for start,end,tariff in intervals if start and end and start<=t<end),None)
     selected=o.get('entities',{})
-    if 'expiry' not in selected and intervals:
+    if ('expiry' not in selected or o.get('hdo_source')=='manual') and intervals:
         end=max((b or 0) for _,b,_ in intervals)
         inject(n.HDO_VALID,dt.datetime.fromtimestamp(end,n.TZ).isoformat())
         notes.append('Platnost HDO odvozena z rozvrhu.')
@@ -69,7 +75,7 @@ def prepare(s,t,o):
         if 'nt' not in selected:
             inject(n.NT,'on' if tariff=='NT' else 'off')
             notes.append('Aktuální tarif odvozen z rozvrhu.')
-        if 'duration' not in selected:inject(n.DUR,max(0,end-t) if tariff=='NT' else 0,'s')
+        if 'duration' not in selected or o.get('hdo_source')=='manual':inject(n.DUR,max(0,end-t) if tariff=='NT' else 0,'s')
     for key,e in MAPPED.items():
         if (key.startswith('cell') or key in ('temp','water')) and e in s and attrs(e).get('unit_of_measurement') not in ('°C','C'):
             if key!='water' and attrs(e).get('unit_of_measurement') is None and o.get('entities',{}).get(key)==e:

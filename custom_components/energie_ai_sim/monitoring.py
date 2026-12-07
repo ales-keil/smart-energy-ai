@@ -27,7 +27,7 @@ def removed(before,after,t):
 
 def validity(s,t,h,prices):
     issues=[]
-    if not -2<=age(s,n.NT,t)<=300:issues.append('Živý tarif nebyl potvrzen déle než 5 minut nebo chybí čas hlášení')
+    if not -2<=age(s,n.NT,t)<=180:issues.append('Živý tarif nebyl potvrzen déle než 3 minuty nebo chybí čas hlášení')
     raw=s.get(n.HDO_SCHEDULE,{}).get('attributes',{}).get('schedule')
     periods=[]
     for x in raw if isinstance(raw,list) else []:

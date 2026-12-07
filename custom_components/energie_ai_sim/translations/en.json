@@ -211,10 +211,29 @@
           "min_cena": "Cenová podmínka pro plán prodeje.",
           "spotreba_kw": "Průměrný příkon domácnosti."
         }
+      },
+      "sources": {
+        "title": "Tariff source",
+        "description": "SOC: {soc}; HDO: {hdo}; spot prices: {price}. Install a compatible source (CEZ HDO or Czech Energy Spot Prices) or set HDO manually. Missing prices suspend planning, not observation.",
+        "data": {
+          "hdo_source": "Source"
+        }
+      },
+      "manual_hdo": {
+        "title": "Weekly NT schedule",
+        "description": "Comma-separated HH:MM-HH:MM intervals; empty = no NT. End 24:00 allowed. Example 00:00-06:00,13:00-15:00.",
+        "data": {
+          "hdo_workdays": "Workdays",
+          "hdo_weekend": "Weekend"
+        }
       }
     },
     "abort": {
       "already_configured": "Simulace je již nastavena. Použij Konfigurovat."
+    },
+    "error": {
+      "invalid_schedule": "Invalid or overlapping intervals",
+      "incompatible_entity": "Incompatible sensor or unit"
     }
   },
   "options": {
@@ -428,10 +447,29 @@
           "min_cena": "Cenová podmínka pro plán prodeje.",
           "spotreba_kw": "Průměrný příkon domácnosti."
         }
+      },
+      "sources": {
+        "title": "Tariff source",
+        "description": "SOC: {soc}; HDO: {hdo}; spot prices: {price}. Install a compatible source (CEZ HDO or Czech Energy Spot Prices) or set HDO manually. Missing prices suspend planning, not observation.",
+        "data": {
+          "hdo_source": "Source"
+        }
+      },
+      "manual_hdo": {
+        "title": "Weekly NT schedule",
+        "description": "Comma-separated HH:MM-HH:MM intervals; empty = no NT. End 24:00 allowed. Example 00:00-06:00,13:00-15:00.",
+        "data": {
+          "hdo_workdays": "Workdays",
+          "hdo_weekend": "Weekend"
+        }
       }
     },
     "abort": {
       "live_active": "Stop LIVE and complete device restoration first."
+    },
+    "error": {
+      "invalid_schedule": "Invalid or overlapping intervals",
+      "incompatible_entity": "Incompatible sensor or unit"
     }
   }
 }

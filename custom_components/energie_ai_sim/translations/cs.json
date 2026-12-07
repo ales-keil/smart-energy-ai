@@ -211,10 +211,29 @@
           "min_cena": "Cenová podmínka pro plán prodeje.",
           "spotreba_kw": "Průměrný příkon domácnosti."
         }
+      },
+      "sources": {
+        "title": "Zdroj nízkého tarifu (HDO)",
+        "description": "SOC: {soc} · HDO: {hdo} · Spotové ceny: {price}. Pokud zdroj chybí, nainstaluj ČEZ HDO nebo jiný kompatibilní rozvrh, případně zadej časy ručně. Pro ceny použij Spotové ceny energií v Česku nebo jiný kompatibilní zdroj. Bez ceny zůstává měření, plánování obchodu se pozastaví. Ruční HDO není potvrzený LIVE profil.",
+        "data": {
+          "hdo_source": "Zdroj HDO"
+        }
+      },
+      "manual_hdo": {
+        "title": "Týdenní rozvrh NT",
+        "description": "Intervaly HH:MM-HH:MM oddělené čárkou; prázdné = bez NT. Konec 24:00 povolen. Příklad 00:00-06:00,13:00-15:00. Zadej skutečný rozvrh od distributora.",
+        "data": {
+          "hdo_workdays": "Pracovní dny",
+          "hdo_weekend": "Víkend"
+        }
       }
     },
     "abort": {
       "already_configured": "Simulace je již nastavena. Použij Konfigurovat."
+    },
+    "error": {
+      "invalid_schedule": "Neplatné nebo překrývající se intervaly",
+      "incompatible_entity": "Nekompatibilní entita nebo jednotka"
     }
   },
   "options": {
@@ -428,10 +447,29 @@
           "min_cena": "Cenová podmínka pro plán prodeje.",
           "spotreba_kw": "Průměrný příkon domácnosti."
         }
+      },
+      "sources": {
+        "title": "Zdroj nízkého tarifu (HDO)",
+        "description": "SOC: {soc} · HDO: {hdo} · Spotové ceny: {price}. Pokud zdroj chybí, nainstaluj ČEZ HDO nebo jiný kompatibilní rozvrh, případně zadej časy ručně. Pro ceny použij Spotové ceny energií v Česku nebo jiný kompatibilní zdroj. Bez ceny zůstává měření, plánování obchodu se pozastaví. Ruční HDO není potvrzený LIVE profil.",
+        "data": {
+          "hdo_source": "Zdroj HDO"
+        }
+      },
+      "manual_hdo": {
+        "title": "Týdenní rozvrh NT",
+        "description": "Intervaly HH:MM-HH:MM oddělené čárkou; prázdné = bez NT. Konec 24:00 povolen. Příklad 00:00-06:00,13:00-15:00. Zadej skutečný rozvrh od distributora.",
+        "data": {
+          "hdo_workdays": "Pracovní dny",
+          "hdo_weekend": "Víkend"
+        }
       }
     },
     "abort": {
       "live_active": "Nejdříve STOP a dokončená obnova zařízení."
+    },
+    "error": {
+      "invalid_schedule": "Neplatné nebo překrývající se intervaly",
+      "incompatible_entity": "Nekompatibilní entita nebo jednotka"
     }
   }
 }

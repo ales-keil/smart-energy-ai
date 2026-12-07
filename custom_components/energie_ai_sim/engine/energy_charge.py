@@ -31,6 +31,12 @@ def read(s,now):
  bp=number(state(s,P+'battery_power'));actual=max(0,-bp/1000) if bp is not None and fresh(s,P+'battery_power',now) else None
  return dict(bms_current_a=i,bms_max_a=m,voltage_v=v,temperature_c=temp,soc=number(state(s,P+'battery')),bms_kw=limit,measured_kw=actual,fresh=valid)
 def bucket(soc,temp):return f'{int(max(0,min(99,soc))//10)*10}:{int(temp//5)*5 if temp is not None else "unknown"}'
+def quiet_inputs(s,now):
+ # Unknown/stale power is not evidence that the car or PV is inactive.
+ for e in ('sensor.myenergi_wallbox1_power_charging',P+'pv_power'):
+  value=number(state(s,e))
+  if value is None or not 0<=value<=100 or not fresh(s,e,now,180):return False
+ return True
 def observe(model,s,now,charging=False):
  r=read(s,now);hist=model.setdefault('charge_characteristic',{})
  if r['fresh'] and r['soc'] is not None and 95<=r['soc']<=100 and number(s[P+'battery'].get('reported'),0)>model.get('last_soc95',0):model['last_soc95']=number(s[P+'battery'].get('reported'),0)
@@ -40,8 +46,7 @@ def observe(model,s,now,charging=False):
  if now-model.get('charge_sample_at',0)<60:return
  reported=number(s.get(P+'battery_power',{}).get('reported'))
  if reported is None or reported<=model.get('charge_sample_reported',0):return
- if number(state(s,'sensor.myenergi_wallbox1_power_charging'),0)>100 or state(s,'binary_sensor.energie_auto_rezerva')=='on':return
- if number(state(s,P+'pv_power'),0)>100:return
+ if not quiet_inputs(s,now) or state(s,'binary_sensor.energie_auto_rezerva')=='on':return
  if any(state(s,f'select.deye_stridac_program_{i}_charging') in ('Grid','Both') and number(state(s,f'number.deye_stridac_program_{i}_power'),0)<cfg(s,'nabijeni_kw',3)*1000-100 for i in range(1,7)):return
  key=bucket(r['soc'],r['temperature_c']);old=hist.get(key,{});n=old.get('n',0);x=r['measured_kw'];hist[key]=dict(n=min(10000,n+1),kw=round(.8*old.get('kw',x)+.2*x,3),bms_kw=r['bms_kw'],at=now);model['charge_sample_at']=now;model['charge_sample_reported']=reported
  # retain last observed reliable limit for a temporary missing report
@@ -87,7 +92,7 @@ def test_observe(model,s,now,charging):
  if pref.state(s,pref.TEST)!='on' or pref.state(s,pref.CHARGE)!=pref.MAX_SALE or not charging or state(s,'input_boolean.energie_centralni_stop')=='on' or state(s,'binary_sensor.cez_hdo_lowtariffactive_2850_601d25h2190000000001_1')!='on':
   model.pop('charge_test_session',None);return False
  r=read(s,now)
- if not r['fresh'] or not fresh(s,'sensor.myenergi_wallbox1_power_charging',now,180) or not fresh(s,P+'pv_power',now,180) or r['bms_kw'] is None or r['measured_kw'] is None or r['measured_kw']<.1 or number(state(s,'sensor.myenergi_wallbox1_power_charging'),0)>100 or number(state(s,P+'pv_power'),0)>100:
+ if not r['fresh'] or not quiet_inputs(s,now) or r['bms_kw'] is None or r['measured_kw'] is None or r['measured_kw']<.1:
   model.pop('charge_test_session',None);return False
  if state(s,'binary_sensor.energie_auto_rezerva')=='on' or any(state(s,f'select.deye_stridac_program_{i}_charging') in ('Grid','Both') and number(state(s,f'number.deye_stridac_program_{i}_power'),0)<cfg(s,'nabijeni_kw',3)*1000-100 for i in range(1,7)):
   model.pop('charge_test_session',None);return False

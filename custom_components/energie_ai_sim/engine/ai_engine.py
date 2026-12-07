@@ -15,7 +15,7 @@ def val(s,e,d=None):return num(s.get(e,{}).get('state'),d)
 def cfg(s,k,d):return val(s,'input_number.nt_baterie_'+k,d)
 def fresh(s,e,now,age=180):return e in s and 0<=now-num(s[e].get('reported'),0)<=age
 def learn_sample(model,hour,value,weight=1):
- if value is None or value<0:return
+ if value is None or not math.isfinite(value) or value<0:return
  key=str(hour);r=model.setdefault('load',{}).setdefault(key,dict(mean=value,var=0,n=0))
  a=min(.15,max(.01,weight/100));delta=value-r['mean'];r['mean']+=a*delta;r['var']=(1-a)*(r['var']+a*delta*delta);r['n']+=1
 
@@ -44,16 +44,18 @@ def history(root,model,now):
 
 def learning(model,s,now):
  if now-model.get('live_at',0)<1800:return
- model['live_at']=now
- load=val(s,P+'load_ups_power')
- if fresh(s,P+'load_ups_power',now) and load is not None:learn_sample(model,dt.datetime.fromtimestamp(now,TZ).hour,max(0,load-val(s,'sensor.myenergi_wallbox1_power_charging',0))/1000)
+ load=val(s,P+'load_ups_power');car_e='sensor.myenergi_wallbox1_power_charging';car=val(s,car_e)
+ car_valid=fresh(s,car_e,now) and car is not None and 0<=car<=100000
+ measured=False
+ if fresh(s,P+'load_ups_power',now) and load is not None and 0<=load<=100000 and car_valid:
+  learn_sample(model,dt.datetime.fromtimestamp(now,TZ).hour,max(0,load-car)/1000);measured=True
  bp=val(s,P+'battery_power');grid=val(s,P+'external_power');pv=val(s,P+'pv_power')
- if all(fresh(s,P+k,now) for k in ['battery_power','external_power','pv_power']) and bp is not None and pv is not None and pv<=50:
-  if bp < -500 and val(s,'sensor.myenergi_wallbox1_power_charging',0)<=100 and s.get('binary_sensor.energie_auto_rezerva',{}).get('state')!='on' and s.get('input_boolean.nabijeni_auta_nizky_tarif',{}).get('state')!='on':
-   old=model.get('observed_charge_kw',-bp/1000);model['observed_charge_kw']=.9*old+.1*(-bp/1000)
-  if bp > 500 and grid is not None and grid < -500:
-   old=model.get('observed_sell_kw',-grid/1000);model['observed_sell_kw']=.9*old+.1*(-grid/1000)
- model['updated']=now
+ if all(fresh(s,P+k,now) for k in ['battery_power','external_power','pv_power']) and bp is not None and grid is not None and abs(bp)<=100000 and abs(grid)<=100000 and pv is not None and 0<=pv<=50:
+  if bp < -500 and car_valid and car<=100 and s.get('binary_sensor.energie_auto_rezerva',{}).get('state')!='on' and s.get('input_boolean.nabijeni_auta_nizky_tarif',{}).get('state')!='on':
+   old=model.get('observed_charge_kw',-bp/1000);model['observed_charge_kw']=.9*old+.1*(-bp/1000);measured=True
+  if bp > 500 and grid < -500:
+   old=model.get('observed_sell_kw',-grid/1000);model['observed_sell_kw']=.9*old+.1*(-grid/1000);measured=True
+ if measured:model['live_at']=now;model['updated']=now
 
 def sale_floor(s):
  return max(20,cfg(s,'min_soc',30),20+cfg(s,'dum_rezerva_soc',10) if s.get('input_boolean.nt_baterie_rezerva_dum',{}).get('state')=='on' else 20)

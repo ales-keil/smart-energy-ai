@@ -1,0 +1,84 @@
+"""Pure source validation and civil-time NT schedule (no device I/O)."""
+from datetime import datetime, timedelta, time, timezone
+from zoneinfo import ZoneInfo
+import re, math
+
+TIME = re.compile(r'^(?:[01]\d|2[0-3]):[0-5]\d$')
+PRICE_UNITS={'Kč/MWh','CZK/MWh','Kč/kWh','CZK/kWh'}
+
+def parse_intervals(text):
+    if not isinstance(text,str): raise ValueError('Použij HH:MM-HH:MM')
+    result=[]
+    for item in text.split(','):
+        item=item.strip()
+        if not item: continue
+        parts=[p.strip() for p in item.replace('–','-').split('-')]
+        if len(parts)!=2 or not all(TIME.fullmatch(p) or (i==1 and p=='24:00') for i,p in enumerate(parts)) or parts[0]==parts[1]:
+            raise ValueError('Neplatný interval: '+item)
+        a,b=[int(x[:2])*60+int(x[3:]) for x in parts]
+        if a==b: raise ValueError('Prázdný interval')
+        result.append((a,b))
+    if len(result)>24: raise ValueError('Nejvýše 24 intervalů za den')
+    return result
+
+def weekly_schedule(workdays,weekend):
+    groups=[parse_intervals(workdays),parse_intervals(weekend)]
+    week=[groups[0] if d<5 else groups[1] for d in range(7)]
+    spans=[]
+    for d,items in enumerate(week):
+        for a,b in items:
+            x=d*1440+a;y=d*1440+b+(1440 if b<a else 0)
+            spans.append((x,y))
+    # Include previous/next week to catch Sunday-to-Monday collisions.
+    expanded=sorted((a+shift,b+shift) for a,b in spans for shift in (-10080,0,10080))
+    if any(b[0]<a[1] for a,b in zip(expanded,expanded[1:])): raise ValueError('Intervaly NT se překrývají')
+    return week
+
+def manual_schedule(workdays,weekend,now,zone='Europe/Prague'):
+    """Map real instants to local wall-clock minute; DST repeats both folds, skips absent minutes."""
+    week=weekly_schedule(workdays,weekend);tz=ZoneInfo(zone)
+    day=datetime.fromtimestamp(now,tz).date()
+    begin=datetime.combine(day,time(),tz).timestamp();end=datetime.combine(day+timedelta(days=7),time(),tz).timestamp()
+    spans=[]
+    for d,items in enumerate(week):
+        for a,b in items:
+            spans.append((d*1440+a,d*1440+b+(1440 if b<a else 0)))
+    spans += [(a-10080,b-10080) for a,b in spans]
+    result=[];prev=None;start=begin
+    for instant in range(int(begin),int(end),60):
+        local=datetime.fromtimestamp(instant,tz); minute=local.weekday()*1440+local.hour*60+local.minute
+        tariff='NT' if any(a<=minute<b for a,b in spans) else 'VT'
+        if prev is not None and tariff!=prev:
+            result.append((start,instant,prev));start=instant
+        prev=tariff
+    result.append((start,end,prev))
+    return [{'start':datetime.fromtimestamp(a,tz).isoformat(),'end':datetime.fromtimestamp(b,tz).isoformat(),'tariff':v} for a,b,v in result]
+
+def compatible(key,entity_id,attrs,state=None):
+    """Filter by semantic role, unit and domain; never suggest measured current as a limit."""
+    domain=entity_id.partition('.')[0];unit=attrs.get('unit_of_measurement');dc=attrs.get('device_class');name=(entity_id+' '+str(attrs.get('friendly_name',''))).lower()
+    if key in ('nt','stop'):return domain in ('binary_sensor','input_boolean')
+    if key in ('price','tomorrow'):
+        if domain!='sensor' or unit not in PRICE_UNITS and not (key=='tomorrow' and unit is None):return False
+        for k,v in attrs.items():
+            try:
+                ts=datetime.fromisoformat(k);p=v[1] if isinstance(v,(list,tuple)) and len(v)>1 else v
+                if ts.tzinfo and ts.timestamp()%900==0 and math.isfinite(float(p)):return True
+            except (TypeError,ValueError,IndexError):pass
+        return False
+    if key=='schedule':return domain=='sensor' and isinstance(attrs.get('schedule'),list) and bool(attrs['schedule']) and all(isinstance(x,dict) and {'start','end','tariff'}<=x.keys() for x in attrs['schedule'])
+    if key=='expiry':return domain in ('sensor','input_datetime') and (dc=='timestamp' or any(x in name for x in ('valid_until','platnost','expiry','expiration')) or domain=='input_datetime')
+    if key=='duration':return domain=='sensor' and (dc=='duration' or unit in ('s','min','h') or 'duration' in name)
+    if key in ('amps','maxamps'):
+        return domain in ('sensor','number','input_number') and unit=='A' and any(x in name for x in ('limit','max','allowed','povolen','bms_charging','bms charging')) and 'discharg' not in name
+    if key=='volts':return domain=='sensor' and unit=='V' and any(x in name for x in ('battery','bms','bateri'))
+    if key in ('soc','carsoc','cartarget'):return domain in (('sensor','number','input_number') if key=='cartarget' else ('sensor',)) and unit=='%' and (key=='cartarget' or dc=='battery' or any(x in name for x in ('soc','state_of_charge','battery','nabit')))
+    if key in ('battery','grid','pv','house','car','heater'):
+        hints={'battery':('battery','bateri'),'grid':('grid','external','síť','sit','meter'),'pv':('pv','solar','fve'),'house':('load','ups','house','home','dům','dum','consum'),'car':('wallbox','zappi','charg','evse','auto'),'heater':('heater','boiler','bojler','water')}
+        return domain=='sensor' and unit in ('W','kW') and any(x in name for x in hints[key])
+    if key.startswith('cell') or key in ('temp','water'):return domain=='sensor' and unit in ('°C','C')
+    return domain=='sensor'
+
+def candidates(key,states,preferred=None):
+    found=[s.entity_id for s in states if compatible(key,s.entity_id,s.attributes,s.state)]
+    return sorted(found,key=lambda e:(e!=preferred,e))

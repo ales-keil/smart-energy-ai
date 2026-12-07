@@ -4,6 +4,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers.selector import EntitySelector,EntitySelectorConfig,NumberSelector,NumberSelectorConfig,NumberSelectorMode
 from .fields import FIELDS,PARAMS
+from .setup_sources import candidates,compatible,weekly_schedule
 
 FLAGS={'alerts':True,'paired':True,'read_model':True,'paused':False,'wallbox':False,'vehicle':False,'modules':False,'summer':False}
 class Wizard:
@@ -20,16 +21,35 @@ class Wizard:
             form[vol.Required('minutes',default=old.get('minutes',5))]=NumberSelector(NumberSelectorConfig(min=1,max=15,step=1,mode=NumberSelectorMode.BOX))
             return self.async_show_form(step_id=step,data_schema=vol.Schema(form))
         self.values.update(data)
+        return await self.async_step_sources()
+
+    async def async_step_sources(self,user_input=None):
+        if user_input is None:
+            states=self.hass.states.async_all()
+            found=lambda k:'Nalezeno ('+str(len(candidates(k,states)))+')' if candidates(k,states) else 'Nenalezeno'
+            return self.async_show_form(step_id='sources',description_placeholders={'soc':found('soc'),'hdo':found('schedule'),'price':found('price')},data_schema=vol.Schema({vol.Required('hdo_source',default=self.saved.get('hdo_source','entity' if candidates('schedule',states) else 'manual')):vol.In(['entity','manual'])}))
+        self.values.update(user_input)
+        data=self.values
         self.pages=['core','bms','meters','tariffs','legacy' if data['paired'] else 'limits']
+        if data['hdo_source']=='manual':self.pages.insert(0,'manual_hdo')
         self.pages.extend(k for k in ('modules','wallbox','vehicle','summer') if data[k])
         return await self.page(self.pages[0],None)
 
     async def page(self,step,data):
         errors={}
+        fields=[f for f in FIELDS.get(step,[]) if not (self.values.get('hdo_source')=='manual' and f[0] in ('schedule','expiry','duration'))]
         if data is not None:
+            if step=='manual_hdo':
+                try:weekly_schedule(data.get('hdo_workdays',''),data.get('hdo_weekend',''))
+                except ValueError:errors['base']='invalid_schedule'
+                data=dict(data,hdo_timezone=self.hass.config.time_zone)
+            for k,_,_,_ in fields:
+                if data.get(k):
+                    st=self.hass.states.get(data[k])
+                    if st is None or not compatible(k,st.entity_id,st.attributes,st.state):errors[k]='incompatible_entity' 
             # Missing optional meters disable only the corresponding estimate.
             if not errors:
-                for key,e,_,_ in FIELDS.get(step,[]):
+                for key,e,_,_ in fields:
                     if data.get(key):self.selected[key]=data[key]
                 self.values.update({k:v for k,v in data.items() if k not in self.selected})
                 i=self.pages.index(step)+1
@@ -49,16 +69,25 @@ class Wizard:
                 return self.async_create_entry(title='Smart Energy AI',data={},options=self.values)
         form={}
         old=self.saved.get('entities',{})
-        for k,e,_,_ in FIELDS.get(step,[]):
-            required=step=='core' or k=='stop'
+        for k,e,_,_ in fields:
+            required=k in ('soc','schedule','stop')
             chosen=(data or {}).get(k) or old.get(k)
+            found=candidates(k,self.hass.states.async_all(),e)
             if not chosen and ('entities' not in self.saved or not self.saved.get(step,True)) and self.hass.states.get(e):chosen=e
             if not chosen and k=='volts' and self.hass.states.get('sensor.deye_stridac_battery_voltage') and not self.saved:
                 soc=self.hass.states.get(self.selected.get('soc','sensor.deye_stridac_battery'))
                 if not soc or 'BMS Voltage' not in soc.attributes:chosen='sensor.deye_stridac_battery_voltage'
+            if chosen not in found:chosen=None
+            if not chosen and len(found)==1 and (required or not self.saved) and k not in ('nt','stop','amps','maxamps','volts'):chosen=found[0]
+            if k in ('amps','volts','maxamps') and not old.get(k):
+                soc=self.hass.states.get(self.selected.get('soc',''))
+                if soc and {'amps':'BMS Charging Current','volts':'BMS Voltage','maxamps':'BMS Max Charging Current'}[k] in soc.attributes:chosen=None
             field=vol.Required if required else vol.Optional
             domains=['binary_sensor','input_boolean'] if k in ('nt','stop') else ['sensor','number','input_number','input_datetime'] if k in ('cartarget','expiry','amps','volts','maxamps') else ['sensor']
-            form[field(k,description={'suggested_value':chosen} if chosen else {})]=EntitySelector(EntitySelectorConfig(domain=domains))
+            form[field(k,description={'suggested_value':chosen} if chosen else {})]=EntitySelector(EntitySelectorConfig(domain=domains,include_entities=found,exclude_entities=[] if found else [st.entity_id for st in self.hass.states.async_all()]))
+        if step=='manual_hdo':
+            for k in ('hdo_workdays','hdo_weekend'):
+                form[vol.Required(k,default=(data or {}).get(k,self.saved.get(k,'')))]=str
         if step=='meters':
             for k in ('invert_grid','invert_battery'):form[vol.Required(k,default=self.saved.get(k,False))]=bool
         if step=='limits':
@@ -88,5 +117,5 @@ class Options(Wizard,config_entries.OptionsFlow):
 def make_step(step):
     async def show(self,user_input=None):return await self.page(step,user_input)
     return show
-for name in [*FIELDS,'limits']:
+for name in [*FIELDS,'limits','manual_hdo']:
     setattr(Wizard,'async_step_'+name,make_step(name))

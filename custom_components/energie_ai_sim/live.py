@@ -116,12 +116,13 @@ def control_ok(s,e,v,t):
 
 def safety(s,t,opts):
  e=legacy_errors(s,t)
+ if opts.get('hdo_source')=='manual':e.append('Ruční rozvrh HDO není potvrzený LIVE profil')
  if opts.get('paused'):e.append('Integrace je pozastavena')
  # This release deliberately supports only the existing low-voltage Deye profile.
  sel=opts.get('entities',{})
  if not opts.get('paired',True) or sel.get('soc')!=n.SOC or sel.get('nt')!=n.NT or sel.get('duration')!=n.DUR or sel.get('schedule')!=n.HDO_SCHEDULE or sel.get('expiry')!=n.HDO_VALID or sel.get('battery')!=n.BP or sel.get('grid')!=POWER['grid'] or opts.get('invert_grid') or opts.get('invert_battery'):e.append('LIVE vyžaduje ověřený původní profil Deye a živé HDO/odpočet/platnost, baterii a síť')
  if measured(s,POWER['house'],t) is None or s.get(POWER['house'],{}).get('attributes',{}).get('unit_of_measurement')!='W':e.append('Chybí živá spotřeba domu ve W')
- if not fresh(s,n.NT,t,300) or state(s,n.NT) not in ('on','off') or not fresh(s,n.DUR,t,300):e.append('Neaktuální živé HDO')
+ if not fresh(s,n.NT,t,180) or state(s,n.NT) not in ('on','off') or not fresh(s,n.DUR,t,180):e.append('Neaktuální živé HDO')
  if any(measured(s,k,t) is None for k in (n.SOC,n.BP,POWER['grid'])):e.append('Chybí živé měření SOC / baterie / sítě')
  for k in (n.BP,POWER['grid']):
   if s.get(k,{}).get('attributes',{}).get('unit_of_measurement')!='W':e.append('LIVE vyžaduje W: '+k)
@@ -224,7 +225,16 @@ class Live:
   try:await self.hass.async_add_executor_job(append)
   except OSError:logging.getLogger(__name__).exception('Live journal write failed')
  def raw(self):return self.co.collect(extra=True)
- def settings(self):return self.data.get('settings') or dict(DEFAULT)
+ def settings(self):
+  if self.data.get('settings'):return self.data['settings']
+  opts=self.co.journal.options
+  if not opts.get('paired',True):
+   values={k:v for k,v in opts.items() if k in NUM}
+   # Old SIM profiles can have limits outside the stricter LIVE schema.
+   # Never silently arm or clamp those values; require an explicit settings save.
+   try:return clean_settings(values)
+   except ValueError:return dict(DEFAULT)
+  return dict(DEFAULT)
  def public(self):return dict(mode=self.data['mode'],phase=self.data['phase'],status=self.status,error=self.error,settings=self.settings(),preview=self.preview,plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot')),legacy_locked=interlock(self.raw()),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL})
  async def start(self):
   if not self.error:
@@ -310,9 +320,23 @@ class Live:
    elif cmd=='sim':
     if self.error or self.data.get('snapshot'):raise ValueError('Nejdřív dokončete obnovu a vyřešte chybu')
     self.data['mode']='SIM';self.status='Simulace – bez zápisu';await self.persist()
-   elif cmd in ('import','settings'):
+   elif cmd in ('import','settings','set_parameter'):
     if self.data['mode']=='LIVE' or self.data.get('snapshot') or self.error:raise ValueError('Změna nastavení pouze mimo LIVE a obnovu')
-    self.data['settings']=import_settings(self.raw()) if cmd=='import' else clean_settings(body.get('settings'));self.preview=None;await self.persist();await self.event('settings',settings=self.settings())
+    if cmd=='set_parameter':
+     if body.get('key') not in DEFAULT:raise ValueError('Neznámý parametr')
+     changed=clean_settings(dict(self.settings(),**{body['key']:body.get('value')}))
+    else:changed=import_settings(self.raw()) if cmd=='import' else clean_settings(body.get('settings'))
+    previous=self.data.get('settings');self.data['settings']=changed
+    try:await self.persist()
+    except Exception:self.data['settings']=previous;raise
+    self.co.journal.local_settings=changed;self.co.journal.force=True;self.generation+=1;self.preview=None;await self.event('settings',settings=self.settings())
+   elif cmd in ('model_backup','model_restore','model_reset'):
+    if self.data['mode']!='STOP' or self.data.get('snapshot') or self.pending or self.error or self.corrupt:raise ValueError('Nejdříve STOP a potvrzená obnova')
+    if body.get('confirm')!=cmd:raise ValueError('Nutné potvrzení operace AI')
+    from .model_store import maintenance
+    self.generation+=1;self.preview=None
+    path=await self.hass.async_add_executor_job(maintenance,self.co.journal,cmd[6:])
+    await self.event(cmd,path=str(Path(path).name))
    elif cmd=='arm':
     if self.error or self.data.get('snapshot') or self.data['mode']=='LIVE':raise ValueError('Nejdříve bezpečný STOP bez obnovy')
     if body.get('confirm')!='OSTRY PROVOZ' or not self.preview or body.get('id')!=self.preview['id']:raise ValueError('Nutný schválený náhled a výslovné potvrzení')

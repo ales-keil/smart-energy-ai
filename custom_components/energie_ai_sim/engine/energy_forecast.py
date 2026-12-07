@@ -9,9 +9,9 @@ def number(v):
  except (TypeError,ValueError):return None
 def fresh(s,e,now):
  v=number(s.get(e,{}).get('state'));t=number(s.get(e,{}).get('reported'))
- return v if v is not None and t is not None and 0<=now-t<=180 else None
+ return v if v is not None and 0<=v<=100000 and t is not None and 0<=now-t<=180 else None
 def record(m,kind,stamp,kw):
- if kw is None or kw<0:return
+ if kw is None or not math.isfinite(kw) or not 0<=kw<=100:return
  local=dt.datetime.fromtimestamp(stamp,TZ);day=local.date().isoformat();slot=str(local.hour*2+local.minute//30)
  m.setdefault('profiles',{}).setdefault(kind,{}).setdefault(day,{})[slot]=round(kw,4)
  # Keep 365 days for retrospective/seasonal learning; default forecast still uses recent 14.
@@ -27,8 +27,8 @@ def history(root,m,now):
  try:
   con=sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True,timeout=1);limit=time.monotonic()+8;con.set_progress_handler(lambda:int(time.monotonic()>limit),1000)
   since=max(now-14*86400,m.get('forecast_history_cursor',0)-1800)
-  query='SELECT s.last_updated_ts,s.state FROM states s JOIN states_meta m ON m.metadata_id=s.metadata_id WHERE m.entity_id=? AND s.last_updated_ts>=? ORDER BY s.last_updated_ts'
-  data={e:con.execute(query,(e,since)).fetchall() for e in [P+'pv_power',P+'load_ups_power',CAR]}
+  query='SELECT s.last_updated_ts,s.state FROM states s JOIN states_meta m ON m.metadata_id=s.metadata_id WHERE m.entity_id=? AND s.last_updated_ts>=? AND s.last_updated_ts<=? ORDER BY s.last_updated_ts'
+  data={e:con.execute(query,(e,since,now)).fetchall() for e in [P+'pv_power',P+'load_ups_power',CAR]}
   car=data[CAR];ct=[a for a,_ in car];valid_buckets=0
   for kind,e in [('pv',P+'pv_power'),('house',P+'load_ups_power')]:
    buckets={}
@@ -37,8 +37,10 @@ def history(root,m,now):
     if value is None or not 0<=value<=100000 or not 0<b-a<=180:continue
     if kind=='house':
      i=bisect.bisect_right(ct,a)-1
-     if i<0 or a-ct[i]>180 or number(car[i][1]) is None:continue
-     value=max(0,value-number(car[i][1]))
+     if i<0 or a-ct[i]>180:continue
+     car_w=number(car[i][1])
+     if car_w is None or not 0<=car_w<=100000:continue
+     value=max(0,value-car_w)
     cursor=a
     while cursor<b:
      end=min(b,(int(cursor//1800)+1)*1800);slot=int(cursor//1800);r=buckets.setdefault(slot,[0,0]);r[0]+=value*(end-cursor);r[1]+=end-cursor;cursor=end

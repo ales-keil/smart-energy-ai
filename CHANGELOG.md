@@ -1,5 +1,12 @@
 # Historie verzí – Smart Energy AI
 
+## 1.2.0-dev.1 — 2026-12-07 (pracovní větev; nevydáno)
+
+- Ruční HDO, validace intervalů a DST, detekce a filtrování entit.
+- Vlastní entity parametrů AI a atomická záloha/obnova/reset naučeného modelu.
+- Přeneseny vybrané moduly 2.6.4 a čistý rozhodovací modul (zatím bez zapojení do aktivního řadiče). HDO 180 s.
+- 50 offline testů prošlo, 36 přeskočeno. Plná funkční shoda 2.6.4 není dosažena. Podrobnosti [DEV_1_2_0.md](DEV_1_2_0.md).
+
 ## 1.1.2 — 2026-12-07
 
 ### Rozhraní a diagnostika

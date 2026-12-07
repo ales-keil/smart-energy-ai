@@ -63,9 +63,13 @@ def prepare(db,s,now,cmd):
  controlled=bool(db.get('snapshot_active')) or phase!='idle'
  programs=[state(s,f'select.{P}program_{i}_charging') for i in range(1,7)]
  grid=any(x in ('Grid','Both') for x in programs)
+ # Unknown registers or unconfirmed physical power are not proof of no grid charge.
+ unknown=any(x not in ('Disabled','Grid','Both') for x in programs)
+ bp=value(s,BP)
+ power_safe=bp is not None and fresh(s,BP,now) and bp>=-LIMIT
  if physical and controlled and (not fresh(s,BP,now) or value(s,BP) is None or value(s,BP)<-LIMIT):
   g['pause_battery']=True;pause=True
- required=bool(present and (controlled or grid or pause or g.get('required')))
+ required=bool(present and (controlled or grid or unknown or not power_safe or pause or g.get('required')))
  safe=False;reason='Bez souběhu s nabíjením baterie'
  if required:
   g.setdefault('started',now)
@@ -75,7 +79,7 @@ def prepare(db,s,now,cmd):
   # Power setting confirmation precedes physical stability timer.
   settings_ok=(all(x=='Disabled' for x in programs) if restoring else
       phase=='charge' and all((value(s,f'number.{P}program_{i}_power') is not None and value(s,f'number.{P}program_{i}_power')<=3000) for i in range(1,7)))
-  measured_ok=bp is not None and fresh(s,BP,now) and bp>=-threshold and settings_ok
+  measured_ok=not unknown and bp is not None and fresh(s,BP,now) and bp>=-threshold and settings_ok
   if measured_ok:
    report=numeric(s[BP].get('reported'))
    if 'safe_since' not in g:g['safe_since']=now;g['safe_report']=report
@@ -91,7 +95,7 @@ def prepare(db,s,now,cmd):
    g['notify']=True;g['alert_at']=now
  else:
   for k in ('started','safe_since','safe_report'):g.pop(k,None)
- g.update(required=required,allowed=(safe if required else not grid and not controlled),checked_at=now,
+ g.update(required=required,allowed=(safe if required else not grid and not controlled and not unknown and power_safe),checked_at=now,
           car_present=present,pause_battery=pause,reason=reason)
  return dict(g)
 

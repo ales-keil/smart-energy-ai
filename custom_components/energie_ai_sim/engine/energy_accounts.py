@@ -33,7 +33,7 @@ def sample(s,now,mode):
  values={k:state(s,P+k) for k in ('battery_power','external_power','pv_power','load_ups_power','battery')}
  fresh=all(v is not None and 0<=now-(number(s.get(P+k,{}).get('reported')) or 0)<=180 for k,v in values.items())
  times=[number(s.get(P+k,{}).get('reported')) or 0 for k in ('battery_power','external_power','pv_power','load_ups_power')]
- fresh=fresh and max(times)-min(times)<=30
+ fresh=fresh and max(times)-min(times)<=30 and values['battery'] is not None and 0<=values['battery']<=100 and all(values[k] is not None and abs(values[k])<=100000 for k in ('battery_power','external_power','pv_power','load_ups_power')) and values['pv_power']>=0 and values['load_ups_power']>=0
  e='sensor.current_sell_electricity_price_15min';price=state(s,e)
  if s.get(e,{}).get('attributes',{}).get('unit_of_measurement')!='Kč/MWh' or not 0<=now-(number(s.get(e,{}).get('reported')) or 0)<=1000:price=None
  return dict(time=now,mode=mode,ok=fresh,v=values,price=price/1000 if price is not None else None,buy=state(s,'input_number.nt_baterie_nakup_cena') if state(s,'input_number.nt_baterie_nakup_cena') is not None else 3.5)

@@ -1,5 +1,7 @@
 # Smart Energy AI
 
+**Pracovní větev 1.2.0-dev.1 — neinstalovat jako produkční aktualizaci.** Viz [aktuální rozsah a nedokončené části](DEV_1_2_0.md). `main` zůstává na 1.1.2.
+
 Energetická integrace pro Home Assistant: Deye, HDO, spotové ceny, baterie, skutečná měření a samostatný adaptivní model.
 
 **Aktuální vydání 1.1.2 — desktopové panely a bezpečná aktivace LIVE. Pro první nasazení používejte SIM.**

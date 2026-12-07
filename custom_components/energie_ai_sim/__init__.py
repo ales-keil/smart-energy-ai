@@ -18,9 +18,9 @@ from homeassistant.components import persistent_notification
 
 DOMAIN='energie_ai_sim'
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v112'
+URL='/energie_ai_sim_assets_v120dev1'
 LOG=logging.getLogger(__name__)
-PLATFORMS=['sensor','button']
+PLATFORMS=['sensor','button','number','select','switch']
 
 def plain(v):
     if isinstance(v,float) and not math.isfinite(v):return None

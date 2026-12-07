@@ -8,6 +8,7 @@ import math
 from . import energy_plan_policy as policy
 from . import energy_charge
 from . import energy_preferences as pref
+
 DURING='input_boolean.nt_baterie_prepocet_behem'
 AFTER='input_boolean.nt_baterie_prepocet_po'
 INTERVAL='input_number.nt_baterie_prepocet_interval'
@@ -27,6 +28,7 @@ def fresh_soc(s,now):
 
 def hdo_block(s,hdo):
  """Never approve a new automatic plan with conflicting/unavailable tariff data."""
+ if hdo.get('live_fresh') is False:return 'HDO: neaktuální živá data; původní plán zachován'
  if hdo.get('conflict'):return 'HDO: rozpor rozvrhu a živého stavu; původní plán zachován'
  if not hdo.get('valid'):return 'HDO: neplatný rozvrh; původní plán zachován'
  if policy.state(s,NT) not in ('on','off'):return 'HDO: neznámý aktuální tarif; původní plán zachován'
