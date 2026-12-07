@@ -1,0 +1,44 @@
+name: Promote verified 1.3.0 release
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/promote-1.3.0.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Promote existing immutable tested release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=v1.3.0
+          expected=ba81d2fe3e5c54a2506aab90b275247cc54b7a68
+          repo="$GITHUB_REPOSITORY"
+          test "$(gh api "repos/$repo/commits/$tag" --jq .sha)" = "$expected"
+          release=$(gh api "repos/$repo/releases/tags/$tag")
+          test "$(jq -r .id <<<"$release")" = 473014233
+          test "$(jq -r .draft <<<"$release")" = false
+          for run in 47942528984 47942528946 47942528740; do
+            test "$(gh api "repos/$repo/actions/runs/$run" --jq .head_sha)" = "$expected"
+            jobs=$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100")
+            case "$run" in
+              47942528984) names='["test"]' ;;
+              47942528946) names='["smoke (2026.11.0)","smoke (2026.12.0)"]' ;;
+              47942528740) names='["hassfest"]' ;;
+            esac
+            jq -e --argjson names "$names" '[.jobs[] | select(.name as $n | $names | index($n))] as $j | ($j|length)==($names|length) and all($j[]; .status=="completed" and .conclusion=="success")' <<<"$jobs"
+          done
+          gh release edit "$tag" --repo "$repo" --prerelease=false --latest --title "Smart Energy AI 1.3.0" --notes "Standardní vydání 1.3.0. Regresní testy, Hassfest a čistý start, restart a přímý upgrade vlastních datových schémat v HA Core 2026.11.0 a 2026.12.0 prošly. Instalace přes vlastní repozitář nativního Marketplace, bez migrace z 2.6.4. Před aktualizací zálohujte HA a dokončete případnou fyzickou obnovu. První nasazení v SIM; fyzické Deye/Zappi a LIVE dosud neověřeny. Viz AUDIT.md a CHANGELOG.md."
+          gh api "repos/$repo/releases/tags/$tag" --jq '{tag_name,prerelease,draft,html_url}'
+          test "$(gh api "repos/$repo/releases/tags/$tag" --jq .prerelease)" = false
