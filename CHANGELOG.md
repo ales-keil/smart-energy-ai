@@ -1,5 +1,12 @@
 # Historie verzí – Smart Energy AI
 
+## 1.2.4 — 2026-12-07 (blok 05/11, vývojová verze)
+
+- Kumulativní rotace obou logů, unikátní ZIP exporty, odstraněna automatická retence SQLite při exportu. Export všech logů i při omezeném období měření, manifest nastavení, nouzový export bez DB.
+- Podrobné DEBUG vstupy, fyzické registry, změny, výsledky rozhodnutí a cykly řadiče i ve STOP, opakované chyby; redakce běžných tajných klíčů a tokenů v nových kopiích. Nové logy mají omezená oprávnění; export je soukromý.
+- Mazání diagnostických souborů po výslovném potvrzení administrátorem v každém režimu; chrání SQLite, model, nastavení, recovery, zálohy a historické archivy. Nové logování pokračuje. Pod 2 GiB varování, pod 512 MiB kritický Self-check. Zápisová chyba nesmí blokovat obnovu zařízení.
+- Testy kumulace, redakce, izolovaného mazání a UI; integrita a CI zatím čekají. Skutečné HA a zařízení nejsou ověřeny.
+
 ## 1.2.3 — 2026-12-07 (blok 04/11, vývojová verze)
 
 - Úplný Self-check po startu integrace, po startu HA, každých 5 minut a na vyžádání (panel / vlastní tlačítko / admin API). Kontrola zdrojů každých 30 sekund. Samostatná úloha funguje i při neúspěšném měření.
