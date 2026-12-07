@@ -1,7 +1,8 @@
-Smart Energy AI 1.2.0-dev.6 – etapa 1/5, offline test report
+Smart Energy AI 1.2.0-dev.7 – etapa 2/5, offline test report
 2026-12-07
-python -m unittest -q: Ran 129 tests in 10.031s; OK (skipped=36); 93 passed, 0 failed.
-python -m unittest -q test_startup_120: 4 passed; extended actual package lifecycle with mocked HA API, startup source recovery, source event and SIM preserved on shutdown.
+python -m unittest -q: Ran 139 tests in 9.005s; OK (skipped=36); 103 passed, 0 failed.
+Targeted test_migration_127 + test_startup_120: 14 passed (subset of full suite).
 Python compileall: OK. Node --check: OK.
-Private historical replay: missing measurement then valid stored measurement; recovered SOC and BMS, no device writes. Input fixture not published.
-Real HA Core and physical hardware: NOT TESTED. Historical fixture matrix: incomplete.
+Private supplied DB copy: 7 tables identical, 224 samples preserved; model, state and events unchanged; original source unchanged; migration ZIP created. Not published.
+Known warning: existing test suite emitted ResourceWarning about unclosed SQLite connections; not a failed test.
+Actual HA Core, live hardware, full real config-flow and historical fixture matrix: NOT TESTED. SIM only.

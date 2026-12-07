@@ -1,3 +1,9 @@
+# Audit dev.7 – etapa 2/5
+
+Porovnány zdrojové DDL z balíků 1.1.0, 1.1.1 a dev.6; stejné známé schéma, bez potřeby přepisovat záznamy. Testy: čistá SQLite, známý legacy formát, opakování migrace, neznámé schéma, chyba zálohy, chyba DDL s rollbackem, zachování obnovovacího žurnálu, config migration přes skutečný integrační modul s mock HA, HDO roundtrip a filtry registrů. Soukromý test na kopii dodané databáze: všech sedm tabulek a 224 vzorků identických, model a soubory řadiče beze změny. Původní soubor nebyl změněn. Žádné skutečné povely.
+
+Omezení: plný HA Core a jeho validační průvodce nejsou dostupné, původní skutečné config entries všech vydání nejsou k dispozici. 36 historických testů přeskočeno. Dříve přítomná varování Python ResourceWarning v offline testech o nezavřených testovacích SQLite spojeních nebyla v této etapě komplexně odstraněna. Ruční HDO pouze SIM; správná fyzická funkce registru nelze zjistit jen z jednotky. Bezpečné řízení a shoda s 2.6.4 zůstávají etapou 3–5.
+
 # Audit dev.6 – etapa 1/5
 
 Reprodukce nad soukromými historickými daty: počáteční cyklus bez fyzických zdrojů a následný cyklus s platnými zdroji. Pozdní dostupnost ověřena také na skutečném importu integračního balíčku s náhradou HA transportu. Žádné skutečné povely. Nelze potvrdit, že pozdní dostupnost je jedinou příčinou dřívějšího výpadku; potřebujeme čerstvé runtime logy z HA.

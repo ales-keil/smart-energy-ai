@@ -1,3 +1,14 @@
+# Aktualizace dev.7 – etapa 2/5
+
+1. Zálohujte celý Home Assistant. Pokud byl LIVE, nejprve STOP a potvrzená obnova všech registrů.
+2. Aktualizujte přímo z Marketplace na dev.7 (meziverze nejsou nutné) a restartujte HA. Stávající config entry neodstraňujte.
+3. HA převede známé config-entry schéma 1.1 na 2.1, SQLite schéma 0 na 1 při prvním přístupu. Zálohy vzniknou v `/config/energie_ai_sim_data/backup/`: `config_before_schema_2_*.json`, `migration_before_db_*.zip`. Nové instalace zakládají aktuální schémata přímo. Chybějící údaje doplňte přes Konfigurovat → Doplnit pouze chybějící nastavení.
+4. Zkontrolujte Self-Check, pravidelná měření, DEBUG a export. Ponechte SIM a starou 2.6.4 jako řadič. Při chybě pošlete runtime.jsonl a systémový log; data nemažte.
+
+**Návrat:** změna hlavní verze config entry záměrně brání prostému downgrade kódu. Pro návrat použijte konzistentní úplnou zálohu HA před aktualizací; před obnovou ověřte, že žádný řadič nedrží fyzický povel nebo nedokončenou obnovu. Nikdy automaticky neobnovujte archivovaný `live_state.json` jako aktivní fyzický povel. Neplatné/neznámé schéma se odmítá bez přepisování dat. Zálohy migrace jsou lokální diagnostický podklad, nikoli náhrada zálohy celého HA.
+
+Testované jsou známé formáty 1.1.x–dev.6, syntetické historické konfigurace a skutečná kopie dodané databáze. Úplná historická matice a skutečný HA nejsou potvrzeny. Ruční HDO zůstává pouze SIM.
+
 # Aktualizace dev.6 – etapa 1/5
 
 Záloha HA, bezpečný STOP a potvrzená obnova, pokud byl LIVE, aktualizace z Marketplace a restart. Pokud byl explicitně STOP, zvol SIMULACE ručně; běžný restart ze SIM již režim nezastavuje. Ponechat 2.6.4 jako řadič. Ověřit první dostupné SOC/BMS/HDO/ceny a cykly po 30 s; odeslat diagnostický ZIP. Nemazat konfiguraci ani provozní data.

@@ -4,6 +4,9 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers.selector import EntitySelector,EntitySelectorConfig,NumberSelector,NumberSelectorConfig,NumberSelectorMode
 from .fields import FIELDS,PARAMS
+from .const import CONFIG_SCHEMA
+from .migration import migrate_options
+from .setup_sources import hdo_form_values, hdo_from_form, register_candidates
 from .setup_sources import candidates,compatible,weekly_schedule
 from .device_profile import keys as register_keys,aliases
 from .config_check import missing_settings, LABELS as CONFIG_LABELS
@@ -14,8 +17,8 @@ class Wizard:
         if data is None:
             old=dict(self.config_entry.options) if step=='init' else {}
             self.saved=old
-            self.values={}
-            self.selected={}
+            self.values=dict(old)
+            self.selected=dict(old.get('entities') or {})
             defaults=dict(FLAGS,paired=self.hass.states.get('input_boolean.energie_centralni_stop') is not None,wallbox=self.hass.states.get('sensor.myenergi_wallbox1_power_charging') is not None,
                 vehicle=self.hass.states.get('sensor.el999hb_state_of_charge') is not None,
                 modules=self.hass.states.get(FIELDS['modules'][0][1]) is not None)
@@ -48,34 +51,37 @@ class Wizard:
         if data is not None:
             if step=='notifications':
                 service=data.get('notify_service','')
-                if service and service not in self.notify_services():errors['base']='invalid_notify'
+                if service and service not in self.notify_services() and service!=self.saved.get('notify_service'):errors['base']='invalid_notify'
             if step=='registers':
                 try:
                     registers={key:data.get('reg_'+str(i)) for i,key in enumerate(register_keys()) if data.get('reg_'+str(i))}
                     aliases({'device_registers':registers})
+                    for key,actual in registers.items():
+                        if actual not in register_candidates(key,self.hass.states.async_all()) and actual!=self.saved.get('device_registers',{}).get(key):raise ValueError('Nesprávný typ registru')
                     data={'device_registers':registers}
                 except ValueError:errors['base']='invalid_registers'
             if step=='manual_hdo':
-                try:weekly_schedule(data.get('hdo_workdays',''),data.get('hdo_weekend',''))
+                try:data=dict(hdo_from_form(data),hdo_timezone=self.hass.config.time_zone)
                 except ValueError:errors['base']='invalid_schedule'
-                data=dict(data,hdo_timezone=self.hass.config.time_zone)
             for k,_,_,_ in fields:
                 if data.get(k):
                     st=self.hass.states.get(data[k])
-                    if st is None or not compatible(k,st.entity_id,st.attributes,st.state):errors[k]='incompatible_entity' 
+                    if (st is None or not compatible(k,st.entity_id,st.attributes,st.state)) and data[k]!=self.saved.get('entities',{}).get(k):errors[k]='incompatible_entity'
             # Missing optional meters disable only the corresponding estimate.
             if not errors:
                 for key,e,_,_ in fields:
                     if data.get(key):self.selected[key]=data[key]
-                self.values.update({k:v for k,v in data.items() if k not in self.selected})
+                    else:self.selected.pop(key,None)
+                self.values.update({k:v for k,v in data.items() if k not in {f[0] for f in fields}})
                 i=self.pages.index(step)+1
                 if i<len(self.pages):return await self.page(self.pages[i],None)
                 self.values['entities']=self.selected
+                self.values=migrate_options({},self.values)
                 if isinstance(self,config_entries.OptionsFlow):
                     co=getattr(self.config_entry,'runtime_data',None)
                     if co:
                         async with co.live.gate:
-                            if co.live.closing or co.live.data['mode']=='LIVE' or co.live.data.get('snapshot'):
+                            if co.live.closing or co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.pending or co.live.corrupt:
                                 return self.async_abort(reason='live_active')
                             # A previously calculated preview cannot be armed after options changed.
                             co.live.generation+=1
@@ -86,9 +92,11 @@ class Wizard:
         form={}
         old=self.saved.get('entities',{})
         for k,e,_,_ in fields:
-            required=k in ('soc','schedule','stop')
+            required=k in ('soc','schedule','stop','price')
             chosen=(data or {}).get(k) or old.get(k)
             found=candidates(k,self.hass.states.async_all(),e)
+            # Keep previously selected entities during an outage, never silently remap.
+            if old.get(k) and old[k] not in found:found.append(old[k])
             if not chosen and ('entities' not in self.saved or not self.saved.get(step,True)) and self.hass.states.get(e):chosen=e
             if not chosen and k=='volts' and self.hass.states.get('sensor.deye_stridac_battery_voltage') and not self.saved:
                 soc=self.hass.states.get(self.selected.get('soc','sensor.deye_stridac_battery'))
@@ -104,15 +112,19 @@ class Wizard:
         if step=='notifications':
             available=['',*self.notify_services()]
             selected=self.saved.get('notify_service','')
-            form[vol.Required('notify_service',default=selected if selected in available else '')]=vol.In(available)
+            if selected and selected not in available:available.append(selected)
+            form[vol.Required('notify_service',default=selected)]=vol.In(available)
         if step=='registers':
             prior=self.saved.get('device_registers',{})
             for i,key in enumerate(register_keys()):
                 chosen=prior.get(key,key)
-                form[vol.Optional('reg_'+str(i),description={'suggested_value':chosen} if self.hass.states.get(chosen) else {})]=EntitySelector(EntitySelectorConfig(domain=key.split('.')[0]))
+                found=register_candidates(key,self.hass.states.async_all())
+                if key in prior and chosen not in found:found.append(chosen)
+                form[vol.Optional('reg_'+str(i),description={'suggested_value':chosen} if chosen in found else {})]=EntitySelector(EntitySelectorConfig(domain=key.split('.')[0],include_entities=found,exclude_entities=[] if found else [st.entity_id for st in self.hass.states.async_all()]))
         if step=='manual_hdo':
-            for k in ('hdo_workdays','hdo_weekend'):
-                form[vol.Required(k,default=(data or {}).get(k,self.saved.get(k,'')))]=str
+            defaults=hdo_form_values(self.saved)
+            for k,v in defaults.items():
+                form[vol.Optional(k,default=(data or {}).get(k,v))]=str
         if step=='meters':
             for k in ('invert_grid','invert_battery'):form[vol.Required(k,default=self.saved.get(k,False))]=bool
         if step=='limits':
@@ -123,7 +135,8 @@ class Wizard:
         return self.async_show_form(step_id=step,data_schema=vol.Schema(form),errors=errors)
 
 class Flow(Wizard,config_entries.ConfigFlow,domain='energie_ai_sim'):
-    VERSION=1
+    VERSION=CONFIG_SCHEMA
+    MINOR_VERSION=1
     async def async_step_user(self,user_input=None):
         await self.async_set_unique_id('energie_ai_sim')
         self._abort_if_unique_id_configured()
@@ -135,7 +148,7 @@ class Flow(Wizard,config_entries.ConfigFlow,domain='energie_ai_sim'):
 class Options(Wizard,config_entries.OptionsFlow):
     def busy(self):
         co=getattr(self.config_entry,'runtime_data',None)
-        return bool(co and (co.live.closing or co.live.data['mode']=='LIVE' or co.live.data.get('snapshot')))
+        return bool(co and (co.live.closing or co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.pending or co.live.corrupt))
 
     async def async_step_init(self,user_input=None):
         if self.busy():return self.async_abort(reason='live_active')

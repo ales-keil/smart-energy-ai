@@ -85,7 +85,16 @@ async def lifecycle():
         pkg.panel_custom.async_register_panel=nothing;pkg.frontend.async_remove_panel=lambda *a:None
         pkg.persistent_notification.async_create=lambda *a,**kw:notices.append(kw)
         pkg.persistent_notification.async_dismiss=lambda *a:None
-        entry=NS(options=opts,entry_id='test',version=1,async_on_unload=lambda f:None,add_update_listener=lambda f:lambda:None)
+        entry=NS(options=opts,data={},entry_id='test',version=1,minor_version=1,async_on_unload=lambda f:None,add_update_listener=lambda f:lambda:None)
+        def update_entry(entry,**updates):
+            for key,value in updates.items():setattr(entry,key,value)
+        hass.config_entries.async_update_entry=update_entry
+        assert await pkg.async_migrate_entry(hass,entry)
+        assert entry.version==2 and entry.options['entities']==opts['entities']
+        assert await pkg.async_migrate_entry(hass,entry)
+        assert len(list((Path(d)/'energie_ai_sim_data/backup').glob('config_before_schema_*')))==1
+        future=NS(version=99,minor_version=1,data={},options={})
+        assert not await pkg.async_migrate_entry(hass,future)
         assert await pkg.async_setup(hass,{})
         for _ in range(2):
             available.clear()

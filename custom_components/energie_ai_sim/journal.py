@@ -44,20 +44,19 @@ class Journal:
     def connect(self):
         self.folder.mkdir(exist_ok=True)
         if shutil.disk_usage(self.folder).free<512*1024**2:raise OSError('Méně než 512 MiB volného místa')
+        from .migration import migrate_database
+        from .runtime_audit import RuntimeAudit
         c=sqlite3.connect(self.path,timeout=10)
-        c.execute('PRAGMA journal_mode=WAL')
-        c.executescript("""
-        CREATE TABLE IF NOT EXISTS monitor(key TEXT PRIMARY KEY,value TEXT);
-        CREATE TABLE IF NOT EXISTS changes(id TEXT PRIMARY KEY,ts REAL,data TEXT);
-        CREATE INDEX IF NOT EXISTS changes_time ON changes(ts);
-        CREATE TABLE IF NOT EXISTS incidents(id TEXT PRIMARY KEY,ts REAL,kind TEXT,message TEXT,delivered INTEGER);
-        CREATE TABLE IF NOT EXISTS reference_soc(until REAL PRIMARY KEY,created REAL,soc REAL,observed REAL,actual REAL);
-        CREATE TABLE IF NOT EXISTS samples(id INTEGER PRIMARY KEY,ts REAL,data BLOB,matched INTEGER);
-        CREATE INDEX IF NOT EXISTS sample_time ON samples(ts);
-        CREATE TABLE IF NOT EXISTS snapshots(id TEXT PRIMARY KEY,ts REAL,data BLOB);
-        CREATE TABLE IF NOT EXISTS forecasts(id TEXT PRIMARY KEY,created REAL,until REAL,soc REAL,observed REAL,actual REAL);
-        CREATE INDEX IF NOT EXISTS forecast_end ON forecasts(until);
-        """)
+        try:
+            result=migrate_database(c,self.folder)
+            if result:
+                (getattr(self,'audit',None) or RuntimeAudit(self.base)).write('database_migration_complete',**result)
+            c.execute('PRAGMA journal_mode=WAL')
+        except Exception as exc:
+            c.close()
+            LOG.exception('Migrace SQLite selhala')
+            (getattr(self,'audit',None) or RuntimeAudit(self.base)).write('database_migration_error','ERROR',error=str(exc))
+            raise
         return c
     def model(self):
         if self.model_path.exists():

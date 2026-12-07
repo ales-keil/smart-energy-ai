@@ -221,10 +221,18 @@
       },
       "manual_hdo": {
         "title": "Týdenní rozvrh NT",
-        "description": "Intervaly HH:MM-HH:MM oddělené čárkou; prázdné = bez NT. Konec 24:00 povolen. Příklad 00:00-06:00,13:00-15:00. Zadej skutečný rozvrh od distributora.",
+        "description": "Vyplň dva intervaly Od–Do pro každou skupinu. Nepoužitý interval nech celý prázdný. Další intervaly odděl čárkou (HH:MM-HH:MM). Konec 24:00 je povolen. Ruční rozvrh je zatím pouze pro SIM.",
         "data": {
-          "hdo_workdays": "Pracovní dny",
-          "hdo_weekend": "Víkend"
+          "workdays_1_from": "Pracovní dny – 1. Od (HH:MM)",
+          "workdays_1_to": "Pracovní dny – 1. Do (HH:MM)",
+          "workdays_2_from": "Pracovní dny – 2. Od (HH:MM)",
+          "workdays_2_to": "Pracovní dny – 2. Do (HH:MM)",
+          "workdays_extra": "Pracovní dny – další intervaly",
+          "weekend_1_from": "Víkend – 1. Od (HH:MM)",
+          "weekend_1_to": "Víkend – 1. Do (HH:MM)",
+          "weekend_2_from": "Víkend – 2. Od (HH:MM)",
+          "weekend_2_to": "Víkend – 2. Do (HH:MM)",
+          "weekend_extra": "Víkend – další intervaly"
         }
       },
       "notifications": {
@@ -524,10 +532,18 @@
       },
       "manual_hdo": {
         "title": "Týdenní rozvrh NT",
-        "description": "Intervaly HH:MM-HH:MM oddělené čárkou; prázdné = bez NT. Konec 24:00 povolen. Příklad 00:00-06:00,13:00-15:00. Zadej skutečný rozvrh od distributora.",
+        "description": "Vyplň dva intervaly Od–Do pro každou skupinu. Nepoužitý interval nech celý prázdný. Další intervaly odděl čárkou (HH:MM-HH:MM). Konec 24:00 je povolen. Ruční rozvrh je zatím pouze pro SIM.",
         "data": {
-          "hdo_workdays": "Pracovní dny",
-          "hdo_weekend": "Víkend"
+          "workdays_1_from": "Pracovní dny – 1. Od (HH:MM)",
+          "workdays_1_to": "Pracovní dny – 1. Do (HH:MM)",
+          "workdays_2_from": "Pracovní dny – 2. Od (HH:MM)",
+          "workdays_2_to": "Pracovní dny – 2. Do (HH:MM)",
+          "workdays_extra": "Pracovní dny – další intervaly",
+          "weekend_1_from": "Víkend – 1. Od (HH:MM)",
+          "weekend_1_to": "Víkend – 1. Do (HH:MM)",
+          "weekend_2_from": "Víkend – 2. Od (HH:MM)",
+          "weekend_2_to": "Víkend – 2. Do (HH:MM)",
+          "weekend_extra": "Víkend – další intervaly"
         }
       },
       "notifications": {

@@ -1,6 +1,6 @@
 # Smart Energy AI
 
-**Aktuální main: 1.2.0-dev.6 — etapa 1/5 – obnova sběru dat, pouze SIM.** Viz [rozsah, bezpečnost a rozdíly](DEV_1_2_0.md). Není to stabilní náhrada řízení 2.6.4.
+**Aktuální main: 1.2.0-dev.7 — etapa 2/5 – instalace a migrace, pouze SIM.** Viz [rozsah, bezpečnost a rozdíly](DEV_1_2_0.md). Není to stabilní náhrada řízení 2.6.4.
 
 Energetická integrace pro Home Assistant: Deye, HDO, spotové ceny, baterie, skutečná měření a samostatný adaptivní model.
 
@@ -11,7 +11,7 @@ Předchozí stabilizační základ 1.1.2 je dostupný v commitu `8114ee3d6fe1074
 1. Zálohujte HA; před aktualizací ukončete LIVE přes STOP a ověřte obnovu Deye.
 2. Nastavení → Marketplace → Přidat z odkazu: `https://github.com/ales-keil/smart-energy-ai` (u nainstalované integrace použijte aktualizaci).
 3. Nainstalujte / aktualizujte Smart Energy AI a restartujte HA. Při první instalaci přidejte integraci přes Nastavení → Zařízení a služby. Při aktualizaci ji neodebírejte.
-4. Zkontrolujte verzi 1.2.0-dev.6 a SIM, původní 2.6.4 ponechte v řízení zařízení. Nekopírujte YAML zámku 2.6.3 na 2.6.4.
+4. Zkontrolujte verzi 1.2.0-dev.7 a SIM, původní 2.6.4 ponechte v řízení zařízení. Nekopírujte YAML zámku 2.6.3 na 2.6.4.
 
 ## Ruční instalace (alternativa)
 
@@ -41,3 +41,5 @@ Dev.4 doplňuje samostatný souběh do 3 kW, volitelné adaptivní přepočty LI
 Dev.5 opravuje HTTP 500 způsobené kolizí `datetime` a přidává startovací self-check, provozní log `runtime.jsonl`, nouzový export a doplnění chybějících vstupů. Podrobnosti viz DIAGNOSTIKA.md a AUDIT.md.
 
 - [Pět etap stabilizace a akceptační kritéria](docs/PLAN_5_ETAP.md)
+
+Přímá aktualizace: HA config-entry schéma 1 → 2, SQLite schéma 0 → 1. Záloha před změnou, žádné přepsání historie ani obnovovacího žurnálu. Viz [instalační návod](CTI_NEJDRIVE.md).

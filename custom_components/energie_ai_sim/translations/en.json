@@ -221,10 +221,18 @@
       },
       "manual_hdo": {
         "title": "Weekly NT schedule",
-        "description": "Comma-separated HH:MM-HH:MM intervals; empty = no NT. End 24:00 allowed. Example 00:00-06:00,13:00-15:00.",
+        "description": "Enter two time ranges for each group. Leave both fields blank for an unused interval. Additional intervals are comma separated (HH:MM-HH:MM). End 24:00 is allowed. Manual schedule is SIM only.",
         "data": {
-          "hdo_workdays": "Workdays",
-          "hdo_weekend": "Weekend"
+          "workdays_1_from": "Weekdays – 1. From (HH:MM)",
+          "workdays_1_to": "Weekdays – 1. To (HH:MM)",
+          "workdays_2_from": "Weekdays – 2. From (HH:MM)",
+          "workdays_2_to": "Weekdays – 2. To (HH:MM)",
+          "workdays_extra": "Weekdays – additional intervals",
+          "weekend_1_from": "Weekend – 1. From (HH:MM)",
+          "weekend_1_to": "Weekend – 1. To (HH:MM)",
+          "weekend_2_from": "Weekend – 2. From (HH:MM)",
+          "weekend_2_to": "Weekend – 2. To (HH:MM)",
+          "weekend_extra": "Weekend – additional intervals"
         }
       },
       "notifications": {
@@ -524,10 +532,18 @@
       },
       "manual_hdo": {
         "title": "Weekly NT schedule",
-        "description": "Comma-separated HH:MM-HH:MM intervals; empty = no NT. End 24:00 allowed. Example 00:00-06:00,13:00-15:00.",
+        "description": "Enter two time ranges for each group. Leave both fields blank for an unused interval. Additional intervals are comma separated (HH:MM-HH:MM). End 24:00 is allowed. Manual schedule is SIM only.",
         "data": {
-          "hdo_workdays": "Workdays",
-          "hdo_weekend": "Weekend"
+          "workdays_1_from": "Weekdays – 1. From (HH:MM)",
+          "workdays_1_to": "Weekdays – 1. To (HH:MM)",
+          "workdays_2_from": "Weekdays – 2. From (HH:MM)",
+          "workdays_2_to": "Weekdays – 2. To (HH:MM)",
+          "workdays_extra": "Weekdays – additional intervals",
+          "weekend_1_from": "Weekend – 1. From (HH:MM)",
+          "weekend_1_to": "Weekend – 1. To (HH:MM)",
+          "weekend_2_from": "Weekend – 2. From (HH:MM)",
+          "weekend_2_to": "Weekend – 2. To (HH:MM)",
+          "weekend_extra": "Weekend – additional intervals"
         }
       },
       "notifications": {

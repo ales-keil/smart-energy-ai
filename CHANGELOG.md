@@ -1,5 +1,14 @@
 # Historie verzí – Smart Energy AI
 
+## 1.2.0-dev.7 — 2026-12-07 (etapa 2/5: instalace a migrace)
+
+- HA config-entry schéma 1.1 → 2.1 přes `async_migrate_entry`; privátní atomická záloha původního data/options, idempotentní doplnění výchozích hodnot, zachování uloženého mapování, unique ID a stávajících parametrů. Neznámé schéma se odmítne.
+- SQLite user_version 0 → 1: kontrola známých tabulek/sloupců, quick_check, konzistentní SQLite záloha včetně WAL, schéma v transakci. Čistá instalace vytvoří schéma 1 přímo. Historické záznamy, model a fyzický obnovovací žurnál se nepřepisují. Neznámé/poškozené schéma či chyba zálohy nezpůsobí destruktivní opravu.
+- Průvodce zachová dosavadní konfiguraci, včetně dočasně nedostupných mapování a notifikační služby. Dnešní ceny povinné; nepoužité volitelné zdroje lze vypnout bez jejich přemapování. Konfigurace blokována i při nepotvrzeném povelu/poškozeném obnovovacím žurnálu.
+- Ruční HDO: dva intervaly Od–Do pro pracovní dny a víkend, další intervaly volitelně; validace překryvů a půlnoci zachována. Ruční rozvrh pouze SIM. Registry: filtr domény, jednotek W/% a režimů Zappi. Výběr není ověření fyzického zápisu.
+- Provozní log obsahuje začátek, výsledek, původní/cílové schéma, zálohu a chyby migrace. Zdrojová data zůstávají mimo GitHub.
+- 139 testů: 103 prošlo, 36 přeskočeno. Soukromá zkouška kopie dodané SQLite: všech sedm tabulek beze změny, 224 vzorků zachováno, model a stav řadiče identické. Skutečný HA Core, plný konfigurační průvodce v HA a kompletní historická matice nejsou ověřeny; pouze SIM. Řízení zařízení beze změny.
+
 ## 1.2.0-dev.6 — 2026-12-07 (etapa 1/5: obnova sběru dat)
 
 - Po dokončení startu HA spustit druhé načtení zdrojů; sledovat přechod namapovaných entit z nedostupnosti do dostupnosti a vyžádat refresh bez zápisu do zařízení. Periodické měření 30 s zůstává.

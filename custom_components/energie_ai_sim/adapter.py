@@ -1,7 +1,7 @@
 """Normalize HA measurements on a private copy. No actuator interface."""
 import datetime as dt
 from .compare import *
-from .fields import MAPPED,PARAMS
+from .fields import MAPPED,PARAMS,FIELDS
 from .profile import KEYS
 from .setup_sources import manual_schedule
 
@@ -15,7 +15,11 @@ def mapping(opts):
             if not opts.get('modules') and ('_battery_' in k and any('_'+str(i)+'_' in k for i in range(1,11))):continue
             if k in (n.HDO_START,n.HDO_END) and (opts.get('hdo_source')=='manual' or selected.get('schedule')!=n.HDO_SCHEDULE):continue
             result[k]=k
-    result.update({MAPPED[k]:v for k,v in selected.items() if k in MAPPED and not (opts.get('hdo_source')=='manual' and k in ('schedule','duration','expiry'))})
+    disabled={key for group in ('legacy','wallbox','vehicle','modules','summer')
+              if not opts.get('paired' if group=='legacy' else group, True)
+              for key, *_ in FIELDS.get(group,())}
+    result.update({MAPPED[k]:v for k,v in selected.items() if k in MAPPED and k not in disabled
+                   and not (opts.get('hdo_source')=='manual' and k in ('schedule','duration','expiry'))})
     return result
 
 def prepare(s,t,o):

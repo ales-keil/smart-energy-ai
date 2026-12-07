@@ -9,7 +9,7 @@ from homeassistant.components import frontend,panel_custom
 from homeassistant.components.http import HomeAssistantView,StaticPathConfig
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from .adapter import mapping,MAPPED
-from .const import VERSION
+from .const import VERSION, CONFIG_SCHEMA
 from .config_check import missing_settings, LABELS as CONFIG_LABELS
 from .runtime_audit import RuntimeAudit, storage_checks, source_checks, emergency_export
 from .compare import REF,STOP,n
@@ -22,8 +22,8 @@ from homeassistant.components import persistent_notification
 
 DOMAIN='energie_ai_sim'
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v120dev6'
-COMPONENT='energie-ai-sim-panel-v120dev6'
+URL='/energie_ai_sim_assets_v120dev7'
+COMPONENT='energie-ai-sim-panel-v120dev7'
 LOG=logging.getLogger(__name__)
 PLATFORMS=['sensor','button','number','select','switch','datetime']
 
@@ -325,6 +325,27 @@ async def reload_entry(hass,entry):
     if audit:await audit.record(hass,'reload_requested')
     await hass.config_entries.async_reload(entry.entry_id)
 
+async def async_migrate_entry(hass,entry):
+    """HA calls this before setup. Never touch the live recovery journal."""
+    from .migration import migrate_options, config_backup
+    audit=RuntimeAudit(hass.config.config_dir)
+    major=entry.version;minor=getattr(entry,'minor_version',1)
+    await audit.record(hass,'config_migration_start',from_schema=major,from_minor=minor,to_schema=CONFIG_SCHEMA)
+    if major==CONFIG_SCHEMA and minor==1:return True
+    if major!=1 or minor!=1:
+        await audit.record(hass,'config_migration_error','ERROR',error='Nepodporované schéma konfigurace')
+        return False
+    try:
+        updated=migrate_options(entry.data,entry.options)
+        backup=await hass.async_add_executor_job(config_backup,audit.folder,dict(entry.data),dict(entry.options),major,minor)
+        hass.config_entries.async_update_entry(entry,options=updated,version=CONFIG_SCHEMA,minor_version=1)
+        await audit.record(hass,'config_migration_complete',from_schema=major,to_schema=CONFIG_SCHEMA,backup=backup)
+        return True
+    except Exception as exc:
+        LOG.exception('Migrace konfigurace selhala')
+        await audit.record(hass,'config_migration_error','ERROR',error=str(exc),traceback=traceback.format_exc())
+        return False
+
 async def async_setup_entry(hass,entry):
     store=hass.data[DOMAIN]
     previous=store.get('audit')
@@ -335,6 +356,7 @@ async def async_setup_entry(hass,entry):
     await audit.record(hass,'entry_start',python=sys.version.split()[0],ha_version=ha_version,paired=entry.options.get('paired',True),config_version=getattr(entry,'version',None))
     try:
         journal=await hass.async_add_executor_job(make_journal,hass.config.config_dir,dict(entry.options))
+        journal.audit=audit
         await audit.stage(hass,'Datový žurnál','OK','Vytvořen objekt; integrita SQLite se ověřuje samostatně')
         from .mode_coordinator import MODES
         await audit.stage(hass,'Moduly automatizací','OK',', '.join(MODES)+'; import a vytvoření koordinátoru dokončeny')

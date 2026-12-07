@@ -5,9 +5,9 @@ Každá etapa: samostatný commit, kumulativní CHANGELOG, kompletní instalačn
 | Etapa | Rozsah | Akceptace |
 |---|---|---|
 | 1 – start, měření a diagnostika | Oprava pozdní dostupnosti zdrojů, refresh, správný stav SIM/STOP, logy | Offline hotovo dev.6, čeká skutečný HA: SOC/BMS/HDO/ceny a kontinuální cykly |
-| 2 – instalace a migrace | Kumulativní migrace, vlastní entity, doplnění konfigurace, předpoklady, HDO a mapování | Čistá instalace a přímé upgrady s daty, záloha a bezpečný rollback; bez ručních helperů |
+| 2 – instalace a migrace | Kumulativní migrace, vlastní entity, doplnění konfigurace, předpoklady, HDO a mapování | Offline hotovo dev.7: známá schémata, záloha, rollback, kopie reálné DB; čeká skutečný HA a kompletní historické fixture |
 | 3 – automatizace a bezpečnost | Auto NT/FVE/Grid, domácnost NT, ruční režimy, souběh 3 kW, STOP, vlastnictví a návrat hodnot | Regrese proti 2.6.4, SIM bez zápisů, potvrzení na testovacím HA; LIVE jen kontrolovaně |
 | 4 – AI, data a ekonomika | Adaptivní plán, učení, finanční historie a FIFO, notifikace, zálohy | Porovnání stejných vstupů a výsledků s 2.6.4, audit změn plánu a skutečných měření |
 | 5 – rozhraní a vydání | Čtyři desktopové panely 1:1, diagnostika na jednom místě, dokumentace, verzování a CI | Akceptační kontrola všech požadavků, přímá aktualizace a finální integrační ověření; žádný neověřený stabilní release |
 
-Etapy 2–5 nejsou tímto dokumentem označeny za dokončené. Část funkcí již existuje, vyžaduje ověření a dokončení. Mobilní zjednodušené pohledy mimo rozsah.
+Etapy 1–2 jsou ověřeny offline, nikoli v reálném HA. Etapy 3–5 nejsou dokončené. Část funkcí již existuje, vyžaduje ověření a dokončení. Mobilní zjednodušené pohledy mimo rozsah.

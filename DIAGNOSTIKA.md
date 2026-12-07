@@ -1,3 +1,7 @@
+# Etapa 2/5 – dev.7
+
+`runtime.jsonl`: `config_migration_start`, `config_migration_complete` / `config_migration_error`, `database_migration_complete` / `database_migration_error` (původní/cílové schéma, cesta/název zálohy, výsledek; při chybě důvod a HA traceback). Čistá instalace je samostatně rozpoznána. Zálohy migrací v existujícím adresáři `backup/`. Nekopírovat soukromé zálohy na GitHub. Veškerá ostatní logování zachována.
+
 # Etapa 1/5 – dev.6
 
 `runtime.jsonl`: `ha_started_refresh` a `measurement_readiness` (INFO/WARNING při změně), fáze `Dostupnost měření`. V DEBUG je vidět každý 30s cyklus. Záznam o prvním vzorku bez SOC již není OK. Soubory zůstávají v `/config/energie_ai_sim_data/`, nikoli v instalační složce, aby aktualizace nemazala historii.

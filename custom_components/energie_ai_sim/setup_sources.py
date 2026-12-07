@@ -82,3 +82,52 @@ def compatible(key,entity_id,attrs,state=None):
 def candidates(key,states,preferred=None):
     found=[s.entity_id for s in states if compatible(key,s.entity_id,s.attributes,s.state)]
     return sorted(found,key=lambda e:(e!=preferred,e))
+
+
+def hdo_form_values(options):
+    """Two visible From/To pairs per group, additional intervals in one field.
+    Stored text remains backwards-compatible; 24:00 is a legal end only.
+    """
+    result={}
+    for group in ('workdays','weekend'):
+        text=options.get('hdo_'+group,'') or ''
+        try:items=[x.strip() for x in text.split(',') if x.strip()];parse_intervals(text)
+        except (ValueError,AttributeError):items=[]
+        for idx in range(2):
+            parts=items[idx].replace('–','-').split('-') if idx<len(items) else ['','']
+            result[f'{group}_{idx+1}_from']=parts[0].strip()
+            result[f'{group}_{idx+1}_to']=parts[1].strip()
+        result[group+'_extra']=','.join(items[2:])
+    return result
+
+
+def hdo_from_form(data):
+    result={}
+    for group in ('workdays','weekend'):
+        spans=[]
+        for idx in (1,2):
+            a=data.get(f'{group}_{idx}_from','').strip();b=data.get(f'{group}_{idx}_to','').strip()
+            if bool(a)!=bool(b):raise ValueError('Vyplň začátek i konec NT')
+            if a:spans.append(a+'-'+b)
+        extra=data.get(group+'_extra','').strip()
+        if extra:spans.append(extra)
+        result['hdo_'+group]=','.join(spans)
+    weekly_schedule(result['hdo_workdays'],result['hdo_weekend'])
+    return result
+
+
+def register_candidates(key,states):
+    """Domain and physical unit screening, not proof of correct actuator semantics."""
+    domain=key.split('.')[0]
+    from .live import POWERS,SOCS,LOW,EXPORT
+    unit='W' if key in POWERS+[EXPORT] else '%' if key in SOCS+[LOW] else None
+    result=[]
+    for s in states:
+        if s.entity_id.split('.')[0]!=domain:continue
+        if unit and s.attributes.get('unit_of_measurement')!=unit:continue
+        if key.startswith('select.'):
+            # Compare the advertised enum for Zappi; Deye program values are checked at LIVE.
+            from .live import ZAPPI
+            if key==ZAPPI and not {'Stopped','Fast'}<=set(s.attributes.get('options') or []):continue
+        result.append(s.entity_id)
+    return sorted(result,key=lambda x:(x!=key,x))
