@@ -1,6 +1,6 @@
 # Smart Energy AI
 
-**Aktuální main: 1.2.0-rc.2 — etapa 5/5, testovací kandidát, pouze SIM.** Viz [rozsah, bezpečnost a rozdíly](DEV_1_2_0.md). Není to stabilní náhrada řízení 2.6.4.
+**Vývojová verze 1.2.1 — blok 02/11, pouze SIM do reálné akceptace.** Viz [rozsah, bezpečnost a rozdíly](DEV_1_2_0.md). Není to stabilní náhrada řízení 2.6.4.
 
 Energetická integrace pro Home Assistant: Deye, HDO, spotové ceny, baterie, skutečná měření a samostatný adaptivní model.
 
@@ -11,17 +11,11 @@ Předchozí stabilizační základ 1.1.2 je dostupný v commitu `8114ee3d6fe1074
 1. Zálohujte HA; před aktualizací ukončete LIVE přes STOP a ověřte obnovu Deye.
 2. Nastavení → Marketplace → Přidat z odkazu: `https://github.com/ales-keil/smart-energy-ai` (u nainstalované integrace použijte aktualizaci).
 3. Nainstalujte / aktualizujte Smart Energy AI a restartujte HA. Při první instalaci přidejte integraci přes Nastavení → Zařízení a služby. Při aktualizaci ji neodebírejte.
-4. Zkontrolujte verzi 1.2.0-rc.2 a SIM, původní 2.6.4 ponechte v řízení zařízení. Nekopírujte YAML zámku 2.6.3 na 2.6.4.
-
-## Ruční instalace (alternativa)
-
-1. Zálohujte HA a původní integraci; pokud byl aktivní LIVE, nejdříve STOP a úplná obnova registrů.
-2. Zkopírujte `custom_components/energie_ai_sim/` do `/config/custom_components/energie_ai_sim/`. Při aktualizaci nahraďte jen kód. Nemažte `/config/energie_ai_sim_data/`.
-3. Restartujte HA. Při nové instalaci Nastavení → Zařízení a služby → Přidat integraci → Smart Energy AI. Při aktualizaci ji znovu nepřidávejte.
-4. Nechte SIMULACI a stávající automatizaci 2.6.4 beze změny. Ověřte měření, po 24–72 h exportujte diagnostiku. Pro SIM nepřidávejte `legacy_2_6_3/` do HA.
+4. Zkontrolujte verzi 1.2.1 a SIM. Na čistém HA se vlastní entity a panel vytvářejí automaticky. Namapujte skutečné externí zdroje, pokud jsou dostupné; při chybějících zdrojích pokračuje diagnostika. Nepotřebujete 2.6.4, HACS ani YAML. Pokud 2.6.4 již běží, ponechte ji beze změny a nepovolujte souběžné produkční řízení.
 
 Nejde o ověřenou bezobslužnou náhradu původního řadiče. LIVE vyžaduje konkrétní profil Deye, zámek a dozor. HA Core a fyzická zařízení nebyly v offline prostředí k dispozici. Podrobnosti viz instalační návod.
 
+- [Aktuální plán a deník 11 bloků](PLAN_11_BLOKU.md) · [Pokyny pro další vývoj](AGENTS.md)
 - [Instalace, aktualizace, návrat](CTI_NEJDRIVE.md)
 - [Architektura a funkce](DOKUMENTACE.md)
 - [Povinné a volitelné entity](ENTITY.md)
@@ -29,7 +23,7 @@ Nejde o ověřenou bezobslužnou náhradu původního řadiče. LIVE vyžaduje k
 - [Kumulativní historie](CHANGELOG.md)
 - [Audit](AUDIT.md) a [výsledky testů](TESTY.txt)
 
-Repozitář je veřejný, obsahuje identifikátory referenčního profilu. Neukládejte provozní data, zálohy ani exporty. Jde o vlastní integraci, nikoliv součást HA Core. Kandidát je dostupný ve větvi main, bez tagovaného GitHub Release. Skutečná instalace v HA zatím neověřena.
+Repozitář je veřejný, obsahuje identifikátory referenčního profilu. Neukládejte provozní data, zálohy ani exporty. Jde o vlastní integraci, nikoliv součást HA Core. Verze 1.2.1 je ve vývoji. Číselné označení neznamená ověřený produkční release. Skutečná instalace v HA zatím neověřena.
 
 ## Rozsah 1.2.0-dev.6
 Čtyři desktopové panely, potvrzení LIVE v horní liště, diagnostický export přímo z panelu. Dev.2 přidal vlastní režimy Auto NT/FVE/Grid, domácnost NT, ruční nabití/prodej, SIM všech režimů, experimentální samostatný řadič a úplnou zálohu provozních dat. Plnou shodu s 2.6.4 a provoz na HA/Deye/Zappi zatím neprokazuje.

@@ -1,5 +1,13 @@
 # Historie verzí – Smart Energy AI
 
+## 1.2.1 — 2026-12-07 (blok 02/11, vývojová verze)
+
+- Číselné verzování bez RC/dev přípony. Nová instalace v samostatném profilu, bez volby párování a importu z Energie AI 2.x.
+- Odstraněn import modelu, parametrů a uzavřených finančních dnů 2.x i ovládání importu v panelu. Historická data Smart Energy AI, konfigurace a vlastní schématové upgrady zachovány.
+- Průvodce připouští vytvoření integrace i bez zatím dostupných povinných zdrojů; chybějící zdroje se hlásí a produkční režim je omezen dosavadními kontrolami.
+- Existující párové konfigurace se po bezpečném startu normalizují na vlastní profil. Starý neuzavřený či poškozený fyzický obnovovací žurnál se nesmí zahodit; párové spuštění nových povelů přes HA API je zakázáno.
+- Regrese nového samostatného profilu, nečtení starého modelu a mock lifecycle. Stav CI zaznamenat po skutečném výsledku. Reálný čistý HA Core/Marketplace a hardware nejsou zatím ověřeny.
+
 ## 1.2.0-rc.2 — 2026-12-07 (oprava blokující start HA)
 
 - Interní konstanta `CONFIG_SCHEMA` přejmenována na `CONFIG_SCHEMA_VERSION` v balíčku, migraci a config flow. HA ji již nemůže vyhodnotit jako neplatnou YAML validační funkci. Čísla schémat 2/1, mapování, unique_id, adresáře a řídicí logika beze změny.

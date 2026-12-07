@@ -1,3 +1,6 @@
+Smart Energy AI 1.2.1 — block 02: new tests prepared; CI result not yet verified.
+Actual clean HA Core / Marketplace / physical Deye / Zappi: NOT TESTED.
+Previous RC.2 report (historical; not a new test result):
 Smart Energy AI 1.2.0-rc.2 — offline test report
 2026-12-07
 RC.1: regression assertion HA CONFIG_SCHEMA must be callable reproduced (expected failure).
