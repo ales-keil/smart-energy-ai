@@ -1,3 +1,46 @@
+> **Rozhodnutí vlastníka 8. 12. 2026:** Vydat v1.3.0 pro SIM přes vlastní repozitář, nikoliv zařazovat do veřejného katalogu. Licence zůstává beze změny. Topics a licence nejsou instalačními kontrolami Marketplace podle https://contributors.home-assistant.io/marketplace/reference/validation/ a https://contributors.home-assistant.io/marketplace/reference/repository-structure/. Katalogová validace zůstává plně zapnutá a její neúspěch není vydáván za úspěch. Technické brány: offline/browser CI 47941805034, Hassfest 47941805058 a obě skutečné Core smoke 47941805170 prošly (117 entit na 2026.11.0 i 2026.12.0, restart a přímý upgrade schémat). Bez fyzických zařízení. Vydání schváleno uživatelem; publish-sim.yml dovolí automaticky pouze číslovaný 1.3.0 prerelease po úspěchu všech těchto technických kontrol na přesném main SHA, bez změny existujícího tagu. Další verze vyžadují výslovný ruční vstup. Skutečná instalace přes Marketplace a fyzické LIVE zůstávají neověřeny.
+
+> **Druhá validační kontrola:** Hassfest a brand/categories prošly; zůstaly pouze licence a topics repozitáře. Offline/browser 47941111937 prošlo. První skutečný Core smoke 47940496964 selhal ještě před načtením integrace na testovacím `core.config_entries` (chybějící `discovery_keys` na obou Core verzích). Opraven výhradně testovací záznam, přidána rychlá detekce ukončeného kontejneru. Vydání je blokováno do opakovaného ověření. Přidán ručně spouštěný `publish-sim.yml`, který vyžaduje souhlas s prerelease, přesnou numerickou verzi, main SHA a úspěch všech tří validačních workflow pro tentýž main commit. Žádné automatické vydání ani přepsání existujícího tagu.
+
+> **Doplnění před vydáním:** Offline/browser CI 47940497039 úspěšné (198 testů, 162 prošlo, 36 přeskočeno). Hassfest našel pořadí klíčů a varování CONFIG_SCHEMA. Katalog našel chybějící topics, licenci a ikonu. Opravena technická metadata, config-entry-only schema a přidána vlastní ikona 256×256. Licence nebyla zvolena bez souhlasu vlastníka; topics nelze změnit dostupným konektorem. Katalogová akceptace a skutečný Core smoke zatím nedokončeny. Přímý odkaz Marketplace není totožný s přijetím do veřejného katalogu.
+
+# 1.3.0 – závěrečný audit bloku 11 (7. 12. 2026)
+
+**Stav: kandidát pro testování, nikoli stabilní produkční release.** Audit a opravy v pracovní větvi, nové CI zatím neověřeno. Blok 10 po opravě mocku prošel [CI 47938807794](https://github.com/ales-keil/smart-energy-ai/actions/runs/47938807794): 196 testů, 160 úspěšných, 36 přeskočených, 0 neúspěšných. PR #11 sloučen do main 3a40e270e5b071945425eeac3c861f7715312f27.
+
+## Nálezy a opravy
+
+- Nepotvrzený povel bez odpovídajícího recovery snapshotu v načteném live_state.json nesmí být považován za neškodný idle stav. Poškozený žurnál se zachová; STOP a ruční kontrola zařízení, nikoli automatická oprava původních hodnot.
+- Selhání auditního zápisu před novým fyzickým povelem musí blokovat nový povel a převést řadič do STOP/restore. Obnovovací povely zůstávají dostupné podle existujících ochranných podmínek i při selhání auditu. Regrese ověřuje oba směry.
+- U staršího vlastního config entry bez klíče paired zachovat potřebnou původní obnovovací cestu, pokud existuje stará nezakončená transakce. Po ukončení stále normalizovat na samostatnou integraci; žádný import provozních dat 2.6.4.
+- Při online záloze nepovolit unload ani změnu mapování, aby se neměnil datový kontext běžící zálohy.
+- Manifest: doplněn issue_tracker, hacs.json minimální HA 2026.11.0. Soubor hacs.json používá nativní Marketplace; instalace HACS není požadována. Přidány oficiálně doporučené kontroly Hassfest a HACS katalogu bez vypínání kontrol. Zdroj: https://contributors.home-assistant.io/marketplace/guides/integrations/ a /marketplace/guides/releases/.
+- Přidán izolovaný Docker smoke pro skutečný HA Core 2026.11.0 a 2026.12.0: prázdné zdroje, start přes předem vytvořený config entry, skutečný entity registry, Self-check, restart a přímý upgrade vlastního konfiguračního schématu 1→2 a SQLite 0→1 s kontrolou zachování řádku. Test se nedotýká hardwaru; neověřuje samotný klikací instalační průvodce ani stažení z Marketplace. Výsledky teprve získat, nesmí se zaměňovat za úspěšný reálný provoz.
+
+## Porovnání s dodaným referenčním ZIP 2.6.4 FINAL OPRAVENO
+
+Při auditu znovu otevřeny README, ARCHITECTURE, AUDIT_FINAL, TEST_REPORT a DIAGNOSTICS z dodaného ZIPu. Referenční dokumentace deklaruje 478/478 lokálních testů; v tomto kroku se tyto testy znovu nespouštěly. Referenční balík není součástí nasazení integrace. Kontrola je funkční a cílená, nikoli prokázaná 1:1 ekvivalence všech algoritmů a UI.
+
+| Oblast | Referenční požadavek / kontrola integrace |
+|---|---|
+| STOP a obnova | 2.6.4 nezávislé obnovování na modelu a solveru; integrace zachovává fyzický snapshot, ověření povelů a startup do STOP po LIVE. Doplněna ochrana vadného pending a auditu. |
+| Auto a baterie | 3 kW, šest registrů, nový report, 30 s před FAST, 180 s STOP před obnovou; implementace 1.2.6–1.2.7 a dosavadní mock regrese. FVE není striktně přebytkové nabíjení, odpovídá principu rezervy SOC. |
+| NT/HDO | Čerstvý tarif, nejbližší konec potvrzeného okna, ochrana před rozporem; samostatný ruční časový zdroj. |
+| Domácnost a manuální režimy | Společný koordinátor, ochrana Low SOC, převzetí původního snapshotu, prodej s omezeními; fyzické předání nebylo ověřeno. |
+| Plánování a učení | Přepočty, zachovaný schválený horizont, skutečné reporty a měřená bilance; přesná numerická shoda 1.3.0 na všech 478 referenčních scénářích neověřena. |
+| Diagnostika a zálohy | Vlastní datová složka a logy, zachování kumulativní historie, online záloha, rollback; záměrně jiné formáty než 2.6.4. |
+| UI a instalace | Vlastní entity, čtyři panely, žádný import YAML/2.x. Dosavadní desktop/mobile mock testy, skutečné HA smoke nové. |
+
+## Závazné akceptační brány
+
+1. Offline/browser CI včetně SHA256, Hassfest, katalog a skutečný Core smoke musí mít doložené výsledky. Selhání opravovat, nikoli skrývat.
+2. Po úspěchu připravit číslovaný testovací prerelease 1.3.0 (GitHub prerelease flag, bez RC přípony), pouze po potvrzení vydání; nepřepisovat tag. Nativní Marketplace uživatel přidá z odkazu a povolí prerelease. Bez vydaného tagu není nová verze dostupná jako aktualizace.
+3. Na čistém HA ověřit instalaci z Marketplace, celý průvodce včetně chybějících zdrojů, šest platforem, panel, diagnostiku, přímou aktualizaci vlastní podporované starší verze. Žádné ruční kopírování ani migrace z 2.6.4.
+4. Na uživatelově zařízení nejprve SIM s reálnými daty, diagnostický ZIP po NT/VT cyklu a kontrole plánu. Deye/Zappi současně nesmí řídit jiný řadič při LIVE. Bez potvrzené fyzické obnovy, souběhu v obou směrech, výpadku komunikace, alarmů, telefonu a bilance nepovažovat za stabilní vydání.
+5. Ověřit i dostupnost STOP při poruše modelu/logu, restart při aktivní transakci, bezpečný návrat registrů, reálné zpoždění Zappi/Deye. Žádný software nezaručí fyzické zastavení při nedostupnosti zařízení.
+
+---
+
 # Opravný audit 1.2.0-rc.2 – start HA
 
 Systémový log skutečné instalace z 7. 12. 2026 prokazuje chybu `Unknown error calling energie_ai_sim CONFIG_SCHEMA – 'int' object is not callable` při validaci před `async_setup`. Interní verze schématu byla exportována pod vyhrazeným názvem. Přejmenování odstranilo kolizi bez migrace dat. Nová kontrola importu reprodukuje chybu RC.1, RC.2 prošla. 129 úspěšných testů, 36 přeskočeno. Skutečný HA start po opravě zatím nepotvrzen. Původní audit následuje.

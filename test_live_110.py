@@ -160,3 +160,24 @@ class SelfCheckGate(unittest.IsolatedAsyncioTestCase):
    l.restore=restore
    await l.tick()
    self.assertEqual(called,[True]) # recovery remains available while health is blocked
+
+
+class FinalAudit(unittest.IsolatedAsyncioTestCase):
+ async def test_orphan_pending_preserves_original_journal(self):
+  with tempfile.TemporaryDirectory() as d:
+   co=FakeCo(d,epoch(2));l=Live(co,co.journal.folder);l.folder.mkdir()
+   record={'mode':'SIM','phase':'idle','snapshot':{},'pending':{'entity':EXPORT,'value':5000,'at':co.t}}
+   l.path.write_text(json.dumps(record));original=l.path.read_bytes()
+   l=Live(co,co.journal.folder)
+   self.assertTrue(l.corrupt);self.assertEqual(l.data['mode'],'STOP')
+   await l.tick();self.assertEqual(l.path.read_bytes(),original);self.assertFalse(co.hass.services.calls)
+   with self.assertRaises(ValueError):await l.command({'command':'ack_error'})
+ async def test_audit_failure_blocks_new_write_not_restore(self):
+  with tempfile.TemporaryDirectory() as d:
+   co=FakeCo(d,epoch(2));l=Live(co,co.journal.folder)
+   l.data.update(mode='LIVE',phase='prepare',snapshot={EXPORT:'20'},action={'mode':'sell'})
+   with patch('energie_ai_sim.live.time.time',return_value=co.t),patch('energie_ai_sim.live.append_log',side_effect=OSError('disk error')):
+    with self.assertRaises(ValueError):await l.send(l.raw(),EXPORT,5000)
+    self.assertFalse(co.hass.services.calls);self.assertEqual(l.data['mode'],'STOP')
+    l.pending=None;co.s[EXPORT]['state']='5000';await l.send(l.raw(),EXPORT,20,True)
+    self.assertEqual(co.hass.services.calls[-1][:2],(EXPORT,20.0))

@@ -24,6 +24,7 @@ def mod(name,**values):
         parent,key=name.rsplit('.',1);setattr(sys.modules[parent],key,m)
     return m
 mod('homeassistant');mod('homeassistant.components');mod('homeassistant.helpers')
+mod('homeassistant.helpers.config_validation',config_entry_only_config_schema=lambda domain:lambda cfg:cfg)
 for name in ('frontend','panel_custom','persistent_notification'):mod('homeassistant.components.'+name)
 mod('homeassistant.components.http',HomeAssistantView=type('View',(),{}),StaticPathConfig=lambda *a:a)
 class Coordinator:

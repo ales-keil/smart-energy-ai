@@ -1,11 +1,18 @@
 # Historie verzí – Smart Energy AI
 
+## 1.3.0 — 2026-12-07 (blok 11/11, testovací kandidát)
+
+- Ochrana vadného pending bez recovery snapshotu, zachování originálního žurnálu, STOP při chybě auditu před novým fyzickým povelem; obnovovací cesta zachována.
+- Zachování vlastní staré recovery konfigurace do dokončení obnovy, zákaz unload/změny mapování během zálohy.
+- Doplněna metadata Marketplace, Hassfest a katalogová validace, skutečný HA Core smoke 2026.11.0/2026.12.0 včetně přímého upgradu vlastních schémat. CI zatím neověřeno.
+- Závěrečný audit vůči referenční dokumentaci 2.6.4 a akceptační scénáře. Bez nových funkcí, bez vydání do potvrzení výsledků. Skutečné Deye/Zappi, telefon a instalace z Marketplace neověřeny.
+
 ## 1.2.9 — 2026-12-07 (blok 10/11, vývojová verze)
 
 - Úplná a AI záloha bez centrálního STOP, včetně LIVE. SQLite snapshot a kopie modelu pod zámkem dat, následná komprese mimo zámek řadiče i zámek dat. STOP zůstává dostupný. Unikátní ZIP, SHA256, kontrola integrity a privátní oprávnění.
 - Úplná obnova v SIM/STOP, model restore/reset bez aktivní transakce i v LIVE. Zálohy nemění režim ani fyzické příkazy; obnovený model přímo nenahrazuje schválený LIVE plán.
 - Rollback při přerušení obnovy, blokace nedokončené obnovy, zachování kumulativních logů a fyzického recovery žurnálu. Diagnostika umožňuje správu záloh i bez prvního měření.
-- Přidány regrese záloh za LIVE, STOP během zálohy, konzistence snapshotu, SIM obnova a UI. CI zatím neověřeno. Reálné HA a HW čekají.
+- Přidány regrese záloh za LIVE, STOP během zálohy, konzistence snapshotu, SIM obnova a UI. CI 47938807794 úspěšné (196 testů, 160 prošlo, 36 přeskočeno). Reálné HA a HW čekají.
 
 ## 1.2.8 — 2026-12-07 (blok 09/11, vývojová verze)
 

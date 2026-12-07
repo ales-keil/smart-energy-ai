@@ -97,7 +97,7 @@ class Wizard:
                     co=getattr(self.config_entry,'runtime_data',None)
                     if co:
                         async with co.live.gate:
-                            if co.live.closing or co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.pending or co.live.corrupt or getattr(co,'configuration_pending',False):
+                            if co.live.closing or co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.pending or co.live.backup_busy or co.live.maintenance_fault or co.live.corrupt or getattr(co,'configuration_pending',False):
                                 return self.async_abort(reason='live_active')
                             # A previously calculated preview cannot be armed after options changed.
                             co.live.generation+=1
@@ -172,7 +172,7 @@ class Flow(Wizard,config_entries.ConfigFlow,domain='energie_ai_sim'):
 class Options(Wizard,config_entries.OptionsFlow):
     def busy(self):
         co=getattr(self.config_entry,'runtime_data',None)
-        return bool(co and (co.live.closing or co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.pending or co.live.corrupt or getattr(co,'configuration_pending',False)))
+        return bool(co and (co.live.closing or co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.pending or co.live.backup_busy or co.live.maintenance_fault or co.live.corrupt or getattr(co,'configuration_pending',False)))
 
     async def async_step_init(self,user_input=None):
         if self.busy():return self.async_abort(reason='live_active')

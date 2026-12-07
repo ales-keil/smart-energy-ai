@@ -1,6 +1,6 @@
 # Smart Energy AI — závazný plán 11 bloků a předání vývoje
 
-Aktualizace: 2026-12-07. Blok 01 dokončen; 02–09 prošly CI; blok 10 implementace ve větvi block-10-1.2.9, čeká CI a reálnou akceptaci.
+Aktualizace: 2026-12-08. Bloky 01–11 prošly technickým CI v PR #12, 1.3.0 schváleno k SIM prerelease; čeká main CI a publikace. Veřejný katalog mimo rozsah; fyzická akceptace čeká.
 Repozitář: ales-keil/smart-energy-ai, větev main. Výchozí manifest ověřen: 1.2.0-rc.2, doména energie_ai_sim.
 Tento dokument má přednost před staršími plány vývoje tam, kde se požadavky změnily. Historické dokumenty zůstávají zachovány.
 
@@ -30,8 +30,8 @@ Tento dokument má přednost před staršími plány vývoje tam, kde se požada
 | 07 | CI úspěšné; skutečný HA čeká | Auto NT/FVE/Grid | Cílové SOC, hystereze, NT okna, restart/STOP minuty, FVE minima, Zappi STOP/FAST, potvrzený readback, ochrana baterie a správná obnova nastavení i při odpojení auta či výpadku. |
 | 08 | CI úspěšné; skutečný HA čeká | Deye, domácnost NT a manuální režimy | Jediná brána zápisů, priority a vlastnictví, domácnost NT, ruční prodej s limity SOC/čas/cena a plánem od-do, návrat exportního limitu, ruční nabíjení; ověřit souběh auta a baterie s limitem 3 kW a čerstvým readbackem v obou směrech. Nezrušit ochranu domácnosti při ukončení auta. |
 | 09 | CI úspěšné; skutečný HA čeká | AI a plánování | STOP/SIM/PRODUKCE, adaptivní přepočet i při změně vstupů, ruční přepočet, nové ceny, odchylky SOC, validní plán, učení ze skutečných dat, finanční historie a notifikace. SIM bez fyzických příkazů a bez učení z fiktivních výsledků. |
-| 10 | Opraven UI test, opakované CI čeká | Zálohy a obnova | Záloha parametrů i AI/dat bez globálního STOP, konzistentní SQLite snapshot, kontrolní součty, validace archivů, bezpečná atomická obnova a rollback. Žádná automatická reaktivace starých fyzických povelů. Test za běhu i při výpadku. |
-| 11 | Čeká | Finální audit a release | Regresní testy, čistý HA Core, přímá instalace aktuální verze i upgrade z vlastních podporovaných verzí, chybějící zdroje, restart, reload, bezpečnost, metadata Home Assistant Marketplace/CI, UI, fyzické Deye/Zappi a notifikace; release podle skutečných výsledků. Bez potvrzeného hardwarového ověření pouze testovací kandidát. |
+| 10 | CI úspěšné; skutečný HA čeká | Zálohy a obnova | Záloha parametrů i AI/dat bez globálního STOP, konzistentní SQLite snapshot, kontrolní součty, validace archivů, bezpečná atomická obnova a rollback. Žádná automatická reaktivace starých fyzických povelů. Test za běhu i při výpadku. |
+| 11 | Audit a opravy ve větvi, čeká CI a akceptaci | Finální audit a release | Regresní testy, čistý HA Core, přímá instalace aktuální verze i upgrade z vlastních podporovaných verzí, chybějící zdroje, restart, reload, bezpečnost, metadata Home Assistant Marketplace/CI, UI, fyzické Deye/Zappi a notifikace; release podle skutečných výsledků. Bez potvrzeného hardwarového ověření pouze testovací kandidát. |
 
 ## Ověřený výchozí stav (dokumentovaný v repozitáři, nikoli nově spuštěné testy)
 
@@ -182,3 +182,19 @@ Stav zjištěný z manifestu, stromu repozitáře a dostupné dokumentace RC.2 n
 
 ### Oprava CI bloku 10
 - CI 47937881786: 196 testů, 159 prošlo, 36 přeskočeno, 1 chyba v mock UI zálohování: chyběl command v potvrzení a test očekával starý text. Opraven test, nikoli produkční funkce. Opakované CI čeká.
+
+
+### 2026-12-07 — blok 11 / 1.3.0
+- Blok 10 po opravě UI mocku: CI [47938807794](https://github.com/ales-keil/smart-energy-ai/actions/runs/47938807794), 196 testů, 160 prošlo, 36 přeskočeno, žádná chyba; PR #11 sloučen do main 3a40e270e5b071945425eeac3c861f7715312f27.
+- Závěrečný cílený audit zdrojů a referenční dokumentace skutečného ZIP 2.6.4, viz AUDIT.md. Není prokázána úplná algoritmická ekvivalence. Opraven vadný pending bez snapshotu, selhání auditu před novým povelem (obnova zůstává), starší paired recovery fallback, zákaz unload a změny mapování během zálohy. Regrese.
+- Metadata issue_tracker/minimální HA, Hassfest a katalog bez ignorovaných kontrol, real-ha-smoke.yml a tools/ha_smoke.py pro skutečné Core kontejnery 2026.11.0/2026.12.0 s předem vytvořeným config entry, chybějícími zdroji, registrací entit, restartem a přímým upgradem vlastních schémat. Nejde o skutečný Marketplace klikací průvodce ani HW. Výsledky zatím neověřeny.
+- Commity 31405da6224c916077aabff2719c3a874f06430e, d5e900fb6df1f9c0a4bd93bfd6cb44652d3b72ee a dokumentace. Verze 1.3.0, bez RC přípony; žádné publikování ani stabilní release bez odpovídajícího ověření a schválení. Další krok je vyhodnocení všech CI, opravy případných chyb a řízená SIM akceptace; fyzický LIVE až po ověření.
+
+### 2026-12-08 – validační kontrola 1.3.0
+- PR #12, CI 47940497039: 162 prošlo, 36 přeskočeno. Marketplace 47940497130: chyba pořadí manifestu a chybějící topics, licence, brand. Technické opravy provedeny; licence čeká na rozhodnutí vlastníka, topics vyžadují nastavení GitHubu. Real HA 47940496964 běží. Bez release.
+
+### Druhá validační kontrola 1.3.0
+- Hassfest a brand/categories OK (47941111524); katalog vyžaduje pouze licenci a témata repozitáře. Offline/browser 47941111937 úspěšné. Core 47940496964: obě verze selhaly před načtením integrace kvůli chybějícímu discovery_keys v testovacím záznamu. Opraven fixture, přidána detekce ukončeného kontejneru. Čeká opakování. Přidán publish-sim.yml s přesnou kontrolou všech tří main CI a výslovným schválením SIM prerelease. Bez vydání.
+
+### Schválení vydání 1.3.0
+- Offline/browser 47941805034, Hassfest 47941805058, Core 47941805170 obě verze OK (117 entit, restart, upgrade vlastních schémat). Katalog neprošel topics/licence, není součástí instalace vlastního repozitáře. Uživatel schválil vydání, licence se nemění. Automatická publikace povolena výhradně pro 1.3.0 po ověření technických jobů na přesném main SHA. Bez potvrzení fyzického LIVE či skutečného klikacího Marketplace průvodce.

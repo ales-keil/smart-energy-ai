@@ -8,6 +8,7 @@ from aiohttp import web
 from homeassistant.components import frontend,panel_custom
 from homeassistant.components.http import HomeAssistantView,StaticPathConfig
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.helpers import config_validation as cv
 from .adapter import mapping,MAPPED
 from .const import VERSION, CONFIG_SCHEMA_VERSION
 from .config_check import missing_settings, LABELS as CONFIG_LABELS
@@ -21,9 +22,10 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.components import persistent_notification
 
 DOMAIN='energie_ai_sim'
+CONFIG_SCHEMA=cv.config_entry_only_config_schema(DOMAIN)
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v129'
-COMPONENT='energie-ai-sim-panel-v129'
+URL='/energie_ai_sim_assets_v130'
+COMPONENT='energie-ai-sim-panel-v130'
 LOG=logging.getLogger(__name__)
 PLATFORMS=['sensor','button','number','select','switch','datetime']
 SELF_CHECK_INTERVAL=300  # independent full check every five minutes
@@ -42,7 +44,7 @@ def make_journal(base,opts):
     # Preserve the physical recovery path until its recorded transaction is resolved.
     state_path=journal.folder/'live_state.json'
     recovery=False
-    if opts.get('paired',False) and state_path.exists():
+    if opts.get('paired',True) and state_path.exists():
         try:
             saved=json.loads(state_path.read_text(encoding='utf-8'))
             recovery=not isinstance(saved,dict) or (not saved.get('native') and bool(saved.get('snapshot') or saved.get('pending') or saved.get('mode')=='LIVE'))
@@ -598,7 +600,7 @@ async def async_unload_entry(hass,entry):
     audit=entry.runtime_data.audit
     await audit.record(hass,'unload_requested',mode=live.data['mode'])
     async with live.gate:
-        if live.data.get('snapshot') or live.data['mode']=='LIVE' or live.corrupt:
+        if live.data.get('snapshot') or live.data['mode']=='LIVE' or live.pending or live.backup_busy or live.corrupt:
             LOG.error('Nejdříve STOP a potvrzená obnova Smart Energy AI; odmítám unload')
             return False
         live.closing=True

@@ -1,3 +1,5 @@
+> **1.3.0:** Kandidát, zatím nevydán. Postup a brány v [AUDIT.md](AUDIT.md). Po schváleném testovacím prerelease použij výhradně vestavěný HA Marketplace od 2026.11, povol prerelease u repozitáře. Aktualizaci lze provést přímo; vlastní schémata se validují/aktualizují bez meziverzí. Neimportovat nic z 2.6.4. Začni SIM a exportuj diagnostiku. LIVE pouze po fyzické akceptaci a výhradním řízení.
+
 > **1.2.2 (blok 03):** Konfigurovat → doplnit chybějící údaje lze postupně. Prázdné pole zachovává dosavadní vazbu; volitelné měření odstraní výslovný přepínač. Provozní parametry po instalaci upravuj v panelu Smart Energy AI. Automatické návrhy jsou konzervativní, obecně pojmenovaná měření lze vybrat ručně. Výhradně SIM do skutečné akceptace.
 
 # 1.2.1 – blok 02, samostatná instalace (vývoj)
