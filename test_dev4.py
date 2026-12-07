@@ -114,7 +114,7 @@ class Handoffs(unittest.IsolatedAsyncioTestCase):
         grid_at=next(i for i,(e,v,t) in enumerate(calls) if e in CHARGING and v=='Grid')
         fast_at=next(i for i,(e,v,t) in enumerate(calls) if e==ZAPPI and v=='Fast')
         self.assertLess(stop_at,grid_at);self.assertLess(grid_at,fast_at)
-        self.assertEqual(self.l.data['snapshot'][LOW],'25')
+        self.assertEqual(float(self.l.data['snapshot'][LOW]),25.0)
 
     async def test_house_to_car_and_back_keeps_original_snapshot(self):
         self.setmode('house_nt');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.wait_kind('house')
