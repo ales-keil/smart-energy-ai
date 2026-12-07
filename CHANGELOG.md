@@ -1,11 +1,19 @@
 # Historie verzí – Smart Energy AI
 
+## 1.2.6 — 2026-12-07 (blok 07/11, vývojová verze)
+
+- Auto NT: nejbližší potvrzený konec okna, předstih STOP, omezení restartu podle skutečně zbývajícího NT; odpojení pro reset hystereze musí mít nový report.
+- Auto FVE: zachováno řízení FAST podle SOC rezervy; startovací hystereze platí až do skutečného FAST. Plné auto a ukončené nabíjení nejsou nový požadavek startu.
+- Nový FAST v NT/FVE/Grid: čerstvé fyzické měření, stejný režim a nepřerušené potvrzení bezpečné přípravy. Skutečný tok je zvlášť potvrzen novým měřením výkonu. Po 300 s bez toku STOP a bezpečná obnova, bez automatického LIVE.
+- Obnova: 180 s průběžně ověřovaného STOP a výkonu do 100 W; nové známé reporty konektoru, režimu a výkonu. Neznámý stav či mezera pozorování resetuje časovač; původní Low SOC se neobnovuje před potvrzením. Doplněny diagnostické události a regresní testy.
+- CI bloku 07 čeká. Reálné zařízení a Marketplace zatím neověřeny; souběhy Deye a domácnost jsou blok 08.
+
 ## 1.2.5 — 2026-12-07 (blok 06/11, vývojová verze)
 
 - Sedm samostatných karet režimů s přepínačem, stavem, informacemi pouze ke čtení a přechodem do konkrétního nastavení. Zachovány všechny čtyři panely a společná STOP tlačítka. Responzivní rozložení.
 - Samostatné ukládání parametrů jednotlivých režimů; jen změněné hodnoty, zachování ostatních rozpracovaných změn, explicitní zrušení změn, kontrola potvrzeného readbacku. Prázdné číselné pole nelze uložit jako nulu.
 - Nastavení dostupné při chybějícím měření, pokud běží řadič. Nativní entity používají stejnou validaci jako panel a dostávají oznámení o změně nezávisle na novém měření. Bez změny unique_id a fyzických řídicích algoritmů.
-- Regrese samostatných formulářů, zamítnutí, zrušení, mobilního rozložení, vzájemně výlučných režimů auta a konfigurační blokace. CI zatím neověřeno. Domácnost NT nemá samostatné nastavitelné parametry; algoritmy 07–09 a zálohy bez STOP 10 zůstávají plánované.
+- Regrese samostatných formulářů, zamítnutí, zrušení, mobilního rozložení, vzájemně výlučných režimů auta a konfigurační blokace. CI 47930882729 úspěšné (174 testů, 138 prošlo, 36 přeskočeno). Domácnost NT nemá samostatné nastavitelné parametry; algoritmy 07–09 a zálohy bez STOP 10 zůstávají plánované.
 
 ## 1.2.4 — 2026-12-07 (blok 05/11, vývojová verze)
 
