@@ -18,7 +18,7 @@ from homeassistant.components import persistent_notification
 
 DOMAIN='energie_ai_sim'
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v111'
+URL='/energie_ai_sim_assets_v112'
 LOG=logging.getLogger(__name__)
 PLATFORMS=['sensor','button']
 
@@ -128,6 +128,14 @@ class ControlView(HomeAssistantView):
         try:
             body=await request.json()
             if not isinstance(body,dict):raise ValueError('Neplatný požadavek')
+            if body.get('command')=='diagnostics_export':
+                # Independent of the control gate: export never sends a device command.
+                try:
+                    path=await self.hass.async_add_executor_job(co.journal.export)
+                except Exception as exc:
+                    LOG.exception('Export diagnostiky selhal')
+                    return web.json_response({'error':str(exc)},status=500)
+                return web.json_response({'path':path},headers={'Cache-Control':'no-store'})
             result=await co.live.command(body)
             co.journal.runtime_mode=result['mode']
             co.journal.local_settings=co.live.data.get('settings')

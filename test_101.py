@@ -4,6 +4,7 @@ from contextlib import closing
 import test_offline as old
 from energie_ai_sim.monitoring import compact,removed,execution
 from energie_ai_sim.journal import Journal,pack
+from energie_ai_sim.const import VERSION
 from energie_ai_sim.compare import REF,n,POWER,STOP
 from energie_ai_sim.adapter import mapping,MAPPED
 
@@ -60,7 +61,7 @@ class Update(unittest.TestCase):
     self.run_tick()
     with zipfile.ZipFile(self.j.export()) as z:
         rows=list(csv.DictReader(io.StringIO(z.read('porovnani.csv').decode('utf-8-sig')),delimiter=';'))
-        self.assertEqual(rows[0]['old_field'],'7');self.assertEqual(rows[1]['version'],'1.1.1')
+        self.assertEqual(rows[0]['old_field'],'7');self.assertEqual(rows[1]['version'],VERSION)
         self.assertIn('udalosti.jsonl',z.namelist())
  def test_wal_reader_does_not_stop_updates(self):
     self.run_tick()

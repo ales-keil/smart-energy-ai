@@ -1,5 +1,17 @@
 # Historie verzí – Smart Energy AI
 
+## 1.1.2 — 2026-12-07
+
+### Rozhraní a diagnostika
+- Čtyři panely: Automatizace, Přehled a plán, Diagnostika, Nastavení automatizací. Zachována desktopová maximální šířka 1160 px. Neimplementované režimy 2.x zobrazeny pouze ke čtení, nikoli jako funkční přepínače.
+- Pouze potvrzený režim STOP/SIM/LIVE je barevně zvýrazněn. LIVE náhled, text OSTRY PROVOZ, souhlas a schválení v samostatném dialogu; backendové bezpečnostní podmínky beze změny. STOP dostupný i v dialogu. Při aktualizaci náhledu se potvrzení vymaže.
+- Diagnostické události a posledních 60 měření přesunuty do Diagnostiky; přímé generování ZIP s potvrzením nebo chybou. Zachován dosavadní exportní formát a retence.
+- Zpřesněný graf, časové značky a pouze jeden pás v samostatném profilu. Opravené staré popisky 1.0.1 v průvodci.
+- Jednorázový import modelu hledá nejprve novou cestu 2.6.4; existující vlastní model má vždy přednost.
+
+### Ověření a omezení
+- 40 dostupných offline testů prošlo, 36 přeskočeno bez původních diagnostických archivů; 1 browserový test proti mock HA API prošel. HA Core a fyzické zařízení netestovány. Nejde o úplný převod 2.6.4; ruční HDO, filtrování senzorů, vlastní entity všech režimů, kompletní řízení a další diagnostické nástroje zůstávají otevřené. Zámek LIVE je stále pouze pro 2.6.3.
+
 ## 1.1.1 — 2026-12-07
 
 ### Distribuce (doplnění 2026-12-07)

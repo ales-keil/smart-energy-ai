@@ -1,3 +1,7 @@
+# Doplnění auditu 1.1.2 — 7. 12. 2026
+
+Rozsah: desktopové UI, bezpečné potvrzení LIVE, soustředění stávající diagnostiky, přímé generování ZIP, oprava průvodce a cesta importu modelu. Bez změny algoritmu a bezpečnostního backendu LIVE. Konfigurace a datová složka zachovány. Testy v TESTY.txt. Částečný přenos rozhraní 2.6.4: Auto, domácnost NT, manuální režimy pouze sledování 2.x; nepředstírají řízení. Ruční HDO, výběr senzorů a samostatný LIVE bez 2.x nejsou součástí tohoto vydání. Reálný HA a zařízení nebyly k dispozici. Zámkový YAML je pouze pro 2.6.3.
+
 # Smart Energy AI 1.1.1 — technická kontrola
 
 ## Rozsah

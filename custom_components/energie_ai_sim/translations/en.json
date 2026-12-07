@@ -3,8 +3,8 @@
   "config": {
     "step": {
       "user": {
-        "title": "Energie AI 1.0.1 • pouze simulace",
-        "description": "Pouze čtení. Vyber vybavení, které chceš sledovat. Ostatní části přeskočíme. Nastavení lze později změnit přes Konfigurovat. Pro souběh s 2.x ponech první dvě volby zapnuté.",
+        "title": "Smart Energy AI • konfigurace",
+        "description": "Vyber vybavení a zdroje dat. Výchozí režim SIM pouze čte. Ostrý provoz baterie vyžaduje samostatné potvrzení a bezpečnostní kontroly. Nastavení lze později změnit přes Konfigurovat. Pro souběh s 2.x ponech volby porovnávání a převzetí modelu zapnuté.",
         "data": {
           "paired": "Porovnávat se stávající Energie AI 2.x",
           "read_model": "Použít naučený model 2.x pouze ke čtení",
@@ -17,8 +17,8 @@
           "alerts": "Upozornění SIM v Home Assistantu"
         },
         "data_description": {
-          "paired": "Zapnuto přebírá nastavení 2.x včetně CENTRÁLNÍHO STOP. Vypnuto nabídne vlastní základní parametry pro Deye.",
-          "read_model": "Jen při porovnání s 2.x. Bez souboru se použije výchozí odhad.",
+          "paired": "Zapnuto čte nastavení a stav 2.x pro porovnání. Vlastní SIM pokračuje i při CENTRÁLNÍM STOP 2.x. Vypnuto nabídne vlastní základní parametry pro Deye.",
+          "read_model": "Při prvním spuštění lze převzít kopii modelu 2.x. Vlastní model se dále učí samostatně; původní soubor nemění.",
           "paused": "Pozastaví návrhy této integrace. Měření a deník zůstanou aktivní. Nijak neovlivní původní automatizaci.",
           "minutes": "Měření se ukládá přibližně každých 30 sekund. Plán se navíc obnoví při změně důležitých vstupů.",
           "wallbox": "Volitelné i bez senzoru vozidla. Sleduje příkon a stav nabíječky.",
@@ -220,8 +220,8 @@
   "options": {
     "step": {
       "init": {
-        "title": "Energie AI 1.0.1 • pouze simulace",
-        "description": "Pouze čtení. Vyber vybavení, které chceš sledovat. Ostatní části přeskočíme. Nastavení lze později změnit přes Konfigurovat. Pro souběh s 2.x ponech první dvě volby zapnuté.",
+        "title": "Smart Energy AI • konfigurace",
+        "description": "Vyber vybavení a zdroje dat. Výchozí režim SIM pouze čte. Ostrý provoz baterie vyžaduje samostatné potvrzení a bezpečnostní kontroly. Nastavení lze později změnit přes Konfigurovat. Pro souběh s 2.x ponech volby porovnávání a převzetí modelu zapnuté.",
         "data": {
           "paired": "Porovnávat se stávající Energie AI 2.x",
           "read_model": "Použít naučený model 2.x pouze ke čtení",
@@ -234,8 +234,8 @@
           "alerts": "Upozornění SIM v Home Assistantu"
         },
         "data_description": {
-          "paired": "Zapnuto přebírá nastavení 2.x včetně CENTRÁLNÍHO STOP. Vypnuto nabídne vlastní základní parametry pro Deye.",
-          "read_model": "Jen při porovnání s 2.x. Bez souboru se použije výchozí odhad.",
+          "paired": "Zapnuto čte nastavení a stav 2.x pro porovnání. Vlastní SIM pokračuje i při CENTRÁLNÍM STOP 2.x. Vypnuto nabídne vlastní základní parametry pro Deye.",
+          "read_model": "Při prvním spuštění lze převzít kopii modelu 2.x. Vlastní model se dále učí samostatně; původní soubor nemění.",
           "paused": "Pozastaví návrhy této integrace. Měření a deník zůstanou aktivní. Nijak neovlivní původní automatizaci.",
           "minutes": "Měření se ukládá přibližně každých 30 sekund. Plán se navíc obnoví při změně důležitých vstupů.",
           "wallbox": "Volitelné i bez senzoru vozidla. Sleduje příkon a stav nabíječky.",

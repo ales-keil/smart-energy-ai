@@ -1,3 +1,8 @@
+1.1.2 — 2026-12-07
+python -m unittest -q test_offline test_101 test_live_110 test_stability_111 test_ui_112
+Ran 77 tests; OK (skipped=36): 40 offline testů a 1 Chromium test proti mock HA API prošlo. 36 přeskočeno bez původních archivů. Python AST, JSON a node --check OK. HA Core a zařízení neověřeny.
+
+Historie 1.1.1:
 Executing <Task finished name='Task-2' coro=<Controller.test_alarm_triggers_restore() done, defined at /mnt/data/work111/test_live_110.py:132> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.240 seconds
 Executing <Task finished name='Task-47' coro=<Controller.test_restart_recovery() done, defined at /mnt/data/work111/test_live_110.py:128> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.164 seconds
 Executing <Task finished name='Task-62' coro=<Controller.test_snapshot_before_write_and_stop_restore() done, defined at /mnt/data/work111/test_live_110.py:124> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.154 seconds

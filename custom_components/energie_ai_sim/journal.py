@@ -58,11 +58,13 @@ class Journal:
             except (OSError,ValueError):return {},'Vlastní model nedostupný – bez přepsání'
         if not self.options.get('paired',True) or not self.options.get('read_model',True):return {},'Vlastní model – výchozí'
         try:
-            with (self.base/'energie'/'baterie_ai_model.json').open(encoding='utf-8-sig') as f:m=json.load(f)
+            candidates=(self.base/'packages'/'energie_ai'/'data'/'baterie_ai_model.json',self.base/'energie'/'baterie_ai_model.json')
+            source=next((path for path in candidates if path.is_file()),candidates[0])
+            with source.open(encoding='utf-8-sig') as f:m=json.load(f)
             if not isinstance(m,dict):raise ValueError()
             # Never carry half-finished sample sessions into an independent installation.
             for k in ('capacity_sample','capacity_segment','forecast_live','charge_test_session'):m.pop(k,None)
-            return m,'Vlastní model – jednorázová kopie 2.x'
+            return m,'Vlastní model – jednorázová kopie 2.x ('+str(source.relative_to(self.base))+')'
         except (OSError,ValueError):return {},'Model 2.x nedostupný, výchozí odhad'
     def tick(self,s,t,events=()):
         with self.lock,closing(self.connect()) as c,c:

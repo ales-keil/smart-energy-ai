@@ -2,17 +2,14 @@
 
 Energetická integrace pro Home Assistant: Deye, HDO, spotové ceny, baterie, skutečná měření a samostatný adaptivní model.
 
-**Aktuální vydání 1.1.1 — stabilizace pro instalaci v SIM.**
+**Aktuální vydání 1.1.2 — desktopové panely a bezpečná aktivace LIVE. Pro první nasazení používejte SIM.**
 
-## Instalace z GitHubu přes vestavěný Marketplace (HA 2026.11+)
+## Instalace / aktualizace z GitHubu (vestavěný Marketplace, HA 2026.11+)
 
-1. Zálohuj HA. Pokud běží LIVE, nejprve STOP a ověř dokončení obnovy Deye.
-2. Otevři Nastavení → Marketplace → Přidat z odkazu (Add from link).
-3. Připoj GitHub, pokud tě k tomu HA vyzve, a vlož `https://github.com/ales-keil/smart-energy-ai`. Pokud se zobrazí výběr typu, vyber Integrace.
-4. Otevři Smart Energy AI a zvol Instalovat. Pokud HA vyžaduje restart, proveď jej. Poté přidej integraci v Nastavení → Zařízení a služby, pokud se průvodce neotevřel automaticky a integrace dosud není nastavena.
-5. Ponech SIMULACI a původní 2.6.3 beze změny. Nekopíruj přídavný YAML. Data v `/config/energie_ai_sim_data/` nemaž. Ověř měření a exportuj diagnostiku po 24–72 h.
-
-Marketplace je vestavěná součást HA, samostatný HACS není nutný. Soubor `hacs.json` je požadované metadata repozitáře, nikoli závislost. Bez GitHub Release Marketplace instaluje poslední commit větve main; manifest integrace má verzi 1.1.1. Instalace v živém HA zatím nebyla ověřena.
+1. Zálohujte HA; před aktualizací ukončete LIVE přes STOP a ověřte obnovu Deye.
+2. Nastavení → Marketplace → Přidat z odkazu: `https://github.com/ales-keil/smart-energy-ai` (u nainstalované integrace použijte aktualizaci).
+3. Nainstalujte / aktualizujte Smart Energy AI a restartujte HA. Při první instalaci přidejte integraci přes Nastavení → Zařízení a služby. Při aktualizaci ji neodebírejte.
+4. Zkontrolujte verzi 1.1.2 a SIM, původní 2.6.4 ponechte v řízení zařízení. Nekopírujte YAML zámku 2.6.3 na 2.6.4.
 
 ## Ruční instalace (alternativa)
 
@@ -30,4 +27,7 @@ Nejde o ověřenou bezobslužnou náhradu původního řadiče. LIVE vyžaduje k
 - [Kumulativní historie](CHANGELOG.md)
 - [Audit](AUDIT.md) a [výsledky testů](TESTY.txt)
 
-Repozitář je veřejný. Obsahuje identifikátory konkrétního referenčního profilu HA; neukládejte do něj osobní provozní data, přístupové údaje, zálohy ani exporty. Integrace není oficiální součást Home Assistant Core.
+Repozitář je veřejný, obsahuje identifikátory referenčního profilu. Neukládejte provozní data, zálohy ani exporty. Jde o vlastní integraci, nikoliv součást HA Core. Marketplace instaluje větev main; skutečnou aktualizaci v živém HA zatím nelze ověřit.
+
+## Rozsah 1.1.2
+Čtyři desktopové panely, potvrzení LIVE v horní liště, diagnostický export přímo z panelu. Auto NT/FVE/Grid, domácnost NT a manuální režimy jsou nadále sledované ze 2.x, nikoli nově řízené. Ruční HDO, filtrování entit a samostatný plný řadič jsou další práce.
