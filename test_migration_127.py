@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 import test_offline
-from energie_ai_sim.migration import migrate_options, migrate_database, DDL, config_backup
+from energie_ai_sim.migration import standalone_options, migrate_options, migrate_database, DDL, config_backup
 from energie_ai_sim.journal import Journal,pack,unpack
 from energie_ai_sim.const import DB_SCHEMA, CONFIG_SCHEMA_VERSION
 from energie_ai_sim.setup_sources import hdo_form_values,hdo_from_form,register_candidates
@@ -23,6 +23,14 @@ class Migration(unittest.TestCase):
             self.assertEqual(new,migrate_options({},new));self.assertEqual(new['notify_service'],'')
     self.assertFalse(migrate_options({}, {'paired':False})['paired'])
     self.assertEqual(migrate_options({'minutes':9},{'minutes':4})['minutes'],4)
+ def test_standalone_options_do_not_require_old_helpers(self):
+    old={'paired':True,'read_model':True,'entities':{'soc':'sensor.battery','price':'sensor.price','stop':'input_boolean.energie_centralni_stop','ref':'sensor.nt_baterie_plan','cartarget':'input_number.auto_cilove_soc'},'minutes':9,'device_registers':{LOW:'number.low'},'min_soc':33}
+    before=copy.deepcopy(old);new=standalone_options({},old)
+    self.assertEqual(old,before);self.assertFalse(new['paired']);self.assertFalse(new['read_model'])
+    self.assertEqual(new['entities'],{'soc':'sensor.battery','price':'sensor.price'})
+    self.assertEqual(new['device_registers'],old['device_registers']);self.assertEqual(new['min_soc'],33)
+    self.assertEqual(new,standalone_options({},new))
+    self.assertNotIn('input_boolean.energie_centralni_stop',mapping(new))
  def test_configuration_rejects_malformed(self):
     for raw in ({'entities':[]},{'hdo_source':'unknown'},{'device_registers':[]}):
         with self.assertRaises(ValueError):migrate_options({},raw)

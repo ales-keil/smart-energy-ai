@@ -22,8 +22,8 @@ from homeassistant.components import persistent_notification
 
 DOMAIN='energie_ai_sim'
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v120rc2'
-COMPONENT='energie-ai-sim-panel-v120rc2'
+URL='/energie_ai_sim_assets_v121'
+COMPONENT='energie-ai-sim-panel-v121'
 LOG=logging.getLogger(__name__)
 PLATFORMS=['sensor','button','number','select','switch','datetime']
 

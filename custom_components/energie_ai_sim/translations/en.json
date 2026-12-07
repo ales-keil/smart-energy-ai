@@ -6,8 +6,6 @@
         "title": "Smart Energy AI • konfigurace",
         "description": "Vyber vybavení a zdroje dat. Výchozí režim SIM pouze čte. Ostrý provoz baterie vyžaduje samostatné potvrzení a bezpečnostní kontroly. Nastavení lze později změnit přes Konfigurovat. Pro souběh s 2.x ponech volby porovnávání a převzetí modelu zapnuté.",
         "data": {
-          "paired": "Porovnávat se stávající Energie AI 2.x",
-          "read_model": "Použít naučený model 2.x pouze ke čtení",
           "paused": "STOP simulace",
           "minutes": "Přepočet plánu (minuty)",
           "wallbox": "Wallbox",
@@ -17,8 +15,6 @@
           "alerts": "Upozornění SIM v Home Assistantu"
         },
         "data_description": {
-          "paired": "Zapnuto čte nastavení a stav 2.x pro porovnání. Vlastní SIM pokračuje i při CENTRÁLNÍM STOP 2.x. Vypnuto nabídne vlastní základní parametry pro Deye.",
-          "read_model": "Při prvním spuštění lze převzít kopii modelu 2.x. Vlastní model se dále učí samostatně; původní soubor nemění.",
           "paused": "Pozastaví návrhy této integrace. Měření a deník zůstanou aktivní. Nijak neovlivní původní automatizaci.",
           "minutes": "Měření se ukládá přibližně každých 30 sekund. Plán se navíc obnoví při změně důležitých vstupů.",
           "wallbox": "Volitelné i bez senzoru vozidla. Sleduje příkon a stav nabíječky.",
@@ -94,26 +90,6 @@
           "tomorrow": "Pro plán na další den. Stejné jednotky jako dnes. Podporuje číslo i dvojici pořadí a cena. Bez dat se horizont zkrátí."
         }
       },
-      "legacy": {
-        "title": "Porovnání s 2.x",
-        "description": "Další strategie a limity se načítají z původních pomocníků 2.x. Při chybějícím povinném vstupu uvidíš důvod v panelu.",
-        "data": {
-          "stop": "Povinné · CENTRÁLNÍ STOP 2.x",
-          "ref": "Volitelné · Uložený plán 2.x",
-          "owner": "Volitelné · Kdo řídí Deye",
-          "controller": "Volitelné · Stav baterie 2.x",
-          "auto": "Volitelné · Stav auta 2.x",
-          "home": "Volitelné · Stav domácnosti NT"
-        },
-        "data_description": {
-          "stop": "Povinné v profilu 2.x. Vlastní SIM pokračuje i při STOP 2.x.",
-          "ref": "Nutné jen pro výpočet shody. Vyber senzor s atributem ai.windows. Náhled se ignoruje.",
-          "owner": "Text vlastníka zařízení pro porovnání.",
-          "controller": "Slovní stav původního řadiče.",
-          "auto": "Slovní stav nabíjení auta.",
-          "home": "Slovní stav ochrany baterie domácnosti."
-        }
-      },
       "modules": {
         "title": "Bateriové moduly",
         "description": "Všechny senzory jsou doplňující. Nevyužité nech prázdné.",
@@ -160,12 +136,10 @@
         "title": "Elektromobil",
         "description": "Všechny senzory jsou doplňující. Nevyužité nech prázdné.",
         "data": {
-          "carsoc": "Volitelné · Nabití vozidla (%)",
-          "cartarget": "Volitelné · Cíl nabití auta (%)"
+          "carsoc": "Volitelné · Nabití vozidla (%)"
         },
         "data_description": {
-          "carsoc": "Volitelné. SOC trakční baterie auta. Bez něj se dosažení cíle auta neodhaduje.",
-          "cartarget": "Volitelné. Pomocník nebo číselný senzor s požadovaným SOC vozidla."
+          "carsoc": "Volitelné. SOC trakční baterie auta. Bez něj se dosažení cíle auta neodhaduje."
         }
       },
       "summer": {
@@ -317,8 +291,6 @@
         "title": "Smart Energy AI • konfigurace",
         "description": "Vyber vybavení a zdroje dat. Výchozí režim SIM pouze čte. Ostrý provoz baterie vyžaduje samostatné potvrzení a bezpečnostní kontroly. Nastavení lze později změnit přes Konfigurovat. Pro souběh s 2.x ponech volby porovnávání a převzetí modelu zapnuté.",
         "data": {
-          "paired": "Porovnávat se stávající Energie AI 2.x",
-          "read_model": "Použít naučený model 2.x pouze ke čtení",
           "paused": "STOP simulace",
           "minutes": "Přepočet plánu (minuty)",
           "wallbox": "Wallbox",
@@ -328,8 +300,6 @@
           "alerts": "Upozornění SIM v Home Assistantu"
         },
         "data_description": {
-          "paired": "Zapnuto čte nastavení a stav 2.x pro porovnání. Vlastní SIM pokračuje i při CENTRÁLNÍM STOP 2.x. Vypnuto nabídne vlastní základní parametry pro Deye.",
-          "read_model": "Při prvním spuštění lze převzít kopii modelu 2.x. Vlastní model se dále učí samostatně; původní soubor nemění.",
           "paused": "Pozastaví návrhy této integrace. Měření a deník zůstanou aktivní. Nijak neovlivní původní automatizaci.",
           "minutes": "Měření se ukládá přibližně každých 30 sekund. Plán se navíc obnoví při změně důležitých vstupů.",
           "wallbox": "Volitelné i bez senzoru vozidla. Sleduje příkon a stav nabíječky.",
@@ -405,26 +375,6 @@
           "tomorrow": "Pro plán na další den. Stejné jednotky jako dnes. Podporuje číslo i dvojici pořadí a cena. Bez dat se horizont zkrátí."
         }
       },
-      "legacy": {
-        "title": "Porovnání s 2.x",
-        "description": "Další strategie a limity se načítají z původních pomocníků 2.x. Při chybějícím povinném vstupu uvidíš důvod v panelu.",
-        "data": {
-          "stop": "Povinné · CENTRÁLNÍ STOP 2.x",
-          "ref": "Volitelné · Uložený plán 2.x",
-          "owner": "Volitelné · Kdo řídí Deye",
-          "controller": "Volitelné · Stav baterie 2.x",
-          "auto": "Volitelné · Stav auta 2.x",
-          "home": "Volitelné · Stav domácnosti NT"
-        },
-        "data_description": {
-          "stop": "Povinné v profilu 2.x. Vlastní SIM pokračuje i při STOP 2.x.",
-          "ref": "Nutné jen pro výpočet shody. Vyber senzor s atributem ai.windows. Náhled se ignoruje.",
-          "owner": "Text vlastníka zařízení pro porovnání.",
-          "controller": "Slovní stav původního řadiče.",
-          "auto": "Slovní stav nabíjení auta.",
-          "home": "Slovní stav ochrany baterie domácnosti."
-        }
-      },
       "modules": {
         "title": "Bateriové moduly",
         "description": "Všechny senzory jsou doplňující. Nevyužité nech prázdné.",
@@ -471,12 +421,10 @@
         "title": "Elektromobil",
         "description": "Všechny senzory jsou doplňující. Nevyužité nech prázdné.",
         "data": {
-          "carsoc": "Volitelné · Nabití vozidla (%)",
-          "cartarget": "Volitelné · Cíl nabití auta (%)"
+          "carsoc": "Volitelné · Nabití vozidla (%)"
         },
         "data_description": {
-          "carsoc": "Volitelné. SOC trakční baterie auta. Bez něj se dosažení cíle auta neodhaduje.",
-          "cartarget": "Volitelné. Pomocník nebo číselný senzor s požadovaným SOC vozidla."
+          "carsoc": "Volitelné. SOC trakční baterie auta. Bez něj se dosažení cíle auta neodhaduje."
         }
       },
       "summer": {
