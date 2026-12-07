@@ -1,3 +1,5 @@
+> **Aktualizace 1.2.1 – blok 02:** Samostatný profil bez importu parametrů, modelu a historie Energie AI 2.x. Starší popisy importu a párového profilu níže jsou historické; původní obnovovací žurnál zůstává chráněn. Vlastní entity a data Smart Energy AI se zachovávají. Aktuální požadavky viz [plán](PLAN_11_BLOKU.md).
+
 # Doplnění 1.2.0-rc.1
 
 Náhled plánovače je oddělený read-only výpočet nad snímkem zdrojů a kopiemi parametrů/modelu; nedotýká se schválení LIVE, modelu ani SQLite. Ruční přepočet ukládá pouze SIM plán prostřednictvím existujícího cyklu měření. LIVE plán se mění pouze existující schvalovací a adaptivní logikou. STOP baterie vypíná AI a ruční nabíjení; ostatní samostatné režimy nepřepíná. Při konfliktu se provede bezpečná obnova a nová transakce. Viz docs/ETAPA_5_AKCEPTACE.md.

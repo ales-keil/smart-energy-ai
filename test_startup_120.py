@@ -106,11 +106,13 @@ async def lifecycle():
             assert await pkg.async_setup_entry(hass,entry)
             assert entry.runtime_data.last_update_success,repr(entry.runtime_data.last_exception)
             assert entry.runtime_data.live.data['mode']=='SIM'
+            assert entry.options['paired'] is False
+            assert 'stop' not in entry.options['entities']
             assert entry.runtime_data.audit.stages['Serializace API po načtení platforem']['status']=='OK',entry.runtime_data.audit.stages
             response=await pkg.HealthView(hass).get(request);payload=json.loads(response.text)
             assert payload['log_writable'] and entry.runtime_data.data['row']['soc'] is None
             assert entry.runtime_data.audit.stages['První měření']['status']=='ČEKÁ'
-            available.update({k:state_obj(v) for k,v in raw.items()})
+            available.update({k:state_obj(v) for k,v in raw.items() if not k.startswith(('input_','script.','sensor.energie_','sensor.nt_baterie_plan','sensor.smart_energy_ai_legacy_interlock'))})
             await events_by_name['started'](None)
             assert entry.runtime_data.data['row']['soc']==40,entry.runtime_data.data['row']['status']
             assert entry.runtime_data.audit.stages['Dostupnost měření']['status']=='OK'
@@ -122,7 +124,7 @@ async def lifecycle():
             assert any(c['name']=='SQLite' and c['status']=='OK' for c in json.loads(response.text)['checks'])
             from test_live_110 import epoch
             t=epoch(2);fixed,_=fixtures(t)
-            available.update({k:state_obj(v) for k,v in fixed.items()})
+            available.update({k:state_obj(v) for k,v in fixed.items() if not k.startswith(('input_','script.','sensor.energie_','sensor.nt_baterie_plan','sensor.smart_energy_ai_legacy_interlock'))})
             req.payload={'command':'simulation_preview'}
             before=entry.runtime_data.live.data.copy()
             with patch.object(pkg.time,'time',return_value=t):
@@ -135,7 +137,7 @@ async def lifecycle():
                 assert response.status==200,response.text
                 assert json.loads(response.text)['row']['soc']==40
                 assert entry.runtime_data.live.data==before
-            available.update({k:state_obj(v) for k,v in raw.items()})
+            available.update({k:state_obj(v) for k,v in raw.items() if not k.startswith(('input_','script.','sensor.energie_','sensor.nt_baterie_plan','sensor.smart_energy_ai_legacy_interlock'))})
             soc_entity=opts['entities']['soc'];assert soc_entity in watch['entities']
             watch['fn'](NS(data={'entity_id':soc_entity,'old_state':None,'new_state':available[soc_entity]}))
             await asyncio.sleep(.01)

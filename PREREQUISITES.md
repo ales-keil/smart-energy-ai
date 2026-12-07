@@ -1,3 +1,7 @@
+# Aktuální požadavky 1.2.1 (blok 02)
+
+Vestavěný HA Marketplace z GitHubu, bez HACS, ručního YAML a balíku Energie AI 2.x. Vlastní entity, konfigurace, panel a úložiště vznikají v integraci. Fyzické měření Deye, HDO, spotové ceny a případně Zappi poskytují jejich skutečné integrace; žádné fiktivní hodnoty. Chybějící povinné zdroje se doplní později v konfiguraci a do té doby brání příslušnému plánování/řízení. Historické požadavky níže nejsou povinnými předpoklady nového samostatného profilu.
+
 # Smart Energy AI — předpoklady instalace (PREREQUISITES)
 
 ## Aktuální verze 1.1.1

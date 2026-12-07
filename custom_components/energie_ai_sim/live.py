@@ -49,22 +49,6 @@ def clean_settings(raw):
   if type(out[k]) is not bool:raise ValueError('Neplatný přepínač '+k)
  return out
 
-def import_settings(s):
- d=dict(DEFAULT)
- for k in NUM:
-  v=n.number(state(s,'input_number.energie_bilance_cena_vt' if k=='cena_vt' else 'input_number.nt_baterie_'+k));lo,hi=NUM[k][1:]
-  if v is not None:d[k]=max(lo,min(hi,v))
- for k,v in SELECT.items():
-  x=state(s,'input_select.nt_baterie_'+k)
-  if x in v:d[k]=x
- try:
-  clock=dt.time.fromisoformat(state(s,policy.EXTEND_TIME));d['auto_doplnit_minuta']=clock.hour*60+clock.minute
- except (ValueError,TypeError):pass
- for k in BOOL:
-  x=state(s,'input_boolean.nt_baterie_'+k)
-  if x in ('on','off'):d[k]=x=='on'
- return clean_settings(d)
-
 def own_states(raw,t,opts,settings):
  s=copy.deepcopy(raw);prepare(s,t,opts);normalize(s)
  for k in list(s):
@@ -381,12 +365,12 @@ class Live:
     try:await self.persist()
     except Exception:self.data['settings']=previous;raise
     self.co.journal.local_settings=changed;self.preview=None;self.generation+=1;await self.event('diagnostic_settings',settings=values)
-   elif cmd in ('import','settings','set_parameter'):
+   elif cmd in ('settings','set_parameter'):
     if self.data['mode']=='LIVE' or self.data.get('snapshot') or self.error:raise ValueError('Změna nastavení pouze mimo LIVE a obnovu')
     if cmd=='set_parameter':
      if body.get('key') not in DEFAULT:raise ValueError('Neznámý parametr')
      changed=clean_settings(dict(self.settings(),**{body['key']:body.get('value')}))
-    else:changed=import_settings(self.raw()) if cmd=='import' else clean_settings(body.get('settings'))
+    else:changed=clean_settings(body.get('settings'))
     previous=self.data.get('settings');self.data['settings']=changed
     try:await self.persist()
     except Exception:self.data['settings']=previous;raise
@@ -417,11 +401,6 @@ class Live:
     except Exception:self.data['mode_config']=before;raise
     self.co.journal.mode_config=cfg;self.co.journal.force=True
     self.generation+=1;self.preview=None;await self.event('mode_settings',settings=cfg)
-   elif cmd=='import_history':
-    if self.data['mode']!='STOP' or self.data.get('snapshot') or self.pending or self.error or self.corrupt or body.get('confirm')!='import_history':raise ValueError('Import historie vyžaduje STOP a potvrzení')
-    from .history_import import import_history
-    result=await self.hass.async_add_executor_job(import_history,self.co.journal,self.settings(),self.mode_config(),time.time())
-    self.maintenance_result={'command':cmd,**result};self.co.journal.force=True;await self.event('history_import',result=result)
    elif cmd in ('data_backup','data_restore'):
     if self.data['mode']!='STOP' or self.data.get('snapshot') or self.pending or self.error or self.corrupt:raise ValueError('Nejdříve STOP a potvrzená obnova')
     if body.get('confirm')!=cmd:raise ValueError('Nutné potvrzení zálohy/obnovy')

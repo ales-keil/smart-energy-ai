@@ -1,3 +1,11 @@
+# 1.2.1 – blok 02, samostatná instalace (vývoj)
+
+Nativní Home Assistant Marketplace → přidat z odkazu `https://github.com/ales-keil/smart-energy-ai`, instalace nebo přímá aktualizace a restart. Před aktualizací proveď zálohu HA; pokud integrace aktivně řídila zařízení, dokonči bezpečnou obnovu. Přidat integraci v Nastavení → Zařízení a služby. Vlastní entity a panel se vytvářejí automaticky; chybějící externí senzory nemají blokovat vytvoření integrace, ale blokují příslušné výpočty a produkční akce. V průvodci namapuj skutečné zdroje.
+
+Není potřeba žádný balík 2.6.4, HACS ani YAML. Vlastní konfigurační a databázové upgrady Smart Energy AI zůstávají. Import parametrů, modelu a finanční historie 2.x se nepoužívá. Existující vlastní data se nemažou. Pokud je nutná obnova starého fyzického povelu, obnovovací žurnál se zachová a starý řídicí profil není možné znovu aktivovat přes API. Po dokončení obnovy integraci znovu načti.
+
+**Pouze SIM do skutečného ověření HA a zařízení.** Následující kapitoly popisují historická vydání; při rozporu platí aktuální [plán](PLAN_11_BLOKU.md).
+
 # Aktualizace 1.2.0-rc.2 – etapa 5/5
 
 1. Zálohujte celý HA; případný LIVE ukončete a ověřte obnovu. Aktualizujte přímo z Marketplace na aktuální main (nebo číslovaný prerelease, pokud jej GitHub Actions úspěšně publikovala). Meziverze nejsou nutné; známé migrace z dev.7 jsou součástí balíku.

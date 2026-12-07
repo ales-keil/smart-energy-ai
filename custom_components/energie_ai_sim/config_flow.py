@@ -5,40 +5,41 @@ from homeassistant.core import callback
 from homeassistant.helpers.selector import EntitySelector,EntitySelectorConfig,NumberSelector,NumberSelectorConfig,NumberSelectorMode
 from .fields import FIELDS,PARAMS
 from .const import CONFIG_SCHEMA_VERSION
-from .migration import migrate_options
+from .migration import standalone_options
 from .setup_sources import hdo_form_values, hdo_from_form, register_candidates
 from .setup_sources import candidates,compatible,weekly_schedule
 from .device_profile import keys as register_keys,aliases
 from .config_check import missing_settings, LABELS as CONFIG_LABELS
 
-FLAGS={'alerts':True,'paired':True,'read_model':True,'paused':False,'wallbox':False,'vehicle':False,'modules':False,'summer':False}
+FLAGS={'alerts':True,'paused':False,'wallbox':False,'vehicle':False,'modules':False,'summer':False}
 class Wizard:
     async def start(self,step,data):
         if data is None:
-            old=dict(self.config_entry.options) if step=='init' else {}
+            old=standalone_options({},self.config_entry.options) if step=='init' else {}
             self.saved=old
             self.values=dict(old)
             self.selected=dict(old.get('entities') or {})
-            defaults=dict(FLAGS,paired=self.hass.states.get('input_boolean.energie_centralni_stop') is not None,wallbox=self.hass.states.get('sensor.myenergi_wallbox1_power_charging') is not None,
+            defaults=dict(FLAGS,wallbox=self.hass.states.get('sensor.myenergi_wallbox1_power_charging') is not None,
                 vehicle=self.hass.states.get('sensor.el999hb_state_of_charge') is not None,
                 modules=self.hass.states.get(FIELDS['modules'][0][1]) is not None)
             form={vol.Required(k,default=old.get(k,v)):bool for k,v in defaults.items()}
             form[vol.Required('minutes',default=old.get('minutes',5))]=NumberSelector(NumberSelectorConfig(min=1,max=15,step=1,mode=NumberSelectorMode.BOX))
             return self.async_show_form(step_id=step,data_schema=vol.Schema(form))
         self.values.update(data)
+        self.values.update(paired=False,read_model=False)
         return await self.async_step_sources()
 
     async def async_step_sources(self,user_input=None):
         if user_input is None:
             states=self.hass.states.async_all()
             found=lambda k:'Nalezeno ('+str(len(candidates(k,states)))+')' if candidates(k,states) else 'Nenalezeno'
-            return self.async_show_form(step_id='sources',description_placeholders={'soc':found('soc'),'hdo':found('schedule'),'price':found('price')},data_schema=vol.Schema({vol.Required('hdo_source',default=self.saved.get('hdo_source','entity' if candidates('schedule',states) else 'manual')):vol.In(['entity','manual'])}))
+            return self.async_show_form(step_id='sources',description_placeholders={'soc':found('soc'),'hdo':found('schedule'),'price':found('price')},data_schema=vol.Schema({vol.Required('hdo_source',default=self.saved.get('hdo_source','entity')):vol.In(['entity','manual'])}))
         self.values.update(user_input)
         data=self.values
-        self.pages=['core','bms','meters','tariffs','legacy' if data['paired'] else 'limits']
+        self.pages=['core','bms','meters','tariffs','limits']
         if data['hdo_source']=='manual':self.pages.insert(0,'manual_hdo')
         self.pages.extend(k for k in ('modules','wallbox','vehicle','summer') if data[k])
-        if not data['paired']:self.pages.append('registers')
+        self.pages.append('registers')
         self.pages.append('notifications')
         return await self.page(self.pages[0],None)
 
@@ -47,7 +48,7 @@ class Wizard:
 
     async def page(self,step,data):
         errors={}
-        fields=[f for f in FIELDS.get(step,[]) if not (self.values.get('hdo_source')=='manual' and f[0] in ('schedule','expiry','duration'))]
+        fields=[f for f in FIELDS.get(step,[]) if f[0]!='cartarget' and not (self.values.get('hdo_source')=='manual' and f[0] in ('schedule','expiry','duration'))]
         if data is not None:
             if step=='notifications':
                 service=data.get('notify_service','')
@@ -76,7 +77,7 @@ class Wizard:
                 i=self.pages.index(step)+1
                 if i<len(self.pages):return await self.page(self.pages[i],None)
                 self.values['entities']=self.selected
-                self.values=migrate_options({},self.values)
+                self.values=standalone_options({},self.values)
                 if isinstance(self,config_entries.OptionsFlow):
                     co=getattr(self.config_entry,'runtime_data',None)
                     if co:
@@ -92,7 +93,7 @@ class Wizard:
         form={}
         old=self.saved.get('entities',{})
         for k,e,_,_ in fields:
-            required=k in ('soc','schedule','stop','price')
+            required=k in ('soc','schedule','price') and bool(candidates(k,self.hass.states.async_all(),e) or old.get(k))
             chosen=(data or {}).get(k) or old.get(k)
             found=candidates(k,self.hass.states.async_all(),e)
             # Keep previously selected entities during an outage, never silently remap.
@@ -153,7 +154,7 @@ class Options(Wizard,config_entries.OptionsFlow):
     async def async_step_init(self,user_input=None):
         if self.busy():return self.async_abort(reason='live_active')
         if user_input is None:
-            missing=missing_settings(self.config_entry.options,self.hass.states.get)
+            missing=missing_settings(standalone_options({},self.config_entry.options),self.hass.states.get)
             if missing:
                 return self.async_show_menu(step_id='init_missing',menu_options=['repair_missing','full'],
                     description_placeholders={'missing':', '.join(CONFIG_LABELS[k] for k in missing)})
@@ -170,7 +171,7 @@ class Options(Wizard,config_entries.OptionsFlow):
 
     async def async_step_repair_missing(self,user_input=None):
         if self.busy():return self.async_abort(reason='live_active')
-        old=dict(self.config_entry.options)
+        old=standalone_options({},self.config_entry.options)
         missing=missing_settings(old,self.hass.states.get)
         if not missing:return self.async_abort(reason='nothing_missing')
         errors={}

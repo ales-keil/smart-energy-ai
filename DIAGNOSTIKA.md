@@ -1,3 +1,5 @@
+> **Aktualizace 1.2.1 – blok 02:** Samostatný profil bez importu parametrů, modelu a historie Energie AI 2.x. Starší popisy importu a párového profilu níže jsou historické; původní obnovovací žurnál zůstává chráněn. Vlastní entity a data Smart Energy AI se zachovávají. Aktuální požadavky viz [plán](PLAN_11_BLOKU.md).
+
 # Oprava startu RC.2
 
 Pokud HA zastaví integraci už při validaci konfigurace, `async_setup` ještě neběží a vlastní `runtime.jsonl` nemusí vzniknout. Rozhodující je systémový log HA. RC.2 opravuje kolizi `CONFIG_SCHEMA`. Po restartu ověřte nový záznam `integration_start` a `entry_start` v `/config/energie_ai_sim_data/runtime.jsonl`.

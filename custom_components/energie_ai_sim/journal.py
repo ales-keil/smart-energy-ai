@@ -1,4 +1,4 @@
-"""Private SQLite journal. Only the existing learned model is read outside this directory."""
+"""Private SQLite journal and independent learned model."""
 from .const import VERSION, RETENTION_DAYS
 import csv, io, json, logging, os, shutil, sqlite3, threading, zipfile, zlib
 from contextlib import closing
@@ -38,7 +38,7 @@ class Journal:
         self.mode_coordinator=Coordinator()
         recover_interrupted(self)
     def mode_settings_fallback(self):
-        from .live import DEFAULT, import_settings
+        from .live import DEFAULT
         if not self.options.get('paired',True):return {**DEFAULT,**{k:v for k,v in self.options.items() if k in DEFAULT}}
         return DEFAULT
     def connect(self):
@@ -65,16 +65,7 @@ class Journal:
                 m=read_model(self.model_path)
                 return m,'Vlastní naučený model 1.1'
             except (OSError,ValueError):return {},'Vlastní model nedostupný – bez přepsání'
-        if not self.options.get('paired',True) or not self.options.get('read_model',True):return {},'Vlastní model – výchozí'
-        try:
-            candidates=(self.base/'packages'/'energie_ai'/'data'/'baterie_ai_model.json',self.base/'energie'/'baterie_ai_model.json')
-            source=next((path for path in candidates if path.is_file()),candidates[0])
-            with source.open(encoding='utf-8-sig') as f:m=json.load(f)
-            if not isinstance(m,dict):raise ValueError()
-            # Never carry half-finished sample sessions into an independent installation.
-            for k in ('capacity_sample','capacity_segment','forecast_live','charge_test_session'):m.pop(k,None)
-            return m,'Vlastní model – jednorázová kopie 2.x ('+str(source.relative_to(self.base))+')'
-        except (OSError,ValueError):return {},'Model 2.x nedostupný, výchozí odhad'
+        return {},'Vlastní model – výchozí'
     def preview_plan(self, raw, t, settings, mode_config):
         """Independent read-only snapshot for UI. Never an activation preview."""
         with self.lock:

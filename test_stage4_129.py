@@ -11,7 +11,6 @@ from energie_ai_sim.mode_coordinator import DEFAULT as MODES
 from energie_ai_sim.recorder_learning import update_history
 from energie_ai_sim.data_backup import maintenance,extract
 from energie_ai_sim.adaptive_runtime import update
-from energie_ai_sim.history_import import import_history
 
 class Accounting(unittest.TestCase):
  def sample(self,t,bp=-900,grid=1700):
@@ -54,12 +53,16 @@ class Recorder(unittest.TestCase):
    with zipfile.ZipFile(path) as a,zipfile.ZipFile(out,'w') as b:
     for name in a.namelist():b.writestr(name,b'x\n' if name=='audit/runtime.jsonl' else a.read(name))
    with self.assertRaises(ValueError):extract(out,j.folder/'scratch')
- def test_history_import_atomic_invalid_second_ledger(self):
+ def test_never_reads_old_model(self):
   with tempfile.TemporaryDirectory() as d:
-   j=Journal(d,{});source=Path(d)/'packages/energie_ai/data';source.mkdir(parents=True);day='2026-12-05';row=site_stats.blank();row.update(seconds=3600,import_kwh=1,import_nt_kwh=1,cost=3.5)
-   (source/'energie_bilance_site_data.json').write_text(json.dumps({'schema':2,'days':{day:row}}));(source/'baterie_ai_statistiky.json').write_text(json.dumps({'schema':2,'days':{day:{}}}));
-   with self.assertRaises(ValueError):import_history(j,DEFAULT,MODES,epoch(2))
-   with closing(j.connect()) as c:self.assertIsNone(c.execute("SELECT value FROM monitor WHERE key='site_ledger'").fetchone())
+   j=Journal(d,{'paired':True,'read_model':True});source=Path(d)/'packages/energie_ai/data';source.mkdir(parents=True)
+   legacy=source/'baterie_ai_model.json';legacy.write_text('{"legacy":true}')
+   self.assertEqual(j.model()[0],{})
+   self.assertEqual(legacy.read_text(),'{"legacy":true}')
+   self.assertFalse(j.model_path.exists())
+   j.folder.mkdir();j.model_path.write_text('{"local":true}')
+   self.assertEqual(j.model()[0],{'local':True})
+
 
 class Adaptive(unittest.IsolatedAsyncioTestCase):
  async def test_stale_candidate_not_adopted(self):

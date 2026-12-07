@@ -1,3 +1,5 @@
+> **Aktualizace 1.2.1 – blok 02:** Samostatný profil bez importu parametrů, modelu a historie Energie AI 2.x. Starší popisy importu a párového profilu níže jsou historické; původní obnovovací žurnál zůstává chráněn. Vlastní entity a data Smart Energy AI se zachovávají. Aktuální požadavky viz [plán](PLAN_11_BLOKU.md).
+
 # Doplnění 1.2.0-rc.1
 
 Nová vlastní tlačítková entita STOP baterie a obnova (`unique_id=energie_ai_sim_stop_battery_modes`); ostatní unique_id a schémata zachována. BMS a registry v panelu jsou pouze čtení. Není-li fyzický registr v mapovaných vstupních datech (například proud ze sítě v samostatném profilu), zobrazuje se nedostupný, nikoli odhadnutá hodnota.
