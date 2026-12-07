@@ -1,11 +1,18 @@
 # Historie verzí – Smart Energy AI
 
+## 1.2.9 — 2026-12-07 (blok 10/11, vývojová verze)
+
+- Úplná a AI záloha bez centrálního STOP, včetně LIVE. SQLite snapshot a kopie modelu pod zámkem dat, následná komprese mimo zámek řadiče i zámek dat. STOP zůstává dostupný. Unikátní ZIP, SHA256, kontrola integrity a privátní oprávnění.
+- Úplná obnova v SIM/STOP, model restore/reset bez aktivní transakce i v LIVE. Zálohy nemění režim ani fyzické příkazy; obnovený model přímo nenahrazuje schválený LIVE plán.
+- Rollback při přerušení obnovy, blokace nedokončené obnovy, zachování kumulativních logů a fyzického recovery žurnálu. Diagnostika umožňuje správu záloh i bez prvního měření.
+- Přidány regrese záloh za LIVE, STOP během zálohy, konzistence snapshotu, SIM obnova a UI. CI zatím neověřeno. Reálné HA a HW čekají.
+
 ## 1.2.8 — 2026-12-07 (blok 09/11, vývojová verze)
 
 - Automatický adaptivní přepočet při změně budoucích cen, HDO, SOC, spotřeby, FVE a BMS; kontrola 30 s, odstup pokusů dle existujícího intervalu, samostatný přepínač.
 - Ruční přepočet schváleného LIVE v panelu a nativním tlačítkem; uložený požadavek čeká na dokončení aktivní transakce, opakované pokusy 5 min, expirace 1 h. Zachování horizontu a aktivní pojistky. Po výpočtu opakovaná kontrola měření, bezpečnosti a atomická persistence plánu. Žádné samovolné spuštění LIVE.
 - Učení z fyzických reportů, ochrana před duplikovanými/budoucími vzorky kapacity a chybnými jednotkami. Bilance pouze potvrzeného LIVE toku, dnešní průběžné výsledky, známé a neznámé náklady odděleny, pokrytí a mezery po obdobích. Telefonní oznámení po potvrzeném ukončení ručního prodeje.
-- Nové regrese; CI bloku 09 čeká. Reálné HA, HW, telefonní notifikace a Marketplace nejsou ověřeny.
+- Nové regrese; CI 47936110379 úspěšné (192 testů, 156 prošlo, 36 přeskočeno). Reálné HA, HW, telefonní notifikace a Marketplace nejsou ověřeny.
 
 ## 1.2.7 — 2026-12-07 (blok 08/11, vývojová verze)
 
