@@ -1,6 +1,6 @@
 # Smart Energy AI — závazný plán 11 bloků a předání vývoje
 
-Aktualizace: 2026-12-07. Stav: plánování, bez zásahu do funkčního kódu a bez nového release.
+Aktualizace: 2026-12-07. Stav: blok 01 dokončen (dokumentace); 10 bloků čeká. Bez zásahu do funkčního kódu a bez změny verze.
 Repozitář: ales-keil/smart-energy-ai, větev main. Výchozí manifest ověřen: 1.2.0-rc.2, doména energie_ai_sim.
 Tento dokument má přednost před staršími plány vývoje tam, kde se požadavky změnily. Historické dokumenty zůstávají zachovány.
 
@@ -15,13 +15,13 @@ Tento dokument má přednost před staršími plány vývoje tam, kde se požada
 - Detailní vývojová diagnostika všech relevantních vstupů, rozhodnutí, odmítnutých akcí, změn, chyb, příkazů a readbacku. Žádné automatické mazání diagnostických dat během vývoje; případná rotace pouze archivuje, bez ztráty. Upozorňovat na místo na disku, řešit chybu zápisu bezpečně; nelogovat tajné údaje. Ruční mazání diagnostiky s potvrzením, oddělit od modelu, nastavení, účetnictví a aktivního obnovovacího žurnálu.
 - Zálohy nastavení, dat a AI modelu bez podmínky CENTRÁLNÍ STOP; konzistentní snapshot za běhu. Obnova nebo reset měnící aktivní řízení musí používat transakční synchronizaci, validaci a případné bezpečné pozastavení pouze dotčeného modulu; nikoli svévolné odstranění bezpečnostních zábran.
 - Všechny vlastní entity vytvoří integrace; reálné externí senzory, HDO, ceny, Deye/Zappi a služby musí být dostupné z příslušných integrací nebo mapovány uživatelem. Chybějící údaje nesmí být nahrazeny fiktivním měřením.
-- Dokumentace a návaznost práce v GitHubu, nezávislá na historii konkrétního chatu. Zatím pouze poznámky, nezačínat implementaci bez dalšího pokynu.
+- Dokumentace a návaznost práce v GitHubu, nezávislá na historii konkrétního chatu. Implementovat vždy pouze blok výslovně vyžádaný zadavatelem.
 
 ## Plán a akceptace
 
 | ID | Stav | Oblast | Akceptační kritérium |
 |---|---|---|---|
-| 01 | Rozpracováno – založen tento plán | Dokumentace a evidence | Jediný aktuální rozcestník, stav všech bloků, rozhodnutí, historie změn, související soubory, testy a další krok. |
+| 01 | Dokončeno – dokumentace | Dokumentace a evidence | Jediný aktuální rozcestník, stav všech bloků, rozhodnutí, historie změn, související soubory, testy a další krok. |
 | 02 | Čeká | Čistá instalace a odstranění legacy importu | Instalace na čistý HA bez 2.x; vlastní senzory, binary senzory, přepínače, čísla, volby, tlačítka, časové parametry, panely a storage vzniknou bez ručního YAML. Odstranění importu 2.x včetně UI/služeb/testů; vlastní data a upgrade integrace zachovány. |
 | 03 | Čeká | Konfigurace a mapování | Průvodce se ptá na chybějící povinné hodnoty, rozlišuje volitelné moduly, validuje doménu/jednotky/rozsah/dostupnost, zachová všechna ostatní nastavení při změně jednoho parametru a po reloadu/restartu. |
 | 04 | Čeká | Self-check a lifecycle | Kontrola při instalaci, startu, změně konfigurace, pravidelně a na vyžádání: entity, služby, registry, čerstvost, jednotky, storage, DB, model, plánovač, API a konflikty řízení. Výsledek OK/WARN/ERROR, příčina a postup nápravy. Při chybě bezpečný režim, audit i při částečném startu. |
@@ -42,6 +42,48 @@ Tento dokument má přednost před staršími plány vývoje tam, kde se požada
 - TESTY.txt uvádí 165 testů, 129 prošlo, 36 přeskočeno (chybí historické archivy), 0 selhalo; compileall a Node syntax OK; upozornění na neuzavřené SQLite spojení; skutečný HA/Deye/Zappi/telefon netestován. Tento historický výsledek není nově provedený test.
 - Audit z 2026-12-07: nedokončené ovládání parametrů, chybějící ověření čistého HA a fyzického provozu, nedotažená diagnostika/retence, legacy import a bezpečnostní omezení záloh. Verze skutečně instalovaná u uživatele musí být ověřena z diagnostiky/manifestu.
 
+## Inventura výchozího stavu a mapa implementace (blok 01)
+
+Stav zjištěný z manifestu, stromu repozitáře a dostupné dokumentace RC.2 na výchozím commitu `0b29b5772a1ab3fcf0d5c9807970ed14c0589688`. Jde o dokumentační inventuru, nikoli novou revizi implementace řádek po řádku. Cesty Python/JS v tabulce jsou relativní k `custom_components/energie_ai_sim/`.
+
+| Blok | Existující implementace dle dokumentace a stromu | Otevřený problém / další práce | Hlavní soubory a existující testy |
+|---|---|---|---|
+| 02 | Config entry, nativní platformy sensor/switch/number/select/datetime/button, vlastní panely, vlastní DB a upgrade schémat | Ověřit čistou instalaci bez 2.x; odstranit párový/legacy import a závislosti, nikoli vlastní schématové upgrady. Samostatný binary_sensor.py ve stromu není; ověřit, které binární stavy opravdu potřebují vlastní platformu. | __init__.py, config_flow.py, const.py, profile.py, migration.py, history_import.py, manifest.json, legacy_2_6_3/; test_startup_120.py, test_migration_127.py, test_native_120.py |
+| 03 | Mapování zdrojů, profil registrů, kontrola konfigurace, doplnění zdrojů, HDO a mobilní služba | Skutečný config/options flow a persistence neověřeny; zkontrolovat změnu jediného parametru bez ztráty ostatních, chybějící údaje a kompatibilitu mapování. | config_flow.py, config_check.py, setup_sources.py, device_profile.py, adapter.py, fields.py, profile.py, strings.json, translations/; test_sources_120.py, test_startup_120.py |
+| 04 | Startup audit, manuální self-check, nouzová diagnostika, pozdní příchod zdrojů | Periodické kontroly, pokrytí všech modulů, srozumitelné nápravy a částečný start v reálném HA; doložit bezpečné blokace. | __init__.py, config_check.py, monitoring.py, runtime_audit.py, setup_sources.py; test_startup_120.py, test_hotfix_120.py, test_stage5_120.py |
+| 05 | runtime.jsonl, live_events.jsonl, SQLite, export ZIP, NORMAL/DEBUG a časové filtry | Ponechat datovou cestu; rozšířit pokrytí a kumulaci, zrušit automatické mazání, bezpečné tlačítko smazat diagnostiku. Zkontrolovat retenci, plný disk, redakci tajemství, export i při chybě startu. | runtime_audit.py, journal.py, live.py, __init__.py, engine/energy_diagnostics.py, frontend/panel.js; test_stability_111.py, test_dev4.py, test_hotfix_120.py |
+| 06 | Čtyři desktopové panely a vlastní režimové entity, nastavení přes UI/API | Uživatel hlásí nefunkční nastavení ostatních automatizací. Ověřit backend, UI binding, zápis, readback a persistenci všech parametrů; rozlišit needitovatelné a nedostupné hodnoty. Zachovat desktopový rozsah. | frontend/panel.js, mode_entity.py, setting_entity.py, mode_coordinator.py, switch.py, number.py, datetime.py, button.py, select.py, sensor.py; test_ui_112.py, test_stage5_120.py, test_native_120.py |
+| 07 | Oddělené režimy Auto NT/FVE/Grid, STOP/FAST, hypotetické SIM a nativní brána | Reálný průběh NT, FVE minima, GRID, odpojení, cíle, hystereze, ochrana a obnova registrů; cloudová zpoždění Zappi. | automation_modes/car.py, native_runtime.py, live.py, device_profile.py; test_native_120.py, test_stage3_128.py, test_live_110.py |
+| 08 | Domácnost NT, ruční prodej/nabíjení, společný koordinátor, omezení výkonu souběhu dle dev.4, předání Low SOC dle dev.8 | Ověřit reálný souběh a priority v obou směrech, readback a zotavení; neukončit ochranu domácnosti při ukončení auta. | automation_modes/house.py, automation_modes/sale.py, automation_modes/battery.py, mode_coordinator.py, native_runtime.py, live.py, engine/controller264.py; test_dev4.py, test_stage3_128.py, test_native_120.py |
+| 09 | Adaptivní výpočty, plánovací engine, SIM náhled/přepočet, model, Recorder a účetnictví | Ověřit adaptivní přepočty, změny cen/SOC, intervaly, statistiky, telefonní notifikace, ochranu aktivního okna a učení ze skutečných dat. | adaptive_runtime.py, engine/, model_store.py, recorder_learning.py, compare.py, native_runtime.py; test_stage4_129.py, test_stage5_120.py, test_offline.py |
+| 10 | Kompletní ZIP, modelové operace, SQLite snapshot, kontrola integrity a rollback | Dosavadní dokumentace vyžaduje STOP; zálohu povolit v každém režimu s konzistentním snapshotem. Obnovu/reset synchronizovat bez obcházení recovery ochrany. | data_backup.py, model_store.py, journal.py, __init__.py, frontend/panel.js; test_native_120.py, test_migration_127.py, test_stability_111.py |
+| 11 | Offline a browser testy, SHA256SUMS, CI a neměnný RC tag | Clean HA, Marketplace, reálné entity/zařízení, notifikace, upgrade/rollback, regresní a bezpečnostní scénáře; bez těchto důkazů pouze RC. | .github/workflows/ci-release.yml, SHA256SUMS.txt, manifest.json, const.py, CHANGELOG.md, TESTY.txt, test_*.py |
+
+### Výchozí testy a distribuce — ověřitelné důkazy
+
+- [TESTY.txt](TESTY.txt): historický report RC.2, 129 prošlo, 36 přeskočeno, 0 neúspěšných; ResourceWarning SQLite zůstává. Nepovažovat za nové testování.
+- [GitHub Actions – úspěšný běh](https://github.com/ales-keil/smart-energy-ai/actions/runs/47917094495): dokončený success na commitu 0b29b5772a1ab3fcf0d5c9807970ed14c0589688 před dokončením bloku 01.
+- [GitHub Releases – v1.2.0-rc.2](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.2.0-rc.2): existující prerelease, není draft ani potvrzené produkční vydání. Tím je starší zmínka o neexistujícím tagu v README historická.
+- Skutečný HA Core, Marketplace na čistém HA, fyzické Deye/Zappi a telefonní služba stále nemají potvrzené výsledky. Uživatelova skutečně nasazená verze integrace není z tohoto inventáře určena.
+- Workflow ověřuje SHA256SUMS, syntaxe, shodu verze manifest/const/frontend/CHANGELOG a offline/browser regresi; na main může automaticky vytvořit nový číslovaný prerelease. Existující tag nepřesouvá. Dokumentační blok verzi nezvyšuje. Pokud je nutné upravit workflow pro budoucí vydávání pouze na výslovný pokyn, naplánovat v bloku 11 před zvýšením verze, případně před dřívějším kódovým commitem.
+- Při úpravě checksummovaného souboru měnit SHA256SUMS.txt ve stejném commitu. Nové pracovní dokumenty PLAN_11_BLOKU.md a AGENTS.md nejsou ve stávajícím seznamu kontrolních součtů RC.2; seznam původního releasu v tomto bloku neměníme.
+
+### Rozcestník dokumentace a konflikty zadání
+
+- [AGENTS.md](AGENTS.md): stručné pokyny pro nové chaty a automatizované vývojové nástroje.
+- [README.md](README.md), [CTI_NEJDRIVE.md](CTI_NEJDRIVE.md), [PREREQUISITES.md](PREREQUISITES.md): popis existujícího kandidáta a jeho instalace. Starší postupy ruční instalace, párového profilu a importu 2.x nejsou cílové požadavky. Aktualizovat návody podle skutečné implementace v bloku 02.
+- [DOKUMENTACE.md](DOKUMENTACE.md), [ENTITY.md](ENTITY.md), [DEV_1_2_0.md](DEV_1_2_0.md), [DIAGNOSTIKA.md](DIAGNOSTIKA.md): zdroje pro technickou inventuru; obsahují starší kapitoly, které nesmí přepsat nové zadání. Aktualizovat při příslušném bloku.
+- [AUDIT.md](AUDIT.md), [CHANGELOG.md](CHANGELOG.md), [TESTY.txt](TESTY.txt): kumulativní historie a důkazy; zachovat, přidávat nové skutečné výsledky.
+- [Starý plán pěti etap](docs/PLAN_5_ETAP.md), [etapa 3](docs/ETAPA_3_RIZENI.md), [etapa 4](docs/ETAPA_4_AI.md), [etapa 5](docs/ETAPA_5_AKCEPTACE.md), [UI 1.1.2](docs/UI_1_1_2.md), docs/historie_1_0_1/ a docs/historie_1_1_0/: historické podklady, ne současné řízení úkolů. Původní bezpečnostní poznatky zachovat; požadavky na legacy import, podmínku STOP pro zálohování a retenci aktualizovat v nových blocích.
+
+### Připravený další krok: blok 02
+
+1. Načíst aktuální manifest a startup/config/platformy, prohledat všechny závislosti na 2.x, legacy import, historické porovnávání, UI a testy. Rozlišit vlastní upgrade schémat a import cizího balíku.
+2. Sestavit inventuru všech interních entit a externích zdrojů; zajistit vytvoření interních entit a panelů, stabilní unique_id a persistence bez YAML.
+3. Odstranit pouze jednorázovou migraci/import a požadavek na staré pomocníky; zachovat funkční řídicí logiku, bezpečnost a vlastní data. Nepřepisovat soubory nasazené 2.6.4.
+4. Připravit testy čistého startu bez jakékoli entity 2.x, chybějících externích zdrojů, reloadu/restartu, opakovaného setup/unload a přímého upgrade vlastních podporovaných verzí. Nepouštět fyzické povely.
+5. Aktualizovat relevantní dokumentaci, test report, kontrolní součty a deník; commit bez nevyžádaného releasu. Bez reálného HA evidovat zbývající akceptaci.
+
 ## Pravidla pokračování v jiném chatu
 
 1. Připojit GitHub, načíst tento dokument, aktuální manifest, CHANGELOG, TESTY, příslušné technické dokumenty a poslední změny větve. Staré plány jsou historické; tento plán je aktuální.
@@ -58,7 +100,14 @@ Tento dokument má přednost před staršími plány vývoje tam, kde se požada
 - Ověřen manifest a přečteny DEV_1_2_0.md a TESTY.txt z main.
 - Odloženo: přesun logovacího úložiště; zrušeno: jednorázová migrace z 2.x.
 - Žádné úpravy aplikačního kódu, žádné nově spuštěné testy ani release.
-- Další krok po pokynu uživatele: dokončit dokumentační inventuru bloku 01, poté blok 02 — samostatná instalace a odstranění legacy importu.
+- Tehdejší další krok: dokončit dokumentační inventuru bloku 01 (viz novější zápis níže).
 
 ### 2026-12-07 — upřesnění distribučního kanálu
 - Zadavatel výslovně potvrdil nativní HA Marketplace, nikoli HACS. Upraveny požadavky a akceptace distribuce. Bez změny aplikačního kódu či release.
+
+### 2026-12-07 — blok 01 dokončen
+- Inventura manifestu, úplného stromu repozitáře, kořenové dokumentace, plánu pěti etap, akceptační matice, CI workflow a kontrolních součtů. Zaznamenány existující funkce, nedodělky, vazby na soubory, testy a dokumenty pro všech 10 dalších bloků.
+- Nový rozcestník AGENTS.md: commit `73fc66c8e2aececd4652f34295c46faa8f183546`.
+- Ověřen existující prerelease v1.2.0-rc.2 a předchozí úspěšný CI běh. Testy aplikace v tomto dokumentačním bloku nově nespouštěny; nový CI výsledek po dokumentačním commitu je samostatný.
+- Původní dokumenty a checksummované soubory ponechány beze změny. Verze, kód, data a tagy nezměněny.
+- Stav 1/11. Další blok 02 připraven, implementaci zahájit až na další pokyn.
