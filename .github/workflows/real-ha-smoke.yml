@@ -19,4 +19,4 @@ jobs:
       - name: Pull actual Core image
         run: docker pull ghcr.io/home-assistant/home-assistant:${{ matrix.core }}
       - name: Isolated clean setup and direct schema upgrade
-        run: python3 tools/ha_smoke.py "${{ matrix.core }}"
+        run: sudo python3 tools/ha_smoke.py "${{ matrix.core }}"

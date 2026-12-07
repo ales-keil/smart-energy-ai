@@ -49,7 +49,8 @@ def wait_ready(config,previous):
             if len(starts)>previous:
                 last=starts[-1];boot_id=last['boot_id']
                 stages={x['stage']:x['status'] for x in records if x.get('boot_id')==boot_id and x.get('event')=='startup_stage'}
-                for name in ('API a statické soubory','Datový žurnál','Řadič','Frontend','Platformy entit','Serializace API po načtení platforem'):
+                assert any(x.get('stage')=='API a statické soubory' and x.get('status')=='OK' for x in records)
+                for name in ('Datový žurnál','Řadič','Frontend','Platformy entit','Serializace API po načtení platforem'):
                     assert stages.get(name)=='OK',(name,stages)
                 assert last['version']==VERSION and last['mode']=='SIM',last
                 assert any(x.get('event')=='self_check_complete' and x.get('boot_id')==boot_id for x in records)

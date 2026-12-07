@@ -203,7 +203,7 @@ class Live:
     clean_modes(old.get('mode_config',MODE_DEFAULT))
     pending=old.get('pending')
     if pending is not None and (not isinstance(pending,dict) or not {'entity','value','at'}<=pending.keys() or not isinstance(pending['entity'],str) or pending['entity'] not in old['snapshot'] or n.number(pending['at']) is None):raise ValueError('pending without valid recovery snapshot')
-    if old.get('phase') not in ('idle','prepare','run','restore','charge','sell','wait','cooldown',None):raise ValueError('unknown journal phase')
+    if old.get('phase') not in ('idle','prepare','enable','run','restore','charge','sell','wait','cooldown',None):raise ValueError('unknown journal phase')
     self.data.update(old);self.data['version']=VERSION;self.pending=pending
     if old.get('mode')=='LIVE' or old.get('snapshot'):
      self.data['mode']='STOP';self.data['phase']='restore' if old.get('snapshot') else 'idle';self.status='Restart – bez automatického startu'
