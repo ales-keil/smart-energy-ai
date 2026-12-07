@@ -1,6 +1,6 @@
 # Smart Energy AI — závazný plán 11 bloků a předání vývoje
 
-Aktualizace: 2026-12-07. Blok 01 dokončen; blok 02 prošel offline CI, skutečný HA čeká; blok 03 prošel offline CI, skutečný HA čeká.
+Aktualizace: 2026-12-07. Blok 01 dokončen; bloky 02–03 prošly offline CI, reálný HA čeká; blok 04 implementován ve větvi block-04-1.2.3, čeká CI a akceptaci.
 Repozitář: ales-keil/smart-energy-ai, větev main. Výchozí manifest ověřen: 1.2.0-rc.2, doména energie_ai_sim.
 Tento dokument má přednost před staršími plány vývoje tam, kde se požadavky změnily. Historické dokumenty zůstávají zachovány.
 
@@ -24,7 +24,7 @@ Tento dokument má přednost před staršími plány vývoje tam, kde se požada
 | 01 | Dokončeno – dokumentace | Dokumentace a evidence | Jediný aktuální rozcestník, stav všech bloků, rozhodnutí, historie změn, související soubory, testy a další krok. |
 | 02 | CI úspěšné; skutečný HA čeká | Čistá instalace a odstranění legacy importu | Instalace na čistý HA bez 2.x; vlastní senzory, binary senzory, přepínače, čísla, volby, tlačítka, časové parametry, panely a storage vzniknou bez ručního YAML. Odstranění importu 2.x včetně UI/služeb/testů; vlastní data a upgrade integrace zachovány. |
 | 03 | CI úspěšné; skutečný HA čeká | Konfigurace a mapování | Průvodce se ptá na chybějící povinné hodnoty, rozlišuje volitelné moduly, validuje doménu/jednotky/rozsah/dostupnost, zachová všechna ostatní nastavení při změně jednoho parametru a po reloadu/restartu. |
-| 04 | Čeká | Self-check a lifecycle | Kontrola při instalaci, startu, změně konfigurace, pravidelně a na vyžádání: entity, služby, registry, čerstvost, jednotky, storage, DB, model, plánovač, API a konflikty řízení. Výsledek OK/WARN/ERROR, příčina a postup nápravy. Při chybě bezpečný režim, audit i při částečném startu. |
+| 04 | Implementace ve větvi, čeká CI | Self-check a lifecycle | Kontrola při instalaci, startu, změně konfigurace, pravidelně a na vyžádání: entity, služby, registry, čerstvost, jednotky, storage, DB, model, plánovač, API a konflikty řízení. Výsledek OK/WARN/ERROR, příčina a postup nápravy. Při chybě bezpečný režim, audit i při částečném startu. |
 | 05 | Čeká | Diagnostika a export | Podrobné strukturované logy s časem, režimem, korelací rozhodnutí, vstupy, stavem a důvody; žádné automatické mazání; export kompletního ZIP a ruční Smazat diagnostická data. Ochrana aktivního recovery žurnálu, redakce tajných údajů, signalizace místa na disku. Stávající cesta se nemění. |
 | 06 | Čeká | Nastavení automatizací a UI | Samostatné přehledné skupiny pro Auto NT/FVE/Grid, domácnost NT, ruční prodej/nabíjení a AI; editace všech vlastních parametrů, validace, persistentní hodnoty, read-only informační položky, shoda backendu a panelu, srozumitelná chyba u nedostupného zdroje. Desktopové panely a použitelnost na mobilu. |
 | 07 | Čeká | Auto NT/FVE/Grid | Cílové SOC, hystereze, NT okna, restart/STOP minuty, FVE minima, Zappi STOP/FAST, potvrzený readback, ochrana baterie a správná obnova nastavení i při odpojení auta či výpadku. |
@@ -126,3 +126,10 @@ Stav zjištěný z manifestu, stromu repozitáře a dostupné dokumentace RC.2 n
 - Blok 02 sloučen do main: PR #3, commit 23aef87d92ae6fcc418b64754e491bde93160032. Blok 03: [PR #4](https://github.com/ales-keil/smart-energy-ai/pull/4), head 6daab0084ffe5335e84073ab3777eb082e31bdd7. CI in_progress / bez výsledku — https://github.com/ales-keil/smart-energy-ai/actions/runs/47923922439. Před dalším blokem vyřešit případné chyby a ověřit CI.
 
 - Blok 03: CI 47923922439 dokončeno úspěšně, 170 testů, 134 prošlo, 36 přeskočeno (chybí historické diagnostické archivy). Syntaxe a SHA256 OK. Konflikt dokumentace s main řešen zachováním obou zápisů. Skutečný config flow/Marketplace/HW nadále neověřeny.
+
+
+### 2026-12-07 — blok 04 / 1.2.3
+- Navazuje na blok 03, jehož CI 47923922439 a 47924854675 prošly. Konflikt dokumentace byl vyřešen v merge commitu 8772c04f06d3ca8b1050cf41833191c9c56580f4.
+- Implementováno v runtime_audit.py, __init__.py, live.py, button.py a panelu: úplný Self-check po startu, HA started, každých 5 minut samostatnou úlohou, ruční panel/API/tlačítko. Kontrola zdrojů dále každých 30 sekund. Stav, čas, spouštěč, důvod, náprava a blokace; audit start/complete i při chybě; nouzová kontrola po částečném startu.
+- Kritická interní chyba nebo zastaralá úplná kontrola blokuje nový LIVE a nové fyzické povely, při LIVE STOP a zachování snapshotu. Bez automatického obnovení produkce; obnova má vlastní bezpečnostní podmínky a není blokována Self-checkem. SIM, měření a diagnostika pokračují dle dostupnosti.
+- Commit 068255a9fa4ceac8179c980f71b8cbde20cb4a21 a následná verze 1.2.3 včetně UI a testů. Retence, kumulace, mazání a rozšíření logování zůstávají blok 05. Čeká CI, skutečný HA/Marketplace, ověření hardware. Žádné produkční vydání.
