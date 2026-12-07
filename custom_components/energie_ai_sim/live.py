@@ -252,7 +252,7 @@ class Live:
   if (self.data.get('snapshot') or self.data['mode']=='LIVE') and (saved is None and any(k!=v for k,v in actual.items()) or saved is not None and actual!=saved):return False
   return native.ownership(raw,self.co.journal.options)
  def valid_control(self,raw,e,v,t):return native.control_ok(raw,e,v,t) if self.data.get('native') else control_ok(raw,e,v,t)
- def public(self):return dict(configuration_pending=getattr(self.co,'configuration_pending',False),corrupt=self.corrupt,command_pending=bool(self.pending),adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.data['mode'],phase=self.data['phase'],status=self.status,error=self.error,settings=self.settings(),preview=self.preview,plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot')),legacy_locked=interlock(self.raw()),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL})
+ def public(self):return dict(car_flow_confirmed=bool(self.data.get('car_flow_confirmed')),configuration_pending=getattr(self.co,'configuration_pending',False),corrupt=self.corrupt,command_pending=bool(self.pending),adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.data['mode'],phase=self.data['phase'],status=self.status,error=self.error,settings=self.settings(),preview=self.preview,plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot')),legacy_locked=interlock(self.raw()),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL})
  async def start(self):
   if not self.error:
    try:await self.persist()
@@ -501,6 +501,9 @@ class Live:
     cfg=self.mode_config()
     if native.errors(check,now,self.co.journal.options,cfg):raise ValueError('Bezpečnostní podmínky se změnily před zápisem')
     a,_=native.desired(check,now,self.co.journal.options,cfg,self.settings(),self.data['plan'],copy.deepcopy(self.data.get('native_memory',{})),self.data.get('action'))
+    if e==ZAPPI and v=='Fast' and self.data['action'].get('kind')=='car':
+     owner=next((k for k in self.data['action']['owners'] if k.startswith('auto_')),None)
+     if not native.car_start_safe(check,now,self.data.get('native_memory',{}),owner):raise ValueError('FAST bez aktuálního potvrzení bezpečného startu je zakázán')
     if e==ZAPPI and v=='Fast' and self.data['action'].get('kind')=='charge_car':
      mem=self.data.get('native_memory',{});since=mem.get('overlap_since');report=mem.get('overlap_report')
      if since is None or report is None or now-since<30 or not native.overlap_safe(check,now,self.data['action']) or check[n.BP]['reported']<=report:raise ValueError('FAST bez potvrzeného souběhu je zakázán')
@@ -602,6 +605,8 @@ class Live:
   previous=copy.deepcopy(self.data)
   if (self.data.get('action') or {}).get('kind')=='sell' and 'manual_sale' in (self.data.get('action') or {}).get('owners',[]):self.data['last_sale_end']={'at':time.time(),'reason':self.status}
   self.data['snapshot']={};self.data['phase']='idle';self.data.pop('action',None);self.data.pop('native_stop_since',None);self.data.pop('native_stop_report',None);self.data.pop('native_disable_since',None);self.data.pop('native_cancelled_writes',None)
+  native.reset_car_guard(self.data.setdefault('native_memory',{}))
+  for key in ('car_flow_since','car_flow_deadline','car_flow_confirmed'):self.data.pop(key,None)
   try:await self.persist()
   except OSError:
    self.data=previous

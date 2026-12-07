@@ -6,7 +6,8 @@ from energie_ai_sim.live import Live, DEFAULT, n, LOW, ZAPPI, PLUG, CHARGING, PO
 from energie_ai_sim.mode_coordinator import DEFAULT as MODES
 from energie_ai_sim.automation_modes import car, house, sale
 from energie_ai_sim.automation_modes.common import CAR
-from energie_ai_sim.native_runtime import desired, restrictive_change
+from energie_ai_sim.native_runtime import desired, restrictive_change, stopped, car_flow, car_start_safe
+from energie_ai_sim.live import WALL
 from energie_ai_sim.engine import controller264 as ref
 
 class Decisions(unittest.TestCase):
@@ -58,3 +59,54 @@ class Recovery(unittest.IsolatedAsyncioTestCase):
  async def test_house_off_does_not_stop_grid(self):
   self.setmode('auto_grid','house_nt');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run');await self.l.command({'command':'set_mode_enabled','key':'house_nt','value':False});await self.tick(2)
   self.assertEqual(self.l.data['phase'],'run');self.assertEqual(self.l.data['action']['owners'],['auto_grid']);self.assertEqual(state(self.co.s,ZAPPI),'Fast');self.assertEqual(float(state(self.co.s,LOW)),99);await self.stop()
+
+
+class CarSafety(unittest.TestCase):
+ def test_nt_deadline_uses_earliest_confirmed_end(self):
+  t=epoch(2);h=dict(valid=True,conflict=False,live_fresh=True,nt=True,remaining=10,current_end=t+600,windows=[{'start':t,'end':t+360}])
+  self.assertEqual(car.nt_deadline(h,t,5),t+60)
+  h['windows'][0]['end']=t+300;self.assertIsNone(car.nt_deadline(h,t,5))
+ def test_unknown_plug_is_not_physical_stop(self):
+  t=epoch(2);s,_=fixtures(t);s[PLUG]['state']='unknown';self.assertFalse(stopped(s,t))
+  s[PLUG]['state']='EV Disconnected';self.assertTrue(stopped(s,t))
+  s[WALL]['state']='1200';s[ZAPPI]['state']='Fast';s[PLUG]['state']='Charging'
+  self.assertFalse(car_flow(s,t,t));self.assertTrue(car_flow(s,t,t-1))
+ def test_new_fast_requires_fresh_battery_observation_and_same_mode(self):
+  t=epoch(2);s,_=fixtures(t);mem={'car_safe_mode':'auto_nt','car_safe_since':t-35,'car_safe_report':t-35,'last_safe_check':t}
+  self.assertTrue(car_start_safe(s,t,mem,'auto_nt'));self.assertFalse(car_start_safe(s,t,mem,'auto_grid'))
+  s[n.BP]['reported']=t-100;self.assertFalse(car_start_safe(s,t,mem,'auto_nt'))
+ def test_nt_disconnect_requires_new_observation(self):
+  t=epoch(2);s,_=fixtures(t);cfg=copy.deepcopy(MODES);cfg['enabled']['auto_nt']=True;mem={'auto_nt_target_reached':True}
+  h=dict(valid=True,conflict=False,live_fresh=True,nt=True,remaining=60)
+  s[CAR]={'state':'77','reported':t};s[PLUG]['state']='EV Disconnected'
+  car.evaluate('auto_nt',s,t,h,cfg,mem);car.evaluate('auto_nt',s,t+65,h,cfg,mem)
+  self.assertTrue(mem['auto_nt_target_reached'])
+  s[PLUG]['reported']=t+66;car.evaluate('auto_nt',s,t+66,h,cfg,mem);self.assertNotIn('auto_nt_target_reached',mem)
+
+class CarRuntime(unittest.IsolatedAsyncioTestCase):
+ asyncSetUp=fixture.Native.asyncSetUp
+ setmode=fixture.Native.setmode;arm=fixture.Native.arm;tick=fixture.Native.tick;until=fixture.Native.until;stop=fixture.Native.stop
+ async def test_fast_without_flow_times_out_and_restores(self):
+  self.setmode('auto_grid');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run')
+  self.assertEqual(state(self.co.s,ZAPPI),'Fast');self.assertEqual(float(state(self.co.s,LOW)),99)
+  await self.tick(62);self.assertEqual(self.l.data['mode'],'STOP');await self.until('idle')
+  self.assertEqual(state(self.co.s,ZAPPI),'Stopped');self.assertEqual(float(state(self.co.s,LOW)),25)
+  count=len(self.co.hass.services.calls);await self.tick(5);self.assertEqual(len(self.co.hass.services.calls),count)
+ async def test_target_stop_waits_for_physical_confirmation(self):
+  self.setmode('auto_nt');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run')
+  self.co.s[WALL]['state']='3000';self.co.s[PLUG]['state']='Charging';await self.tick(2)
+  self.assertTrue(self.l.data.get('car_flow_confirmed'))
+  self.co.s[CAR]['state']='80';await self.until('restore')
+  await self.tick(5);self.assertEqual(state(self.co.s,ZAPPI),'Stopped');self.assertEqual(float(state(self.co.s,LOW)),99)
+  self.co.s[WALL]['state']='0';self.co.s[PLUG]['state']='unknown';await self.tick(40)
+  self.assertEqual(float(state(self.co.s,LOW)),99);self.assertTrue(self.l.data['snapshot'])
+  self.co.s[PLUG]['state']='EV Connected';await self.until('idle')
+  self.assertEqual(float(state(self.co.s,LOW)),25);self.assertFalse(self.l.data['snapshot'])
+
+ async def test_stop_timer_does_not_count_observation_gap(self):
+  self.setmode('auto_grid');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run')
+  await self.l.command({'command':'stop'});await self.tick(4)
+  first=self.l.data.get('native_stop_since');self.assertIsNotNone(first)
+  self.co.advance(200);await self.tick()
+  self.assertGreater(self.l.data['native_stop_since'],first);self.assertEqual(float(state(self.co.s,LOW)),99)
+  await self.until('idle');self.assertEqual(float(state(self.co.s,LOW)),25)
