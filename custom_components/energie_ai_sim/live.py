@@ -236,7 +236,7 @@ class Live:
   except Exception as exc:
    await self.event('phone_notification_error',reason=str(exc));return False
  async def event(self,kind,**data):
-  level='ERROR' if kind=='error' else 'WARNING' if kind=='restore_retry' or (kind=='transition' and ('KRITICKÉ' in str(data.get('status','')) or data.get('error'))) else 'INFO'
+  level='ERROR' if kind=='error' else 'WARNING' if kind in ('restore_retry','phone_notification_error') or (kind=='transition' and ('KRITICKÉ' in str(data.get('status','')) or data.get('error'))) else 'INFO'
   rec={'version':VERSION,'ts':time.time(),'event':kind,'level':level,'plan_id':self.data.get('plan_id'),'run_id':self.data.get('run_id'),'mode':self.data['mode'],'phase':self.data['phase'],**data}
   def append():
    self.folder.mkdir(parents=True,exist_ok=True)

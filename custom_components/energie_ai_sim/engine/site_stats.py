@@ -105,8 +105,11 @@ def sample(raw):
     # A stable HDO entity may not report a new state each minute. A valid
     # time-stamped schedule independently confirms its tariff. If a stale
     # binary sensor contradicts the schedule, do not invent a tariff.
+    conflict=tariff in ('on','off') and expected is not None and tariff!=expected and fresh(t,raw.get('tariff_reported'),180)
     if tariff not in ('on','off'):
         tariff=expected
+    elif expected is not None and expected!=tariff:
+        tariff=None
     elif not fresh(t,raw.get('tariff_reported'),180):
         tariff=expected if expected==tariff else None
     nt, vt = num(raw.get('nt')), num(raw.get('vt'))
@@ -121,10 +124,10 @@ def sample(raw):
         sell = None
     else:
         sell /= 1000
-    exact=price_points(raw.get('sell_attrs'),t)
+    exact=price_points(raw.get('sell_attrs'),t) if fresh(t,raw.get('sell_reported'),86400) else {}
     if sell is not None:exact.setdefault(str(int(t//900)),sell)
     sell=exact.get(str(int(t//900)))
-    return dict(t=t,w=w,tariff=tariff,tariff_changed=num(raw.get('tariff_changed')),rate=rate,sell=sell,prices=exact,nt=nt,vt=vt,schedule=schedule)
+    return dict(t=t,w=w,tariff=tariff,tariff_changed=num(raw.get('tariff_changed')),rate=rate,sell=sell,prices=exact,nt=nt,vt=vt,schedule=schedule,tariff_conflict=conflict)
 
 
 def blank():
@@ -193,7 +196,7 @@ def update(ledger, raw):
         expected=scheduled(x.get('schedule',[]),middle)
         # For a sample spanning a transition without a confirmed change use
         # only a valid schedule consistent with the available endpoints.
-        if tariff is None and expected is not None and all(v.get('tariff') in (None,scheduled(x.get('schedule',[]),v['t'])) for v in (old,x)):
+        if tariff is None and expected is not None and not (old.get('tariff_conflict') or x.get('tariff_conflict')) and all(v.get('tariff') in (None,scheduled(x.get('schedule',[]),v['t'])) for v in (old,x)):
             tariff=expected
             k='nt' if tariff=='on' else 'vt'
             rate=x.get(k) if old.get(k)==x.get(k) else None

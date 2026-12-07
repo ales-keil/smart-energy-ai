@@ -1,3 +1,7 @@
+# Audit dev.9 – etapa 4/5
+
+125/161 úspěšných, 36 přeskočeno, žádný neúspěšný. 3 porovnávací běhy stejného vstupu proti Pythonu 2.6.4 se shodou oken a ekonomiky. Opravené chyby a hranice průkaznosti v docs/ETAPA_4_AI.md. Skutečné HA/Deye/Zappi a telefon nebyly dostupné.
+
 # Audit dev.8 – etapa 3/5
 
 150 testů: 114 prošlo, 36 přeskočeno, 0 neúspěšných; Python a JavaScript syntaxe OK. Dřívější ResourceWarning testovacích SQLite spojení trvá.

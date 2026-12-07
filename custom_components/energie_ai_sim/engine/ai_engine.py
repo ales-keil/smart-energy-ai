@@ -47,8 +47,9 @@ def learning(model,s,now):
  load=val(s,P+'load_ups_power');car_e='sensor.myenergi_wallbox1_power_charging';car=val(s,car_e)
  car_valid=fresh(s,car_e,now) and car is not None and 0<=car<=100000
  measured=False
- if fresh(s,P+'load_ups_power',now) and load is not None and 0<=load<=100000 and car_valid:
-  learn_sample(model,dt.datetime.fromtimestamp(now,TZ).hour,max(0,load-car)/1000);measured=True
+ if fresh(s,P+'load_ups_power',now) and load is not None and 0<=load<=100000 and (car_valid or s.get('__house_aggregate__')):
+  demand=load if s.get('__house_aggregate__') else max(0,load-car)
+  learn_sample(model,dt.datetime.fromtimestamp(now,TZ).hour,demand/1000);measured=True
  bp=val(s,P+'battery_power');grid=val(s,P+'external_power');pv=val(s,P+'pv_power')
  if all(fresh(s,P+k,now) for k in ['battery_power','external_power','pv_power']) and bp is not None and grid is not None and abs(bp)<=100000 and abs(grid)<=100000 and pv is not None and 0<=pv<=50:
   if bp < -500 and car_valid and car<=100 and s.get('binary_sensor.energie_auto_rezerva',{}).get('state')!='on' and s.get('input_boolean.nabijeni_auta_nizky_tarif',{}).get('state')!='on':

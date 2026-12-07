@@ -40,13 +40,15 @@ def archive_locked(journal,settings,mode_config,kind='data'):
         validate_db(db)
         sources={k:folder/k for k in names(folder) if k!='comparison.sqlite'};sources[db.name]=db
         meta={'schema':SCHEMA,'created':datetime.now(timezone.utc).isoformat(),'settings':settings,'mode_config':mode_config,'options':journal.options,'files':{k:{'size':p.stat().st_size,'sha256':sha(p)} for k,p in sources.items()}}
+        audit={'audit/'+name:data for name,data in audit_snapshot(folder).items()}
+        # Forensics only: capture immutable bytes so manifest and archive agree.
+        if (folder/'live_state.json').is_file():audit['audit/live_state.json']=(folder/'live_state.json').read_bytes()
+        meta['audit_files']={name:{'size':len(data),'sha256':hashlib.sha256(data).hexdigest()} for name,data in audit.items()}
         zpath=tmp/'archive.zip'
         with zipfile.ZipFile(zpath,'w',zipfile.ZIP_DEFLATED,compresslevel=3,allowZip64=True) as z:
             z.writestr('manifest.json',json.dumps(meta,ensure_ascii=False,allow_nan=False))
             for k,p in sources.items():z.write(p,k)
-            for name,data in audit_snapshot(folder).items():z.writestr('audit/'+name,data)
-            # For forensics only. Restore must never load this file as a recovery journal.
-            if (folder/'live_state.json').is_file():z.write(folder/'live_state.json','audit/live_state.json')
+            for name,data in audit.items():z.writestr(name,data)
         with zpath.open('rb') as f:os.fsync(f.fileno())
         with zipfile.ZipFile(zpath) as z:
             if z.testzip() is not None:raise ValueError('Poškozený archiv')
@@ -62,6 +64,12 @@ def extract(path,target):
         if m.get('schema')!=SCHEMA or not isinstance(m.get('files'),dict) or 'comparison.sqlite' not in m['files']:raise ValueError('Neplatné schéma zálohy')
         allowed={'manifest.json','audit/live_state.json',*('audit/'+name for name in AUDIT_FILES),*m['files']}
         if set(z.namelist())-allowed:raise ValueError('Neznámé soubory v záloze')
+        if 'audit_files' in m:
+            audited=m['audit_files']
+            if not isinstance(audited,dict) or set(audited)!={k for k in z.namelist() if k.startswith('audit/')}:raise ValueError('Neúplný audit zálohy')
+            for name,info in audited.items():
+                if z.getinfo(name).file_size!=info['size'] or info['size']>64*1024**2:raise ValueError('Neplatný audit zálohy '+name)
+                if hashlib.sha256(z.read(name)).hexdigest()!=info['sha256']:raise ValueError('Poškozený audit zálohy '+name)
         for name,info in m['files'].items():
             if Path(name).name!=name or (name not in DATA and not(name.startswith('archive_') and name.endswith('.zip'))):raise ValueError('Nepovolená cesta')
             if z.getinfo(name).file_size!=info['size']:raise ValueError('Neplatná velikost '+name)
@@ -91,7 +99,7 @@ def apply_locked(journal,stage,manifest,reset_session=True):
                 row=db.execute('SELECT value FROM monitor WHERE key=?',(key,)).fetchone()
                 if row:
                     ledger=json.loads(row[0]);ledger.pop('sample',None)
-                    if key=='live_ledger':ledger['lots']=[];ledger['inventory_initialized']=False
+                    if key=='live_ledger':ledger.update(lots=[],inventory_initialized=False,inventory_dc_kwh=None,inventory_known_cost=None)
                     db.execute('UPDATE monitor SET value=? WHERE key=?',(json.dumps(ledger,ensure_ascii=False,allow_nan=False),key))
     fsync_dir(folder)
     journal.plan={};journal.key=None;journal.force=True;journal.soc_at_plan=None;journal.last_export='';journal.mode_coordinator.memory={};journal.mode_coordinator.last=None
@@ -108,12 +116,14 @@ def recover_interrupted(journal):
     info=json.loads(marker.read_text());name=info['archive']
     if Path(name).name!=name or not name.startswith('before_restore_'):raise ValueError('Neplatný žurnál obnovy')
     with journal.lock,tempfile.TemporaryDirectory(dir=journal.folder) as tmp:
-        stage=Path(tmp);m=extract(journal.folder/'backup'/name,stage);apply_locked(journal,stage,m,False)
-        # Roll back only software settings; never restore a physical command/snapshot.
-        live=journal.folder/'live_state.json'
+        stage=Path(tmp);m=extract(journal.folder/'backup'/name,stage)
+        # Check physical journal before modifying any data.
+        live=journal.folder/'live_state.json';data=None
         if live.exists():
             data=json.loads(live.read_text())
             if data.get('mode')!='STOP' or data.get('snapshot') or data.get('pending'):raise ValueError('Nelze vrátit nastavení při aktivní obnově zařízení')
+        apply_locked(journal,stage,m,False)
+        if data is not None:
             data.update(settings=m['settings'],mode_config=m['mode_config']);atomic(live,data)
         marker.unlink();fsync_dir(journal.folder)
 

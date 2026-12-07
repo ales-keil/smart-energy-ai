@@ -59,7 +59,8 @@ def predict(m,s,stamp,now):
  err=m.get('forecast_error',{});mae=err.get('mae',0)
  solar=max(0,sorted(pv)[int((len(pv)-1)*.25)]-.5*mae) if len(pv)>=3 else 0
  ups=fresh(s,P+'load_ups_power',now);car=fresh(s,CAR,now)
- fallback=max(0,(ups-car)/1000) if ups is not None and car is not None else 1
+ house_now=ups/1000 if ups is not None and s.get('__house_aggregate__') else max(0,(ups-car)/1000) if ups is not None and car is not None else None
+ fallback=house_now if house_now is not None else 1
  demand=sorted(house)[int((len(house)-1)*.75)] if len(house)>=3 else fallback
  mode=pref.state(s,pref.LOAD)
  if mode in ('Historie','Historie + aktuální trend'):
@@ -70,12 +71,13 @@ def predict(m,s,stamp,now):
    if 0<age<=90 and (date.weekday()<5)==(local.weekday()<5) and slot in row:same.append(row[slot])
   if len(same)>=3:demand=sorted(same)[int((len(same)-1)*.75)]
  if mode=='Pevná spotřeba':demand=max(0,number(pref.state(s,'input_number.nt_baterie_spotreba_kw','1')) or 0)
- elif mode=='Historie + aktuální trend' and ups is not None and car is not None:demand=.65*demand+.35*fallback
+ elif mode=='Historie + aktuální trend' and house_now is not None:demand=.65*demand+.35*fallback
  return dict(pv_kw=round(solar,3),house_kw=round(demand,3),samples=len(pv),confidence='historie ≥3 dnů' if len(pv)>=3 else 'málo dat: FVE 0',mae_kw=round(mae,3) if err.get('n') else None)
 def update(m,s,now):
  history_data=m.setdefault('forecast_live',{});previous=history_data.get('sample')
  pv=fresh(s,P+'pv_power',now);ups=fresh(s,P+'load_ups_power',now);car=fresh(s,CAR,now)
- x=dict(t=now,pv=pv/1000 if pv is not None else None,house=max(0,(ups-car)/1000) if ups is not None and car is not None else None)
+ x=dict(t=now,pv=pv/1000 if pv is not None else None,house=ups/1000 if ups is not None and s.get('__house_aggregate__') else max(0,(ups-car)/1000) if ups is not None and car is not None else None)
+ if previous and now<=previous['t']:return
  history_data['sample']=x
  if previous and 0<now-previous['t']<=90:
   cursor=previous['t']

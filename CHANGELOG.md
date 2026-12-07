@@ -1,5 +1,12 @@
 # Historie verzí – Smart Energy AI
 
+## 1.2.0-dev.9 — 2026-12-07 (etapa 4/5: AI, plánování a ekonomika)
+
+- Čerstvé ceny pro SIM, vlastní režimové rezervace, revalidace adaptivního kandidáta po výpočtu; žádná změna aktivní časové pojistky při nekompatibilním kandidátu. Notifikace obsahují rozdíl plánů a omezení četnosti během nabíjení podle 2.6.4.
+- Read-only Recorder dle mapování a historických jednotek, 14 dní; živé učení bez vymýšlení chybějících dat. Bez nakonfigurovaného wallboxu modeluje celkový UPS odběr.
+- Oprava duplicitních/zpětných měření FIFO a forecastu, ztráty nákladové báze po mezeře či obrácení toku, staré čtvrthodinové ceny a rozporného HDO; validace auditní části zálohy, kontrola žurnálu před rollbackem.
+- Import uzavřených dnů bez překryvu, atomický rollback při neplatném druhém zdroji. 3 shodné referenční scénáře 2.6.4, 161 testů: 125 prošlo / 36 přeskočeno. Podrobnosti a omezení v docs/ETAPA_4_AI.md. Fyzický HA a úplná shoda neověřeny; pouze SIM.
+
 ## 1.2.0-dev.8 — 2026-12-07 (etapa 3/5: automatizace a bezpečnost)
 
 - Přísnější potvrzení povelů, trvalá kompenzace nepotvrzeného FAST/Grid při STOP, přednost bezpečné obnovy. Revalidace zpřísněného cíle/výkonu před zápisem a v běhu.

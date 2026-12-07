@@ -7,8 +7,8 @@ from .compare import *
 from .monitoring import validity,record_events,evaluate,get,put
 from .adapter import prepare,summer,MAPPED
 from .engine import ai_engine,energy_forecast,energy_charge,site_stats,energy_accounts
-from .live import atomic,own_states
-from .mode_coordinator import Coordinator, DEFAULT as MODE_DEFAULT
+from .live import atomic,own_states,trusted_prices
+from .mode_coordinator import Coordinator, inject, DEFAULT as MODE_DEFAULT
 from .data_backup import recover_interrupted
 from .runtime_audit import audit_snapshot
 LOG=logging.getLogger(__name__)
@@ -61,8 +61,8 @@ class Journal:
     def model(self):
         if self.model_path.exists():
             try:
-                m=json.loads(self.model_path.read_text(encoding='utf-8'))
-                if not isinstance(m,dict):raise ValueError()
+                from .model_store import read_model
+                m=read_model(self.model_path)
                 return m,'Vlastní naučený model 1.1'
             except (OSError,ValueError):return {},'Vlastní model nedostupný – bez přepsání'
         if not self.options.get('paired',True) or not self.options.get('read_model',True):return {},'Vlastní model – výchozí'
@@ -82,16 +82,23 @@ class Journal:
             notes=prepare(s,t,self.options)
             s=normalize(s)
             planning=own_states(raw,t,self.options,self.local_settings) if self.local_settings else dict(s,**{STOP:{'state':'off'}})
+            if not self.options.get('paired',True):planning=inject(planning,t,self.mode_config)
             b,h,prices,spot,errors=inputs(planning,t)
+            prices=trusted_prices(planning,t)
+            spot=prices.get(dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat())
+            if spot is None and not any('čtvrthodinová cena' in e for e in errors):errors.append('Chybí aktuální ověřená čtvrthodinová cena')
             model,source=self.model()
             planning_model=copy.deepcopy(model)
             # Observe real inputs in both SIM and LIVE; never learn from a fictitious simulation action.
             if self.runtime_mode!='STOP' and not self.options.get('paused') and 'bez přepsání' not in source:
                 try:
-                    ai_engine.learning(model,planning,t);energy_forecast.update(model,planning,t);ai_engine.capacity_sample(model,planning,t)
+                    from .recorder_learning import update_history
+                    update_history(self.base,model,t,self.options)
+                    learning={**(physical or {}),**planning}
+                    ai_engine.learning(model,learning,t);energy_forecast.update(model,learning,t);ai_engine.capacity_sample(model,learning,t)
                     confirmed=(state(s,n.NT)=='on' and measured(s,n.BP,t) is not None and measured(s,n.BP,t)<-100)
-                    energy_charge.observe(model,planning,t,confirmed)
-                    energy_charge.test_observe(model,planning,t,confirmed)
+                    energy_charge.observe(model,learning,t,confirmed)
+                    energy_charge.test_observe(model,learning,t,confirmed)
                     atomic(self.model_path,model)
                 except (OSError,ValueError,TypeError,KeyError):LOG.exception('Samostatné učení selhalo; původní 2.x beze změny')
             errors.extend(validity(s,t,h,prices))
@@ -132,7 +139,7 @@ class Journal:
             if rid:c.execute('INSERT OR IGNORE INTO snapshots VALUES(?,?,?)',(rid,t,pack(dict(legacy=ref))))
             r=row(s,t,b,h,spot,p,ref,' · '.join(errors),self.source)
             if not self.options.get('paired',True):r['stop']='samostatný profil'
-            r.update(notes=notes,vehicle_soc=measured(s,MAPPED['carsoc'],t),wallbox=state(s,MAPPED['wallstatus']),plug=state(s,MAPPED['plug']),water=None,heater_kw=None,surplus_kw=None)
+            r.update(learning_history=model.get('history_status'),notes=notes,vehicle_soc=measured(s,MAPPED['carsoc'],t),wallbox=state(s,MAPPED['wallstatus']),plug=state(s,MAPPED['plug']),water=None,heater_kw=None,surplus_kw=None)
             r.update(plan_id=getattr(self,'sid',None) if p else None,legacy_id=rid,
                      reason=p.get('reason'),guard=policy.runtime_block(p,planning,prices,t) if p else '',
                      soc_reported=s.get(n.SOC,{}).get('reported'))

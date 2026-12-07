@@ -1,7 +1,7 @@
 {
   "domain": "energie_ai_sim",
   "name": "Smart Energy AI",
-  "version": "1.2.0-dev.8",
+  "version": "1.2.0-dev.9",
   "config_flow": true,
   "integration_type": "hub",
   "iot_class": "local_polling",

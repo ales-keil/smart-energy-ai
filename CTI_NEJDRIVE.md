@@ -1,3 +1,7 @@
+# Aktualizace dev.9 – etapa 4/5
+
+Zálohujte HA, případný LIVE ukončete a ověřte obnovu. Aktualizujte přímo na dev.9, restartujte HA, nemažte konfiguraci/data a ponechte SIM. Zkontrolujte pravidelná měření, plán a Diagnostiku. Historie Recorderu se načítá pouze pro čtení; při nedostupnosti běží živé učení. Pro finanční import použijte stávající funkci Diagnostika v bezpečném STOP.
+
 # Aktualizace dev.8 – etapa 3/5
 
 Před aktualizací zálohujte HA, v LIVE proveďte STOP a ověřte dokončenou obnovu. Aktualizujte přímo na dev.8, restartujte HA. Nemažte config entry ani datovou složku. Používejte SIM s původní 2.6.4 jako řadičem. Self-Check, pravidelná měření a diagnostiku ověřte po restartu. Nedokončený obnovovací žurnál se nesmí mazat. Schémata z dev.7 zachována.

@@ -35,34 +35,48 @@ def sample(s,now,mode):
  times=[number(s.get(P+k,{}).get('reported')) or 0 for k in ('battery_power','external_power','pv_power','load_ups_power')]
  fresh=fresh and max(times)-min(times)<=30 and values['battery'] is not None and 0<=values['battery']<=100 and all(values[k] is not None and abs(values[k])<=100000 for k in ('battery_power','external_power','pv_power','load_ups_power')) and values['pv_power']>=0 and values['load_ups_power']>=0
  e='sensor.current_sell_electricity_price_15min';price=state(s,e)
- if s.get(e,{}).get('attributes',{}).get('unit_of_measurement')!='Kč/MWh' or not 0<=now-(number(s.get(e,{}).get('reported')) or 0)<=1000:price=None
+ reported=number(s.get(e,{}).get('reported'))
+ if s.get(e,{}).get('attributes',{}).get('unit_of_measurement')!='Kč/MWh' or reported is None or not 0<=now-reported<=1000 or int(reported//900)!=int(now//900):price=None
  tariff_key='binary_sensor.cez_hdo_lowtariffactive_2850_601d25h2190000000001_1'
  tariff=s.get(tariff_key,{}).get('state')
  if not 0<=now-(number(s.get(tariff_key,{}).get('reported')) or 0)<=180 or tariff not in ('on','off'):tariff=None
+ from .site_stats import schedule_intervals,scheduled,SCHEDULE,EXPIRY
+ expected=scheduled(schedule_intervals(s.get(SCHEDULE,{}).get('attributes',{}).get('schedule'),s.get(EXPIRY,{}).get('state'),now),now)
+ if expected is not None and tariff!=expected:tariff=None
  buy=state(s,'input_number.nt_baterie_nakup_cena' if tariff=='on' else 'input_number.energie_bilance_cena_vt') if tariff is not None else None
  if buy is not None and not 0<=buy<=100:buy=None
  return dict(time=now,mode=mode,ok=fresh,v=values,price=price/1000 if price is not None else None,buy=buy,tariff=tariff)
+def inventory(l):
+ l['inventory_dc_kwh']=round(sum(x['dc'] for x in l.get('lots',[])),4)
+ l['inventory_known_cost']=round(sum(x['cost'] for x in l.get('lots',[]) if x['cost'] is not None),4)
+def reset_inventory(l,x,cap):
+ l['lots']=[];l['inventory_initialized']=bool(x['ok'])
+ if x['ok']:add(l,max(0,x['v']['battery'])*cap/100,None)
+ inventory(l)
 def update(l,s,now,mode,cap=50):
  if l.get('schema')!=2:
   # Preserve earlier cashflow but never invent cost basis for historical exports.
   l['schema']=2;l.pop('sample',None);l['lots']=[];l['inventory_initialized']=False
   for row in list(l.get('days',{}).values())+[l.get('carry',{})]:
    row.setdefault('unpriced_sell_kwh',row.get('sell_kwh',0));row.setdefault('cogs',0);row.setdefault('matched_revenue',0);row.setdefault('matched_sell_kwh',0)
- x=sample(s,now,mode);old=l.get('sample');l['sample']=x
- if not l.get('inventory_initialized') and x['ok']:
-  add(l,max(0,x['v']['battery'])*cap/100,None);l['inventory_initialized']=True
- if old is None:return
+ x=sample(s,now,mode);old=l.get('sample')
+ if old is not None and now<=old['time']:return
+ l['sample']=x
+ if old is None:
+  if not l.get('inventory_initialized') and x['ok']:reset_inventory(l,x,cap)
+  return
  elapsed=now-old['time']
- if elapsed<=0:return
  day=dt.datetime.fromtimestamp(old['time'],TZ).date().isoformat();row=l.setdefault('days',{}).setdefault(day,blank())
  if not x['ok'] or not old['ok'] or elapsed>90:
-  row['gap_seconds']+=elapsed;l['lots']=[];l['inventory_initialized']=False;return
+  row['gap_seconds']+=elapsed;reset_inventory(l,x,cap);return
+ if not l.get('inventory_initialized'):
+  reset_inventory(l,x,cap);row['gap_seconds']+=elapsed;return
  bp=(old['v']['battery_power']+x['v']['battery_power'])/2
  # A reversal within a sample cannot be assigned reliably.
  if old['v']['battery_power']*x['v']['battery_power']<0:
   row['gap_seconds']+=elapsed
-  take(l,max(0,old['v']['battery_power'],x['v']['battery_power'])*elapsed/3600000)
-  add(l,max(0,-old['v']['battery_power'],-x['v']['battery_power'])*elapsed/3600000,None)
+  # Ambiguous reversal: reset cost basis to measured SOC, not fictitious energy.
+  reset_inventory(l,x,cap)
   return
  # Split at local midnight and price quarter boundaries; fresh endpoint prices select correct quarter.
  cursor=old['time']

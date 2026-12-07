@@ -1,3 +1,7 @@
+# Etapa 4/5 – dev.9
+
+V diagnostickém exportu je v řádcích měření `learning_history`, ve vlastním modelu `history_status`, `mapped_history_checked`, `mapped_history_cursor`, `mapped_history_sources`. `live_events.jsonl` uchovává `adaptive_plan`, `soc_deviation`, `soc_return`, `phone_notification` nebo WARNING `phone_notification_error`. Při změně vstupů se původní LIVE plán zachová; důvod je v `adaptive_status`. Záloha obsahuje SHA256 auditních souborů; staré formáty bez těchto hashů zůstávají čitelné.
+
 # Etapa 3/5 – dev.8
 
 `live_events.jsonl`: `native_owners_changed`, `native_house_handoff`, stávající `command`, `confirmed`, `restore_retry` a `transition`. Při nepotvrzeném zápisu v okamžiku STOP se kompenzační záměr zachová v `live_state.json` (`native_cancelled_writes`) až do nového potvrzení. STOP má přednost před další akcí; není to garance proti libovolně zpožděnému cloudovému povelu. Diagnostické soubory zůstávají na stejném místě.

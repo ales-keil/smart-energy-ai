@@ -24,6 +24,8 @@ def mapping(opts):
 
 def prepare(s,t,o):
     notes=[]
+    # Explicitly disabled wallbox: use aggregate UPS load, not a fictional zero-power EV.
+    if not o.get('wallbox',False):s['__house_aggregate__']={'state':'on'}
     def inject(k,v,unit=None):
         s[k]=dict(state=str(v),reported=t,attributes={'unit_of_measurement':unit} if unit else {})
     def attrs(k):return s.setdefault(k,{'state':'unknown','reported':0}).setdefault('attributes',{})

@@ -83,7 +83,7 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase):
 async def update(live,raw,t):
     d=live.data;cfg=live.mode_config();settings=live.settings()
     if not cfg['enabled']['battery_ai'] or d['mode']!='LIVE':return
-    old=d.get('plan',{});ctx=copy.deepcopy(d.get('adaptive_runtime',{}))
+    old=d.get('plan',{});prior_context=copy.deepcopy(d.get('adaptive_runtime',{}));ctx=copy.deepcopy(prior_context)
     # Keep regular 5s device checks cheap. Track charge start/end each cycle;
     # expensive calculation only when policy determines a replan is due.
     enabled=settings['prepocet_behem'] or settings['prepocet_po'] or settings['auto_doplnit'] or settings['odchylka_rezim']!=pref.NOTIFY or settings['notify_odchylka'] or settings['notify_navrat']
@@ -99,13 +99,32 @@ async def update(live,raw,t):
     if isinstance(ctx.get('cache'),dict):ctx['cache'].pop('plan',None)
     d['adaptive_runtime']=ctx;d['adaptive_status']=why
     if q:
-        # Before adopting a computed candidate, recheck current tariff and SOC freshness.
+        # Revalidate measured decision inputs after the executor, including price changes.
         from .native_runtime import errors
-        if errors(live.raw(),time.time(),live.co.journal.options,cfg):q=None;d['adaptive_status']='Podmínky se změnily; zachován původní plán'
+        from .live import own_states,trusted_prices,valid_plan
+        current=live.raw();now=time.time();opts=live.co.journal.options
+        before=inject(own_states(raw,t,opts,settings),t,cfg);after=inject(own_states(current,now,opts,settings),now,cfg)
+        b_after,h_after,_,_,input_errors=inputs(after,now)
+        b_before=inputs(before,t)[0]
+        old_soc=measured(before,n.SOC,t);new_soc=measured(after,n.SOC,now)
+        if (errors(current,now,opts,cfg) or input_errors or validity(after,now,h_after,trusted_prices(after,now)) or b_before['bms_kw']!=b_after['bms_kw'] or not valid_plan(q,now) or trusted_prices(before,t)!=trusted_prices(after,now) or state(before,n.NT)!=state(after,n.NT) or old_soc is None or new_soc is None or abs(old_soc-new_soc)>1 or int(t//900)!=int(now//900)):
+            q=None;d['adaptive_status']='Podmínky se změnily; zachován původní plán'
+            # Keep the after-charge trigger retryable when adoption was rejected.
+            prior=prior_context.get('adaptive',{})
+            a=ctx.setdefault('adaptive',{})
+            if 'pending_after' in prior:a['pending_after']=prior['pending_after']
+            elif a.get('completed_at') and 'po nabíjení' in why:a['pending_after']=a['completed_at']
+            if 'last_success' in prior:a['last_success']=prior['last_success']
+            else:a.pop('last_success',None)
     if q:
         previous=d['plan_id'];d['plan']=q;d['plan_id']=digest([q,settings,cfg]);d['done']=[k for k in d.get('done',[]) if isinstance(k,str)]
         await live.persist();await live.event('adaptive_plan',previous_plan_id=previous,plan=q,reason=why)
-        if settings['notify_plan']:await live.notify_phone('Změna plánu',why)
+        if settings['notify_plan']:
+            # Match reference: notify during charge only for changed sale windows, at most every 15 min.
+            during=q.get('adaptive_reason')=='during'
+            if not during or (adapt.sale_fingerprint(old,t)!=adapt.sale_fingerprint(q,t) and t-ctx.get('last_plan_notice',0)>=900):
+                ctx['last_plan_notice']=t;await live.persist()
+                await live.notify_phone('Změna plánu',policy.plan_message(q,old,t,why))
     else:await live.persist()
     deviation=ctx.get('soc_notice',{}).get('last_deviation')
     if deviation and deviation.get('at')!=d.get('last_notified_soc'):
