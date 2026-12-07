@@ -194,7 +194,7 @@ def action_for(plan,s,raw,t,settings):
 
 class Live:
  def __init__(self,co,folder):
-  self.co=co;self.hass=co.hass;self.folder=Path(folder);self.path=self.folder/'live_state.json';self.model_path=self.folder/'learned_model.json';self.event_path=self.folder/'live_events.jsonl';self.gate=asyncio.Lock();self.preview=None;self.generation=0;self.task=None;self.closing=False;self.error='';self.status='Simulace – bez zápisu';self.pending=None;self.corrupt=False;self._last_transition=None;self._restore_retry={};self.maintenance_result=None;self.backup_busy=False
+  self.co=co;self.hass=co.hass;self.folder=Path(folder);self.path=self.folder/'live_state.json';self.model_path=self.folder/'learned_model.json';self.event_path=self.folder/'live_events.jsonl';self.gate=asyncio.Lock();self.preview=None;self.generation=0;self.task=None;self.closing=False;self.error='';self.status='Simulace – bez zápisu';self.pending=None;self.corrupt=False;self._last_transition=None;self._restore_retry={};self.maintenance_result=None;self.backup_busy=False;self.maintenance_fault=False
   self.data={'version':VERSION,'mode':'SIM','settings':None,'plan':{},'snapshot':{},'phase':'idle','done':[]}
   if self.path.exists():
    try:
@@ -314,8 +314,8 @@ class Live:
   if body.get('confirm')!=cmd:raise ValueError('Nutné potvrzení zálohy')
   async with self.gate:
    if self.closing or self.backup_busy or self.corrupt:raise ValueError('Záloha není nyní dostupná')
-   self.backup_busy=True
    settings=copy.deepcopy(self.settings());cfg=copy.deepcopy(self.mode_config())
+   self.backup_busy=True
   try:
    # Do not keep the physical controller gate while writing archives.
    if cmd=='data_backup':
@@ -334,6 +334,7 @@ class Live:
  async def command(self,body):
   cmd=body.get('command')
   if cmd in ('data_backup','model_backup'):return await self.backup_command(body)
+  if self.maintenance_fault and cmd not in ('stop','stop_all_modes','stop_battery_modes','stop_car_modes','stop_house_modes'):raise ValueError('Nedokončená obnova dat; znovu načti integraci a ověř diagnostiku')
   if cmd in ('preview','arm') and self.health_errors():
    raise ValueError('Self-check blokuje LIVE: '+'; '.join(self.health_errors()))
   if cmd in ('preview','arm') and getattr(self.co,'configuration_pending',False):
@@ -460,15 +461,25 @@ class Live:
     if body.get('confirm')!=cmd:raise ValueError('Nutné potvrzení zálohy/obnovy')
     from .data_backup import maintenance, recover_interrupted, fsync_dir
     self.generation+=1;self.preview=None
-    result=await self.hass.async_add_executor_job(maintenance,self.co.journal,cmd[5:],self.settings(),self.mode_config(),body.get('archive'))
+    try:result=await self.hass.async_add_executor_job(maintenance,self.co.journal,cmd[5:],self.settings(),self.mode_config(),body.get('archive'))
+    except Exception:
+     if await self.hass.async_add_executor_job((self.co.journal.folder/'restore_pending.json').exists):
+      self.maintenance_fault=True;self.error='KRITICKÉ: nedokončená obnova dat; znovu načti integraci'
+     raise
     if cmd=='data_restore':
      previous=copy.deepcopy(self.data);self.data.update(settings=result['settings'],mode_config=result['mode_config'],plan={},plan_id=None,run_id=None,done=[],native_memory={},adaptive_runtime={})
      try:await self.persist()
      except Exception:
-      self.data=previous;await self.hass.async_add_executor_job(recover_interrupted,self.co.journal);raise
+      self.data=previous
+      try:await self.hass.async_add_executor_job(recover_interrupted,self.co.journal)
+      except Exception:
+       self.maintenance_fault=True;self.error='KRITICKÉ: rollback dat vyžaduje kontrolu';raise
+      raise
      def finish_restore():
       Path(result['marker']).unlink();fsync_dir(self.co.journal.folder)
-     await self.hass.async_add_executor_job(finish_restore)
+     try:await self.hass.async_add_executor_job(finish_restore)
+     except Exception:
+      self.maintenance_fault=True;self.error='KRITICKÉ: nelze potvrdit dokončení obnovy dat; znovu načti integraci';raise
      self.co.journal.local_settings=self.settings();self.co.journal.mode_config=self.mode_config();self.co.journal.force=True
     self.maintenance_result={'command':cmd,'path':result['path']};await self.event(cmd,path=str(Path(result['path']).name))
    elif cmd in ('model_restore','model_reset'):

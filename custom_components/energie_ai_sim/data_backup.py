@@ -111,6 +111,7 @@ def extract(path,target):
                     for chunk in iter(lambda:source.read(1024*1024),b''):h.update(chunk)
                 if h.hexdigest()!=info['sha256']:raise ValueError('Poškozený audit zálohy '+name)
         for name,info in m['files'].items():
+            if not isinstance(info,dict) or not isinstance(info.get('size'),int) or info['size']<0 or not isinstance(info.get('sha256'),str) or len(info['sha256'])!=64:raise ValueError('Neplatná metadata souboru')
             if Path(name).name!=name or (name not in DATA and not(name.startswith('archive_') and name.endswith('.zip'))):raise ValueError('Nepovolená cesta')
             if z.getinfo(name).file_size!=info['size']:raise ValueError('Neplatná velikost '+name)
             with z.open(name) as source,(target/name).open('wb') as out:shutil.copyfileobj(source,out,1024*1024)
@@ -155,8 +156,9 @@ def recover_interrupted(journal):
     """Called before startup observation. Roll back interrupted restore; fail closed if invalid."""
     marker=journal.folder/'restore_pending.json'
     if not marker.exists():return
+    if marker.is_symlink():raise ValueError('Neplatný žurnál obnovy')
     info=json.loads(marker.read_text());name=info['archive']
-    if Path(name).name!=name or not name.startswith('before_restore_'):raise ValueError('Neplatný žurnál obnovy')
+    if not isinstance(name,str) or Path(name).name!=name or not name.startswith('before_restore_') or not name.endswith('.zip') or (journal.folder/'backup'/name).is_symlink():raise ValueError('Neplatný žurnál obnovy')
     with journal.lock,EXPORT_LOCK,tempfile.TemporaryDirectory(dir=journal.folder) as tmp:
         stage=Path(tmp);m=extract(journal.folder/'backup'/name,stage)
         # Check physical journal before modifying any data.

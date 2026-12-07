@@ -179,6 +179,25 @@ class OnlineBackup(unittest.IsolatedAsyncioTestCase):
     self.assertEqual(l.data,before);self.assertFalse(co.hass.services.calls)
    for cmd in ('data_restore','model_restore','model_reset'):
     with self.assertRaises(ValueError):await l.command({'command':cmd,'confirm':cmd})
+ async def test_stop_remains_available_during_backup(self):
+  with tempfile.TemporaryDirectory() as d:
+   co=FakeCo(d,epoch(2));l=Live(co,co.journal.folder)
+   l.data.update(mode='LIVE',phase='idle');await l.persist()
+   started=asyncio.Event();resume=asyncio.Event()
+   executor=co.hass.async_add_executor_job
+   async def probe(fn,*args):
+    if fn.__name__=='maintenance':
+     started.set();await resume.wait()
+    return await executor(fn,*args)
+   co.hass.async_add_executor_job=probe
+   task=asyncio.create_task(l.command({'command':'data_backup','confirm':'data_backup'}))
+   try:
+    await asyncio.wait_for(started.wait(),1)
+    await asyncio.wait_for(l.command({'command':'stop'}),1)
+    self.assertEqual(l.data['mode'],'STOP')
+   finally:
+    resume.set();await task
+   self.assertEqual(l.data['mode'],'STOP');self.assertFalse(co.hass.services.calls)
  async def test_sim_restore_and_model_reset_without_stop(self):
   with tempfile.TemporaryDirectory() as d:
    co=FakeCo(d,epoch(2));l=Live(co,co.journal.folder);await l.persist()

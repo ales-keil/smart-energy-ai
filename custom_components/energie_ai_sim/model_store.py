@@ -7,7 +7,7 @@ from .live import atomic
 MAX_BYTES=16*1024*1024
 
 def read_model(path):
-    if path.stat().st_size>MAX_BYTES+(1024 if path.name.startswith('ai_model') else 0):raise ValueError('Model nebo záloha je příliš velká')
+    if path.stat().st_size>MAX_BYTES+(1024 if path.name.startswith(('ai_model','before_')) else 0):raise ValueError('Model nebo záloha je příliš velká')
     def reject(value):raise ValueError('Neplatné číslo v modelu: '+value)
     data=json.loads(path.read_text(encoding='utf-8'),parse_constant=reject)
     if not isinstance(data,dict):raise ValueError('Model musí být objekt JSON')
