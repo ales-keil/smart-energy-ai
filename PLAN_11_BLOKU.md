@@ -1,6 +1,6 @@
 # Smart Energy AI — závazný plán 11 bloků a předání vývoje
 
-Aktualizace: 2026-12-07. Blok 01 dokončen; 02–07 prošly CI; blok 08 implementace ve větvi block-08-1.2.7, čeká CI a reálnou akceptaci.
+Aktualizace: 2026-12-07. Blok 01 dokončen; 02–08 prošly CI; blok 09 implementace ve větvi block-09-1.2.8, čeká CI a reálnou akceptaci.
 Repozitář: ales-keil/smart-energy-ai, větev main. Výchozí manifest ověřen: 1.2.0-rc.2, doména energie_ai_sim.
 Tento dokument má přednost před staršími plány vývoje tam, kde se požadavky změnily. Historické dokumenty zůstávají zachovány.
 
@@ -28,8 +28,8 @@ Tento dokument má přednost před staršími plány vývoje tam, kde se požada
 | 05 | CI úspěšné; skutečný HA čeká | Diagnostika a export | Podrobné strukturované logy s časem, režimem, korelací rozhodnutí, vstupy, stavem a důvody; žádné automatické mazání; export kompletního ZIP a ruční Smazat diagnostická data. Ochrana aktivního recovery žurnálu, redakce tajných údajů, signalizace místa na disku. Stávající cesta se nemění. |
 | 06 | CI úspěšné; skutečný HA čeká | Nastavení automatizací a UI | Samostatné přehledné skupiny pro Auto NT/FVE/Grid, domácnost NT, ruční prodej/nabíjení a AI; editace všech vlastních parametrů, validace, persistentní hodnoty, read-only informační položky, shoda backendu a panelu, srozumitelná chyba u nedostupného zdroje. Desktopové panely a použitelnost na mobilu. |
 | 07 | CI úspěšné; skutečný HA čeká | Auto NT/FVE/Grid | Cílové SOC, hystereze, NT okna, restart/STOP minuty, FVE minima, Zappi STOP/FAST, potvrzený readback, ochrana baterie a správná obnova nastavení i při odpojení auta či výpadku. |
-| 08 | Opraven test; opakované CI čeká | Deye, domácnost NT a manuální režimy | Jediná brána zápisů, priority a vlastnictví, domácnost NT, ruční prodej s limity SOC/čas/cena a plánem od-do, návrat exportního limitu, ruční nabíjení; ověřit souběh auta a baterie s limitem 3 kW a čerstvým readbackem v obou směrech. Nezrušit ochranu domácnosti při ukončení auta. |
-| 09 | Čeká | AI a plánování | STOP/SIM/PRODUKCE, adaptivní přepočet i při změně vstupů, ruční přepočet, nové ceny, odchylky SOC, validní plán, učení ze skutečných dat, finanční historie a notifikace. SIM bez fyzických příkazů a bez učení z fiktivních výsledků. |
+| 08 | CI úspěšné; skutečný HA čeká | Deye, domácnost NT a manuální režimy | Jediná brána zápisů, priority a vlastnictví, domácnost NT, ruční prodej s limity SOC/čas/cena a plánem od-do, návrat exportního limitu, ruční nabíjení; ověřit souběh auta a baterie s limitem 3 kW a čerstvým readbackem v obou směrech. Nezrušit ochranu domácnosti při ukončení auta. |
+| 09 | Implementace ve větvi, čeká CI | AI a plánování | STOP/SIM/PRODUKCE, adaptivní přepočet i při změně vstupů, ruční přepočet, nové ceny, odchylky SOC, validní plán, učení ze skutečných dat, finanční historie a notifikace. SIM bez fyzických příkazů a bez učení z fiktivních výsledků. |
 | 10 | Čeká | Zálohy a obnova | Záloha parametrů i AI/dat bez globálního STOP, konzistentní SQLite snapshot, kontrolní součty, validace archivů, bezpečná atomická obnova a rollback. Žádná automatická reaktivace starých fyzických povelů. Test za běhu i při výpadku. |
 | 11 | Čeká | Finální audit a release | Regresní testy, čistý HA Core, přímá instalace aktuální verze i upgrade z vlastních podporovaných verzí, chybějící zdroje, restart, reload, bezpečnost, metadata Home Assistant Marketplace/CI, UI, fyzické Deye/Zappi a notifikace; release podle skutečných výsledků. Bez potvrzeného hardwarového ověření pouze testovací kandidát. |
 
@@ -166,3 +166,10 @@ Stav zjištěný z manifestu, stromu repozitáře a dostupné dokumentace RC.2 n
 
 ### 2026-12-07 — oprava CI bloku 08
 - CI 47934214919: 187 testů, 150 prošlo, 36 přeskočeno, 1 selhal pouze kvůli porovnání textového Low SOC 25 vs 25.0. Opraveno číselné porovnání, kontroly pořadí STOP → Grid → FAST zůstávají. Čeká opakované CI; bez vydání.
+
+
+### 2026-12-07 — blok 09 / 1.2.8
+- Blok 08 po opravě číselného testu prošel [CI 47934784476](https://github.com/ales-keil/smart-energy-ai/actions/runs/47934784476), PR #9 sloučen do main de61df6e7803cc229e0f5fec3ed97066b5c8c79e.
+- Blok 09: adaptive_runtime.py, engine/energy_adaptive.py, live.py, button.py, frontend/panel.js, journal.py, engine/ai_engine.py a engine/energy_accounts.py. Automatická reakce na změnu cen/HDO/SOC/spotřeby/FVE/BMS v neaktivní transakci, výchozí zapnutý přepínač prepocet_vstupy; 30s pozorování, interval dle nastavení. Ruční přepočet LIVE je uložený požadavek (nikoli okamžitý fyzický povel), čeká na volnou transakci, opakování 5 min, platnost 1 h. Bez rozšíření schváleného horizontu ručním požadavkem, aktivní pojistka zachována. Automatické doplnění dne zůstává samostatný opt-in. Po výpočtu nové ověření vstupů a persistence před použitím.
+- Učení kapacity pouze z nových, čerstvých fyzických reportů se správnou jednotkou. Finanční bilance dnešek průběžně, uzavřené dny, neznámé náklady, pokrytí a mezery; LIVE transakční atribuce pouze v potvrzeném běhu, SIM žádné fiktivní tržby. Telefonní notifikace ukončení ručního prodeje po obnově, vyžaduje skutečnou mobile_app službu; nový výchozí přepínač notify_sale_end.
+- Commity f92ada0ab0ee43672010333a5568032f130bdfc5, 5955da4d6a91ba59909fde9412c1368d0dff3fca, 1739f620609077a8eb345ddb46f6ec8e25bd4709 a dokumentace. Regresní testy, SHA256; čeká CI. Bez vydání. Neověřen reálný hardware, účetnictví proti fyzickým měřidlům, telefon, Marketplace. Blok 10 až na další pokyn.

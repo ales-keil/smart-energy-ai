@@ -1,3 +1,5 @@
+> **1.2.8:** Přidán vlastní `button` s unique_id `energie_ai_sim_live_recalculate`, dostupný pro samostatný LIVE s povolenou AI; `prepocet_vstupy` a `notify_sale_end` jsou nové booleovské parametry. API `live_recalculate` vrací `replan_pending`, `replan_result`, `adaptive_status` – potvrzení přijetí žádosti není potvrzením výpočtu. Existující unique_id beze změny. SIM tlačítko a náhled zůstávají oddělené.
+
 > **1.2.7:** Beze změny ID entit. Souběh používá potvrzené registry Deye program 1–6 Power a Charging, skutečný výkon baterie ve W, Low SOC, Zappi mode, plug status a wallbox power. Cenový limit ručního prodeje používá čerstvý report aktuální čtvrthodiny v Kč/MWh. Chybějící údaje nesmějí být nahrazeny odhadem fyzického výkonu.
 
 > **1.2.6:** Mapování SOC auta vyžaduje v LIVE ověřenou jednotku %, výkon wallboxu ve W; čerstvé reporty režimu Zappi, konektoru a skutečného výkonu jsou nezbytné k potvrzení bezpečného STOP. Přidaná informace API `car_flow_confirmed` označuje, že v aktuální transakci byl pozorován nový nabíjecí výkon. Neznámé stavy a zastaralé reporty nejsou dokladem bezpečné obnovy. Zachována ID všech vlastních entit.
