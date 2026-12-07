@@ -1,6 +1,6 @@
 # Smart Energy AI — závazný plán 11 bloků a předání vývoje
 
-Aktualizace: 2026-12-07. Blok 01 dokončen; bloky 02–03 prošly offline CI, reálný HA čeká; blok 04 implementován ve větvi block-04-1.2.3, čeká CI a akceptaci.
+Aktualizace: 2026-12-07. Blok 01 dokončen; 02–03 prošly CI; blok 04 opraven po prvním neúspěšném CI, čeká opakované ověření.
 Repozitář: ales-keil/smart-energy-ai, větev main. Výchozí manifest ověřen: 1.2.0-rc.2, doména energie_ai_sim.
 Tento dokument má přednost před staršími plány vývoje tam, kde se požadavky změnily. Historické dokumenty zůstávají zachovány.
 
@@ -24,7 +24,7 @@ Tento dokument má přednost před staršími plány vývoje tam, kde se požada
 | 01 | Dokončeno – dokumentace | Dokumentace a evidence | Jediný aktuální rozcestník, stav všech bloků, rozhodnutí, historie změn, související soubory, testy a další krok. |
 | 02 | CI úspěšné; skutečný HA čeká | Čistá instalace a odstranění legacy importu | Instalace na čistý HA bez 2.x; vlastní senzory, binary senzory, přepínače, čísla, volby, tlačítka, časové parametry, panely a storage vzniknou bez ručního YAML. Odstranění importu 2.x včetně UI/služeb/testů; vlastní data a upgrade integrace zachovány. |
 | 03 | CI úspěšné; skutečný HA čeká | Konfigurace a mapování | Průvodce se ptá na chybějící povinné hodnoty, rozlišuje volitelné moduly, validuje doménu/jednotky/rozsah/dostupnost, zachová všechna ostatní nastavení při změně jednoho parametru a po reloadu/restartu. |
-| 04 | Implementace ve větvi, čeká CI | Self-check a lifecycle | Kontrola při instalaci, startu, změně konfigurace, pravidelně a na vyžádání: entity, služby, registry, čerstvost, jednotky, storage, DB, model, plánovač, API a konflikty řízení. Výsledek OK/WARN/ERROR, příčina a postup nápravy. Při chybě bezpečný režim, audit i při částečném startu. |
+| 04 | Opraveno po CI chybě; čeká opakovaný test | Self-check a lifecycle | Kontrola při instalaci, startu, změně konfigurace, pravidelně a na vyžádání: entity, služby, registry, čerstvost, jednotky, storage, DB, model, plánovač, API a konflikty řízení. Výsledek OK/WARN/ERROR, příčina a postup nápravy. Při chybě bezpečný režim, audit i při částečném startu. |
 | 05 | Čeká | Diagnostika a export | Podrobné strukturované logy s časem, režimem, korelací rozhodnutí, vstupy, stavem a důvody; žádné automatické mazání; export kompletního ZIP a ruční Smazat diagnostická data. Ochrana aktivního recovery žurnálu, redakce tajných údajů, signalizace místa na disku. Stávající cesta se nemění. |
 | 06 | Čeká | Nastavení automatizací a UI | Samostatné přehledné skupiny pro Auto NT/FVE/Grid, domácnost NT, ruční prodej/nabíjení a AI; editace všech vlastních parametrů, validace, persistentní hodnoty, read-only informační položky, shoda backendu a panelu, srozumitelná chyba u nedostupného zdroje. Desktopové panely a použitelnost na mobilu. |
 | 07 | Čeká | Auto NT/FVE/Grid | Cílové SOC, hystereze, NT okna, restart/STOP minuty, FVE minima, Zappi STOP/FAST, potvrzený readback, ochrana baterie a správná obnova nastavení i při odpojení auta či výpadku. |
@@ -133,3 +133,8 @@ Stav zjištěný z manifestu, stromu repozitáře a dostupné dokumentace RC.2 n
 - Implementováno v runtime_audit.py, __init__.py, live.py, button.py a panelu: úplný Self-check po startu, HA started, každých 5 minut samostatnou úlohou, ruční panel/API/tlačítko. Kontrola zdrojů dále každých 30 sekund. Stav, čas, spouštěč, důvod, náprava a blokace; audit start/complete i při chybě; nouzová kontrola po částečném startu.
 - Kritická interní chyba nebo zastaralá úplná kontrola blokuje nový LIVE a nové fyzické povely, při LIVE STOP a zachování snapshotu. Bez automatického obnovení produkce; obnova má vlastní bezpečnostní podmínky a není blokována Self-checkem. SIM, měření a diagnostika pokračují dle dostupnosti.
 - Commit 068255a9fa4ceac8179c980f71b8cbde20cb4a21 a následná verze 1.2.3 včetně UI a testů. Retence, kumulace, mazání a rozšíření logování zůstávají blok 05. Čeká CI, skutečný HA/Marketplace, ověření hardware. Žádné produkční vydání.
+
+### 2026-12-07 — oprava bloku 04 (stále nevydaná 1.2.3)
+- CI [47925868642](https://github.com/ales-keil/smart-energy-ai/actions/runs/47925868642): syntaxe a SHA256 OK, 172 testů, 135 úspěšných, 36 přeskočených, 1 chyba v Playwright (čekání na starý přesný text). Backend test startu/obnovy prošel.
+- Opraven frontend a regresní test; skutečný kontrakt Self-check odpovědi, scénáře OK → ERROR → OK, zákaz aktivace při chybě a zachování tlačítka STOP. Ruční kontrola i bez dostupného GET; ochrana proti přepsání výsledku pomalou periodickou odpovědí a obnovování diagnostiky i bez nového měření. Výjimka interní kontroly zdrojů nově blokuje LIVE do úspěšného dalšího cyklu; nedostupný senzor není automaticky interní chyba.
+- [PR #5](https://github.com/ales-keil/smart-energy-ai/pull/5) zůstává pracovní; před merge ověřit opakované CI. Číselná verze 1.2.3 zůstává, protože nebyla vydána. Blok 05 nezačínat. Reálný HA/HW zůstává neověřen.
