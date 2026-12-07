@@ -33,6 +33,7 @@ def sample(s,now,mode):
  values={k:state(s,P+k) for k in ('battery_power','external_power','pv_power','load_ups_power','battery')}
  fresh=all(v is not None and 0<=now-(number(s.get(P+k,{}).get('reported')) or 0)<=180 for k,v in values.items())
  times=[number(s.get(P+k,{}).get('reported')) or 0 for k in ('battery_power','external_power','pv_power','load_ups_power')]
+ fresh=fresh and all(s.get(P+k,{}).get('attributes',{}).get('unit_of_measurement')=='W' for k in ('battery_power','external_power','pv_power','load_ups_power')) and s.get(P+'battery',{}).get('attributes',{}).get('unit_of_measurement')=='%'
  fresh=fresh and max(times)-min(times)<=30 and values['battery'] is not None and 0<=values['battery']<=100 and all(values[k] is not None and abs(values[k])<=100000 for k in ('battery_power','external_power','pv_power','load_ups_power')) and values['pv_power']>=0 and values['load_ups_power']>=0
  e='sensor.current_sell_electricity_price_15min';price=state(s,e)
  reported=number(s.get(e,{}).get('reported'))
@@ -117,13 +118,16 @@ def update(l,s,now,mode,cap=50):
 
 def summary(l,now):
  today=dt.datetime.fromtimestamp(now,TZ).date();closed={k:v for k,v in l.get('days',{}).items() if k<today.isoformat()};out={}
- for tag,rows in [('celkem',list(closed.values())+([l['carry']] if l.get('carry') else [])),('7dni',[v for k,v in closed.items() if k>=(today-dt.timedelta(days=7)).isoformat()])]:
+ for tag,rows in [('dnes',[l.get('days',{}).get(today.isoformat(),{})]),('celkem',list(closed.values())+([l['carry']] if l.get('carry') else [])),('7dni',[v for k,v in closed.items() if k>=(today-dt.timedelta(days=7)).isoformat()])]:
   measured=any(r.get('confirmed_seconds',0)>0 for r in rows)
   for k in ('buy_kwh','sell_kwh','cost','revenue','cogs','matched_revenue','matched_sell_kwh','unpriced_sell_kwh','house_cost'):
    out[tag+'_'+k]=round(sum(r.get(k,0) for r in rows),4) if measured else None
   matched=sum(r.get('matched_sell_kwh',0) for r in rows)>0
   out[tag+'_profit']=round(sum(r.get('matched_revenue',0)-r.get('cogs',0) for r in rows),2) if matched else None
   out[tag+'_cashflow']=round(sum(r.get('revenue',0)-r.get('cost',0) for r in rows),2) if measured else None
+  out[tag+'_confirmed_seconds']=sum(r.get('confirmed_seconds',0) for r in rows)
+  out[tag+'_gap_seconds']=sum(r.get('gap_seconds',0) for r in rows)
+  out[tag+'_quality']='Neúplná měření / neznámá pořizovací cena' if out[tag+'_gap_seconds'] or sum(r.get('unpriced_sell_kwh',0) for r in rows)>.00001 else 'Potvrzené změřené úseky' if measured else 'Bez potvrzeného obchodování'
  gaps=sum(x.get('gap_seconds',0) for x in closed.values())+l.get('carry',{}).get('gap_seconds',0)
  missing=sum(x.get('unpriced_sell_kwh',0) for x in closed.values())+l.get('carry',{}).get('unpriced_sell_kwh',0)
  out.update(gap_seconds=gaps,closed_until=(today-dt.timedelta(days=1)).isoformat(),quality='Neúplné: mezery nebo neznámá pořizovací cena' if gaps or missing>.00001 else 'Potvrzené změřené úseky' if closed else 'Čekám na uzavřený den',inventory_dc_kwh=l.get('inventory_dc_kwh'),inventory_known_cost=l.get('inventory_known_cost'))

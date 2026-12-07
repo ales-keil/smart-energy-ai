@@ -10,7 +10,10 @@ from energie_ai_sim.engine import energy_accounts as acc,site_stats,energy_forec
 from energie_ai_sim.mode_coordinator import DEFAULT as MODES
 from energie_ai_sim.recorder_learning import update_history
 from energie_ai_sim.data_backup import maintenance,extract
-from energie_ai_sim.adaptive_runtime import update
+from energie_ai_sim.adaptive_runtime import update,input_snapshot,input_changes,propose
+from energie_ai_sim.live import own_states,trusted_prices
+from energie_ai_sim.compare import inputs
+from energie_ai_sim.engine import ai_engine
 
 class Accounting(unittest.TestCase):
  def sample(self,t,bp=-900,grid=1700):
@@ -73,3 +76,47 @@ class Adaptive(unittest.IsolatedAsyncioTestCase):
     return new,'test'
    with patch('energie_ai_sim.adaptive_runtime.propose',side_effect=propose),patch('energie_ai_sim.adaptive_runtime.time.time',return_value=t),patch('energie_ai_sim.native_runtime.errors',return_value=[]):await update(l,copy.deepcopy(co.s),t)
    self.assertEqual(l.data['plan_id'],'old');self.assertEqual(l.data['plan'],old);self.assertFalse(co.hass.services.calls)
+
+
+class InputReplan(unittest.IsolatedAsyncioTestCase):
+ async def test_manual_request_deferred_and_stop_cancels(self):
+  with tempfile.TemporaryDirectory() as d:
+   t=epoch(2);co=FakeCo(d,t);co.journal.options['paired']=False;l=Live(co,co.journal.folder)
+   old=make_plan('charge',t,t+3600)
+   l.data.update(mode='LIVE',native=True,plan=old,plan_id='old',settings=dict(DEFAULT),phase='run',snapshot={'x':1})
+   with patch('energie_ai_sim.live.time.time',return_value=t):
+    result=await l.command({'command':'live_recalculate'})
+    self.assertTrue(result['replan_pending']);self.assertEqual(l.data['plan'],old)
+    self.assertFalse(co.hass.services.calls)
+    await l.command({'command':'stop'})
+    self.assertNotIn('manual_request',l.data['adaptive_runtime'])
+    self.assertFalse(co.hass.services.calls)
+ async def test_manual_candidate_rejected_when_inputs_change(self):
+  with tempfile.TemporaryDirectory() as d:
+   t=epoch(2);co=FakeCo(d,t);co.journal.options['paired']=False;l=Live(co,co.journal.folder)
+   old=make_plan('charge',t,t+3600);l.data.update(mode='LIVE',plan=old,plan_id='old',adaptive_runtime={'manual_request':t})
+   q=copy.deepcopy(old)
+   def candidate(raw,now,opts,cfg,settings,old,ctx,*args):
+    ctx.pop('manual_request');co.s[POWER['house']]['state']='1900';return q,'manual'
+   with patch('energie_ai_sim.adaptive_runtime.propose',side_effect=candidate),patch('energie_ai_sim.adaptive_runtime.time.time',return_value=t),patch('energie_ai_sim.native_runtime.errors',return_value=[]):await update(l,copy.deepcopy(co.s),t)
+   self.assertEqual(l.data['plan_id'],'old');self.assertEqual(l.data['adaptive_runtime']['manual_request'],t)
+   self.assertFalse(co.hass.services.calls)
+ def test_input_changes_and_expired_price_keys(self):
+  t=epoch(2);raw,opts=fixtures(t);s=own_states(raw,t,opts,DEFAULT);b,h,_,_,_=inputs(s,t)
+  prices=trusted_prices(s,t);sig=input_snapshot(s,t,h,prices,b,t+3600);self.assertEqual(input_changes(sig,copy.deepcopy(sig),t,DEFAULT),[])
+  current=copy.deepcopy(sig);current['house']+=600;current['soc']+=5
+  k=next(iter(current['prices']));current['prices'][k]+=1000
+  self.assertEqual(set(input_changes(sig,current,t,DEFAULT)),{'ceny','SOC','spotřeba'})
+ def test_capacity_repeated_or_future_measurements_not_learned(self):
+  t=epoch(2);s,_=fixtures(t);s[n.BP]['state']='-1000';m={}
+  ai_engine.capacity_sample(m,s,t);before=copy.deepcopy(m)
+  ai_engine.capacity_sample(m,s,t+30);self.assertEqual(m,before)
+  s[n.BP]['reported']=t+100;ai_engine.capacity_sample(m,s,t+30)
+  self.assertNotIn('capacity_sample',m)
+ def test_today_billing_and_unknown_cost_not_profit(self):
+  t=epoch(8);l={'days':{dt_day(t):dict(acc.blank(),confirmed_seconds=60,buy_kwh=1,cost=3.5,unpriced_sell_kwh=.1)}}
+  r=acc.summary(l,t);self.assertEqual(r['dnes_cost'],3.5);self.assertIsNone(r['dnes_profit']);self.assertIn('Neúplná',r['dnes_quality'])
+
+def dt_day(t):
+ import datetime as dt
+ return dt.datetime.fromtimestamp(t,acc.TZ).date().isoformat()

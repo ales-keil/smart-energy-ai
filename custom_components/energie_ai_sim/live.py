@@ -424,12 +424,12 @@ class Live:
      if body.get('key')=='battery_ai' and not valid_plan(self.data.get('plan',{}),time.time()):raise ValueError('Baterie AI vyžaduje platný schválený plán')
      errs=native.errors(self.raw(),time.time(),self.co.journal.options,cfg)
      if errs:raise ValueError('; '.join(errs))
-    before=self.data.get('mode_config');previous_memory=copy.deepcopy(self.data.get('native_memory',{}));self.data['mode_config']=cfg
+    before=self.data.get('mode_config');previous_memory=copy.deepcopy(self.data.get('native_memory',{}));previous_adaptive=copy.deepcopy(self.data.get('adaptive_runtime',{}));self.data['mode_config']=cfg
+    if not cfg['enabled']['battery_ai']:self.data.get('adaptive_runtime',{}).pop('manual_request',None)
     if clean_modes(before or MODE_DEFAULT)['enabled']['manual_sale']!=cfg['enabled']['manual_sale']:
      mem=self.data.setdefault('native_memory',{});mem.pop('sale_started',None);mem.pop('sale_done',None)
     try:await self.persist()
-    except Exception:self.data['mode_config']=before;self.data['native_memory']=previous_memory;raise
-    if not cfg['enabled']['battery_ai'] and self.data.get('adaptive_runtime',{}).pop('manual_request',None) is not None:await self.persist()
+    except Exception:self.data['mode_config']=before;self.data['native_memory']=previous_memory;self.data['adaptive_runtime']=previous_adaptive;raise
     self.co.journal.mode_config=cfg;self.co.journal.force=True
     self.generation+=1;self.preview=None;await self.event('mode_settings',settings=cfg)
    elif cmd in ('data_backup','data_restore'):

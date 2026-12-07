@@ -103,7 +103,8 @@ class Journal:
                     update_history(self.base,model,t,self.options)
                     learning={**(physical or {}),**planning}
                     ai_engine.learning(model,learning,t);energy_forecast.update(model,learning,t);ai_engine.capacity_sample(model,learning,t)
-                    confirmed=(state(s,n.NT)=='on' and measured(s,n.BP,t) is not None and measured(s,n.BP,t)<-100)
+                    # Passive charging observations must come from real measured power, never SIM commands.
+                    confirmed=(state(s,n.NT)=='on' and measured(s,n.BP,t) is not None and measured(s,n.BP,t)<-100 and s.get(n.BP,{}).get('attributes',{}).get('unit_of_measurement')=='W')
                     energy_charge.observe(model,learning,t,confirmed)
                     energy_charge.test_observe(model,learning,t,confirmed)
                     atomic(self.model_path,model)
@@ -185,7 +186,9 @@ class Journal:
             try:
                 sample=dict(time=t,grid_w=state(s,POWER['grid']),grid_unit=info(POWER['grid']).get('attributes',{}).get('unit_of_measurement'),grid_reported=info(POWER['grid']).get('reported'),tariff=state(s,n.NT),tariff_reported=info(n.NT).get('reported'),tariff_changed=info(n.NT).get('changed'),schedule=info(n.HDO_SCHEDULE).get('attributes',{}).get('schedule'),schedule_expiry=state(s,n.HDO_VALID),nt=state(planning,'input_number.nt_baterie_nakup_cena'),vt=state(planning,'input_number.energie_bilance_cena_vt'),sell=state(s,PRICE),sell_unit=info(PRICE).get('attributes',{}).get('unit_of_measurement'),sell_reported=info(PRICE).get('reported'),sell_attrs=dict(prices,unit_of_measurement='Kč/MWh'))
                 site_stats.update(site,sample);put(c,'site_ledger',site)
-                mode=self.live_action if self.runtime_mode=='LIVE' else 'idle'
+                mode=live.get('action') if live.get('mode')=='LIVE' and live.get('phase')=='run' and live.get('run_id') else 'idle'
+                if mode=='charge_car':mode='charge'
+                if mode not in ('charge','sell'):mode='idle'
                 # During non-LIVE periods track inventory as unknown cost basis, not trade revenue.
                 energy_accounts.update(energy,planning,t,mode,cap=ai_engine.cfg(planning,'kapacita',50));put(c,'live_ledger',energy)
             except (ValueError,TypeError,KeyError,OverflowError):LOG.exception('Výpočet samostatné bilance selhal')

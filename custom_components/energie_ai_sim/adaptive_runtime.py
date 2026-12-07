@@ -36,9 +36,14 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase):
     if errors or validity(s,t,h,prices) or adapt.hdo_block(s,h) or dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat() not in prices:return None,'Neplatné vstupy adaptivního plánu'
     if not old.get('windows'):return None,'Bez schváleného plánu'
     horizon=old.get('horizon_end',0)
-    if horizon<=t:return None,'Schválený horizont skončil; vyžaduje nové schválení'
+    if horizon<=t and not settings['auto_doplnit']:return None,'Schválený horizont skončil; vyžaduje nové schválení'
     signature=input_snapshot(s,t,h,prices,b,horizon)
-    ctx.setdefault('input_baseline',signature)
+    if 'input_baseline' not in ctx:
+        initial=copy.deepcopy(signature)
+        approved=old.get('approved_prices')
+        if isinstance(approved,dict) and approved:
+            initial['prices']={k:v for k,v in approved.items() if k in signature['prices']}
+        ctx['input_baseline']=initial
     ctx.setdefault('ai_cache',{})['plan']=old
     is_charge=active_action and active_action.get('kind') in ('charge','charge_car') and 'battery_ai' in active_action.get('owners',[])
     ctx['phase']='charge' if is_charge and phase=='run' else 'idle' if not active_action else 'busy'
@@ -51,7 +56,7 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase):
         ctx.pop('manual_request',None);ctx['manual_result']='Požadavek vypršel';manual=None
     changes=input_changes(ctx.get('input_baseline'),signature,t,settings)
     if not active_action and phase=='idle':
-        if manual is not None and t-ctx.get('last_manual_attempt',-1e20)>=30:
+        if manual is not None and t-ctx.get('last_manual_attempt',-1e20)>=300:
             ctx['last_manual_attempt']=t;reason='manual'
         elif settings.get('prepocet_vstupy',True) and changes and t-ctx.get('last_inputs_attempt',-1e20)>=60*settings['prepocet_interval']:
             ctx['last_inputs_attempt']=t;reason=reason or 'inputs'
@@ -79,7 +84,9 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase):
         try:cache,selection=policy.choose(cache,s,t,'native','tick',False,False,lambda:old,extend)
         except (ValueError,TypeError,KeyError,TimeoutError):selection='locked'
         ctx['cache']=cache
-        if selection=='extended' and valid_plan(cache['plan'],t):return cache['plan'],'Doplněn další den'
+        if selection=='extended' and valid_plan(cache['plan'],t):
+            ctx['input_baseline']=input_snapshot(s,t,h,prices,b,cache['plan'].get('horizon_end',horizon))
+            return cache['plan'],'Doplněn další den'
     current=policy.active(old,t)
     if reason!='manual' and not active_action and settings['auto_doplnit'] and current.get('conditional') and t-ctx.get('last_conditional_attempt',-1e20)>=300:
         ctx['last_conditional_attempt']=t
@@ -87,6 +94,7 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase):
         q=policy.commercial_plan(planning,h,prices,model,t)
         if valid_plan(q,t) and q.get('horizon_end')==old.get('horizon_end') and not policy.active(q,t).get('conditional') and adapt.strict_carry(q,old,s,t):
             q['elapsed_plan']=adapt.past_windows(old,t)
+            ctx['input_baseline']=signature
             return q,'Podmíněné okno přepočteno ze skutečného SOC'
         return None,'Podmíněné okno nebylo bezpečně potvrzeno'
     if not reason:return None,a.get('status','Čekám na podmínky přepočtu')
@@ -126,6 +134,8 @@ async def update(live,raw,t):
     if not enabled:return
     if t-ctx.get('last_check',-1e20)<30:return
     ctx['last_check']=t
+    if ctx.get('manual_request') is not None and not 0<=t-ctx['manual_request']<=3600:
+        ctx.pop('manual_request',None);ctx['manual_result']='Požadavek vypršel'
     try:
         model=await live.hass.async_add_executor_job(live.co.journal.model)
         q,why=await live.hass.async_add_executor_job(propose,raw,t,live.co.journal.options,cfg,settings,old,ctx,model[0],d.get('action') if d.get('snapshot') else None,d['phase'])
@@ -167,7 +177,10 @@ async def update(live,raw,t):
             if not during or (adapt.sale_fingerprint(old,t)!=adapt.sale_fingerprint(q,t) and t-ctx.get('last_plan_notice',0)>=900):
                 ctx['last_plan_notice']=t;await live.persist()
                 await live.notify_phone('Změna plánu',policy.plan_message(q,old,t,why))
-    else:await live.persist()
+    else:
+        await live.persist()
+        if ctx.get('manual_request') is not None and ctx.get('last_manual_attempt')==t:
+            await live.event('live_recalculate_deferred',reason=why)
     deviation=ctx.get('soc_notice',{}).get('last_deviation')
     if deviation and deviation.get('at')!=d.get('last_notified_soc'):
         d['last_notified_soc']=deviation['at'];await live.persist();await live.event('soc_deviation',deviation=deviation)
