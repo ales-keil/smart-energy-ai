@@ -13,5 +13,6 @@
   ],
   "requirements": [],
   "codeowners": [],
-  "documentation": "https://github.com/ales-keil/smart-energy-ai"
+  "documentation": "https://github.com/ales-keil/smart-energy-ai",
+  "issue_tracker": "https://github.com/ales-keil/smart-energy-ai/issues"
 }

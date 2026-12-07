@@ -201,7 +201,10 @@ class Live:
     old=json.loads(self.path.read_text());
     if not isinstance(old,dict) or old.get('mode') not in ('SIM','STOP','LIVE') or not isinstance(old.get('snapshot'),dict):raise ValueError('invalid journal')
     clean_modes(old.get('mode_config',MODE_DEFAULT))
-    self.data.update(old);self.data['version']=VERSION;self.pending=old.get('pending')
+    pending=old.get('pending')
+    if pending is not None and (not isinstance(pending,dict) or not {'entity','value','at'}<=pending.keys() or not isinstance(pending['entity'],str) or pending['entity'] not in old['snapshot'] or n.number(pending['at']) is None):raise ValueError('pending without valid recovery snapshot')
+    if old.get('phase') not in ('idle','prepare','run','restore','charge','sell','wait','cooldown',None):raise ValueError('unknown journal phase')
+    self.data.update(old);self.data['version']=VERSION;self.pending=pending
     if old.get('mode')=='LIVE' or old.get('snapshot'):
      self.data['mode']='STOP';self.data['phase']='restore' if old.get('snapshot') else 'idle';self.status='Restart – bez automatického startu'
      for key in ('native_stop_since','native_stop_report','native_disable_since'):self.data.pop(key,None)
@@ -224,8 +227,11 @@ class Live:
  async def event(self,kind,**data):
   level='ERROR' if kind=='error' else 'WARNING' if kind in ('restore_retry','phone_notification_error') or (kind=='transition' and ('KRITICKÉ' in str(data.get('status','')) or data.get('error'))) else 'INFO'
   rec={'version':VERSION,'ts':time.time(),'event':kind,'level':level,'plan_id':self.data.get('plan_id'),'run_id':self.data.get('run_id'),'mode':self.data['mode'],'phase':self.data['phase'],**data}
-  try:await self.hass.async_add_executor_job(append_log,self.folder,'live_events.jsonl',rec)
-  except Exception:logging.getLogger(__name__).exception('Live journal write failed')
+  try:
+   await self.hass.async_add_executor_job(append_log,self.folder,'live_events.jsonl',rec)
+   return True
+  except Exception:
+   logging.getLogger(__name__).exception('Live journal write failed');return False
  def raw(self):return self.co.collect(extra=True)
  def health_errors(self):
   check=getattr(self.co,'production_blockers',None)
@@ -313,7 +319,7 @@ class Live:
   cmd=body['command']
   if body.get('confirm')!=cmd:raise ValueError('Nutné potvrzení zálohy')
   async with self.gate:
-   if self.closing or self.backup_busy or self.corrupt:raise ValueError('Záloha není nyní dostupná')
+   if self.closing or self.backup_busy or self.corrupt or self.maintenance_fault:raise ValueError('Záloha není nyní dostupná')
    settings=copy.deepcopy(self.settings());cfg=copy.deepcopy(self.mode_config())
    self.backup_busy=True
   try:
@@ -537,7 +543,10 @@ class Live:
   except OSError:
    if not restoring:raise
    # The original recovery snapshot was committed before activation; try safe restoration even if disk is full.
-  await self.event('command',entity=e,previous=state(raw,e),value=v,restore=restoring,command_id=self.pending['id'])
+  audited=await self.event('command',entity=e,previous=state(raw,e),value=v,restore=restoring,command_id=self.pending['id'])
+  if not audited and not restoring:
+   self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle';self.status='STOP – nelze uložit audit před povelem'
+   await self.persist();raise ValueError(self.status)
   # Re-read lock immediately before each native service call.
   check=self.raw();now=time.time()
   if not self.owns_device(check):raise ValueError('Vlastnictví se změnilo před zápisem')

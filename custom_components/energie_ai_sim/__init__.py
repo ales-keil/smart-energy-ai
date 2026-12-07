@@ -42,7 +42,7 @@ def make_journal(base,opts):
     # Preserve the physical recovery path until its recorded transaction is resolved.
     state_path=journal.folder/'live_state.json'
     recovery=False
-    if opts.get('paired',False) and state_path.exists():
+    if opts.get('paired',True) and state_path.exists():
         try:
             saved=json.loads(state_path.read_text(encoding='utf-8'))
             recovery=not isinstance(saved,dict) or (not saved.get('native') and bool(saved.get('snapshot') or saved.get('pending') or saved.get('mode')=='LIVE'))
@@ -598,7 +598,7 @@ async def async_unload_entry(hass,entry):
     audit=entry.runtime_data.audit
     await audit.record(hass,'unload_requested',mode=live.data['mode'])
     async with live.gate:
-        if live.data.get('snapshot') or live.data['mode']=='LIVE' or live.corrupt:
+        if live.data.get('snapshot') or live.data['mode']=='LIVE' or live.pending or live.backup_busy or live.corrupt:
             LOG.error('Nejdříve STOP a potvrzená obnova Smart Energy AI; odmítám unload')
             return False
         live.closing=True
