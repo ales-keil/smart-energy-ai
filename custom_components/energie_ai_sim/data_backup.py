@@ -1,8 +1,8 @@
 """Consistent archive of operation data. Never replay a physical recovery journal.
-Backup and restore require STOP and the live gate; journal lock protects SQLite/model.
-A pre-restore archive is retained; restore is all-or-rollback on ordinary I/O failure.
+Backup is read-only and available in any mode; only capture holds journal.lock.
+Restore requires inactive physical control. A pre-restore archive enables rollback.
 """
-import hashlib,json,os,shutil,sqlite3,tempfile,zipfile
+import copy,hashlib,json,os,shutil,sqlite3,tempfile,uuid,zipfile
 from contextlib import closing
 from datetime import datetime,timezone
 from pathlib import Path
@@ -15,7 +15,7 @@ DATA={'comparison.sqlite','learned_model.json','live_events.jsonl','live_events.
 MAX_TOTAL=20*1024**3
 
 def names(folder):
-    return sorted(p.name for p in folder.iterdir() if p.is_file() and (p.name in DATA or (p.name.startswith('archive_') and p.suffix=='.zip')))
+    return sorted(p.name for p in folder.iterdir() if p.is_file() and not p.is_symlink() and (p.name in DATA or (p.name.startswith('archive_') and p.suffix=='.zip')))
 def sha(path):
     h=hashlib.sha256()
     with path.open('rb') as f:
@@ -31,30 +31,66 @@ def fsync_dir(path):
     fd=os.open(path,os.O_RDONLY)
     try:os.fsync(fd)
     finally:os.close(fd)
-def archive_locked(journal,settings,mode_config,kind='data'):
-    folder=journal.folder;directory=folder/'backup';directory.mkdir(parents=True,exist_ok=True)
-    final=directory/(kind+'_'+stamp()+'.zip')
-    with tempfile.TemporaryDirectory(dir=directory) as tmp:
-        tmp=Path(tmp);db=tmp/'comparison.sqlite'
-        with closing(journal.connect()) as src,closing(sqlite3.connect(db)) as dst:src.backup(dst)
-        validate_db(db)
-        sources={k:folder/k for k in names(folder) if k!='comparison.sqlite'};sources[db.name]=db
-        meta={'schema':SCHEMA,'created':datetime.now(timezone.utc).isoformat(),'settings':settings,'mode_config':mode_config,'options':journal.options,'files':{k:{'size':p.stat().st_size,'sha256':sha(p)} for k,p in sources.items()}}
-        zpath=tmp/'archive.zip'
-        with zipfile.ZipFile(zpath,'w',zipfile.ZIP_DEFLATED,compresslevel=3,allowZip64=True) as z:
-            for k,p in sources.items():z.write(p,k)
-            meta['audit_files']=write_log_archive(z,folder,prefix='audit/')
-            # Preserve recovery evidence, never apply it during restore.
-            if (folder/'live_state.json').is_file():
-                data=(folder/'live_state.json').read_bytes()
-                z.writestr('audit/live_state.json',data)
-                meta['audit_files']['audit/live_state.json']={'size':len(data),'sha256':hashlib.sha256(data).hexdigest()}
-            z.writestr('manifest.json',json.dumps(meta,ensure_ascii=False,allow_nan=False))
-        with zpath.open('rb') as f:os.fsync(f.fileno())
-        with zipfile.ZipFile(zpath) as z:
-            if z.testzip() is not None:raise ValueError('Poškozený archiv')
-        os.replace(zpath,final);fsync_dir(directory)
+def capture(journal,tmp,settings,mode_config):
+    """Called under journal.lock; freeze mutable SQLite/model, not live controller."""
+    folder=journal.folder;db=tmp/'comparison.sqlite'
+    if (folder/'restore_pending.json').exists():raise ValueError('Nedokončená obnova dat')
+    with closing(journal.connect()) as src,closing(sqlite3.connect(db)) as dst:src.backup(dst)
+    sources={db.name:db}
+    for k in names(folder):
+        # Logs are append-only evidence and are streamed separately below.
+        if k not in ('learned_model.json',) and not k.startswith('archive_'):continue
+        origin=folder/k;target=tmp/k
+        if k.startswith('archive_'):
+            try:os.link(origin,target)
+            except OSError:shutil.copyfile(origin,target)
+        else:shutil.copyfile(origin,target)
+        sources[k]=target
+    live=folder/'live_state.json'
+    evidence=live.read_bytes() if live.is_file() and not live.is_symlink() else None
+    meta={'schema':SCHEMA,'created':datetime.now(timezone.utc).isoformat(),'settings':copy.deepcopy(settings),
+          'mode_config':copy.deepcopy(mode_config),'options':copy.deepcopy(journal.options)}
+    return sources,meta,evidence
+
+def pack_archive(folder,tmp,final,sources,meta,evidence):
+    validate_db(sources['comparison.sqlite'])
+    if 'learned_model.json' in sources:read_model(sources['learned_model.json'])
+    meta['files']={k:{'size':p.stat().st_size,'sha256':sha(p)} for k,p in sources.items()}
+    zpath=tmp/'archive.zip'
+    with zipfile.ZipFile(zpath,'w',zipfile.ZIP_DEFLATED,compresslevel=3,allowZip64=True) as z:
+        for k,p in sources.items():z.write(p,k)
+        meta['audit_files']=write_log_archive(z,folder,prefix='audit/')
+        if evidence is not None:
+            z.writestr('audit/live_state.json',evidence)
+            meta['audit_files']['audit/live_state.json']={'size':len(evidence),'sha256':hashlib.sha256(evidence).hexdigest()}
+        z.writestr('manifest.json',json.dumps(meta,ensure_ascii=False,allow_nan=False))
+    os.chmod(zpath,0o600)
+    with zpath.open('rb') as f:os.fsync(f.fileno())
+    with zipfile.ZipFile(zpath) as z:
+        if sum(x.file_size for x in z.infolist())>MAX_TOTAL:raise ValueError('Záloha přesahuje limit obnovy 20 GiB')
+        if z.testzip() is not None:raise ValueError('Poškozený archiv')
+    os.replace(zpath,final);fsync_dir(final.parent)
     return final
+
+def archive_locked(journal,settings,mode_config,kind='data'):
+    """Rollback archive, called while restore already owns the locks."""
+    directory=journal.folder/'backup';directory.mkdir(parents=True,exist_ok=True)
+    final=directory/(kind+'_'+stamp()+'_'+uuid.uuid4().hex[:8]+'.zip')
+    with tempfile.TemporaryDirectory(dir=directory) as tmp:
+        tmp=Path(tmp);sources,meta,evidence=capture(journal,tmp,settings,mode_config)
+        return pack_archive(journal.folder,tmp,final,sources,meta,evidence)
+
+def backup(journal,settings,mode_config):
+    """Do not hold journal.lock or live.gate during compression/integrity checks."""
+    with journal.export_lock:
+        directory=journal.folder/'backup';directory.mkdir(parents=True,exist_ok=True)
+        final=directory/('data_'+stamp()+'_'+uuid.uuid4().hex[:8]+'.zip')
+        with tempfile.TemporaryDirectory(dir=directory) as tmp:
+            tmp=Path(tmp)
+            with journal.lock:sources,meta,evidence=capture(journal,tmp,settings,mode_config)
+            path=pack_archive(journal.folder,tmp,final,sources,meta,evidence)
+        atomic(directory/'latest_data.json',{'archive':path.name})
+        return {'path':str(path)}
 
 def extract(path,target):
     target.mkdir(parents=True,exist_ok=True)
@@ -91,9 +127,11 @@ def apply_locked(journal,stage,manifest,reset_session=True):
             if c.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()[0]:raise OSError('SQLite je používána')
     for suffix in ('-wal','-shm'):
         Path(str(journal.path)+suffix).unlink(missing_ok=True)
-    for name in names(folder):
-        if name not in manifest['files']: (folder/name).unlink()
-    for name in manifest['files']:
+    # Restore only operational data. Never erase cumulative diagnostic evidence.
+    writable={'comparison.sqlite','learned_model.json'}
+    for name in writable:
+        if name not in manifest['files']:(folder/name).unlink(missing_ok=True)
+    for name in writable.intersection(manifest['files']):
         with (stage/name).open('rb') as f:os.fsync(f.fileno())
         os.replace(stage/name,folder/name)
     # Restored historical endpoints must not be joined to new measurements.
@@ -125,7 +163,7 @@ def recover_interrupted(journal):
         live=journal.folder/'live_state.json';data=None
         if live.exists():
             data=json.loads(live.read_text())
-            if data.get('mode')!='STOP' or data.get('snapshot') or data.get('pending'):raise ValueError('Nelze vrátit nastavení při aktivní obnově zařízení')
+            if data.get('mode') not in ('STOP','SIM') or data.get('snapshot') or data.get('pending'):raise ValueError('Nelze vrátit nastavení při aktivní obnově zařízení')
         apply_locked(journal,stage,m,False)
         if data is not None:
             data.update(settings=m['settings'],mode_config=m['mode_config']);atomic(live,data)
@@ -134,12 +172,10 @@ def recover_interrupted(journal):
 def maintenance(journal,action,settings,mode_config,archive=None):
     from .live import clean_settings
     from .mode_coordinator import clean
+    if action=='backup':return backup(journal,settings,mode_config)
     with journal.export_lock,journal.lock,EXPORT_LOCK:
         directory=journal.folder/'backup';directory.mkdir(parents=True,exist_ok=True)
-        if action=='backup':
-            path=archive_locked(journal,settings,mode_config)
-            atomic(directory/'latest_data.json',{'archive':path.name})
-            return {'path':str(path)}
+        if (journal.folder/'restore_pending.json').exists():raise ValueError('Nedokončená obnova dat')
         if action!='restore':raise ValueError('Neznámá operace zálohy')
         latest=directory/'latest_data.json'
         if archive is None:

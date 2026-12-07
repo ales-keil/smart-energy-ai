@@ -7,7 +7,7 @@ from .live import atomic
 MAX_BYTES=16*1024*1024
 
 def read_model(path):
-    if path.stat().st_size>MAX_BYTES:raise ValueError('Model nebo záloha je příliš velká')
+    if path.stat().st_size>MAX_BYTES+(1024 if path.name.startswith('ai_model') else 0):raise ValueError('Model nebo záloha je příliš velká')
     def reject(value):raise ValueError('Neplatné číslo v modelu: '+value)
     data=json.loads(path.read_text(encoding='utf-8'),parse_constant=reject)
     if not isinstance(data,dict):raise ValueError('Model musí být objekt JSON')
@@ -24,8 +24,9 @@ def validate(data):
     return data['model']
 
 def maintenance(journal,action):
-    """Called under controller gate in STOP, serializes with journal learning/export."""
+    """Read-only backup in any mode; mutations require safe caller state."""
     with journal.lock:
+        if (journal.folder/'restore_pending.json').exists():raise ValueError('Nedokončená obnova dat')
         directory=journal.folder/'backup';directory.mkdir(parents=True,exist_ok=True)
         latest=directory/'ai_model.json';model_path=journal.model_path
         current=read_model(model_path) if model_path.exists() else {}

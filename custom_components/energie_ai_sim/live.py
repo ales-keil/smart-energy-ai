@@ -194,7 +194,7 @@ def action_for(plan,s,raw,t,settings):
 
 class Live:
  def __init__(self,co,folder):
-  self.co=co;self.hass=co.hass;self.folder=Path(folder);self.path=self.folder/'live_state.json';self.model_path=self.folder/'learned_model.json';self.event_path=self.folder/'live_events.jsonl';self.gate=asyncio.Lock();self.preview=None;self.generation=0;self.task=None;self.closing=False;self.error='';self.status='Simulace – bez zápisu';self.pending=None;self.corrupt=False;self._last_transition=None;self._restore_retry={};self.maintenance_result=None
+  self.co=co;self.hass=co.hass;self.folder=Path(folder);self.path=self.folder/'live_state.json';self.model_path=self.folder/'learned_model.json';self.event_path=self.folder/'live_events.jsonl';self.gate=asyncio.Lock();self.preview=None;self.generation=0;self.task=None;self.closing=False;self.error='';self.status='Simulace – bez zápisu';self.pending=None;self.corrupt=False;self._last_transition=None;self._restore_retry={};self.maintenance_result=None;self.backup_busy=False
   self.data={'version':VERSION,'mode':'SIM','settings':None,'plan':{},'snapshot':{},'phase':'idle','done':[]}
   if self.path.exists():
    try:
@@ -252,7 +252,7 @@ class Live:
   if (self.data.get('snapshot') or self.data['mode']=='LIVE') and (saved is None and any(k!=v for k,v in actual.items()) or saved is not None and actual!=saved):return False
   return native.ownership(raw,self.co.journal.options)
  def valid_control(self,raw,e,v,t):return native.control_ok(raw,e,v,t) if self.data.get('native') else control_ok(raw,e,v,t)
- def public(self):return dict(replan_pending=self.data['mode']=='LIVE' and self.data.get('adaptive_runtime',{}).get('manual_request') is not None,replan_result=self.data.get('adaptive_runtime',{}).get('manual_result'),car_flow_confirmed=bool(self.data.get('car_flow_confirmed')),configuration_pending=getattr(self.co,'configuration_pending',False),corrupt=self.corrupt,command_pending=bool(self.pending),adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.data['mode'],phase=self.data['phase'],status=self.status,error=self.error,settings=self.settings(),preview=self.preview,plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot')),legacy_locked=interlock(self.raw()),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL})
+ def public(self):return dict(backup_busy=self.backup_busy,replan_pending=self.data['mode']=='LIVE' and self.data.get('adaptive_runtime',{}).get('manual_request') is not None,replan_result=self.data.get('adaptive_runtime',{}).get('manual_result'),car_flow_confirmed=bool(self.data.get('car_flow_confirmed')),configuration_pending=getattr(self.co,'configuration_pending',False),corrupt=self.corrupt,command_pending=bool(self.pending),adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.data['mode'],phase=self.data['phase'],status=self.status,error=self.error,settings=self.settings(),preview=self.preview,plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot')),legacy_locked=interlock(self.raw()),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL})
  async def start(self):
   if not self.error:
    try:await self.persist()
@@ -309,8 +309,31 @@ class Live:
      except (ImportError,AttributeError):pass
      except Exception:logging.getLogger(__name__).exception('Upozornění STOP se nepodařilo vytvořit')
    await asyncio.sleep(5)
+ async def backup_command(self,body):
+  cmd=body['command']
+  if body.get('confirm')!=cmd:raise ValueError('Nutné potvrzení zálohy')
+  async with self.gate:
+   if self.closing or self.backup_busy or self.corrupt:raise ValueError('Záloha není nyní dostupná')
+   self.backup_busy=True
+   settings=copy.deepcopy(self.settings());cfg=copy.deepcopy(self.mode_config())
+  try:
+   # Do not keep the physical controller gate while writing archives.
+   if cmd=='data_backup':
+    from .data_backup import maintenance
+    result=await self.hass.async_add_executor_job(maintenance,self.co.journal,'backup',settings,cfg)
+    path=result['path']
+   else:
+    from .model_store import maintenance
+    path=await self.hass.async_add_executor_job(maintenance,self.co.journal,'backup')
+   self.maintenance_result={'command':cmd,'path':str(path)}
+   await self.event(cmd,path=Path(path).name)
+  except Exception as exc:
+   await self.event('backup_error',command=cmd,reason=str(exc));raise
+  finally:self.backup_busy=False
+  return self.public()
  async def command(self,body):
   cmd=body.get('command')
+  if cmd in ('data_backup','model_backup'):return await self.backup_command(body)
   if cmd in ('preview','arm') and self.health_errors():
    raise ValueError('Self-check blokuje LIVE: '+'; '.join(self.health_errors()))
   if cmd in ('preview','arm') and getattr(self.co,'configuration_pending',False):
@@ -432,14 +455,14 @@ class Live:
     except Exception:self.data['mode_config']=before;self.data['native_memory']=previous_memory;self.data['adaptive_runtime']=previous_adaptive;raise
     self.co.journal.mode_config=cfg;self.co.journal.force=True
     self.generation+=1;self.preview=None;await self.event('mode_settings',settings=cfg)
-   elif cmd in ('data_backup','data_restore'):
-    if self.data['mode']!='STOP' or self.data.get('snapshot') or self.pending or self.error or self.corrupt:raise ValueError('Nejdříve STOP a potvrzená obnova')
+   elif cmd=='data_restore':
+    if self.data['mode']=='LIVE' or self.data.get('snapshot') or self.pending or self.error or self.corrupt or self.backup_busy:raise ValueError('Úplná obnova vyžaduje SIM nebo STOP bez aktivní transakce či zálohy')
     if body.get('confirm')!=cmd:raise ValueError('Nutné potvrzení zálohy/obnovy')
     from .data_backup import maintenance, recover_interrupted, fsync_dir
     self.generation+=1;self.preview=None
     result=await self.hass.async_add_executor_job(maintenance,self.co.journal,cmd[5:],self.settings(),self.mode_config(),body.get('archive'))
     if cmd=='data_restore':
-     previous=copy.deepcopy(self.data);self.data.update(settings=result['settings'],mode_config=result['mode_config'])
+     previous=copy.deepcopy(self.data);self.data.update(settings=result['settings'],mode_config=result['mode_config'],plan={},plan_id=None,run_id=None,done=[],native_memory={},adaptive_runtime={})
      try:await self.persist()
      except Exception:
       self.data=previous;await self.hass.async_add_executor_job(recover_interrupted,self.co.journal);raise
@@ -448,8 +471,8 @@ class Live:
      await self.hass.async_add_executor_job(finish_restore)
      self.co.journal.local_settings=self.settings();self.co.journal.mode_config=self.mode_config();self.co.journal.force=True
     self.maintenance_result={'command':cmd,'path':result['path']};await self.event(cmd,path=str(Path(result['path']).name))
-   elif cmd in ('model_backup','model_restore','model_reset'):
-    if self.data['mode']!='STOP' or self.data.get('snapshot') or self.pending or self.error or self.corrupt:raise ValueError('Nejdříve STOP a potvrzená obnova')
+   elif cmd in ('model_restore','model_reset'):
+    if self.data.get('snapshot') or self.pending or self.error or self.corrupt or self.backup_busy:raise ValueError('Počkej na dokončení aktivní transakce, obnovy nebo zálohy')
     if body.get('confirm')!=cmd:raise ValueError('Nutné potvrzení operace AI')
     from .model_store import maintenance
     self.generation+=1;self.preview=None

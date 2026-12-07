@@ -161,3 +161,53 @@ class PartialSettings(unittest.IsolatedAsyncioTestCase):
    await l.command({'command':'set_mode_enabled','key':'auto_grid','value':False})
    self.assertFalse(l.mode_config()['enabled']['auto_grid'])
    self.assertFalse(co.hass.services.calls)
+
+
+class OnlineBackup(unittest.IsolatedAsyncioTestCase):
+ async def test_backup_live_does_not_hold_controller_gate_or_change_state(self):
+  with tempfile.TemporaryDirectory() as d:
+   co=FakeCo(d,epoch(2));l=Live(co,co.journal.folder)
+   l.data.update(mode='LIVE',phase='run',snapshot={LOW:'25'},action={'kind':'car','owners':['auto_grid']})
+   before=copy.deepcopy(l.data);await l.persist();before=copy.deepcopy(l.data)
+   executor=co.hass.async_add_executor_job
+   async def probe(fn,*args):
+    if fn.__name__=='maintenance':self.assertFalse(l.gate.locked())
+    return await executor(fn,*args)
+   co.hass.async_add_executor_job=probe
+   for cmd in ('data_backup','model_backup'):
+    result=await l.command({'command':cmd,'confirm':cmd});self.assertTrue(pathlib.Path(result['maintenance_result']['path']).is_file())
+    self.assertEqual(l.data,before);self.assertFalse(co.hass.services.calls)
+   for cmd in ('data_restore','model_restore','model_reset'):
+    with self.assertRaises(ValueError):await l.command({'command':cmd,'confirm':cmd})
+ async def test_sim_restore_and_model_reset_without_stop(self):
+  with tempfile.TemporaryDirectory() as d:
+   co=FakeCo(d,epoch(2));l=Live(co,co.journal.folder);await l.persist()
+   co.journal.model_path.write_text('{"value":1}')
+   await l.command({'command':'data_backup','confirm':'data_backup'})
+   await l.command({'command':'model_backup','confirm':'model_backup'})
+   await l.command({'command':'model_reset','confirm':'model_reset'})
+   self.assertEqual(json.loads(co.journal.model_path.read_text()),{})
+   await l.command({'command':'model_restore','confirm':'model_restore'})
+   self.assertEqual(json.loads(co.journal.model_path.read_text()),{'value':1})
+   co.journal.model_path.write_text('{"value":2}')
+   log=co.journal.folder/'live_events.jsonl';log.write_text('{"event":"keep"}\n')
+   await l.command({'command':'data_restore','confirm':'data_restore'})
+   self.assertEqual(l.data['mode'],'SIM');self.assertEqual(json.loads(co.journal.model_path.read_text()),{'value':1})
+   self.assertIn('"event":"keep"',log.read_text());self.assertFalse(co.hass.services.calls)
+   self.assertFalse((co.journal.folder/'restore_pending.json').exists())
+
+class BackupSnapshot(unittest.TestCase):
+ def test_compression_releases_journal_lock(self):
+  from unittest.mock import patch
+  from energie_ai_sim import data_backup
+  with tempfile.TemporaryDirectory() as d:
+   j=Journal(d,{});j.folder.mkdir();j.model_path.write_text('{"old":1}')
+   pack=data_backup.pack_archive
+   def probe(folder,tmp,final,sources,meta,evidence):
+    self.assertFalse(j.lock.locked())
+    with j.lock:j.model_path.write_text('{"new":2}')
+    return pack(folder,tmp,final,sources,meta,evidence)
+   with patch.object(data_backup,'pack_archive',side_effect=probe):
+    result=maintenance(j,'backup',DEFAULT,MODES)
+   with zipfile.ZipFile(result['path']) as z:self.assertEqual(json.loads(z.read('learned_model.json')),{'old':1})
+   self.assertEqual(json.loads(j.model_path.read_text()),{'new':2})
