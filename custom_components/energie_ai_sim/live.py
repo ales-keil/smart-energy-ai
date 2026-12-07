@@ -413,9 +413,11 @@ class Live:
      if body.get('key')=='battery_ai' and not valid_plan(self.data.get('plan',{}),time.time()):raise ValueError('Baterie AI vyžaduje platný schválený plán')
      errs=native.errors(self.raw(),time.time(),self.co.journal.options,cfg)
      if errs:raise ValueError('; '.join(errs))
-    before=self.data.get('mode_config');self.data['mode_config']=cfg
+    before=self.data.get('mode_config');previous_memory=copy.deepcopy(self.data.get('native_memory',{}));self.data['mode_config']=cfg
+    if clean_modes(before or MODE_DEFAULT)['enabled']['manual_sale']!=cfg['enabled']['manual_sale']:
+     mem=self.data.setdefault('native_memory',{});mem.pop('sale_started',None);mem.pop('sale_done',None)
     try:await self.persist()
-    except Exception:self.data['mode_config']=before;raise
+    except Exception:self.data['mode_config']=before;self.data['native_memory']=previous_memory;raise
     self.co.journal.mode_config=cfg;self.co.journal.force=True
     self.generation+=1;self.preview=None;await self.event('mode_settings',settings=cfg)
    elif cmd in ('data_backup','data_restore'):
@@ -504,9 +506,11 @@ class Live:
     if e==ZAPPI and v=='Fast' and self.data['action'].get('kind')=='car':
      owner=next((k for k in self.data['action']['owners'] if k.startswith('auto_')),None)
      if not native.car_start_safe(check,now,self.data.get('native_memory',{}),owner):raise ValueError('FAST bez aktuálního potvrzení bezpečného startu je zakázán')
+    if e in CHARGING and v in ('Grid','Both'):
+     if not native.stopped(check,now):raise ValueError('Nabíjení baterie bez potvrzeného STOP Zappi je zakázáno')
+     if self.data['action'].get('kind')=='charge_car' and not native.overlap_registers(check,now,self.data['action']):raise ValueError('Grid bez potvrzených limitů 3 kW je zakázán')
     if e==ZAPPI and v=='Fast' and self.data['action'].get('kind')=='charge_car':
-     mem=self.data.get('native_memory',{});since=mem.get('overlap_since');report=mem.get('overlap_report')
-     if since is None or report is None or now-since<30 or not native.overlap_safe(check,now,self.data['action']) or check[n.BP]['reported']<=report:raise ValueError('FAST bez potvrzeného souběhu je zakázán')
+     if not native.overlap_start_safe(check,now,self.data['action'],self.data.get('native_memory',{})):raise ValueError('FAST bez potvrzeného souběhu je zakázán')
    else:
     if safety(check,now,self.co.journal.options):raise ValueError('Bezpečnostní podmínky se změnily před zápisem')
     normalized=own_states(check,now,self.co.journal.options,self.settings());a,_=action_for(self.data['plan'],normalized,check,now,self.settings())

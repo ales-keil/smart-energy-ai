@@ -15,7 +15,7 @@ def evaluate(s,t,h,cfg,mem):
     floor=max(p['sale_low_soc'],p['sale_min_soc'] if p['sale_soc_limit'] else 0)
     if soc<=floor:
         mem['sale_done']=True;return Decision(mode,False,'Dosaženo minimální SOC')
-    price=value(s,PRICE,t,86400)
+    price=value(s,PRICE,t,900)
     if p['sale_price_limit'] and (price is None or s.get(PRICE,{}).get('attributes',{}).get('unit_of_measurement')!='Kč/MWh' or price<p['sale_min_price']):
         if 'sale_started' in mem:mem['sale_done']=True
         return Decision(mode,False,'Cena chybí nebo je pod limitem')
@@ -30,7 +30,10 @@ def manual_sale(s,raw,t,cfg,mem,decision,existing=None):
     floor=max(20,p['sale_low_soc'],p['sale_min_soc'] if p['sale_soc_limit'] else 0)
     kw=min(15,p['sale_power']/1000,max(0,min(amp,maxamp)*b['voltage_v']/1000-max(0,load/1000)))
     step=max(1,ref.number(raw[EXPORT]['attributes'].get('step'),1));watts=math.floor(kw*1000/step)*step
-    if b['soc']<=floor+1 or watts<100:return None,'Prodej: nedostatek energie nebo výkonu'
+    if b['soc']<=floor+1:
+        if 'sale_started' in mem:mem['sale_done']=True
+        return None,'Prodej: dosaženo bezpečnostní rezervy SOC'
+    if watts<100:return None,'Prodej: nedostatek výkonu'
     if p['sale_after']>20:return None,'Bezpečnost: výkon po prodeji musí být 0–20 W'
     start=mem.get('sale_started',t);end=min(p['sale_to'] if p['sale_window'] else start+86400,start+p['sale_minutes']*60 if p['sale_duration_limit'] else start+86400)
     if end-t<90:return None,'Prodej: nedostatek času'
