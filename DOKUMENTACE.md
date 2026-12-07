@@ -1,5 +1,8 @@
 # Dokumentace — Smart Energy AI 1.1.1
 
+> Dev.4: společná obnovovací transakce pro nabíjení auta a baterie, 3 kW s měřeným ověřením. Adaptivní výpočet v adaptive_runtime.py, mapování device_profile.py. Viz DEV_1_2_0.md.
+
+
 > Dev.2: `automation_modes/` odděluje rozhodování režimů od dopravy povelů. `mode_coordinator.py` sdílí nastavení, arbitráž a SIM; `native_runtime.py` je společná stavová mašina LIVE. `Live.send` je jediná brána zápisu s žurnálem před povely. `data_backup.py` spravuje úplnou provozní zálohu a rollback. Nepoužívají se externí pomocníci v samostatném profilu. Viz DEV_1_2_0.md.
 
 

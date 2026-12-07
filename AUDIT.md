@@ -1,5 +1,8 @@
 # Kontrola 1.2.0-dev.3
 
+> Dev.4: souběh 3 kW, adaptivní plán, mapování, mobilní notifikace, import a diagnostika implementovány s omezeními dle DEV_1_2_0.md. HA Core ani fyzický hardware neověřeny.
+
+
 Opravný kandidát: 78 úspěšných offline testů, 36 přeskočených. Testováno znovunačtení panelu i při existující staré webové komponentě, chybová odpověď API a následná obnova dostupnosti, STOP domácnosti, odblokování bez startu a výběr archivu. Nejde o ověřený skutečný HA Core ani o důkaz příčiny výpadku na konkrétní instalaci. Žádné oslabení bezpečnostních limitů LIVE. Rozdíly a nedokončené funkce zůstávají v DEV_1_2_0.md.
 
 # Pracovní audit 1.2.0-dev.1

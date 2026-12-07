@@ -226,6 +226,71 @@
           "hdo_workdays": "Pracovní dny",
           "hdo_weekend": "Víkend"
         }
+      },
+      "notifications": {
+        "title": "Notifikace na telefon",
+        "description": "Vyber službu notify.mobile_app_* z aplikace Home Assistant. Prázdná volba = bez odesílání.",
+        "data": {
+          "notify_service": "Služba telefonu"
+        }
+      },
+      "registers": {
+        "title": "Mapování ovládacích registrů Deye / Zappi",
+        "description": "Pouze odpovídající registry se stejnou fyzickou funkcí a jednotkami. Nevybrané používají referenční ID. LIVE ověřuje všechny povinné registry.",
+        "data": {
+          "reg_0": "Deye: program 1 charging",
+          "reg_1": "Deye: program 2 charging",
+          "reg_2": "Deye: program 3 charging",
+          "reg_3": "Deye: program 4 charging",
+          "reg_4": "Deye: program 5 charging",
+          "reg_5": "Deye: program 6 charging",
+          "reg_6": "Deye: program 1 time",
+          "reg_7": "Deye: program 2 time",
+          "reg_8": "Deye: program 3 time",
+          "reg_9": "Deye: program 4 time",
+          "reg_10": "Deye: program 5 time",
+          "reg_11": "Deye: program 6 time",
+          "reg_12": "Deye: program 1 power",
+          "reg_13": "Deye: program 2 power",
+          "reg_14": "Deye: program 3 power",
+          "reg_15": "Deye: program 4 power",
+          "reg_16": "Deye: program 5 power",
+          "reg_17": "Deye: program 6 power",
+          "reg_18": "Deye: program 1 soc",
+          "reg_19": "Deye: program 2 soc",
+          "reg_20": "Deye: program 3 soc",
+          "reg_21": "Deye: program 4 soc",
+          "reg_22": "Deye: program 5 soc",
+          "reg_23": "Deye: program 6 soc",
+          "reg_24": "Deye: time of use",
+          "reg_25": "Deye: battery grid charging",
+          "reg_26": "Deye: battery low soc",
+          "reg_27": "Deye: export surplus power",
+          "reg_28": "Deye: export surplus",
+          "reg_29": "Deye: battery 1 alarm",
+          "reg_30": "Deye: battery 1 fault",
+          "reg_31": "Deye: battery 2 alarm",
+          "reg_32": "Deye: battery 2 fault",
+          "reg_33": "Deye: battery 3 alarm",
+          "reg_34": "Deye: battery 3 fault",
+          "reg_35": "Deye: battery 4 alarm",
+          "reg_36": "Deye: battery 4 fault",
+          "reg_37": "Deye: battery alarm",
+          "reg_38": "Deye: battery fault",
+          "reg_39": "fve Deye: battery 10 alarm",
+          "reg_40": "fve Deye: battery 10 fault",
+          "reg_41": "fve Deye: battery 5 alarm",
+          "reg_42": "fve Deye: battery 5 fault",
+          "reg_43": "fve Deye: battery 6 alarm",
+          "reg_44": "fve Deye: battery 6 fault",
+          "reg_45": "fve Deye: battery 7 alarm",
+          "reg_46": "fve Deye: battery 7 fault",
+          "reg_47": "fve Deye: battery 8 alarm",
+          "reg_48": "fve Deye: battery 8 fault",
+          "reg_49": "fve Deye: battery 9 alarm",
+          "reg_50": "fve Deye: battery 9 fault",
+          "reg_51": "myenergi zappi 24038085 charge mode"
+        }
       }
     },
     "abort": {
@@ -233,7 +298,9 @@
     },
     "error": {
       "invalid_schedule": "Neplatné nebo překrývající se intervaly",
-      "incompatible_entity": "Nekompatibilní entita nebo jednotka"
+      "incompatible_entity": "Nekompatibilní entita nebo jednotka",
+      "invalid_registers": "Neplatné nebo duplicitní ovládací registry",
+      "invalid_notify": "Neplatná služba telefonu"
     }
   },
   "options": {
@@ -462,6 +529,71 @@
           "hdo_workdays": "Pracovní dny",
           "hdo_weekend": "Víkend"
         }
+      },
+      "notifications": {
+        "title": "Notifikace na telefon",
+        "description": "Vyber službu notify.mobile_app_* z aplikace Home Assistant. Prázdná volba = bez odesílání.",
+        "data": {
+          "notify_service": "Služba telefonu"
+        }
+      },
+      "registers": {
+        "title": "Mapování ovládacích registrů Deye / Zappi",
+        "description": "Pouze odpovídající registry se stejnou fyzickou funkcí a jednotkami. Nevybrané používají referenční ID. LIVE ověřuje všechny povinné registry.",
+        "data": {
+          "reg_0": "Deye: program 1 charging",
+          "reg_1": "Deye: program 2 charging",
+          "reg_2": "Deye: program 3 charging",
+          "reg_3": "Deye: program 4 charging",
+          "reg_4": "Deye: program 5 charging",
+          "reg_5": "Deye: program 6 charging",
+          "reg_6": "Deye: program 1 time",
+          "reg_7": "Deye: program 2 time",
+          "reg_8": "Deye: program 3 time",
+          "reg_9": "Deye: program 4 time",
+          "reg_10": "Deye: program 5 time",
+          "reg_11": "Deye: program 6 time",
+          "reg_12": "Deye: program 1 power",
+          "reg_13": "Deye: program 2 power",
+          "reg_14": "Deye: program 3 power",
+          "reg_15": "Deye: program 4 power",
+          "reg_16": "Deye: program 5 power",
+          "reg_17": "Deye: program 6 power",
+          "reg_18": "Deye: program 1 soc",
+          "reg_19": "Deye: program 2 soc",
+          "reg_20": "Deye: program 3 soc",
+          "reg_21": "Deye: program 4 soc",
+          "reg_22": "Deye: program 5 soc",
+          "reg_23": "Deye: program 6 soc",
+          "reg_24": "Deye: time of use",
+          "reg_25": "Deye: battery grid charging",
+          "reg_26": "Deye: battery low soc",
+          "reg_27": "Deye: export surplus power",
+          "reg_28": "Deye: export surplus",
+          "reg_29": "Deye: battery 1 alarm",
+          "reg_30": "Deye: battery 1 fault",
+          "reg_31": "Deye: battery 2 alarm",
+          "reg_32": "Deye: battery 2 fault",
+          "reg_33": "Deye: battery 3 alarm",
+          "reg_34": "Deye: battery 3 fault",
+          "reg_35": "Deye: battery 4 alarm",
+          "reg_36": "Deye: battery 4 fault",
+          "reg_37": "Deye: battery alarm",
+          "reg_38": "Deye: battery fault",
+          "reg_39": "fve Deye: battery 10 alarm",
+          "reg_40": "fve Deye: battery 10 fault",
+          "reg_41": "fve Deye: battery 5 alarm",
+          "reg_42": "fve Deye: battery 5 fault",
+          "reg_43": "fve Deye: battery 6 alarm",
+          "reg_44": "fve Deye: battery 6 fault",
+          "reg_45": "fve Deye: battery 7 alarm",
+          "reg_46": "fve Deye: battery 7 fault",
+          "reg_47": "fve Deye: battery 8 alarm",
+          "reg_48": "fve Deye: battery 8 fault",
+          "reg_49": "fve Deye: battery 9 alarm",
+          "reg_50": "fve Deye: battery 9 fault",
+          "reg_51": "myenergi zappi 24038085 charge mode"
+        }
       }
     },
     "abort": {
@@ -469,7 +601,9 @@
     },
     "error": {
       "invalid_schedule": "Neplatné nebo překrývající se intervaly",
-      "incompatible_entity": "Nekompatibilní entita nebo jednotka"
+      "incompatible_entity": "Nekompatibilní entita nebo jednotka",
+      "invalid_registers": "Neplatné nebo duplicitní ovládací registry",
+      "invalid_notify": "Neplatná služba telefonu"
     }
   }
 }

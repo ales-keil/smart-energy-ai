@@ -1,9 +1,12 @@
-# Aktualizace 1.2.0-dev.3 přes GitHub
+# Aktualizace 1.2.0-dev.4 přes GitHub
 
-> Pozor: main obsahuje opravný kandidát 1.2.0-dev.3 pouze pro SIM. Historické postupy 1.1.x níže nejsou návodem k samostatnému LIVE. Při testu nechte starou 2.6.4 v řízení zařízení a integraci v SIM. Nekopírujte zámek 2.6.3 na 2.6.4. Před samostatným LIVE je nutné ověření skutečného HA, Deye/Zappi a všech souběhů. Viz DEV_1_2_0.md.
+> Pozor: main obsahuje opravný kandidát 1.2.0-dev.4 pouze pro SIM. Historické postupy 1.1.x níže nejsou návodem k samostatnému LIVE. Při testu nechte starou 2.6.4 v řízení zařízení a integraci v SIM. Nekopírujte zámek 2.6.3 na 2.6.4. Před samostatným LIVE je nutné ověření skutečného HA, Deye/Zappi a všech souběhů. Viz DEV_1_2_0.md.
 
 
-Před aktualizací STOP a potvrzená obnova, záloha HA. V Marketplace vyberte aktualizaci Smart Energy AI, nebo přidejte odkaz `https://github.com/ales-keil/smart-energy-ai`. Restartujte HA, ověřte 1.2.0-dev.3 a režim SIM. Konfiguraci ani data nemažte. Původní 2.6.4 ponechte jako řadič.
+Před aktualizací STOP a potvrzená obnova, záloha HA. V Marketplace vyberte aktualizaci Smart Energy AI, nebo přidejte odkaz `https://github.com/ales-keil/smart-energy-ai`. Restartujte HA, ověřte 1.2.0-dev.4 a režim SIM. Konfiguraci ani data nemažte. Původní 2.6.4 ponechte jako řadič.
+
+Po aktualizaci otevřete konfiguraci integrace: v samostatném profilu jsou dostupné volitelné registrace fyzických ovládacích entit; ve všech profilech výběr existující služby `notify.mobile_app_*`. V nastavení automatizací lze zvolit přepočet během/po nabíjení, odchylku SOC a doplnění plánu. Diagnostika obsahuje úroveň NORMAL/DEBUG, rozsah ZIP a import uzavřených dnů 2.6.4 (pouze STOP bez nedokončené obnovy). Výchozí režim přepočtů a notifikací je vypnutý.
+
 
 Po restartu otevřete panel v novém prohlížečovém okně nebo Ctrl+F5. Pokud se měření nenačítají, zkontrolujte stav integrace v Nastavení → Zařízení a služby, použijte Znovu načíst a v Nastavení → Systém → Protokoly vyhledejte energie_ai_sim. Nemažte konfiguraci ani provozní data.
 

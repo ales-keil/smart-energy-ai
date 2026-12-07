@@ -1,5 +1,12 @@
 # Historie verzí – Smart Energy AI
 
+## 1.2.0-dev.4 — 2026-12-07 (testovací kandidát)
+
+- Souběh auta/baterie se společnou obnovovací transakcí, omezením všech šesti výkonů do 3 kW, měřeným potvrzením před FAST a kontrolou v běhu.
+- Opt-in adaptivní LIVE přepočty a doplňování podle 2.6.4 s ochranou aktivního okna; vlastní mapování registrů kompatibilního Deye/Zappi; notifikace na mobil.
+- Import uzavřených finančních dnů bez překryvu se zálohou; výběr období exportu a NORMAL/DEBUG. Nové ovládání v UI, skutečný LIVE plán, odpočet prodeje, zachovaná desktopová šířka.
+- 89 offline testů prošlo, 36 přeskočeno (chybí historické podklady); fyzické HA, Deye a Zappi netestovány. Není doložena úplná 1:1 shoda. Podrobnosti v DEV_1_2_0.md.
+
 ## 1.2.0-dev.3 — 2026-12-07 (opravný kandidát pro SIM)
 
 - Verze webové komponenty i URL jsou jedinečné, aby nový panel nekolidoval se starým registrovaným prvkem. Chyby API a čekání na první data jsou zobrazeny, panel umožňuje opakovaný pokus. Backend vrací příčinu neúspěšné inicializace/aktualizace v odpovědi 503, JSON je normalizován. Příčina konkrétního selhání na uživatelově HA dosud neověřena bez systémového logu.

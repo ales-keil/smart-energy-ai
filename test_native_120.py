@@ -73,9 +73,10 @@ class Native(unittest.IsolatedAsyncioTestCase):
   self.setmode('house_nt','auto_nt');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run');await self.l.command({'command':'stop_all_modes'});await self.until('idle');self.assertEqual(self.l.data['mode'],'STOP');self.assertFalse(any(self.l.mode_config()['enabled'].values()));self.assertEqual(state(self.co.s,ZAPPI),'Stopped');self.assertEqual(float(state(self.co.s,LOW)),25)
  async def test_car_grid_conflict_no_fast(self):
   self.setmode('auto_nt','manual_charge',charge_from=self.co.t-60,charge_to=self.co.t+3600);self.co.s[PLUG]['state']='EV Connected';await self.arm();self.co.s[CHARGING[2]]['state']='Grid';self.co.s[n.BP]['state']='-4000';await self.tick(10);self.assertFalse(any(e==ZAPPI and v=='Fast' for e,v,t in self.co.hass.services.calls))
- async def test_disable_only_in_live(self):
+ async def test_switch_modes_in_live(self):
   self.setmode('house_nt');await self.arm();await self.until('run');
-  with self.assertRaises(ValueError):await self.l.command({'command':'set_mode_enabled','key':'auto_nt','value':True})
+  await self.l.command({'command':'set_mode_enabled','key':'auto_nt','value':True});self.assertTrue(self.l.mode_config()['enabled']['auto_nt'])
+  with self.assertRaises(ValueError):await self.l.command({'command':'set_mode_parameter','key':'auto_nt_target','value':90})
   await self.l.command({'command':'set_mode_enabled','key':'house_nt','value':False});await self.until('idle');self.assertEqual(float(state(self.co.s,LOW)),25)
  async def test_stale_hdo_blocks_start(self):
   self.setmode('house_nt');self.co.s[n.NT]['reported']=self.co.t-181

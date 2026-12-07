@@ -160,7 +160,7 @@ class Journal:
                      hdo_reported=raw.get(n.HDO_SCHEDULE,{}).get('reported'))
             r['live_owner']=state(raw,'sensor.energie_vlastnik_deye')
             if live.get('phase')=='run' and live.get('mode')=='LIVE' and live.get('kw') is not None:
-                actual_kw=(-r['battery'] if r['battery'] is not None else None) if live.get('action')=='charge' else (-r['grid'] if r['grid'] is not None else None)
+                actual_kw=(-r['battery'] if r['battery'] is not None else None) if live.get('action') in ('charge','charge_car') else (-r['grid'] if r['grid'] is not None else None)
                 r['live_measured_kw']=actual_kw
                 r['live_delta_kw']=round(actual_kw-live['kw'],4) if actual_kw is not None else None
             # Actual site meter accounting is independent of the controller's hypothetical plan.
@@ -197,7 +197,13 @@ class Journal:
                 stamp=r['soc_reported']
                 c.execute('UPDATE forecasts SET observed=?,actual=? WHERE observed IS NULL AND until BETWEEN ? AND ? AND created<?',
                           (stamp,r['soc'],stamp-90,stamp,stamp))
-            c.execute('INSERT INTO samples(ts,data,matched) VALUES(?,?,?)',(t,pack(r),r['match']))
+            # Keep all core measurements and safety events in both modes. DEBUG retains the full raw input snapshot and SIM trace.
+            stored=copy.deepcopy(r)
+            if (self.local_settings or {}).get('logovani','DEBUG')=='DEBUG':stored['debug_inputs']=raw
+            else:
+                stored.pop('input_quality',None)
+                if 'automation_sim' in stored:stored['automation_sim']={k:v for k,v in stored['automation_sim'].items() if k in ('mode','owner','decisions','blocked','error')}
+            c.execute('INSERT INTO samples(ts,data,matched) VALUES(?,?,?)',(t,pack(stored),r['match']))
             recent=[unpack(x[0]) for x in c.execute('SELECT data FROM samples WHERE ts>=? ORDER BY ts DESC LIMIT 60',(t-86400,))]
             f=c.execute('SELECT created,until,soc,observed,actual FROM forecasts WHERE observed IS NOT NULL AND observed>=? ORDER BY observed DESC,created DESC LIMIT 1',(t-86400,)).fetchone()
             count,paired,agreement=c.execute('SELECT count(*),count(matched),round(avg(matched)*100,1) FROM samples WHERE ts>=?',(t-86400,)).fetchone()
@@ -223,20 +229,24 @@ class Journal:
     def delivered(self,ids):
         with self.lock,closing(self.connect()) as c,c:
             c.executemany('UPDATE incidents SET delivered=1 WHERE id=?',[(i,) for i in ids])
-    def export(self):
+    def export(self,period=None):
         # Serialize export and cleanup with observation writes; no unexported sample is removed.
         with self.export_lock,self.lock,closing(sqlite3.connect(self.path,timeout=10)) as c:
             if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
             c.execute('PRAGMA query_only=ON')
             c.execute('BEGIN')
+            period=period or (self.local_settings or {}).get('export_obdobi','Vše')
+            days={'24 hodin':1,'7 dní':7,'30 dní':30,'Vše':None}.get(period)
+            latest=c.execute('SELECT max(ts) FROM samples').fetchone()[0] or time.time()
+            since=0 if days is None else latest-days*86400
             path=self.folder/'energie_ai_sim_export.zip'
             tmp=path.with_suffix('.tmp')
             with zipfile.ZipFile(tmp,'w',zipfile.ZIP_DEFLATED,compresslevel=3) as z:
                 with z.open('porovnani.csv','w',force_zip64=True) as raw,io.TextIOWrapper(raw,encoding='utf-8-sig',newline='') as f:
-                    fields=list(dict.fromkeys(k for data, in c.execute('SELECT data FROM samples ORDER BY ts') for k in unpack(data)))
+                    fields=list(dict.fromkeys(k for data, in c.execute('SELECT data FROM samples WHERE ts>=? ORDER BY ts',(since,)) for k in unpack(data)))
                     writer=csv.DictWriter(f,fieldnames=fields,delimiter=';')
                     writer.writeheader()
-                    for data, in c.execute('SELECT data FROM samples ORDER BY ts'):
+                    for data, in c.execute('SELECT data FROM samples WHERE ts>=? ORDER BY ts',(since,)):
                         r=unpack(data)
                         writer.writerow({k:("'"+v if isinstance(v,str) and v.startswith(('=','+','-','@')) else v) for k,v in r.items()})
                 with z.open('plany.jsonl','w',force_zip64=True) as f:
@@ -245,26 +255,36 @@ class Journal:
                 with z.open('predpoved_soc.csv','w',force_zip64=True) as raw,io.TextIOWrapper(raw,encoding='utf-8-sig',newline='') as f:
                     writer=csv.writer(f,delimiter=';')
                     writer.writerow(['plan_end_id','created_epoch','end_epoch','forecast_pct','measured_epoch','actual_pct','actual_minus_forecast_pp'])
-                    writer.writerows(c.execute('SELECT *,round(actual-soc,3) FROM forecasts ORDER BY until,created'))
+                    writer.writerows(c.execute('SELECT *,round(actual-soc,3) FROM forecasts WHERE until>=? ORDER BY until,created',(since,)))
                 with z.open('udalosti.jsonl','w',force_zip64=True) as f:
-                    for data, in c.execute('SELECT data FROM changes ORDER BY ts'):f.write((data+chr(10)).encode())
+                    for data, in c.execute('SELECT data FROM changes WHERE ts>=? ORDER BY ts',(since,)):f.write((data+chr(10)).encode())
                 with z.open('upozorneni.jsonl','w',force_zip64=True) as f:
-                    for i,t,k,m,sent in c.execute('SELECT * FROM incidents ORDER BY ts'):
+                    for i,t,k,m,sent in c.execute('SELECT * FROM incidents WHERE ts>=? ORDER BY ts',(since,)):
                         f.write(encode(dict(id=i,ts=t,kind=k,message=m,ha_notification_created=bool(sent)))+bytes([10]))
                 with z.open('puvodni_plan_soc.csv','w',force_zip64=True) as raw,io.TextIOWrapper(raw,encoding='utf-8-sig',newline='') as f:
                     w=csv.writer(f,delimiter=';')
                     w.writerow(['end_epoch','created_epoch','forecast_pct','measured_epoch','actual_pct','actual_minus_forecast_pp'])
-                    w.writerows(c.execute('SELECT *,round(actual-soc,3) FROM reference_soc ORDER BY until'))
+                    w.writerows(c.execute('SELECT *,round(actual-soc,3) FROM reference_soc WHERE until>=? ORDER BY until',(since,)))
                 z.writestr('site_ledger.json',encode(get(c,'site_ledger',{})))
                 z.writestr('live_ledger.json',encode(get(c,'live_ledger',{})))
                 for name in ('learned_model.json','live_state.json','live_events.jsonl','live_events.jsonl.1'):
                     f=self.folder/name
-                    if f.is_file():z.write(f,name)
-                z.writestr('info.txt',f'Energie AI {VERSION} | UTC epoch v sekundách | výkony kW, ceny Kč/kWh, SOC % | battery + vybíjení, grid + odběr | prázdné = bez dat | match = shoda plánované akce a výkonu | export obsahuje soukromá data.')
+                    if f.is_file():
+                        if days is None or not name.startswith('live_events'):z.write(f,name)
+                        else:
+                            with f.open(encoding='utf-8') as src,z.open(name,'w') as dst:
+                                for line in src:
+                                    try:rec=json.loads(line)
+                                    except ValueError:continue
+                                    if isinstance(rec,dict) and (n.number(rec.get('ts'),0)>=since):dst.write(line.encode())
+                z.writestr('info.txt',f'Období: {period}; od epoch {since}; snímky plánů, model a finanční evidence zůstávají úplné.\nEnergie AI {VERSION} | UTC epoch v sekundách | výkony kW, ceny Kč/kWh, SOC % | battery + vybíjení, grid + odběr | prázdné = bez dat | match = shoda plánované akce a výkonu | export obsahuje soukromá data.')
             os.replace(tmp,path)
             # The complete pre-cleanup export is committed before any deletion.
             # Keep recent samples and permanent model/ledger/recovery files.
             c.rollback()
+            if days is not None:
+                self.last_export=dt.datetime.now(n.TZ).strftime('%d.%m. %H:%M:%S')
+                return str(path)
             cutoff=(c.execute("SELECT max(ts) FROM samples").fetchone()[0] or 0)-RETENTION_DAYS*86400
             # Keep a separate dated archive whenever this export removes history.
             # The normal export filename can be overwritten next time.

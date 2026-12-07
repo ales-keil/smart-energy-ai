@@ -5,6 +5,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.selector import EntitySelector,EntitySelectorConfig,NumberSelector,NumberSelectorConfig,NumberSelectorMode
 from .fields import FIELDS,PARAMS
 from .setup_sources import candidates,compatible,weekly_schedule
+from .device_profile import keys as register_keys,aliases
 
 FLAGS={'alerts':True,'paired':True,'read_model':True,'paused':False,'wallbox':False,'vehicle':False,'modules':False,'summer':False}
 class Wizard:
@@ -33,12 +34,26 @@ class Wizard:
         self.pages=['core','bms','meters','tariffs','legacy' if data['paired'] else 'limits']
         if data['hdo_source']=='manual':self.pages.insert(0,'manual_hdo')
         self.pages.extend(k for k in ('modules','wallbox','vehicle','summer') if data[k])
+        if not data['paired']:self.pages.append('registers')
+        self.pages.append('notifications')
         return await self.page(self.pages[0],None)
+
+    def notify_services(self):
+        return ['notify.'+k for k in sorted(self.hass.services.async_services().get('notify',{})) if k.startswith('mobile_app_')]
 
     async def page(self,step,data):
         errors={}
         fields=[f for f in FIELDS.get(step,[]) if not (self.values.get('hdo_source')=='manual' and f[0] in ('schedule','expiry','duration'))]
         if data is not None:
+            if step=='notifications':
+                service=data.get('notify_service','')
+                if service and service not in self.notify_services():errors['base']='invalid_notify'
+            if step=='registers':
+                try:
+                    registers={key:data.get('reg_'+str(i)) for i,key in enumerate(register_keys()) if data.get('reg_'+str(i))}
+                    aliases({'device_registers':registers})
+                    data={'device_registers':registers}
+                except ValueError:errors['base']='invalid_registers'
             if step=='manual_hdo':
                 try:weekly_schedule(data.get('hdo_workdays',''),data.get('hdo_weekend',''))
                 except ValueError:errors['base']='invalid_schedule'
@@ -85,6 +100,15 @@ class Wizard:
             field=vol.Required if required else vol.Optional
             domains=['binary_sensor','input_boolean'] if k in ('nt','stop') else ['sensor','number','input_number','input_datetime'] if k in ('cartarget','expiry','amps','volts','maxamps') else ['sensor']
             form[field(k,description={'suggested_value':chosen} if chosen else {})]=EntitySelector(EntitySelectorConfig(domain=domains,include_entities=found,exclude_entities=[] if found else [st.entity_id for st in self.hass.states.async_all()]))
+        if step=='notifications':
+            available=['',*self.notify_services()]
+            selected=self.saved.get('notify_service','')
+            form[vol.Required('notify_service',default=selected if selected in available else '')]=vol.In(available)
+        if step=='registers':
+            prior=self.saved.get('device_registers',{})
+            for i,key in enumerate(register_keys()):
+                chosen=prior.get(key,key)
+                form[vol.Optional('reg_'+str(i),description={'suggested_value':chosen} if self.hass.states.get(chosen) else {})]=EntitySelector(EntitySelectorConfig(domain=key.split('.')[0]))
         if step=='manual_hdo':
             for k in ('hdo_workdays','hdo_weekend'):
                 form[vol.Required(k,default=(data or {}).get(k,self.saved.get(k,'')))]=str
@@ -117,5 +141,5 @@ class Options(Wizard,config_entries.OptionsFlow):
 def make_step(step):
     async def show(self,user_input=None):return await self.page(step,user_input)
     return show
-for name in [*FIELDS,'limits','manual_hdo']:
+for name in [*FIELDS,'limits','manual_hdo','registers','notifications']:
     setattr(Wizard,'async_step_'+name,make_step(name))

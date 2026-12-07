@@ -1,5 +1,8 @@
 # Doplnění 1.1.2
 
+> Dev.4: NORMAL/DEBUG, export 24 h/7/30 dní nebo vše; omezený export neprovádí retenci. Import uzavřených finančních dnů 2.6.4 se zálohou, bez překryvů. Audit adaptivních přepočtů, notifikací a limitu souběhu.
+
+
 > Dev.2: `automation_sim` v SQLite a exportu obsahuje záměry sedmi režimů, reference, návrh společné brány, bezpečnostní blokace a hypotetickou obnovu. `live_owners` identifikuje potvrzené vlastnictví; `native_decision`, `reference_decision`, `native_snapshot`, `native_running` doplňují trvalý LIVE žurnál. Diagnostika obsahuje úplnou zálohu ZIP (SQLite, model, logy, nastavení, retenční archivy) a obnovu pouze v bezpečném STOP. Podrobnosti a omezení viz DEV_1_2_0.md.
 
 

@@ -19,7 +19,7 @@ class Local(CoordinatorEntity,ButtonEntity):
     async def async_press(self):
         co=self.coordinator
         if self.export:
-            try:await self.hass.async_add_executor_job(co.journal.export)
+            try:await self.hass.async_add_executor_job(co.journal.export,co.live.settings()['export_obdobi'])
             except Exception as exc:raise HomeAssistantError('Export simulace selhal: '+str(exc)) from exc
         else:co.journal.force=True
         await co.async_refresh()

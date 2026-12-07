@@ -1,5 +1,8 @@
 # Vstupy a entity — Smart Energy AI 1.1.1
 
+> Dev.4: další vlastní parametry přepočtu, SOC odchylky, doplňování a notifikací, mapování registrů přes konfiguraci. V samostatném LIVE přepínače režimů pod bezpečnostní kontrolou; změna parametrů jen mimo LIVE (diagnostické volby lze měnit).
+
+
 > Dev.2: kromě existujících vlastních parametrů AI vzniká 7 přepínačů režimů, 7 stavových senzorů, 16 číselných parametrů režimů, 4 datetime, 4 přepínače podmínek prodeje a 2 STOP tlačítka. Unique ID `energie_ai_sim_mode_enabled_<mode>`, `energie_ai_sim_mode_status_<mode>` a `energie_ai_sim_mode_parameters_<key>`; skutečná HA entity_id určí registry. V LIVE lze vlastní režim pouze vypnout, další zapnutí vyžaduje nové schválení. Datum/čas v panelu je místní čas prohlížeče; HA datetime entita používá časovou zónu. Viz DEV_1_2_0.md.
 
 

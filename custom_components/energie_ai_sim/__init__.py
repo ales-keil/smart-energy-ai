@@ -11,7 +11,7 @@ from .adapter import mapping,MAPPED
 from .const import VERSION
 from .compare import REF,STOP,n
 from .monitoring import compact,clock
-from .live import Live,EXTRA
+from .live import Live,EXTRA,OWNER
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_state_change_event
@@ -19,8 +19,8 @@ from homeassistant.components import persistent_notification
 
 DOMAIN='energie_ai_sim'
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v120dev3'
-COMPONENT='energie-ai-sim-panel-v120dev3'
+URL='/energie_ai_sim_assets_v120dev4'
+COMPONENT='energie-ai-sim-panel-v120dev4'
 LOG=logging.getLogger(__name__)
 PLATFORMS=['sensor','button','number','select','switch','datetime']
 
@@ -75,7 +75,15 @@ class Monitor(DataUpdateCoordinator):
     def collect(self,extra=False):
         states={}
         sources=dict(self.mapping)
-        if extra:sources.update({k:k for k in EXTRA if k not in sources})
+        if extra:
+            from .device_profile import aliases
+            sources.update({k:k for k in EXTRA if k not in sources})
+            # Standalone mapping only; legacy ownership probes must use the actual IDs.
+            if not self.journal.options.get('paired',True):
+                sources.update(aliases(self.journal.options))
+                for key in MAPPED.values():
+                    if key not in self.mapping:sources.pop(key,None)
+                sources.update({k:k for k in (STOP,REF,OWNER)})
         for key,entity in sources.items():
             st=self.hass.states.get(entity)
             if st is None:continue
@@ -141,7 +149,7 @@ class ControlView(HomeAssistantView):
             if body.get('command')=='diagnostics_export':
                 # Independent of the control gate: export never sends a device command.
                 try:
-                    path=await self.hass.async_add_executor_job(co.journal.export)
+                    path=await self.hass.async_add_executor_job(co.journal.export,co.live.settings()['export_obdobi'])
                 except Exception as exc:
                     LOG.exception('Export diagnostiky selhal')
                     return web.json_response({'error':str(exc)},status=500)
