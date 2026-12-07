@@ -594,10 +594,41 @@
           "reg_50": "fve Deye: battery 9 fault",
           "reg_51": "myenergi zappi 24038085 charge mode"
         }
+      },
+      "init_missing": {
+        "title": "Complete configuration",
+        "description": "Missing planning inputs: {missing}. Existing settings will be retained.",
+        "menu_options": {
+          "repair_missing": "Complete missing settings only",
+          "full": "Full configuration"
+        }
+      },
+      "repair_missing": {
+        "title": "Missing settings",
+        "description": "Select only the missing inputs: {missing}.",
+        "data": {
+          "soc": "Povinné · SOC baterie (%)",
+          "price": "Povinné · Dnešní výkupní ceny",
+          "schedule": "Povinné · Rozvrh HDO",
+          "stop": "Povinné · CENTRÁLNÍ STOP 2.x",
+          "amps": "Podle BMS · Povolený nabíjecí proud BMS (A)",
+          "volts": "Podle BMS · Napětí baterie (V)",
+          "hdo_workdays": "Workdays",
+          "hdo_weekend": "Weekend"
+        },
+        "data_description": {
+          "soc": "Skutečné nabití celé baterie z Deye, 0–100 %. Nepoužívej cílové SOC ani SOC auta. Měření musí být mladší než 5 minut.",
+          "price": "Čtvrthodinové ceny v Kč/MWh nebo Kč/kWh. Atributy mají čas začátku intervalu a číselnou cenu. Samotná aktuální cena nestačí.",
+          "schedule": "Senzor s atributem schedule. Každý úsek má start, end s časovou zónou a tariff NT nebo VT. Samotný přepínač tarifu nestačí.",
+          "stop": "Povinné v profilu 2.x. Vlastní SIM pokračuje i při STOP 2.x.",
+          "amps": "Potřebný, pokud SOC nemá atribut BMS Charging Current. Vyber povolený limit, nikoli právě tekoucí proud. Nula znamená zákaz nabíjení.",
+          "volts": "Potřebné, pokud SOC nemá BMS Voltage. Celé nízkonapěťové úložiště Deye, podporováno 30–70 V. Bez údajů BMS zůstane pouze měření."
+        }
       }
     },
     "abort": {
-      "live_active": "Stop LIVE and complete device restoration first."
+      "live_active": "Stop LIVE and complete device restoration first.",
+      "nothing_missing": "No missing settings."
     },
     "error": {
       "invalid_schedule": "Invalid or overlapping intervals",

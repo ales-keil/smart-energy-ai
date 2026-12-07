@@ -10,6 +10,7 @@ from .engine import ai_engine,energy_forecast,energy_charge,site_stats,energy_ac
 from .live import atomic,own_states
 from .mode_coordinator import Coordinator, DEFAULT as MODE_DEFAULT
 from .data_backup import recover_interrupted
+from .runtime_audit import audit_snapshot
 LOG=logging.getLogger(__name__)
 def pack(x):return zlib.compress(encode(x),3)
 def unpack(x):return json.loads(zlib.decompress(x))
@@ -277,6 +278,7 @@ class Journal:
                                     try:rec=json.loads(line)
                                     except ValueError:continue
                                     if isinstance(rec,dict) and (n.number(rec.get('ts'),0)>=since):dst.write(line.encode())
+                for name,data in audit_snapshot(self.folder).items():z.writestr(name,data)
                 z.writestr('info.txt',f'Období: {period}; od epoch {since}; snímky plánů, model a finanční evidence zůstávají úplné.\nEnergie AI {VERSION} | UTC epoch v sekundách | výkony kW, ceny Kč/kWh, SOC % | battery + vybíjení, grid + odběr | prázdné = bez dat | match = shoda plánované akce a výkonu | export obsahuje soukromá data.')
             os.replace(tmp,path)
             # The complete pre-cleanup export is committed before any deletion.

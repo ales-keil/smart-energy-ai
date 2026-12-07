@@ -1,14 +1,17 @@
 """Smart Energy AI 1.1: independent observation and opt-in native battery control."""
-import asyncio, json, logging, time, math
+import asyncio, json, logging, time, math, sys, traceback
 from collections.abc import Mapping
-from datetime import timedelta,datetime
+from datetime import timedelta, datetime as DateTimeType
 from pathlib import Path
+from importlib.metadata import version as package_version, PackageNotFoundError
 from aiohttp import web
 from homeassistant.components import frontend,panel_custom
 from homeassistant.components.http import HomeAssistantView,StaticPathConfig
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from .adapter import mapping,MAPPED
 from .const import VERSION
+from .config_check import missing_settings, LABELS as CONFIG_LABELS
+from .runtime_audit import RuntimeAudit, storage_checks, source_checks, emergency_export
 from .compare import REF,STOP,n
 from .monitoring import compact,clock
 from .live import Live,EXTRA,OWNER
@@ -19,8 +22,8 @@ from homeassistant.components import persistent_notification
 
 DOMAIN='energie_ai_sim'
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v120dev4'
-COMPONENT='energie-ai-sim-panel-v120dev4'
+URL='/energie_ai_sim_assets_v120dev5'
+COMPONENT='energie-ai-sim-panel-v120dev5'
 LOG=logging.getLogger(__name__)
 PLATFORMS=['sensor','button','number','select','switch','datetime']
 
@@ -28,7 +31,7 @@ def plain(v):
     if isinstance(v,float) and not math.isfinite(v):return None
     if isinstance(v,Mapping):return {str(k):plain(x) for k,x in v.items()}
     if isinstance(v,(list,tuple,set)):return [plain(x) for x in v]
-    if isinstance(v,datetime):return v.isoformat()
+    if isinstance(v,DateTimeType):return v.isoformat()
     return v
 
 def make_journal(base,opts):
@@ -43,6 +46,31 @@ class Monitor(DataUpdateCoordinator):
         self.gate=asyncio.Lock()
         self.events=[]
         self.closed=False
+        self.entry_id=entry.entry_id
+        self._missing_config=None
+        self.audit=hass.data[DOMAIN]["audit"]
+        self._check_signature=None
+        self._update_error=None
+
+    @callback
+    def check_configuration(self):
+        """Report missing configuration once per change, independently of measurement success."""
+        missing=missing_settings(self.journal.options,self.hass.states.get)
+        if missing!=self._missing_config:
+            self._missing_config=missing
+            ident='energie_ai_sim_config_'+self.entry_id
+            if missing:
+                labels=', '.join(CONFIG_LABELS[k] for k in missing)
+                LOG.warning('Smart Energy AI %s: chybí nastavení pro plánování: %s',VERSION,labels)
+                persistent_notification.async_create(self.hass,
+                    'Chybí nastavení pro plánování: **'+labels+'**. Měření může pokračovat. '
+                    '[Otevřít konfiguraci](/config/integrations/integration/energie_ai_sim) → Konfigurovat → Doplnit chybějící nastavení. '
+                    'Pokud probíhá LIVE nebo obnova, nejprve bezpečně dokonči STOP.',
+                    title='Smart Energy AI – doplnit nastavení',notification_id=ident)
+            else:
+                persistent_notification.async_dismiss(self.hass,ident)
+                LOG.info('Smart Energy AI %s: základní mapování vstupů vyplněno',VERSION)
+        return [CONFIG_LABELS[k] for k in missing]
 
     @callback
     def listen(self):
@@ -92,8 +120,44 @@ class Monitor(DataUpdateCoordinator):
             states[key]=dict(state=st.state,attributes=plain(attrs),reported=getattr(st,'last_reported',st.last_updated).timestamp(),changed=st.last_changed.timestamp())
         return states
 
+    async def audit_checks(self, first=False):
+        audit=self.audit
+        try:
+            checks=source_checks(self.journal.options,self.hass.states.get,time.time())
+            signature=[(c['name'],c['status']) for c in checks]
+            if first or signature!=self._check_signature:
+                self._check_signature=signature
+                await audit.record(self.hass,'source_checks','WARNING' if any(c['status'] in ('ERROR','WARNING','ČEKÁ') for c in checks) else 'INFO',checks=checks)
+            audit.checks=[c for c in audit.checks if c['name'] in ('Úložiště','SQLite','AI model')]+checks
+        except Exception as exc:
+            LOG.exception('Kontrola připravenosti selhala')
+            await audit.record(self.hass,'self_check_error','ERROR',error=str(exc),traceback=traceback.format_exc())
+
     async def _async_update_data(self):
+        start=time.monotonic()
+        try:
+            result=await self._update_measurements()
+        except Exception as exc:
+            if self._update_error!=str(exc):
+                LOG.exception('Aktualizace měření selhala')
+                await self.audit.record(self.hass,'measurement_error','ERROR',error=str(exc),traceback=traceback.format_exc())
+            self._update_error=str(exc)
+            raise
+        if self._update_error:
+            await self.audit.record(self.hass,'measurement_recovered',previous_error=self._update_error)
+            self._update_error=None
+        r=result.get('row',{})
+        await self.audit.record(self.hass,'measurement_cycle','DEBUG',elapsed_s=round(time.monotonic()-start,3),
+            status=r.get('status'),guard=r.get('guard'),soc=r.get('soc'),bms=r.get('bms'),tariff=r.get('tariff'),price=r.get('price'),
+            battery=r.get('battery'),grid=r.get('grid'),house=r.get('house'),pv=r.get('pv'),car=r.get('car'),
+            sim=r.get('sim'),plan_id=r.get('plan_id'),live_plan_id=r.get('live_plan_id'),missing=result.get('missing'))
+        return result
+
+    async def _update_measurements(self):
         async with self.gate:
+            try:self.check_configuration()
+            except Exception:LOG.exception('Kontrola konfigurace selhala')
+            await self.audit_checks()
             states=self.collect()
             # Read physical registers for reference SIM; mapped measurements keep priority.
             physical={k:v for k,v in self.collect(extra=True).items() if k not in states and k not in MAPPED.values()}
@@ -123,8 +187,27 @@ class View(HomeAssistantView):
         if not co or not co.last_update_success or not co.data:
             error=getattr(co,'last_exception',None) if co else None
             setup=self.hass.data.get(DOMAIN,{}).get('setup_error')
-            return web.json_response({'version':VERSION,'error':str(error or setup or 'Čekám na první měření / integrace není inicializována')},status=503,headers={'Cache-Control':'no-store'})
-        return web.json_response(plain(dict(co.data,live=co.live.public())),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
+            return web.json_response({'version':VERSION,'error':str(error or setup or 'Čekám na první měření / integrace není inicializována'),'config_missing':[CONFIG_LABELS[k] for k in (getattr(co,'_missing_config',None) or [])]},status=503,headers={'Cache-Control':'no-store'})
+        try:return web.json_response(plain(dict(co.data,live=co.live.public(),config_missing=[CONFIG_LABELS[k] for k in (co._missing_config or [])])),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
+        except Exception as exc:
+            LOG.exception('Čtení stavu měření selhalo')
+            await co.audit.record(self.hass,'status_read_error','ERROR',error=str(exc),traceback=traceback.format_exc())
+            return web.json_response({'version':VERSION,'error':str(exc)},status=503,headers={'Cache-Control':'no-store'})
+
+class HealthView(HomeAssistantView):
+    url='/api/energie_ai_sim/health'
+    name='api:energie_ai_sim:health'
+    requires_auth=True
+    def __init__(self,hass):self.hass=hass
+    async def get(self,request):
+        if not request['hass_user'].is_admin:raise web.HTTPForbidden()
+        store=self.hass.data.get(DOMAIN,{})
+        audit=store.get('audit');co=store.get('monitor')
+        result=audit.public() if audit else {'version':VERSION,'stages':{},'checks':[]}
+        result['setup_error']=store.get('setup_error')
+        result['measurement_error']=getattr(co,'_update_error',None)
+        result['config_missing']=[CONFIG_LABELS[k] for k in (getattr(co,'_missing_config',None) or [])]
+        return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
 
 class ControlView(HomeAssistantView):
     url='/api/energie_ai_sim/control'
@@ -140,46 +223,107 @@ class ControlView(HomeAssistantView):
         try:co=self.monitor(request)
         except web.HTTPServiceUnavailable as exc:
             return web.json_response({'version':VERSION,'error':exc.text},status=503,headers={'Cache-Control':'no-store'})
-        return web.json_response(plain(co.live.public()),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
+        try:payload=plain(co.live.public())
+        except Exception as exc:
+            LOG.exception('Čtení stavu řadiče selhalo')
+            await co.audit.record(self.hass,'control_read_error','ERROR',error=str(exc),traceback=traceback.format_exc())
+            return web.json_response({'version':VERSION,'error':str(exc)},status=503,headers={'Cache-Control':'no-store'})
+        return web.json_response(payload,headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
     async def post(self,request):
+        if not request['hass_user'].is_admin:raise web.HTTPForbidden()
+        try:body=await request.json()
+        except (ValueError,TypeError):return web.json_response({'error':'Neplatný JSON'},status=400)
+        if isinstance(body,dict) and body.get('command')=='diagnostics_export':
+            store=self.hass.data.get(DOMAIN,{})
+            audit=store.get('audit');co=store.get('monitor')
+            if audit is not None and (co is None or co.closed or not co.last_update_success):
+                try:
+                    await audit.record(self.hass,'emergency_export_requested','WARNING')
+                    path=await self.hass.async_add_executor_job(emergency_export,audit.folder)
+                    return web.json_response({'path':path,'partial':True},headers={'Cache-Control':'no-store'})
+                except Exception as exc:
+                    LOG.exception('Nouzový export selhal')
+                    return web.json_response({'error':str(exc)},status=500)
         co=self.monitor(request)
         try:
-            body=await request.json()
             if not isinstance(body,dict):raise ValueError('Neplatný požadavek')
+            cmd=str(body.get('command',''))[:100]
+            await co.audit.record(self.hass,'api_command',command=cmd)
             if body.get('command')=='diagnostics_export':
                 # Independent of the control gate: export never sends a device command.
                 try:
                     path=await self.hass.async_add_executor_job(co.journal.export,co.live.settings()['export_obdobi'])
                 except Exception as exc:
                     LOG.exception('Export diagnostiky selhal')
-                    return web.json_response({'error':str(exc)},status=500)
+                    await co.audit.record(self.hass,'export_error','ERROR',error=str(exc),traceback=traceback.format_exc())
+                    try:
+                        path=await self.hass.async_add_executor_job(emergency_export,co.audit.folder)
+                        return web.json_response({'path':path,'partial':True},headers={'Cache-Control':'no-store'})
+                    except Exception:
+                        LOG.exception('Nouzový export selhal')
+                        return web.json_response({'error':str(exc)},status=500)
+                await co.audit.record(self.hass,'export_complete',path=Path(path).name)
                 return web.json_response({'path':path},headers={'Cache-Control':'no-store'})
             result=await co.live.command(body)
             co.journal.runtime_mode=result['mode']
             co.journal.local_settings=co.live.data.get('settings')
             co.journal.mode_config=co.live.mode_config()
+            co.audit.level=co.live.settings().get('logovani','DEBUG')
+            await co.audit.record(self.hass,'api_command_complete',command=cmd,mode=result['mode'])
             return web.json_response(plain(result),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
         except (ValueError,TypeError,KeyError) as exc:
+            await co.audit.record(self.hass,'api_command_rejected','WARNING',error=str(exc),traceback=traceback.format_exc())
             return web.json_response({'error':str(exc)},status=400)
+        except Exception as exc:
+            LOG.exception('Příkaz API selhal')
+            await co.audit.record(self.hass,'api_command_error','ERROR',error=str(exc),traceback=traceback.format_exc())
+            return web.json_response({'error':str(exc)},status=500)
 
 async def async_setup(hass,config):
-    hass.data.setdefault(DOMAIN,{})
-    await hass.http.async_register_static_paths([StaticPathConfig(URL,str(Path(__file__).parent/'frontend'),False)])
-    hass.http.register_view(View(hass))
-    hass.http.register_view(ControlView(hass))
+    store=hass.data.setdefault(DOMAIN,{})
+    audit=store['audit']=RuntimeAudit(hass.config.config_dir)
+    try:ha_version=package_version('homeassistant')
+    except PackageNotFoundError:ha_version='neznámá'
+    await audit.record(hass,'integration_start',python=sys.version.split()[0],ha_version=ha_version)
+    try:
+        await hass.http.async_register_static_paths([StaticPathConfig(URL,str(Path(__file__).parent/'frontend'),False)])
+        hass.http.register_view(View(hass))
+        hass.http.register_view(ControlView(hass))
+        hass.http.register_view(HealthView(hass))
+        await audit.stage(hass,'API a statické soubory','OK','Registrováno; nejedná se o fyzický test')
+    except Exception as exc:
+        LOG.exception('Registrace API selhala')
+        await audit.stage(hass,'API a statické soubory','ERROR',str(exc))
+        await audit.record(hass,'startup_error','ERROR',traceback=traceback.format_exc())
+        raise
     return True
 
 async def reload_entry(hass,entry):
+    audit=hass.data.get(DOMAIN,{}).get('audit')
+    if audit:await audit.record(hass,'reload_requested')
     await hass.config_entries.async_reload(entry.entry_id)
 
 async def async_setup_entry(hass,entry):
+    store=hass.data[DOMAIN]
+    previous=store.get('audit')
+    audit=store['audit']=RuntimeAudit(hass.config.config_dir)
+    if previous and 'API a statické soubory' in previous.stages:audit.stages['API a statické soubory']=previous.stages['API a statické soubory']
+    try:ha_version=package_version('homeassistant')
+    except PackageNotFoundError:ha_version='neznámá'
+    await audit.record(hass,'entry_start',python=sys.version.split()[0],ha_version=ha_version,paired=entry.options.get('paired',True),config_version=getattr(entry,'version',None))
     try:
         journal=await hass.async_add_executor_job(make_journal,hass.config.config_dir,dict(entry.options))
+        await audit.stage(hass,'Datový žurnál','OK','Vytvořen objekt; integrita SQLite se ověřuje samostatně')
+        from .mode_coordinator import MODES
+        await audit.stage(hass,'Moduly automatizací','OK',', '.join(MODES)+'; import a vytvoření koordinátoru dokončeny')
         co=Monitor(hass,entry,journal)
         co.live=await hass.async_add_executor_job(Live,co,journal.folder)
+        await audit.stage(hass,'Řadič','ERROR' if co.live.error else 'OK',co.live.error or co.live.data['mode'])
     except Exception as exc:
         hass.data[DOMAIN]['setup_error']=f'{type(exc).__name__}: {exc}'
         LOG.exception('Inicializace Smart Energy AI selhala')
+        await audit.stage(hass,'Inicializace','ERROR',str(exc))
+        await audit.record(hass,'startup_error','ERROR',traceback=traceback.format_exc())
         raise
     hass.data[DOMAIN].pop('setup_error',None)
     journal.runtime_mode=co.live.data['mode']
@@ -188,31 +332,58 @@ async def async_setup_entry(hass,entry):
     # Recovery is independent of database refresh and optional frontend setup.
     entry.runtime_data=co
     hass.data[DOMAIN]['monitor']=co
+    try:audit.level=co.live.settings().get('logovani','DEBUG')
+    except (ValueError,TypeError,KeyError):
+        LOG.exception('Uložené nastavení řadiče není platné; logování zůstává DEBUG')
+        await audit.stage(hass,'Nastavení řadiče','ERROR',traceback.format_exc())
     await co.live.start()
+    await audit.stage(hass,'Běh řadiče','ERROR' if co.live.error else 'OK',co.live.error or ('Obnova čeká' if co.live.data.get('snapshot') else 'Úloha spuštěna'))
     async def shutdown(event):
+        await audit.record(hass,'ha_shutdown',mode=co.live.data['mode'],recovery_pending=bool(co.live.data.get('snapshot')))
         # Best effort only; persisted recovery intent is authoritative after reboot.
         try:await asyncio.wait_for(co.live.command({'command':'stop'}),timeout=15)
         except Exception:LOG.exception('STOP during HA shutdown failed')
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP,shutdown))
     entry.async_on_unload(co.listen())
     try:
+        co.check_configuration()
         await co.async_refresh()
+        await audit.stage(hass,'První měření','OK' if co.last_update_success and co.data else 'ERROR',str(getattr(co,'last_exception',None) or 'Bez dat') if not co.last_update_success or not co.data else 'Vzorek načten')
     except Exception:
         LOG.exception('První diagnostický výpočet selhal; obnova zůstává aktivní')
+        await audit.stage(hass,'První měření','ERROR',traceback.format_exc())
     try:
         await panel_custom.async_register_panel(hass,webcomponent_name=COMPONENT,frontend_url_path=PANEL,sidebar_title='Smart Energy AI',sidebar_icon='mdi:chart-timeline-variant',module_url=URL+'/panel.js',require_admin=True)
+        await audit.stage(hass,'Frontend','OK','Panel registrován')
     except Exception:
         LOG.exception('Registrace panelu selhala; řadič zůstává aktivní')
+        await audit.stage(hass,'Frontend','ERROR',traceback.format_exc())
     try:
         await hass.config_entries.async_forward_entry_setups(entry,PLATFORMS)
+        await audit.stage(hass,'Platformy entit','OK',', '.join(PLATFORMS)+'; předání HA dokončeno')
     except Exception:
         LOG.exception('Registrace entit selhala; řadič zůstává aktivní, zkontrolujte HA log')
+        await audit.stage(hass,'Platformy entit','ERROR',traceback.format_exc())
     entry.async_on_unload(co.async_add_listener(lambda:None))
     entry.async_on_unload(entry.add_update_listener(reload_entry))
+    try:
+        audit.checks=await hass.async_add_executor_job(storage_checks,journal.folder)
+        await audit.record(hass,'storage_checks',checks=audit.checks)
+        await co.audit_checks(first=True)
+        # Reproduce real platform import ordering before declaring API ready.
+        json.dumps(plain(co.live.public()),default=str,allow_nan=False)
+        await audit.stage(hass,'Serializace API po načtení platforem','OK','Stav řadiče lze serializovat')
+    except Exception:
+        LOG.exception('Závěrečná kontrola inicializace selhala')
+        await audit.stage(hass,'Závěrečná kontrola','ERROR',traceback.format_exc())
+    failed=any(x['status']=='ERROR' for x in audit.stages.values()) or any(x['status']=='ERROR' for x in audit.checks)
+    await audit.record(hass,'startup_complete','WARNING' if failed else 'INFO',mode=co.live.data['mode'],elapsed_s=round(time.time()-audit.started,3),status='DEGRADED' if failed else 'INITIALIZED',recovery_pending=bool(co.live.data.get('snapshot')))
     return True
 
 async def async_unload_entry(hass,entry):
     live=entry.runtime_data.live
+    audit=entry.runtime_data.audit
+    await audit.record(hass,'unload_requested',mode=live.data['mode'])
     async with live.gate:
         if live.data.get('snapshot') or live.data['mode']=='LIVE' or live.corrupt:
             LOG.error('Nejdříve STOP a potvrzená obnova Smart Energy AI; odmítám unload')
@@ -232,4 +403,5 @@ async def async_unload_entry(hass,entry):
         try:frontend.async_remove_panel(hass,PANEL)
         except KeyError:pass
         hass.data[DOMAIN].pop('monitor',None)
+        await audit.record(hass,'unload_complete')
     return ok

@@ -1,0 +1,127 @@
+"""Exercise actual package import semantics with a minimal HA API shim, not a HA Core install."""
+import subprocess,sys,textwrap,unittest,tempfile,json,zipfile,logging,asyncio
+from pathlib import Path
+from types import SimpleNamespace
+from datetime import datetime,timezone
+from unittest.mock import patch
+from test_live_110 import fixtures,epoch,FakeCo
+from energie_ai_sim.runtime_audit import RuntimeAudit,storage_checks,source_checks,audit_snapshot,emergency_export
+from energie_ai_sim.config_check import missing_settings
+from energie_ai_sim.journal import Journal
+from energie_ai_sim.data_backup import maintenance
+from energie_ai_sim.live import DEFAULT
+from energie_ai_sim.mode_coordinator import DEFAULT as MODE_DEFAULT
+
+class Startup(unittest.TestCase):
+ def test_actual_package_import_platform_collision_and_serialization(self):
+    script='''
+import sys,types,importlib,datetime,asyncio,json,tempfile
+from pathlib import Path
+# Import integration by actual package path, never replace its package object.
+def mod(name,**values):
+    m=types.ModuleType(name);m.__path__=[];m.__dict__.update(values);sys.modules[name]=m
+    if '.' in name:
+        parent,key=name.rsplit('.',1);setattr(sys.modules[parent],key,m)
+    return m
+mod('homeassistant');mod('homeassistant.components');mod('homeassistant.helpers')
+for name in ('frontend','panel_custom','persistent_notification'):mod('homeassistant.components.'+name)
+mod('homeassistant.components.http',HomeAssistantView=type('View',(),{}),StaticPathConfig=lambda *a:a)
+class Coordinator:
+    def __init__(self,*args,**kwargs):self.hass=args[0];self.data=None;self.last_update_success=False;self.last_exception=None
+    async def async_refresh(self):
+        try:self.data=await self._async_update_data();self.last_update_success=True
+        except Exception as exc:self.last_exception=exc;self.last_update_success=False
+    def async_add_listener(self,*args):return lambda:None
+mod('homeassistant.helpers.update_coordinator',DataUpdateCoordinator=Coordinator,CoordinatorEntity=type('Entity',(),{'__init__':lambda self,co:setattr(self,'coordinator',co)}))
+mod('homeassistant.const',EVENT_HOMEASSISTANT_STOP='stop')
+mod('homeassistant.core',callback=lambda f:f)
+mod('homeassistant.helpers.event',async_track_state_change_event=lambda *a:None)
+mod('homeassistant.exceptions',HomeAssistantError=ValueError)
+for name,cls in [('datetime','DateTimeEntity'),('sensor','SensorEntity'),('button','ButtonEntity'),('number','NumberEntity'),('select','SelectEntity'),('switch','SwitchEntity')]:
+    mod('homeassistant.components.'+name,**{cls:type(cls,(),{}),'NumberMode':types.SimpleNamespace(BOX='box')})
+pkg=importlib.import_module('custom_components.energie_ai_sim')
+for platform in pkg.PLATFORMS:importlib.import_module(pkg.__name__+'.'+platform)
+assert isinstance(pkg.datetime,types.ModuleType)
+assert pkg.plain(datetime.datetime(2026,1,1))=='2026-01-01T00:00:00'
+assert pkg.plain({'values':[float('nan'), 1, 'ok']})=={'values':[None,1,'ok']}
+# Actual GET view and state serialization after platform imports.
+class Live:
+    def public(self):return {'mode':'SIM','stamp':datetime.datetime(2026,1,1)}
+co=types.SimpleNamespace(live=Live(),closed=False,last_update_success=True,data={'row':{'soc':21}},_missing_config=[])
+hass=types.SimpleNamespace(data={pkg.DOMAIN:{'monitor':co}})
+request={'hass_user':types.SimpleNamespace(is_admin=True)}
+async def main():
+    for view in (pkg.ControlView,pkg.View):
+        response=await view(hass).get(request)
+        assert response.status==200,response.text
+        json.loads(response.text)
+asyncio.run(main())
+# Full lifecycle: real integration setup + real journal/Live with simulated HA transport.
+from test_live_110 import fixtures
+from types import SimpleNamespace as NS
+from unittest.mock import patch
+from time import time
+async def lifecycle():
+    now=time();_,opts=fixtures(now)
+    opts=dict(opts,paired=False,entities={}) # missing configuration, no actual hardware
+    with tempfile.TemporaryDirectory() as d:
+        calls=[];views=[];notices=[]
+        async def nothing(*a,**kw):pass
+        async def executor(fn,*args):return fn(*args)
+        async def platforms(entry,names):
+            for name in names:
+                platform=importlib.import_module(pkg.__name__+'.'+name)
+                await platform.async_setup_entry(hass,entry,lambda entities:calls.extend(list(entities)))
+        async def unload(*a):return True
+        async def service(*a,**kw):raise AssertionError('device write in SIM')
+        hass=NS(data={},config=NS(config_dir=d),http=NS(async_register_static_paths=nothing,register_view=views.append),states=NS(get=lambda k:None),services=NS(async_call=service),async_add_executor_job=executor,async_create_task=asyncio.create_task,async_create_background_task=lambda c,n:asyncio.create_task(c),bus=NS(async_listen_once=lambda *a:lambda:None),config_entries=NS(async_forward_entry_setups=platforms,async_unload_platforms=unload))
+        pkg.panel_custom.async_register_panel=nothing;pkg.frontend.async_remove_panel=lambda *a:None
+        pkg.persistent_notification.async_create=lambda *a,**kw:notices.append(kw)
+        pkg.persistent_notification.async_dismiss=lambda *a:None
+        entry=NS(options=opts,entry_id='test',version=1,async_on_unload=lambda f:None,add_update_listener=lambda f:lambda:None)
+        assert await pkg.async_setup(hass,{})
+        for _ in range(2):
+            assert await pkg.async_setup_entry(hass,entry)
+            assert entry.runtime_data.last_update_success,repr(entry.runtime_data.last_exception)
+            assert entry.runtime_data.live.data['mode']=='SIM'
+            assert entry.runtime_data.audit.stages['Serializace API po načtení platforem']['status']=='OK',entry.runtime_data.audit.stages
+            response=await pkg.HealthView(hass).get(request);payload=json.loads(response.text)
+            assert payload['config_missing'] and payload['log_writable']
+            assert await pkg.async_unload_entry(hass,entry)
+        events=[json.loads(line) for line in (Path(d)/'energie_ai_sim_data/runtime.jsonl').read_text().splitlines()]
+        assert sum(e['event']=='startup_complete' for e in events)==2
+        assert sum(e['event']=='unload_complete' for e in events)==2
+        assert calls and notices
+asyncio.run(lifecycle())
+'''
+    run=subprocess.run([sys.executable,'-c',textwrap.dedent(script)],cwd=Path(__file__).parent,capture_output=True,text=True)
+    self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+ def test_log_before_database_rotation_and_export(self):
+    with tempfile.TemporaryDirectory() as d:
+        audit=RuntimeAudit(d);audit.write('entry_start');self.assertFalse((audit.folder/'comparison.sqlite').exists())
+        with patch('energie_ai_sim.runtime_audit.MAX_BYTES',1):
+            audit.write('startup_stage');audit.write('startup_complete')
+        self.assertEqual(set(audit_snapshot(audit.folder)),{'runtime.jsonl','runtime.jsonl.1','runtime.jsonl.2'})
+        with zipfile.ZipFile(emergency_export(audit.folder)) as z:self.assertIn('runtime.jsonl',z.namelist())
+        self.assertFalse((audit.folder/'comparison.sqlite').exists())
+        j=Journal(d,{});j.connect().close();archive=j.export('24 hodin')
+        with zipfile.ZipFile(archive) as z:self.assertIn('runtime.jsonl.2',z.namelist())
+        self.assertEqual(next(x for x in storage_checks(j.folder) if x['name']=='SQLite')['status'],'OK')
+        backup=maintenance(j,'backup',DEFAULT,MODE_DEFAULT)['path']
+        with zipfile.ZipFile(backup) as z:self.assertIn('audit/runtime.jsonl',z.namelist())
+        r=maintenance(j,'restore',DEFAULT,MODE_DEFAULT,Path(backup).name);Path(r['marker']).unlink()
+        self.assertIn('startup_complete',(j.folder/'runtime.jsonl').read_text())
+ def test_log_disk_failure_does_not_raise(self):
+    with tempfile.TemporaryDirectory() as d:
+        a=RuntimeAudit(d);a.folder.write_text('not a folder')
+        with self.assertLogs('energie_ai_sim.runtime_audit',level=logging.ERROR):a.write('startup_error','ERROR')
+        self.assertFalse(a.public()['log_writable'])
+ def test_missing_config_not_transient_unavailability(self):
+    now=epoch(2);states,opts=fixtures(now)
+    def get(e):
+        v=states.get(e)
+        return SimpleNamespace(state=v['state'],attributes=v['attributes'],last_reported=datetime.fromtimestamp(now,timezone.utc)) if v else None
+    self.assertEqual(missing_settings(opts,get),[])
+    soc=opts['entities']['soc'];states.pop(soc);self.assertEqual(missing_settings(opts,get),[])
+    self.assertTrue(any(x['status']=='ČEKÁ' for x in source_checks(opts,get,now)))
+    opts['entities'].pop('price');self.assertIn('price',missing_settings(opts,get))

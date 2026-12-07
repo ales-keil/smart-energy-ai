@@ -1,10 +1,171 @@
-Smart Energy AI 1.2.0-dev.4 – offline test report
+Smart Energy AI 1.2.0-dev.5 – offline test report
 2026-12-07
-Executing <Task finished name='Task-245' coro=<StabilityController.test_unavailable_program_does_not_block_disable() done, defined at /mnt/data/sea120_dev4/test_stability_111.py:24> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.154 seconds
+test_changed_soc (test_101.Update.test_changed_soc) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_disabled (test_101.Update.test_disabled) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_energy_excludes_gap (test_101.Update.test_energy_excludes_gap) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_missing_flow_dedup (test_101.Update.test_missing_flow_dedup) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_missing_reference (test_101.Update.test_missing_reference) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_mixed_export (test_101.Update.test_mixed_export) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_night (test_101.Update.test_night) ... skipped 'Requires actual incident export'
+test_reference_forecast_preserved (test_101.Update.test_reference_forecast_preserved) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_removed_split_expired (test_101.Update.test_removed_split_expired) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_short_transition_and_restart (test_101.Update.test_short_transition_and_restart) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_stale_nt_and_recovery (test_101.Update.test_stale_nt_and_recovery) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_stop_no_alert (test_101.Update.test_stop_no_alert) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_summer_wait (test_101.Update.test_summer_wait) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_wal_reader_does_not_stop_updates (test_101.Update.test_wal_reader_does_not_stop_updates) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_adaptive_no_invalid_hdo (test_dev4.Data.test_adaptive_no_invalid_hdo) ... ok
+test_closed_days_import_and_no_duplicate (test_dev4.Data.test_closed_days_import_and_no_duplicate) ... ok
+test_limited_export_does_not_prune (test_dev4.Data.test_limited_export_does_not_prune) ... ok
+test_map_aliases_reject_duplicate_and_wrong_domain (test_dev4.Data.test_map_aliases_reject_duplicate_and_wrong_domain) ... ok
+test_reference_after_charge_replans_approved_horizon (test_dev4.Data.test_reference_after_charge_replans_approved_horizon) ... /mnt/data/sea120_dev5/custom_components/energie_ai_sim/engine/ai_engine.py:232: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fc332ce7f10>
+  def solve(i,e,mode):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/sea120_dev5/custom_components/energie_ai_sim/engine/ai_engine.py:232: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fc332ce7e20>
+  def solve(i,e,mode):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/sea120_dev5/custom_components/energie_ai_sim/engine/ai_engine.py:232: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fc332ce7d30>
+  def solve(i,e,mode):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/sea120_dev5/custom_components/energie_ai_sim/engine/ai_engine.py:232: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fc332ce7c40>
+  def solve(i,e,mode):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_replan_cannot_change_active_power_or_window (test_dev4.Data.test_replan_cannot_change_active_power_or_window) ... ok
+test_limit_exceeded_blocks_fast (test_dev4.Overlap.test_limit_exceeded_blocks_fast) ... Executing <Task finished name='Task-2' coro=<Overlap.test_limit_exceeded_blocks_fast() done, defined at /mnt/data/sea120_dev5/test_dev4.py:42> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.223 seconds
+ok
+test_measured_3kw_before_fast_and_restore (test_dev4.Overlap.test_measured_3kw_before_fast_and_restore) ... Executing <Task finished name='Task-7' coro=<Overlap.test_measured_3kw_before_fast_and_restore() done, defined at /mnt/data/sea120_dev5/test_dev4.py:35> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.291 seconds
+ok
+test_notification_only_explicit_mobile_app (test_dev4.Overlap.test_notification_only_explicit_mobile_app) ... ok
+test_overlimit_in_run_starts_restore (test_dev4.Overlap.test_overlimit_in_run_starts_restore) ... Executing <Task finished name='Task-17' coro=<Overlap.test_overlimit_in_run_starts_restore() done, defined at /mnt/data/sea120_dev5/test_dev4.py:45> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.192 seconds
+ok
+test_stale_flow_not_accepted (test_dev4.Overlap.test_stale_flow_not_accepted) ... Executing <Task finished name='Task-22' coro=<Overlap.test_stale_flow_not_accepted() done, defined at /mnt/data/sea120_dev5/test_dev4.py:47> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.168 seconds
+ok
+test_select_specific_archive (test_hotfix_120.BackupSelection.test_select_specific_archive) ... ok
+test_old_element_registered_and_backend_recovers (test_hotfix_120.PanelFailure.test_old_element_registered_and_backend_recovers) ... ok
+test_unblock_no_start_and_stop_house (test_hotfix_120.StopTests.test_unblock_no_start_and_stop_house) ... ok
+test_unblock_rejects_recovery (test_hotfix_120.StopTests.test_unblock_rejects_recovery) ... ok
+test_alarm_triggers_restore (test_live_110.Controller.test_alarm_triggers_restore) ... Executing <Task finished name='Task-60' coro=<Controller.test_alarm_triggers_restore() done, defined at /mnt/data/sea120_dev5/test_live_110.py:132> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.167 seconds
+ok
+test_arm_rejects_unlocked_legacy (test_live_110.Controller.test_arm_rejects_unlocked_legacy) ... ok
+test_arm_requires_confirmation (test_live_110.Controller.test_arm_requires_confirmation) ... ok
+test_arm_valid (test_live_110.Controller.test_arm_valid) ... ok
+test_corrupt_state_preserved (test_live_110.Controller.test_corrupt_state_preserved) ... ok
+test_hdo_lag_preserves_plan (test_live_110.Controller.test_hdo_lag_preserves_plan) ... Executing <Task finished name='Task-85' coro=<Controller.test_hdo_lag_preserves_plan() done, defined at /mnt/data/sea120_dev5/test_live_110.py:120> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.117 seconds
+ok
+test_lock_loss_no_further_writes (test_live_110.Controller.test_lock_loss_no_further_writes) ... Executing <Task finished name='Task-90' coro=<Controller.test_lock_loss_no_further_writes() done, defined at /mnt/data/sea120_dev5/test_live_110.py:130> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.138 seconds
+ok
+test_no_sale_risk_ack (test_live_110.Controller.test_no_sale_risk_ack) ... ok
+test_no_unconfirmed_second_command (test_live_110.Controller.test_no_unconfirmed_second_command) ... ok
+test_restart_recovery (test_live_110.Controller.test_restart_recovery) ... Executing <Task finished name='Task-105' coro=<Controller.test_restart_recovery() done, defined at /mnt/data/sea120_dev5/test_live_110.py:128> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.147 seconds
+ok
+test_sale_and_restore (test_live_110.Controller.test_sale_and_restore) ... ok
+test_sim_no_write (test_live_110.Controller.test_sim_no_write) ... ok
+test_snapshot_before_write_and_stop_restore (test_live_110.Controller.test_snapshot_before_write_and_stop_restore) ... Executing <Task finished name='Task-120' coro=<Controller.test_snapshot_before_write_and_stop_restore() done, defined at /mnt/data/sea120_dev5/test_live_110.py:124> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.141 seconds
+ok
+test_unarmed_stop_no_write (test_live_110.Controller.test_unarmed_stop_no_write) ... ok
+test_alarm_active (test_live_110.Pure.test_alarm_active) ... ok
+test_baseline_requires_disabled (test_live_110.Pure.test_baseline_requires_disabled) ... ok
+test_bms_zero (test_live_110.Pure.test_bms_zero) ... ok
+test_car_connected (test_live_110.Pure.test_car_connected) ... ok
+test_charge_window_timer (test_live_110.Pure.test_charge_window_timer) ... ok
+test_gate_off (test_live_110.Pure.test_gate_off) ... ok
+test_legacy_not_idle (test_live_110.Pure.test_legacy_not_idle) ... ok
+test_legacy_patch (test_live_110.Pure.test_legacy_patch) ... ok
+test_missing_alarm (test_live_110.Pure.test_missing_alarm) ... ok
+test_missing_live_tariff (test_live_110.Pure.test_missing_live_tariff) ... ok
+test_settings_isolated (test_live_110.Pure.test_settings_isolated) ... ok
+test_sim_own_model (test_live_110.Pure.test_sim_own_model) ... ok
+test_stale_control (test_live_110.Pure.test_stale_control) ... ok
+test_valid_plan (test_live_110.Pure.test_valid_plan) ... ok
+test_manual_charge_vt_not_charged_at_nt_price (test_native_120.Accounting.test_manual_charge_vt_not_charged_at_nt_price) ... ok
+test_backup_restore_db_model_settings (test_native_120.Backup.test_backup_restore_db_model_settings) ... ok
+test_corrupt_archive_never_overwrites (test_native_120.Backup.test_corrupt_archive_never_overwrites) ... ok
+test_rollback_after_interrupted_restore (test_native_120.Backup.test_rollback_after_interrupted_restore) ... ok
+test_ai_reference_charge (test_native_120.Native.test_ai_reference_charge) ... Executing <Task finished name='Task-130' coro=<Native.test_ai_reference_charge() done, defined at /mnt/data/sea120_dev5/test_native_120.py:54> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.306 seconds
+ok
+test_ai_reference_sale (test_native_120.Native.test_ai_reference_sale) ... ok
+test_car_grid_conflict_no_fast (test_native_120.Native.test_car_grid_conflict_no_fast) ... ok
+test_car_modes (test_native_120.Native.test_car_modes) ... Executing <Task finished name='Task-145' coro=<Native.test_car_modes() done, defined at /mnt/data/sea120_dev5/test_native_120.py:47> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.205 seconds
+ok
+test_central_stop_disables_all_and_restores (test_native_120.Native.test_central_stop_disables_all_and_restores) ... ok
+test_explicit_native_confirmation (test_native_120.Native.test_explicit_native_confirmation) ... ok
+test_house_run_restore (test_native_120.Native.test_house_run_restore) ... ok
+test_legacy_presence_blocks_arm (test_native_120.Native.test_legacy_presence_blocks_arm) ... ok
+test_manual_charge (test_native_120.Native.test_manual_charge) ... Executing <Task finished name='Task-170' coro=<Native.test_manual_charge() done, defined at /mnt/data/sea120_dev5/test_native_120.py:50> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.190 seconds
+ok
+test_manual_sale (test_native_120.Native.test_manual_sale) ... ok
+test_mode_settings_validated_atomically (test_native_120.Native.test_mode_settings_validated_atomically) ... ok
+test_ownership_loss_no_write (test_native_120.Native.test_ownership_loss_no_write) ... ok
+test_restart_no_resume (test_native_120.Native.test_restart_no_resume) ... ok
+test_sim_no_calls (test_native_120.Native.test_sim_no_calls) ... ok
+test_stale_hdo_blocks_start (test_native_120.Native.test_stale_hdo_blocks_start) ... ok
+test_stop_with_pending_fast (test_native_120.Native.test_stop_with_pending_fast) ... ok
+test_switch_modes_in_live (test_native_120.Native.test_switch_modes_in_live) ... ok
+test_all_modes_and_stop (test_native_120.Sim.test_all_modes_and_stop) ... ok
+test_conflict_and_no_fake_confirmation (test_native_120.Sim.test_conflict_and_no_fake_confirmation) ... ok
+test_bad_schedule (test_offline.Tests.test_bad_schedule) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_bms_missing (test_offline.Tests.test_bms_missing) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_bms_zero (test_offline.Tests.test_bms_zero) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_comparison (test_offline.Tests.test_comparison) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_descriptions (test_offline.Tests.test_descriptions) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_forecast (test_offline.Tests.test_forecast) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_invalid_reference (test_offline.Tests.test_invalid_reference) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_missing_model (test_offline.Tests.test_missing_model) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_missing_optional (test_offline.Tests.test_missing_optional) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_missing_price (test_offline.Tests.test_missing_price) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_no_fabricated_forecast (test_offline.Tests.test_no_fabricated_forecast) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_no_service_path (test_offline.Tests.test_no_service_path) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_pause (test_offline.Tests.test_pause) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_price_conversion (test_offline.Tests.test_price_conversion) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_replay_both (test_offline.Tests.test_replay_both) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_restart_export (test_offline.Tests.test_restart_export) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_separate_bms (test_offline.Tests.test_separate_bms) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_stale (test_offline.Tests.test_stale) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_standalone (test_offline.Tests.test_standalone) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_stop (test_offline.Tests.test_stop) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_summer (test_offline.Tests.test_summer) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_units (test_offline.Tests.test_units) ... skipped 'Requires ENERGIE_HANDOFF diagnostic ZIP'
+test_reset_restore_integrity (test_sources_120.Backup.test_reset_restore_integrity) ... ok
+test_reference_car_unknown_program (test_sources_120.ReferenceController.test_reference_car_unknown_program) ... ok
+test_reference_hdo_stale (test_sources_120.ReferenceController.test_reference_hdo_stale) ... ok
+test_reference_stop (test_sources_120.ReferenceController.test_reference_stop) ... ok
+test_dst (test_sources_120.Sources.test_dst) ... ok
+test_filters (test_sources_120.Sources.test_filters) ... ok
+test_manual_conflict_blocks (test_sources_120.Sources.test_manual_conflict_blocks) ... ok
+test_midnight_and_overlap (test_sources_120.Sources.test_midnight_and_overlap) ... ok
+test_two_intervals (test_sources_120.Sources.test_two_intervals) ... ok
+test_closing_rejects_all_commands (test_stability_111.StabilityController.test_closing_rejects_all_commands) ... ok
+test_hdo_gap_during_run (test_stability_111.StabilityController.test_hdo_gap_during_run) ... Executing <Task finished name='Task-220' coro=<StabilityController.test_hdo_gap_during_run() done, defined at /mnt/data/sea120_dev5/test_stability_111.py:47> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.184 seconds
+ok
+test_loss_of_lock_logs_and_preserves_snapshot (test_stability_111.StabilityController.test_loss_of_lock_logs_and_preserves_snapshot) ... Executing <Task finished name='Task-225' coro=<StabilityController.test_loss_of_lock_logs_and_preserves_snapshot() done, defined at /mnt/data/sea120_dev5/test_stability_111.py:99> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.104 seconds
+ok
+test_restore_unconfirmed_program_does_not_block_others (test_stability_111.StabilityController.test_restore_unconfirmed_program_does_not_block_others) ... Executing <Task finished name='Task-230' coro=<StabilityController.test_restore_unconfirmed_program_does_not_block_others() done, defined at /mnt/data/sea120_dev5/test_stability_111.py:65> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.200 seconds
+ok
+test_stale_running_register (test_stability_111.StabilityController.test_stale_running_register) ... Executing <Task finished name='Task-235' coro=<StabilityController.test_stale_running_register() done, defined at /mnt/data/sea120_dev5/test_stability_111.py:39> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.125 seconds
+ok
+test_transition_dedup_and_command_ids (test_stability_111.StabilityController.test_transition_dedup_and_command_ids) ... Executing <Task finished name='Task-240' coro=<StabilityController.test_transition_dedup_and_command_ids() done, defined at /mnt/data/sea120_dev5/test_stability_111.py:89> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.104 seconds
+ok
+test_unavailable_program_does_not_block_disable (test_stability_111.StabilityController.test_unavailable_program_does_not_block_disable) ... Executing <Task finished name='Task-245' coro=<StabilityController.test_unavailable_program_does_not_block_disable() done, defined at /mnt/data/sea120_dev5/test_stability_111.py:24> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.243 seconds
+ok
+test_gap_hdo_blocks_start (test_stability_111.StabilityPure.test_gap_hdo_blocks_start) ... ok
+test_journal_upgrade_and_export_retention (test_stability_111.StabilityPure.test_journal_upgrade_and_export_retention) ... ok
+test_negative_current_price_blocks_sale (test_stability_111.StabilityPure.test_negative_current_price_blocks_sale) ... ok
+test_stale_price_blocks_sale (test_stability_111.StabilityPure.test_stale_price_blocks_sale) ... ok
+test_version_migration_preserves_recovery (test_stability_111.StabilityPure.test_version_migration_preserves_recovery) ... ok
+test_actual_package_import_platform_collision_and_serialization (test_startup_120.Startup.test_actual_package_import_platform_collision_and_serialization) ... ok
+test_log_before_database_rotation_and_export (test_startup_120.Startup.test_log_before_database_rotation_and_export) ... ok
+test_log_disk_failure_does_not_raise (test_startup_120.Startup.test_log_disk_failure_does_not_raise) ... ok
+test_missing_config_not_transient_unavailability (test_startup_120.Startup.test_missing_config_not_transient_unavailability) ... ok
+test_mode_activation_export (test_ui_112.UI.test_mode_activation_export) ... ok
+test_native_mode_settings_and_exclusive_ack (test_ui_112.UI.test_native_mode_settings_and_exclusive_ack) ... ok
+
 ----------------------------------------------------------------------
-Ran 125 tests in 9.018s
+Ran 129 tests in 10.091s
 
 OK (skipped=36)
+
 Python compileall: OK
 Node --check: OK
+JSON: OK
 HA Core / physical Deye / Zappi: NOT TESTED

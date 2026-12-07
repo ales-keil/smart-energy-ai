@@ -306,6 +306,7 @@ class Live:
      await self.publish_transition()
     except asyncio.CancelledError:raise
     except Exception as exc:
+     if self.error!='Chyba řadiče: '+str(exc):logging.getLogger(__name__).exception('Chyba cyklu řadiče')
      self.error='Chyba řadiče: '+str(exc)
      self.data['mode']='STOP'
      self.data['phase']='restore' if self.data.get('snapshot') else 'idle'
@@ -321,6 +322,8 @@ class Live:
    await asyncio.sleep(5)
  async def command(self,body):
   cmd=body.get('command')
+  if cmd in ('preview','arm') and getattr(self.co,'_missing_config',None) and (not self.native_profile() or self.mode_config()['enabled']['battery_ai']):
+   raise ValueError('Chybí povinné nastavení: '+', '.join(self.co._missing_config))
   if cmd=='preview':
    async with self.gate:
     if self.closing:raise ValueError('Integrace se ukončuje')

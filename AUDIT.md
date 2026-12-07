@@ -1,3 +1,21 @@
+# Audit 1.2.0-dev.5
+
+## 1.2.0-dev.5 — 2026-12-07 (testovací oprava pro SIM)
+
+- Oprava skutečné kolize importu `datetime` s platformou `datetime.py` v `__init__.py`. Reprodukce na dev.4 vrací `TypeError: isinstance() arg 2 must be a type, a tuple of types, or a union`. Stejný scénář po importu všech šesti platforem na dev.5 projde, včetně GET status/control.
+- Samostatný provozní audit od registrace API a startu config entry, nezávislý na SQLite. Identifikátor startu, verze HA/Python, fáze, délky, kontrola zdrojů, dostupnosti a stáří registrů, stav alarmů, model/SQLite/úložiště, cykly měření v DEBUG, chyby s tracebackem, reload/ukončení a příkazy API. Existující log povelů LIVE zachován. Startovací kontroly pouze čtou; nejsou fyzickým testem zařízení.
+- `/config/energie_ai_sim_data/runtime.jsonl` + `.1`, `.2` (rotace cca 10 MiB na soubor). DEBUG je výchozí, dříve uložené NORMAL zůstává. Úplný diagnostický ZIP zahrne všechny dostupné provozní logy, i při volbě omezeného období dat. Nouzový `energie_ai_sim_startup_export.zip` bez otevření SQLite, pokud běžný export selže nebo nejsou data. Úplná záloha ukládá provozní logy jako audit, neobnovuje je přes aktuální logy.
+- Upozornění HA na chybějící základní mapování pro plánování; Konfigurovat → Doplnit pouze chybějící nastavení, zachová dosavadní konfiguraci. Dočasně nedostupná namapovaná entita není chybějící nastavení. Chybějící vstup blokuje schválení plánu AI; další bezpečnostní podmínky LIVE zachovány. Kontrola není náhradou všech pravidel konkrétního režimu.
+- Panel Diagnostika zobrazí stav backendu i bez měření; nové API health. Žádné automatické LIVE, žádné mazání dat. Přímá aktualizace kódu z dev.4/dev.3; úplná matice historických migrací zůstává otevřená.
+- 129 testů: 93 prošlo, 36 přeskočeno (chybí historické replay vstupy); skutečný balíček s náhradou HA API v samostatném procesu, dva starty a unload v SIM, serializace po importu platforem, rotace a export, chyba disku, chybějící konfigurace. HA Core a fyzické zařízení nejsou ověřeny; průvodce na skutečném HA vyžaduje ověření. Pouze SIM.
+
+## Nadále otevřené
+
+- Skutečné HA Core, konfigurace průvodce a hardware-in-the-loop; fyzické LIVE zůstává experimentální.
+- 36 chybějících replay scénářů a úplná matice verzovaných migrací (GitHub #2).
+- Startovací kontrola je diagnostická; `OK` u importu/registrace neznamená funkční fyzický povel. Případná chyba před importem Python balíčku je dostupná jen v HA logu.
+- Runtime audit neukládá přístupové tokeny ani celé požadavky API. Obsahuje citlivé provozní údaje a tracebacky; neposílat veřejně.
+
 # Kontrola 1.2.0-dev.3
 
 > Dev.4: souběh 3 kW, adaptivní plán, mapování, mobilní notifikace, import a diagnostika implementovány s omezeními dle DEV_1_2_0.md. HA Core ani fyzický hardware neověřeny.

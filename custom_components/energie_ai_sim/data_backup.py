@@ -8,6 +8,7 @@ from datetime import datetime,timezone
 from pathlib import Path
 from .live import atomic
 from .model_store import read_model
+from .runtime_audit import audit_snapshot, FILES as AUDIT_FILES
 
 SCHEMA=1
 DATA={'comparison.sqlite','learned_model.json','live_events.jsonl','live_events.jsonl.1'}
@@ -43,6 +44,7 @@ def archive_locked(journal,settings,mode_config,kind='data'):
         with zipfile.ZipFile(zpath,'w',zipfile.ZIP_DEFLATED,compresslevel=3,allowZip64=True) as z:
             z.writestr('manifest.json',json.dumps(meta,ensure_ascii=False,allow_nan=False))
             for k,p in sources.items():z.write(p,k)
+            for name,data in audit_snapshot(folder).items():z.writestr('audit/'+name,data)
             # For forensics only. Restore must never load this file as a recovery journal.
             if (folder/'live_state.json').is_file():z.write(folder/'live_state.json','audit/live_state.json')
         with zpath.open('rb') as f:os.fsync(f.fileno())
@@ -58,7 +60,7 @@ def extract(path,target):
         if z.getinfo('manifest.json').file_size>1024*1024:raise ValueError('Manifest příliš velký')
         m=json.loads(z.read('manifest.json'))
         if m.get('schema')!=SCHEMA or not isinstance(m.get('files'),dict) or 'comparison.sqlite' not in m['files']:raise ValueError('Neplatné schéma zálohy')
-        allowed={'manifest.json','audit/live_state.json',*m['files']}
+        allowed={'manifest.json','audit/live_state.json',*('audit/'+name for name in AUDIT_FILES),*m['files']}
         if set(z.namelist())-allowed:raise ValueError('Neznámé soubory v záloze')
         for name,info in m['files'].items():
             if Path(name).name!=name or (name not in DATA and not(name.startswith('archive_') and name.endswith('.zip'))):raise ValueError('Nepovolená cesta')

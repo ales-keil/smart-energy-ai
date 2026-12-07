@@ -1,3 +1,20 @@
+# Provozní log a startovací audit (dev.5)
+
+Data `/config/energie_ai_sim_data/`; `runtime.jsonl`, `.1`, `.2` – aktuální a dvě předchozí generace, přibližně 30 MiB dohromady. V DEBUG se zaznamenává každý cyklus měření; NORMAL ponechá životní cyklus, stavy a chyby. Změny vstupů, plány, rozhodování a potvrzené povely zůstávají v dosavadní databázi a `live_events.jsonl`.
+
+Při chybě poslat standardní export `energie_ai_sim_export.zip` a systémový log HA (Nastavení → Systém → Protokoly, filtr `energie_ai_sim`). Pokud měření nenaběhne, v Diagnostice je stav startu a tlačítko nouzového exportu `energie_ai_sim_startup_export.zip`; pokud ani API nenaběhne, ručně přiložit `runtime.jsonl` a rotované soubory. Logy mohou obsahovat neveřejné provozní údaje, nezveřejňovat.
+
+Pro HA systémový log lze přidat do existující sekce logger:
+
+```yaml
+logger:
+  default: warning
+  logs:
+    custom_components.energie_ai_sim: debug
+```
+
+Restart vytvoří nový boot_id, log se nemaže. Kontroly jsou pouze čtecí, stav ČEKÁ při nedostupnosti zdroje, ERROR při chybě mapování/úložiště. `OK` neprokazuje funkčnost fyzického zařízení. Chyba ještě před importem integračního balíčku může být pouze v systémovém logu HA.
+
 # Doplnění 1.1.2
 
 > Dev.4: NORMAL/DEBUG, export 24 h/7/30 dní nebo vše; omezený export neprovádí retenci. Import uzavřených finančních dnů 2.6.4 se zálohou, bez překryvů. Audit adaptivních přepočtů, notifikací a limitu souběhu.

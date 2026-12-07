@@ -6,6 +6,7 @@ from homeassistant.helpers.selector import EntitySelector,EntitySelectorConfig,N
 from .fields import FIELDS,PARAMS
 from .setup_sources import candidates,compatible,weekly_schedule
 from .device_profile import keys as register_keys,aliases
+from .config_check import missing_settings, LABELS as CONFIG_LABELS
 
 FLAGS={'alerts':True,'paired':True,'read_model':True,'paused':False,'wallbox':False,'vehicle':False,'modules':False,'summer':False}
 class Wizard:
@@ -132,11 +133,71 @@ class Flow(Wizard,config_entries.ConfigFlow,domain='energie_ai_sim'):
     def async_get_options_flow(config_entry):return Options()
 
 class Options(Wizard,config_entries.OptionsFlow):
-    async def async_step_init(self,user_input=None):
+    def busy(self):
         co=getattr(self.config_entry,'runtime_data',None)
-        if co and (co.live.data['mode']=='LIVE' or co.live.data.get('snapshot')):
-            return self.async_abort(reason='live_active')
+        return bool(co and (co.live.closing or co.live.data['mode']=='LIVE' or co.live.data.get('snapshot')))
+
+    async def async_step_init(self,user_input=None):
+        if self.busy():return self.async_abort(reason='live_active')
+        if user_input is None:
+            missing=missing_settings(self.config_entry.options,self.hass.states.get)
+            if missing:
+                return self.async_show_menu(step_id='init_missing',menu_options=['repair_missing','full'],
+                    description_placeholders={'missing':', '.join(CONFIG_LABELS[k] for k in missing)})
         return await self.start('init',user_input)
+
+    async def async_step_init_missing(self,user_input=None):
+        # HA menus route the selected option via its step id.
+        return await self.async_step_init()
+
+    async def async_step_full(self,user_input=None):
+        if self.busy():return self.async_abort(reason='live_active')
+        # Full wizard keeps the existing init form and defaults.
+        return await self.start('init',user_input)
+
+    async def async_step_repair_missing(self,user_input=None):
+        if self.busy():return self.async_abort(reason='live_active')
+        old=dict(self.config_entry.options)
+        missing=missing_settings(old,self.hass.states.get)
+        if not missing:return self.async_abort(reason='nothing_missing')
+        errors={}
+        if user_input is not None:
+            entities=dict(old.get('entities') or {})
+            updated=dict(old,entities=entities)
+            for k in missing:
+                if k.startswith('hdo_'):
+                    updated[k]=user_input.get(k,'')
+                else:
+                    selected=user_input.get(k)
+                    st=self.hass.states.get(selected) if selected else None
+                    if st is None or not compatible(k,st.entity_id,st.attributes,st.state):
+                        errors[k]='incompatible_entity'
+                    else:entities[k]=selected
+            if any(k.startswith('hdo_') for k in missing):
+                try:weekly_schedule(updated.get('hdo_workdays'),updated.get('hdo_weekend'))
+                except ValueError:errors['base']='invalid_schedule'
+                updated['hdo_timezone']=self.hass.config.time_zone
+            if not errors:
+                co=getattr(self.config_entry,'runtime_data',None)
+                if co:
+                    async with co.live.gate:
+                        if self.busy():return self.async_abort(reason='live_active')
+                        co.live.generation+=1
+                        co.live.preview=None
+                        return self.async_create_entry(title='',data=updated)
+                return self.async_create_entry(title='',data=updated)
+        form={}
+        for k in missing:
+            if k.startswith('hdo_'):
+                form[vol.Required(k,default=(user_input or {}).get(k,old.get(k,'')))]=str
+                continue
+            found=candidates(k,self.hass.states.async_all())
+            domains=['binary_sensor','input_boolean'] if k=='stop' else ['sensor','number','input_number'] if k=='amps' else ['sensor']
+            chosen=(user_input or {}).get(k)
+            if chosen not in found:chosen=found[0] if len(found)==1 else None
+            form[vol.Required(k,description={'suggested_value':chosen} if chosen else {})]=EntitySelector(EntitySelectorConfig(domain=domains,include_entities=found,exclude_entities=[] if found else [st.entity_id for st in self.hass.states.async_all()]))
+        return self.async_show_form(step_id='repair_missing',data_schema=vol.Schema(form),errors=errors,
+            description_placeholders={'missing':', '.join(CONFIG_LABELS[k] for k in missing)})
 
 def make_step(step):
     async def show(self,user_input=None):return await self.page(step,user_input)

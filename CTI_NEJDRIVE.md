@@ -1,3 +1,7 @@
+# Aktualizace dev.5
+
+STOP a potvrzená obnova, záloha HA, aktualizace z Marketplace a restart. Ponechat SIM, stávající 2.6.4 řídí. Nevytvářet znovu config entry ani mazat data. Zkontrolovat Diagnostiku a případné upozornění HA → Konfigurovat → Doplnit pouze chybějící nastavení. Při chybě poslat runtime.jsonl + systémový log HA, případně nouzový ZIP. Úplná historická migrační matice není ověřena.
+
 # Aktualizace 1.2.0-dev.4 přes GitHub
 
 > Pozor: main obsahuje opravný kandidát 1.2.0-dev.4 pouze pro SIM. Historické postupy 1.1.x níže nejsou návodem k samostatnému LIVE. Při testu nechte starou 2.6.4 v řízení zařízení a integraci v SIM. Nekopírujte zámek 2.6.3 na 2.6.4. Před samostatným LIVE je nutné ověření skutečného HA, Deye/Zappi a všech souběhů. Viz DEV_1_2_0.md.
