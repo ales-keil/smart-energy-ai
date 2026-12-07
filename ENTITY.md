@@ -1,3 +1,7 @@
+# Doplnění 1.2.0-rc.1
+
+Nová vlastní tlačítková entita STOP baterie a obnova (`unique_id=energie_ai_sim_stop_battery_modes`); ostatní unique_id a schémata zachována. BMS a registry v panelu jsou pouze čtení. Není-li fyzický registr v mapovaných vstupních datech (například proud ze sítě v samostatném profilu), zobrazuje se nedostupný, nikoli odhadnutá hodnota.
+
 # Vstupy a entity — Smart Energy AI 1.1.1
 
 > Dev.4: další vlastní parametry přepočtu, SOC odchylky, doplňování a notifikací, mapování registrů přes konfiguraci. V samostatném LIVE přepínače režimů pod bezpečnostní kontrolou; změna parametrů jen mimo LIVE (diagnostické volby lze měnit).

@@ -1,10 +1,10 @@
-Smart Energy AI 1.2.0-dev.9 — offline test report
+Smart Energy AI 1.2.0-rc.1 — offline test report
 2026-12-07
-python -m unittest -q: Ran 161 tests in 10.967s; OK (skipped=36)
-125 passed; 0 failed; 36 skipped (missing historical archives). 11 new focused tests.
-Final targeted rerun: 22 passed.
-Reference 2.6.4 comparison: 3 scenarios (NT SOC21; VT SOC70; NT SOC40 with car priority), identical windows, horizon and economics.
+python -m unittest -q: Ran 165 tests in 11.579s; OK (skipped=36)
+129 passed; 0 failed; 36 skipped (missing historical archives). 4 new focused tests and extended lifecycle API test.
+Final targeted rerun: 8 passed (test_startup_120 test_stage5_120).
 Python compileall: OK
 Node --check: OK
 Existing test ResourceWarning (unclosed SQLite connections): remains.
+CI workflow prepared; remote execution and release publication not verified by local tests.
 Actual HA Core / physical Deye / Zappi / phone: NOT TESTED. SIM only for deployment.

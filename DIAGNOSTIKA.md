@@ -1,3 +1,7 @@
+# Doplnění 1.2.0-rc.1
+
+Diagnostika zůstává samostatný panel. Tlačítko Spustit kontrolu znovu ověřuje úložiště, SQLite, model a zdroje bez povelů zařízení. Událost `manual_self_check_complete` v runtime.jsonl. Export, úrovně logování, nouzový ZIP a zálohy beze změny. Operativní přepočet a náhled SIM patří do nastavení a přehledu plánu, nikoli do diagnostiky; `simulation_preview_complete` a `simulation_recalculate_complete` jsou auditní události.
+
 # Etapa 4/5 – dev.9
 
 V diagnostickém exportu je v řádcích měření `learning_history`, ve vlastním modelu `history_status`, `mapped_history_checked`, `mapped_history_cursor`, `mapped_history_sources`. `live_events.jsonl` uchovává `adaptive_plan`, `soc_deviation`, `soc_return`, `phone_notification` nebo WARNING `phone_notification_error`. Při změně vstupů se původní LIVE plán zachová; důvod je v `adaptive_status`. Záloha obsahuje SHA256 auditních souborů; staré formáty bez těchto hashů zůstávají čitelné.

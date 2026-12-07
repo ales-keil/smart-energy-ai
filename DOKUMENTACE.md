@@ -1,3 +1,7 @@
+# Doplnění 1.2.0-rc.1
+
+Náhled plánovače je oddělený read-only výpočet nad snímkem zdrojů a kopiemi parametrů/modelu; nedotýká se schválení LIVE, modelu ani SQLite. Ruční přepočet ukládá pouze SIM plán prostřednictvím existujícího cyklu měření. LIVE plán se mění pouze existující schvalovací a adaptivní logikou. STOP baterie vypíná AI a ruční nabíjení; ostatní samostatné režimy nepřepíná. Při konfliktu se provede bezpečná obnova a nová transakce. Viz docs/ETAPA_5_AKCEPTACE.md.
+
 # Dokumentace — Smart Energy AI 1.1.1
 
 > Dev.4: společná obnovovací transakce pro nabíjení auta a baterie, 3 kW s měřeným ověřením. Adaptivní výpočet v adaptive_runtime.py, mapování device_profile.py. Viz DEV_1_2_0.md.

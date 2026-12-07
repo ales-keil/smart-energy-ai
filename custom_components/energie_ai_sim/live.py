@@ -357,7 +357,9 @@ class Live:
     return self.public()
   async with self.gate:
    if self.closing:raise ValueError('Integrace se ukončuje')
-   if cmd in ('stop','stop_all_modes'):
+   if cmd in ('stop','stop_all_modes') or (cmd=='stop_battery_modes' and self.data['mode']=='LIVE' and not self.data.get('native')):
+    if cmd=='stop_battery_modes':
+     cfg=self.mode_config();cfg['enabled']['battery_ai']=False;cfg['enabled']['manual_charge']=False;self.data['mode_config']=cfg
     if cmd=='stop_all_modes':
      cfg=self.mode_config();cfg['enabled']={k:False for k in cfg['enabled']};self.data['mode_config']=cfg
     self.generation+=1;self.preview=None
@@ -389,7 +391,7 @@ class Live:
     try:await self.persist()
     except Exception:self.data['settings']=previous;raise
     self.co.journal.local_settings=changed;self.co.journal.force=True;self.generation+=1;self.preview=None;await self.event('settings',settings=self.settings())
-   elif cmd in ('set_mode_enabled','set_mode_parameter','mode_settings','stop_car_modes','stop_house_modes'):
+   elif cmd in ('set_mode_enabled','set_mode_parameter','mode_settings','stop_car_modes','stop_house_modes','stop_battery_modes'):
     if self.error or self.corrupt:raise ValueError('Nejdříve vyřeš chybu')
     in_live=self.data['mode']=='LIVE'
     if self.data.get('snapshot') and not in_live:raise ValueError('Nejdříve dokonči obnovu')
@@ -397,7 +399,7 @@ class Live:
     cfg=self.mode_config()
     if cmd.startswith('stop_'):
      for k in cfg['enabled']:
-      if (cmd=='stop_car_modes' and k.startswith('auto_')) or (cmd=='stop_house_modes' and not k.startswith('auto_')):cfg['enabled'][k]=False
+      if (cmd=='stop_car_modes' and k.startswith('auto_')) or (cmd=='stop_house_modes' and not k.startswith('auto_')) or (cmd=='stop_battery_modes' and k in ('battery_ai','manual_charge')):cfg['enabled'][k]=False
     elif cmd=='mode_settings':
      cfg=clean_modes({'enabled':cfg['enabled'],'parameters':body.get('parameters')})
     else:

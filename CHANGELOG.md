@@ -1,5 +1,12 @@
 # Historie verzí – Smart Energy AI
 
+## 1.2.0-rc.1 — 2026-12-07 (etapa 5/5, kandidát pro SIM)
+
+- Zachováno pořadí čtyř desktopových panelů a šířka 1160 px. Samostatné úplné stavové zprávy, oddělené uzavřené statistiky 7 dní/celkem, stav ručního prodeje v nastavení, přehled BMS, učení a předpověď, kvalita finančního pokrytí, fyzické registry pouze ke čtení. Diagnostika, zálohy, logy a export zůstávají na jednom panelu.
+- Přepočet a uložení SIM plánu a nezávazný read-only náhled (bez změny schváleného LIVE plánu, SQLite nebo modelu); manuální Self-Check úložiště/zdrojů s auditem. Samostatný STOP baterie vypíná AI a ruční nabíjení, nikoli Auto, Domácnost NT ani samostatný ruční prodej. Párový LIVE pouze STOP/obnova vlastního řadiče. Časová pojistka zůstává povinná v LIVE.
+- CI workflow pro kontrolu SHA256, syntaxe, verzí, Python a Chromium regresí; po úspěšné CI na main vytváří neměnný tagovaný prerelease. Skutečné provedení Actions a vytvoření release se musí ověřit na GitHubu, nejde o doložený výsledek místního testu.
+- 165 testů celkem, 129 prošlo, 36 přeskočeno (chybí historické archivy), 0 selhání. Import skutečného integračního balíčku s mock HA, API preview/recalculate/self-check, izolace náhledu od úložiště a řadiče, browserové testy. Python a Node syntaxe OK. Nejde o potvrzení pixelové nebo úplné funkční shody s 2.6.4 ani fyzického LIVE; viz docs/ETAPA_5_AKCEPTACE.md.
+
 ## 1.2.0-dev.9 — 2026-12-07 (etapa 4/5: AI, plánování a ekonomika)
 
 - Čerstvé ceny pro SIM, vlastní režimové rezervace, revalidace adaptivního kandidáta po výpočtu; žádná změna aktivní časové pojistky při nekompatibilním kandidátu. Notifikace obsahují rozdíl plánů a omezení četnosti během nabíjení podle 2.6.4.

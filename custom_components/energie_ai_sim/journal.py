@@ -75,6 +75,22 @@ class Journal:
             for k in ('capacity_sample','capacity_segment','forecast_live','charge_test_session'):m.pop(k,None)
             return m,'Vlastní model – jednorázová kopie 2.x ('+str(source.relative_to(self.base))+')'
         except (OSError,ValueError):return {},'Model 2.x nedostupný, výchozí odhad'
+    def preview_plan(self, raw, t, settings, mode_config):
+        """Independent read-only snapshot for UI. Never an activation preview."""
+        with self.lock:
+            if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
+            s=own_states(copy.deepcopy(raw),t,self.options,copy.deepcopy(settings))
+            if not self.options.get('paired',True):s=inject(s,t,copy.deepcopy(mode_config))
+            b,h,prices,spot,errors=inputs(s,t)
+            prices=trusted_prices(s,t)
+            errors+=validity(s,t,h,prices)
+            if dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat() not in prices:
+                errors.append('Chybí aktuální ověřená čtvrthodinová cena')
+            if errors:raise ValueError(' · '.join(dict.fromkeys(errors)))
+            model,source=self.model()
+            plan=calculate(s,t,model,h,prices)
+            return {'created':t,'source':source,'plan':plan}
+
     def tick(self,s,t,events=(),physical=None):
         with self.lock,closing(self.connect()) as c,c:
             if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
@@ -229,7 +245,22 @@ class Journal:
             except (OSError,ValueError,TypeError,AttributeError):
                 LOG.exception('Nepodařilo se načíst technické statistiky');r['diagnostic_stats']={}
             changes=[json.loads(x[0]) for x in c.execute('SELECT data FROM changes ORDER BY ts DESC LIMIT 60')]
-            return dict(incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
+            # These are presentation-only fields derived from the same observation.
+            presentation={}
+            try:
+                from .live import POWERS,LOW,EXPORT
+                from .device_profile import aliases
+                readings={**(physical or {}),**raw}
+                mapped=aliases(self.options) if not self.options.get('paired',True) else {}
+                registers=[]
+                for label,key in [('Výkon programu 1',POWERS[0]),('Nabíjecí proud ze sítě','number.deye_stridac_battery_grid_charging_current'),('Low SOC',LOW),('Exportní výkon',EXPORT)]:
+                    st=readings.get(key,{})
+                    registers.append({'label':label,'entity':mapped.get(key,key) if st else None,'value':st.get('state'),'unit':st.get('attributes',{}).get('unit_of_measurement'),'reported':st.get('reported')})
+                limits=energy_charge.estimate(planning,model,t,n.number(state(planning,'input_number.nt_baterie_nabijeni_kw'),0))
+                presentation={'bms':limits,'forecast':copy.deepcopy(model.get('forecast_status',{})),'registers':registers,'history':model.get('history_status')}
+            except (ValueError,TypeError,KeyError,AttributeError):
+                LOG.exception('Doplňující údaje přehledu nedostupné')
+            return dict(presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
                         timeline=timeline.build(s,h,p,t) if p else [],prices=prices,nt=h.get('windows',[]),
                         recent=[{k:x.get(k) for k in ('ts','soc','battery','grid','sim','legacy','match','status','execution','phase')} for x in recent[:60]],
                         series=[[x['ts'],x['soc']] for x in reversed(recent[::6])])

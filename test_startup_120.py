@@ -109,6 +109,28 @@ async def lifecycle():
             await events_by_name['started'](None)
             assert entry.runtime_data.data['row']['soc']==40,entry.runtime_data.data['row']['status']
             assert entry.runtime_data.audit.stages['Dostupnost měření']['status']=='OK'
+            class Request(dict):
+                async def json(self):return self.payload
+            req=Request(request);req.payload={'command':'self_check'}
+            response=await pkg.ControlView(hass).post(req)
+            assert response.status==200,response.text
+            assert any(c['name']=='SQLite' and c['status']=='OK' for c in json.loads(response.text)['checks'])
+            from test_live_110 import epoch
+            t=epoch(2);fixed,_=fixtures(t)
+            available.update({k:state_obj(v) for k,v in fixed.items()})
+            req.payload={'command':'simulation_preview'}
+            before=entry.runtime_data.live.data.copy()
+            with patch.object(pkg.time,'time',return_value=t):
+                response=await pkg.ControlView(hass).post(req)
+                assert response.status==200,response.text
+                assert json.loads(response.text)['plan']['windows']
+                assert entry.runtime_data.live.data==before
+                req.payload={'command':'simulation_recalculate'}
+                response=await pkg.ControlView(hass).post(req)
+                assert response.status==200,response.text
+                assert json.loads(response.text)['row']['soc']==40
+                assert entry.runtime_data.live.data==before
+            available.update({k:state_obj(v) for k,v in raw.items()})
             soc_entity=opts['entities']['soc'];assert soc_entity in watch['entities']
             watch['fn'](NS(data={'entity_id':soc_entity,'old_state':None,'new_state':available[soc_entity]}))
             await asyncio.sleep(.01)

@@ -1,3 +1,12 @@
+# Aktualizace 1.2.0-rc.1 – etapa 5/5
+
+1. Zálohujte celý HA; případný LIVE ukončete a ověřte obnovu. Aktualizujte přímo z Marketplace na aktuální main (nebo číslovaný prerelease, pokud jej GitHub Actions úspěšně publikovala). Meziverze nejsou nutné; známé migrace z dev.7 jsou součástí balíku.
+2. Restartujte HA, obnovte web Ctrl+F5, ověřte 1.2.0-rc.1 a SIM. Nemažte konfiguraci ani `/config/energie_ai_sim_data/`. 2.6.4 ponechte v ostrém provozu.
+3. V Diagnostice zkontrolujte Self-Check, pravidelná měření, DEBUG; lze spustit kontrolu znovu a vytvořit ZIP. Záznam startu a ručních kontrol je v `runtime.jsonl`.
+4. V Nastavení automatizací nebo Přehled a plán vyzkoušejte přepočet SIM a oddělený nezávazný náhled. Náhled není schválení LIVE a neukládá se. Při chybě pošlete diagnostický ZIP a systémový log.
+
+Ověření na fyzickém HA, plná shoda původního rozhraní a bezpečný LIVE dosud neprokázány. Záloha HA je nutná pro návrat před migrací schématu. Podrobnosti viz docs/ETAPA_5_AKCEPTACE.md.
+
 # Aktualizace dev.9 – etapa 4/5
 
 Zálohujte HA, případný LIVE ukončete a ověřte obnovu. Aktualizujte přímo na dev.9, restartujte HA, nemažte konfiguraci/data a ponechte SIM. Zkontrolujte pravidelná měření, plán a Diagnostiku. Historie Recorderu se načítá pouze pro čtení; při nedostupnosti běží živé učení. Pro finanční import použijte stávající funkci Diagnostika v bezpečném STOP.

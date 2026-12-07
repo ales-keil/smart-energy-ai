@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 class UI(unittest.TestCase):
     def test_mode_activation_export(self):
         with sync_playwright() as pw:
-            browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+            browser=pw.chromium.launch(executable_path=__import__('os').environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
             page=browser.new_page(viewport={'width':1600,'height':1000})
             errors=[];page.on('pageerror',lambda e: errors.append(str(e)))
             page.set_content('<energie-ai-sim-panel></energie-ai-sim-panel>')
@@ -31,7 +31,7 @@ class UI(unittest.TestCase):
         from test_live_110 import DEFAULT
         from energie_ai_sim.mode_coordinator import DEFAULT as cfg,NUM,BOOL,NAMES,LABELS
         with sync_playwright() as pw:
-            browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+            browser=pw.chromium.launch(executable_path=__import__('os').environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
             page=browser.new_page(viewport={'width':1600,'height':1000});errors=[];page.on('pageerror',lambda e: errors.append(str(e)))
             page.set_content('<energie-ai-sim-panel></energie-ai-sim-panel>');page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
             initial=dict(mode='SIM',status='Simulace',phase='idle',version='1.2.0-dev.2',native_profile=True,native_ready=True,legacy_locked=False,recovery_pending=False,settings={'kapacita':50},settings_schema={'number':{'kapacita':[50,1,100]},'select':{},'boolean':{}},mode_config=cfg,mode_schema={'number':NUM,'boolean':BOOL,'labels':LABELS,'names':NAMES})

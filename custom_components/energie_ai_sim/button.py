@@ -5,7 +5,7 @@ from .sensor import device
 from . import DOMAIN
 
 async def async_setup_entry(hass,entry,async_add_entities):
-    async_add_entities([Local(entry.runtime_data,export) for export in (False,True)]+[ModeStop(entry.runtime_data,key) for key in ('stop_all_modes','stop_car_modes','stop_house_modes','unblock')])
+    async_add_entities([Local(entry.runtime_data,export) for export in (False,True)]+[ModeStop(entry.runtime_data,key) for key in ('stop_all_modes','stop_car_modes','stop_house_modes','stop_battery_modes','unblock')])
 
 class Local(CoordinatorEntity,ButtonEntity):
     _attr_has_entity_name=True
@@ -30,7 +30,7 @@ class ModeStop(CoordinatorEntity,ButtonEntity):
     _attr_icon='mdi:stop-circle-outline'
     def __init__(self,co,key):
         super().__init__(co);self.key=key;self._attr_unique_id=DOMAIN+'_'+key
-        self._attr_name={'stop_all_modes':'CENTRÁLNÍ STOP – vše vypnout','stop_car_modes':'STOP auta','stop_house_modes':'STOP domácích automatizací','unblock':'Odblokovat po STOP (bez startu)'}[key]
+        self._attr_name={'stop_all_modes':'CENTRÁLNÍ STOP – vše vypnout','stop_car_modes':'STOP auta','stop_house_modes':'STOP domácích automatizací','stop_battery_modes':'STOP baterie a obnova','unblock':'Odblokovat po STOP (bez startu)'}[key]
     @property
     def available(self):return not self.coordinator.live.closing
     async def async_press(self):

@@ -1,0 +1,68 @@
+name: CI and test release
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install offline-test dependencies
+        run: |
+          python -m pip install aiohttp==3.13.3 playwright==1.57.0
+          python -m playwright install --with-deps chromium
+          echo "ENERGIE_CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
+      - name: Verify integrity and syntax
+        run: |
+          sha256sum --strict -c SHA256SUMS.txt
+          python -m compileall -q custom_components
+          node --check custom_components/energie_ai_sim/frontend/panel.js
+          python - <<'PY'
+          import json, pathlib, re
+          p=pathlib.Path('custom_components/energie_ai_sim')
+          version=json.loads((p/'manifest.json').read_text())['version']
+          assert re.search(r'^VERSION\s*=\s*"'+re.escape(version)+r'"$',(p/'const.py').read_text(),re.M)
+          assert version in (p/'frontend/panel.js').read_text()
+          assert ('## '+version+' —') in pathlib.Path('CHANGELOG.md').read_text()
+          PY
+      - name: Run offline and browser regressions
+        run: python -m unittest -v
+  publish-candidate:
+    needs: test
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Publish an immutable numbered prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import json; print(json.load(open("custom_components/energie_ai_sim/manifest.json"))["version"])')
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-(rc|dev)\.[0-9]+$ ]]; then
+            echo 'Stable releases require separate real-HA acceptance and manual approval.'; exit 0
+          fi
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; never move its tag."; exit 0
+          fi
+          if git show-ref --verify --quiet "refs/tags/$tag" && [[ "$(git rev-list -n 1 "$tag")" != "$GITHUB_SHA" ]]; then
+            echo 'Existing tag points to another commit; refusing publication.'; exit 1
+          fi
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false --title "Smart Energy AI $version" --notes 'Testovací vydání pro SIM. Offline a prohlížečové testy; skutečný HA, Deye a Zappi vyžadují provozní ověření. Viz CHANGELOG.md, AUDIT.md a TESTY.txt.'

@@ -22,8 +22,8 @@ from homeassistant.components import persistent_notification
 
 DOMAIN='energie_ai_sim'
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v120dev9'
-COMPONENT='energie-ai-sim-panel-v120dev9'
+URL='/energie_ai_sim_assets_v120rc1'
+COMPONENT='energie-ai-sim-panel-v120rc1'
 LOG=logging.getLogger(__name__)
 PLATFORMS=['sensor','button','number','select','switch','datetime']
 
@@ -286,6 +286,31 @@ class ControlView(HomeAssistantView):
                         return web.json_response({'error':str(exc)},status=500)
                 await co.audit.record(self.hass,'export_complete',path=Path(path).name)
                 return web.json_response({'path':path},headers={'Cache-Control':'no-store'})
+            if cmd=='self_check':
+                checks=await self.hass.async_add_executor_job(storage_checks,co.audit.folder)
+                co.audit.checks=checks
+                await co.audit_checks(first=True)
+                await co.audit.record(self.hass,'manual_self_check_complete',checks=co.audit.checks)
+                result=co.audit.public()
+                result['measurement_error']=co._update_error
+                result['config_missing']=[CONFIG_LABELS[k] for k in (co._missing_config or [])]
+                return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
+            if cmd=='simulation_preview':
+                async with co.live.gate:
+                    if co.closed or co.live.closing:raise ValueError('Integrace se ukončuje')
+                    raw=co.collect();settings=co.live.settings();cfg=co.live.mode_config()
+                result=await self.hass.async_add_executor_job(co.journal.preview_plan,raw,time.time(),settings,cfg)
+                await co.audit.record(self.hass,'simulation_preview_complete',windows=len(result['plan'].get('windows',[])))
+                return web.json_response(plain(result),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
+            if cmd=='simulation_recalculate':
+                async with co.live.gate:
+                    if co.live.closing or co.live.data['mode']!='SIM' or co.live.data.get('snapshot'):
+                        raise ValueError('Ruční přepočet SIM pouze v simulaci bez obnovy')
+                    co.journal.force=True
+                await co.async_refresh()
+                if not co.last_update_success or not co.data:raise ValueError('Přepočet simulace selhal; viz diagnostika')
+                await co.audit.record(self.hass,'simulation_recalculate_complete',plan_id=co.data['row'].get('plan_id'),status=co.data['row'].get('status'))
+                return web.json_response(plain(dict(co.data,live=co.live.public())),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
             result=await co.live.command(body)
             co.journal.runtime_mode=result['mode']
             co.journal.local_settings=co.live.data.get('settings')

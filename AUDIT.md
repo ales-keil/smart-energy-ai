@@ -1,3 +1,7 @@
+# Audit 1.2.0-rc.1 – etapa 5/5
+
+129/165 offline testů prošlo, 36 historických přeskočeno; žádné selhání. Provedeny i testy skutečného Python balíčku s HA API náhradou včetně nových endpointů, Chromium desktopu a izolace náhledu od modelu/DB/řadiče. Dřívější ResourceWarning SQLite v testech přetrvává. CI workflow je připravena, její vzdálený výsledek není totožný s lokálním během. Neoznačovat za FINAL před reálným HA a fyzickými testy. Viz docs/ETAPA_5_AKCEPTACE.md.
+
 # Audit dev.9 – etapa 4/5
 
 125/161 úspěšných, 36 přeskočeno, žádný neúspěšný. 3 porovnávací běhy stejného vstupu proti Pythonu 2.6.4 se shodou oken a ekonomiky. Opravené chyby a hranice průkaznosti v docs/ETAPA_4_AI.md. Skutečné HA/Deye/Zappi a telefon nebyly dostupné.
