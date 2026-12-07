@@ -1,5 +1,5 @@
 """Private SQLite journal and independent learned model."""
-from .const import VERSION, RETENTION_DAYS
+from .const import VERSION
 import csv, io, json, logging, os, shutil, sqlite3, threading, zipfile, zlib
 from contextlib import closing
 from pathlib import Path
@@ -10,7 +10,7 @@ from .engine import ai_engine,energy_forecast,energy_charge,site_stats,energy_ac
 from .live import atomic,own_states,trusted_prices
 from .mode_coordinator import Coordinator, inject, DEFAULT as MODE_DEFAULT
 from .data_backup import recover_interrupted
-from .runtime_audit import audit_snapshot
+from .runtime_audit import write_log_archive,export_path,EXPORT_LOCK,redact
 LOG=logging.getLogger(__name__)
 def pack(x):return zlib.compress(encode(x),3)
 def unpack(x):return json.loads(zlib.decompress(x))
@@ -132,7 +132,7 @@ class Journal:
                     errors.append('Chyba výpočtu '+type(exc).__name__)
                 self.key=key
                 self.force=True
-                snap=dict(options=self.options,states=planning,model=planning_model,plan=self.plan,now=t,version=VERSION,errors=errors)
+                snap=redact(dict(options=self.options,states=planning,model=planning_model,plan=self.plan,now=t,version=VERSION,errors=errors))
                 self.sid=digest(snap)
                 c.execute('INSERT OR IGNORE INTO snapshots VALUES(?,?,?)',(self.sid,t,pack(snap)))
                 for w in self.plan.get('windows',[]):
@@ -213,11 +213,11 @@ class Journal:
                           (stamp,r['soc'],stamp-90,stamp,stamp))
             # Keep all core measurements and safety events in both modes. DEBUG retains the full raw input snapshot and SIM trace.
             stored=copy.deepcopy(r)
-            if (self.local_settings or {}).get('logovani','DEBUG')=='DEBUG':stored['debug_inputs']=raw
+            if (self.local_settings or {}).get('logovani','DEBUG')=='DEBUG':stored['debug_inputs']=redact({**(physical or {}),**raw})
             else:
                 stored.pop('input_quality',None)
                 if 'automation_sim' in stored:stored['automation_sim']={k:v for k,v in stored['automation_sim'].items() if k in ('mode','owner','decisions','blocked','error')}
-            c.execute('INSERT INTO samples(ts,data,matched) VALUES(?,?,?)',(t,pack(stored),r['match']))
+            c.execute('INSERT INTO samples(ts,data,matched) VALUES(?,?,?)',(t,pack(redact(stored)),r['match']))
             recent=[unpack(x[0]) for x in c.execute('SELECT data FROM samples WHERE ts>=? ORDER BY ts DESC LIMIT 60',(t-86400,))]
             f=c.execute('SELECT created,until,soc,observed,actual FROM forecasts WHERE observed IS NOT NULL AND observed>=? ORDER BY observed DESC,created DESC LIMIT 1',(t-86400,)).fetchone()
             count,paired,agreement=c.execute('SELECT count(*),count(matched),round(avg(matched)*100,1) FROM samples WHERE ts>=?',(t-86400,)).fetchone()
@@ -259,8 +259,8 @@ class Journal:
         with self.lock,closing(self.connect()) as c,c:
             c.executemany('UPDATE incidents SET delivered=1 WHERE id=?',[(i,) for i in ids])
     def export(self,period=None):
-        # Serialize export and cleanup with observation writes; no unexported sample is removed.
-        with self.export_lock,self.lock,closing(sqlite3.connect(self.path,timeout=10)) as c:
+        # Serialize export with observation writes. Exports never delete any history.
+        with self.export_lock,self.lock,EXPORT_LOCK,closing(sqlite3.connect(self.path.resolve().as_uri()+'?mode=ro',uri=True,timeout=10)) as c:
             if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
             c.execute('PRAGMA query_only=ON')
             c.execute('BEGIN')
@@ -268,7 +268,7 @@ class Journal:
             days={'24 hodin':1,'7 dní':7,'30 dní':30,'Vše':None}.get(period)
             latest=c.execute('SELECT max(ts) FROM samples').fetchone()[0] or time.time()
             since=0 if days is None else latest-days*86400
-            path=self.folder/'energie_ai_sim_export.zip'
+            path=export_path(self.folder)
             tmp=path.with_suffix('.tmp')
             with zipfile.ZipFile(tmp,'w',zipfile.ZIP_DEFLATED,compresslevel=3) as z:
                 with z.open('porovnani.csv','w',force_zip64=True) as raw,io.TextIOWrapper(raw,encoding='utf-8-sig',newline='') as f:
@@ -296,49 +296,14 @@ class Journal:
                     w.writerows(c.execute('SELECT *,round(actual-soc,3) FROM reference_soc WHERE until>=? ORDER BY until',(since,)))
                 z.writestr('site_ledger.json',encode(get(c,'site_ledger',{})))
                 z.writestr('live_ledger.json',encode(get(c,'live_ledger',{})))
-                for name in ('learned_model.json','live_state.json','live_events.jsonl','live_events.jsonl.1'):
+                for name in ('learned_model.json','live_state.json'):
                     f=self.folder/name
-                    if f.is_file():
-                        if days is None or not name.startswith('live_events'):z.write(f,name)
-                        else:
-                            with f.open(encoding='utf-8') as src,z.open(name,'w') as dst:
-                                for line in src:
-                                    try:rec=json.loads(line)
-                                    except ValueError:continue
-                                    if isinstance(rec,dict) and (n.number(rec.get('ts'),0)>=since):dst.write(line.encode())
-                for name,data in audit_snapshot(self.folder).items():z.writestr(name,data)
-                z.writestr('info.txt',f'Období: {period}; od epoch {since}; snímky plánů, model a finanční evidence zůstávají úplné.\nEnergie AI {VERSION} | UTC epoch v sekundách | výkony kW, ceny Kč/kWh, SOC % | battery + vybíjení, grid + odběr | prázdné = bez dat | match = shoda plánované akce a výkonu | export obsahuje soukromá data.')
+                    if f.is_file() and not f.is_symlink():
+                        z.writestr(name,encode(redact(json.loads(f.read_text(encoding='utf-8')))))
+                write_log_archive(z,self.folder)
+                z.writestr('diagnostic_manifest.json',encode(dict(version=VERSION,exported_at=time.time(),since=since,period=period,logs='all',retention='manual only',settings=redact(self.local_settings or self.mode_settings_fallback()),mode_config=redact(self.mode_config),options=redact(self.options))))
+                z.writestr('info.txt',f'Období: {period}; od epoch {since}; snímky plánů, logy, model a finanční evidence zůstávají úplné. Export nic nemaže.\nEnergie AI {VERSION} | UTC epoch v sekundách | výkony kW, ceny Kč/kWh, SOC % | battery + vybíjení, grid + odběr | prázdné = bez dat | match = shoda plánované akce a výkonu | export obsahuje soukromá data.')
             os.replace(tmp,path)
-            # The complete pre-cleanup export is committed before any deletion.
-            # Keep recent samples and permanent model/ledger/recovery files.
             c.rollback()
-            if days is not None:
-                self.last_export=dt.datetime.now(n.TZ).strftime('%d.%m. %H:%M:%S')
-                return str(path)
-            cutoff=(c.execute("SELECT max(ts) FROM samples").fetchone()[0] or 0)-RETENTION_DAYS*86400
-            # Keep a separate dated archive whenever this export removes history.
-            # The normal export filename can be overwritten next time.
-            if c.execute('SELECT 1 FROM samples WHERE ts < ? LIMIT 1',(cutoff,)).fetchone() or any(c.execute(f'SELECT 1 FROM {table} WHERE {column} < ? LIMIT 1',(cutoff,)).fetchone() for table,column in (('changes','ts'),('incidents','ts'),('forecasts','until'),('reference_soc','until'),('snapshots','ts'))):
-                archive=self.folder/('archive_'+dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')+'.zip')
-                shutil.copyfile(path,archive)
-                with archive.open('rb') as f:os.fsync(f.fileno())
-                with zipfile.ZipFile(archive) as check:
-                    if check.testzip() is not None:raise OSError('Kontrola archivu před retencí selhala')
-                fd=os.open(self.folder,os.O_RDONLY)
-                try:os.fsync(fd)
-                finally:os.close(fd)
-            with closing(self.connect()) as maintenance,maintenance:
-                for table,column in (('samples','ts'),('changes','ts'),('incidents','ts'),('forecasts','until'),('reference_soc','until')):
-                    maintenance.execute(f'DELETE FROM {table} WHERE {column} < ?',(cutoff,))
-                # Preserve snapshots still referenced by retained samples, even if old.
-                candidates=[ident for ident, in maintenance.execute('SELECT id FROM snapshots WHERE ts < ?',(cutoff,))]
-                if candidates:
-                    referenced=set()
-                    for data, in maintenance.execute('SELECT data FROM samples'):
-                        sample=unpack(data)
-                        referenced.update(v for v in (sample.get('plan_id'),sample.get('legacy_id'),sample.get('live_plan_id')) if v)
-                    maintenance.executemany('DELETE FROM snapshots WHERE id=?',((ident,) for ident in candidates if ident not in referenced))
-            with closing(sqlite3.connect(self.path,timeout=10)) as maintenance:
-                maintenance.execute('PRAGMA wal_checkpoint(PASSIVE)')
             self.last_export=dt.datetime.now(n.TZ).strftime('%d.%m. %H:%M:%S')
             return str(path)

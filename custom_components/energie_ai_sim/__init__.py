@@ -11,7 +11,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from .adapter import mapping,MAPPED
 from .const import VERSION, CONFIG_SCHEMA_VERSION
 from .config_check import missing_settings, LABELS as CONFIG_LABELS
-from .runtime_audit import RuntimeAudit, storage_checks, source_checks, runtime_checks, summarize_checks, emergency_export
+from .runtime_audit import RuntimeAudit, storage_checks, source_checks, runtime_checks, summarize_checks, emergency_export, clear_diagnostics
 from .compare import REF,STOP,n
 from .monitoring import compact,clock
 from .live import Live,EXTRA,OWNER
@@ -239,9 +239,8 @@ class Monitor(DataUpdateCoordinator):
         try:
             result=await self._update_measurements()
         except Exception as exc:
-            if self._update_error!=str(exc):
-                LOG.exception('Aktualizace měření selhala')
-                await self.audit.record(self.hass,'measurement_error','ERROR',error=str(exc),traceback=traceback.format_exc())
+            if self._update_error!=str(exc):LOG.exception('Aktualizace měření selhala')
+            await self.audit.record(self.hass,'measurement_error','ERROR',error=str(exc),traceback=traceback.format_exc())
             self._update_error=str(exc)
             raise
         if self._update_error:
@@ -258,7 +257,7 @@ class Monitor(DataUpdateCoordinator):
         await self.audit.record(self.hass,'measurement_cycle','DEBUG',elapsed_s=round(time.monotonic()-start,3),
             status=r.get('status'),guard=r.get('guard'),soc=r.get('soc'),bms=r.get('bms'),tariff=r.get('tariff'),price=r.get('price'),
             battery=r.get('battery'),grid=r.get('grid'),house=r.get('house'),pv=r.get('pv'),car=r.get('car'),
-            sim=r.get('sim'),plan_id=r.get('plan_id'),live_plan_id=r.get('live_plan_id'),missing=result.get('missing'))
+            mode=self.live.data['mode'],phase=self.live.data['phase'],sim=r.get('sim'),reason=r.get('reason'),notes=r.get('notes'),plan_id=r.get('plan_id'),live_plan_id=r.get('live_plan_id'),missing=result.get('missing'),automation_sim=r.get('automation_sim'))
         return result
 
     async def _update_measurements(self):
@@ -271,6 +270,7 @@ class Monitor(DataUpdateCoordinator):
             physical={k:v for k,v in self.collect(extra=True).items() if k not in states and k not in MAPPED.values()}
             t=time.time()
             batch=list(self.events)
+            await self.audit.record(self.hass,'measurement_inputs','DEBUG',mode=self.live.data['mode'],states=states,physical=physical,changes=batch)
             result=await self.hass.async_add_executor_job(self.journal.tick,states,t,batch,physical)
             del self.events[:len(batch)]
             pending=result.pop('pending',[])
@@ -344,10 +344,21 @@ class ControlView(HomeAssistantView):
         if not request['hass_user'].is_admin:raise web.HTTPForbidden()
         try:body=await request.json()
         except (ValueError,TypeError):return web.json_response({'error':'Neplatný JSON'},status=400)
+        if isinstance(body,dict) and body.get('command')=='diagnostics_clear':
+            if body.get('confirm')!='diagnostics_clear':return web.json_response({'error':'Vyžadováno výslovné potvrzení mazání diagnostiky'},status=400)
+            audit=self.hass.data.get(DOMAIN,{}).get('audit')
+            if audit is None:return web.json_response({'error':'Diagnostika není inicializována'},status=503)
+            try:
+                result=await self.hass.async_add_executor_job(clear_diagnostics,audit.folder)
+                await audit.record(self.hass,'diagnostics_cleared','WARNING',**result)
+                return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
+            except Exception as exc:
+                await audit.record(self.hass,'diagnostics_clear_error','ERROR',error=str(exc),traceback=traceback.format_exc())
+                return web.json_response({'error':str(exc)},status=500)
         if isinstance(body,dict) and body.get('command')=='diagnostics_export':
             store=self.hass.data.get(DOMAIN,{})
             audit=store.get('audit');co=store.get('monitor')
-            if audit is not None and (co is None or co.closed or not co.last_update_success):
+            if audit is not None and (co is None or co.closed):
                 try:
                     await audit.record(self.hass,'emergency_export_requested','WARNING')
                     path=await self.hass.async_add_executor_job(emergency_export,audit.folder)

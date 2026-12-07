@@ -3,6 +3,7 @@ No device calls in SIM. Durable intent before write; confirm in subsequent sampl
 Restart never resumes trading automatically. No legacy service is called.
 """
 from .const import VERSION, CONTROL_MAX_AGE, PRICE_MAX_AGE, TOMORROW_PRICE_MAX_AGE
+from .runtime_audit import append_log
 import asyncio, copy, datetime as dt, json, math, os, tempfile, time, logging
 from pathlib import Path
 from .compare import STOP, PRICE, POWER, state, measured, digest, normalize, n, inputs, calculate
@@ -35,6 +36,7 @@ NUM={'kapacita':(50,1,1000),'nabijeni_kw':(12,.1,15),'prodej_kw':(4.6,.1,15),'mi
 SELECT={'ekonomika':list(policy.MODES),'vykon_rezim':['Dosavadní nastavení','Nastavený výkon','Aktuální BMS','Adaptivní BMS a historie'],'strategie_nabijeni':['Dosavadní nastavení','Pouze pro plánovaný prodej','Maximální využití NT','Adaptivní podle cen a domu','Maximalizace následného prodeje'],'strategie_prodeje':['Dosavadní nastavení','Souvislý prodej','Cenové špičky','Kombinace podle cen','AI preference'],'rezerva_rezim':['Dosavadní nastavení','Pevná rezerva','Dynamická podle spotřeby','Pevná + dynamická'],'spotreba_rezim':['Dosavadní nastavení','Pevná spotřeba','Historie','Historie + aktuální trend'],'odchylka_rezim':[pref.NOTIFY,pref.REPLAN,pref.MAJOR],'logovani':['DEBUG','NORMAL'],'export_obdobi':['7 dní','24 hodin','30 dní','Vše']}
 BOOL={'rezerva_dum':True,'bms_plan':True,'nt_do99':True,'nocni_dve_faze':True,'tyden95':False,'test_nabijeni':False,'prepocet_behem':False,'prepocet_po':False,'auto_doplnit':False,'notify_plan':False,'notify_odchylka':False,'notify_navrat':False}
 DEFAULT={**{k:v[0] for k,v in NUM.items()},**{k:(policy.OPT if k=='ekonomika' else v[0]) for k,v in SELECT.items()},**BOOL}
+DEFAULT['export_obdobi']='Vše'
 
 def clean_settings(raw):
  if not isinstance(raw,dict) or set(raw)-set(DEFAULT):raise ValueError('Neznámý parametr')
@@ -222,11 +224,7 @@ class Live:
  async def event(self,kind,**data):
   level='ERROR' if kind=='error' else 'WARNING' if kind in ('restore_retry','phone_notification_error') or (kind=='transition' and ('KRITICKÉ' in str(data.get('status','')) or data.get('error'))) else 'INFO'
   rec={'version':VERSION,'ts':time.time(),'event':kind,'level':level,'plan_id':self.data.get('plan_id'),'run_id':self.data.get('run_id'),'mode':self.data['mode'],'phase':self.data['phase'],**data}
-  def append():
-   self.folder.mkdir(parents=True,exist_ok=True)
-   if self.event_path.exists() and self.event_path.stat().st_size>10*1024**2:os.replace(self.event_path,self.event_path.with_suffix('.jsonl.1'))
-   with self.event_path.open('a',encoding='utf8') as f:f.write(json.dumps(rec,ensure_ascii=False,default=str)+'\n')
-  try:await self.hass.async_add_executor_job(append)
+  try:await self.hass.async_add_executor_job(append_log,self.folder,'live_events.jsonl',rec)
   except OSError:logging.getLogger(__name__).exception('Live journal write failed')
  def raw(self):return self.co.collect(extra=True)
  def health_errors(self):
@@ -292,6 +290,9 @@ class Live:
     try:
      await self.tick()
      await self.publish_transition()
+     audit=getattr(self.co,'audit',None)
+     if audit is not None:
+      await audit.record(self.hass,'controller_cycle','DEBUG',mode=self.data['mode'],phase=self.data['phase'],status=self.status,plan_id=self.data.get('plan_id'),run_id=self.data.get('run_id'),action=self.data.get('action'),pending=self.pending,recovery_pending=bool(self.data.get('snapshot')),error=self.error)
     except asyncio.CancelledError:raise
     except Exception as exc:
      if self.error!='Chyba řadiče: '+str(exc):logging.getLogger(__name__).exception('Chyba cyklu řadiče')
