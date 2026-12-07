@@ -11,7 +11,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from .adapter import mapping,MAPPED
 from .const import VERSION, CONFIG_SCHEMA_VERSION
 from .config_check import missing_settings, LABELS as CONFIG_LABELS
-from .runtime_audit import RuntimeAudit, storage_checks, source_checks, emergency_export
+from .runtime_audit import RuntimeAudit, storage_checks, source_checks, runtime_checks, summarize_checks, emergency_export
 from .compare import REF,STOP,n
 from .monitoring import compact,clock
 from .live import Live,EXTRA,OWNER
@@ -22,10 +22,11 @@ from homeassistant.components import persistent_notification
 
 DOMAIN='energie_ai_sim'
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v122'
-COMPONENT='energie-ai-sim-panel-v122'
+URL='/energie_ai_sim_assets_v123'
+COMPONENT='energie-ai-sim-panel-v123'
 LOG=logging.getLogger(__name__)
 PLATFORMS=['sensor','button','number','select','switch','datetime']
+SELF_CHECK_INTERVAL=300  # independent full check every five minutes
 
 def plain(v):
     if isinstance(v,float) and not math.isfinite(v):return None
@@ -64,6 +65,13 @@ class Monitor(DataUpdateCoordinator):
         self._check_signature=None
         self._update_error=None
         self._measurement_ready=None
+        self.check_gate=asyncio.Lock()
+        self.health_task=None
+        self.health_checked_monotonic=None
+        self._health_blockers=['Čekám na úplný Self-check']
+        self._storage_checks=[]
+        self._runtime_checks=[]
+        self._source_checks=[]
 
     @callback
     def check_configuration(self):
@@ -147,18 +155,84 @@ class Monitor(DataUpdateCoordinator):
             states[key]=dict(state=st.state,attributes=plain(attrs),reported=getattr(st,'last_reported',st.last_updated).timestamp(),changed=st.last_changed.timestamp())
         return states
 
-    async def audit_checks(self, first=False):
-        audit=self.audit
-        try:
-            checks=source_checks(self.journal.options,self.hass.states.get,time.time())
-            signature=[(c['name'],c['status']) for c in checks]
-            if first or signature!=self._check_signature:
-                self._check_signature=signature
-                await audit.record(self.hass,'source_checks','WARNING' if any(c['status'] in ('ERROR','WARNING','ČEKÁ') for c in checks) else 'INFO',checks=checks)
-            audit.checks=[c for c in audit.checks if c['name'] in ('Úložiště','SQLite','AI model')]+checks
+    def production_blockers(self):
+        blockers=[*self._health_blockers,*summarize_checks(self._source_checks)['blockers']]
+        if self.health_checked_monotonic is not None and time.monotonic()-self.health_checked_monotonic>2*SELF_CHECK_INTERVAL:
+            blockers.append('Úplný Self-check je zastaralý')
+        return list(dict.fromkeys(blockers))
+
+    def publish_checks(self):
+        self.audit.checks=self._storage_checks+self._runtime_checks+self._source_checks
+        summary=summarize_checks(self.audit.checks)
+        blockers=self.production_blockers()
+        status='ERROR' if blockers and self.health_checked_monotonic is not None else summary['status']
+        self.audit.self_check.update(status=status,counts=summary['counts'],blockers=blockers)
+
+    async def _check_sources(self, first=False):
+        try:checks=source_checks(self.journal.options,self.hass.states.get,time.time())
         except Exception as exc:
             LOG.exception('Kontrola připravenosti selhala')
-            await audit.record(self.hass,'self_check_error','ERROR',error=str(exc),traceback=traceback.format_exc())
+            checks=[dict(name='Vstupní zdroje',status='ERROR',detail=str(exc),action='Ověř konfiguraci; viz log.',blocking=True)]
+            await self.audit.record(self.hass,'self_check_error','ERROR',error=str(exc),traceback=traceback.format_exc())
+        signature=[(c['name'],c['status']) for c in checks]
+        if first or signature!=self._check_signature:
+            self._check_signature=signature
+            await self.audit.record(self.hass,'source_checks','WARNING' if any(c['status'] in ('ERROR','WARNING','ČEKÁ') for c in checks) else 'INFO',checks=checks)
+        self._source_checks=checks
+        self.publish_checks()
+
+    async def audit_checks(self, first=False):
+        async with self.check_gate:
+            await self._check_sources(first)
+
+    async def full_check(self,trigger='manual'):
+        async with self.check_gate:
+            started=time.monotonic()
+            await self.audit.record(self.hass,'self_check_start',trigger=trigger)
+            try:self._storage_checks=await self.hass.async_add_executor_job(storage_checks,self.audit.folder)
+            except Exception as exc:self._storage_checks=[dict(name='Úložiště',status='ERROR',detail=str(exc),action='Ověř disk a SQLite.',blocking=True)]
+            try:self._runtime_checks=runtime_checks(self,time.time(),plain)
+            except Exception as exc:
+                LOG.exception('Úplný Self-check selhal')
+                self._runtime_checks=[dict(name='Self-check runtime',status='ERROR',detail=str(exc),action='Ověř log a konfiguraci.',blocking=True)]
+            await self._check_sources(first=True)
+            checks=self._storage_checks+self._runtime_checks+self._source_checks
+            summary=summarize_checks(checks)
+            # Source-check execution failures are dynamic; a successful source cycle clears them.
+            summary['blockers']=summarize_checks(self._storage_checks+self._runtime_checks)['blockers']
+            # A damaged model blocks AI production, not unrelated modes.
+            try:ai_enabled=self.live.mode_config()['enabled']['battery_ai']
+            except (ValueError,TypeError,KeyError):ai_enabled=True
+            if ai_enabled:
+                summary['blockers'] += ['AI model: '+r['detail'] for r in self._storage_checks if r['name']=='AI model' and r['status']=='ERROR']
+            previous=self._health_blockers
+            self._health_blockers=list(dict.fromkeys(summary['blockers']))
+            self.health_checked_monotonic=time.monotonic()
+            self.audit.self_check.update(checked_at=time.time(),trigger=trigger,interval_s=SELF_CHECK_INTERVAL,
+                duration_s=round(time.monotonic()-started,3))
+            self.publish_checks()
+            await self.audit.record(self.hass,'self_check_complete','ERROR' if self.production_blockers() else 'WARNING' if summary['status']!='OK' else 'INFO',
+                trigger=trigger,summary=self.audit.self_check,checks=checks)
+            if self._health_blockers!=previous:
+                try:
+                    ident='energie_ai_sim_health_'+self.entry_id
+                    if self._health_blockers:
+                        persistent_notification.async_create(self.hass,'Produkční řízení je blokováno: '+ '; '.join(self._health_blockers)+'\\nOtevři Smart Energy AI → Diagnostika.',title='Smart Energy AI – Self-check',notification_id=ident)
+                    else:persistent_notification.async_dismiss(self.hass,ident)
+                except Exception:LOG.exception('Upozornění Self-check selhalo')
+            return self.audit.public()
+
+    async def health_loop(self):
+        while not self.closed:
+            await asyncio.sleep(SELF_CHECK_INTERVAL)
+            if self.closed:return
+            try:await self.full_check('periodic')
+            except asyncio.CancelledError:raise
+            except Exception as exc:
+                self._health_blockers=['Úplný Self-check selhal: '+str(exc)]
+                self.audit.self_check.update(status='ERROR',blockers=self.production_blockers())
+                LOG.exception('Periodický Self-check selhal')
+                await self.audit.record(self.hass,'self_check_error','ERROR',trigger='periodic',error=str(exc),traceback=traceback.format_exc())
 
     async def _async_update_data(self):
         start=time.monotonic()
@@ -238,6 +312,9 @@ class HealthView(HomeAssistantView):
         store=self.hass.data.get(DOMAIN,{})
         audit=store.get('audit');co=store.get('monitor')
         result=audit.public() if audit else {'version':VERSION,'stages':{},'checks':[]}
+        if co and hasattr(co,'production_blockers'):
+            result.setdefault('self_check',{})['blockers']=co.production_blockers()
+            if result['self_check']['blockers'] and co.health_checked_monotonic is not None:result['self_check']['status']='ERROR'
         result['setup_error']=store.get('setup_error')
         result['measurement_error']=getattr(co,'_update_error',None)
         result['config_missing']=[CONFIG_LABELS[k] for k in (getattr(co,'_missing_config',None) or [])]
@@ -278,6 +355,17 @@ class ControlView(HomeAssistantView):
                 except Exception as exc:
                     LOG.exception('Nouzový export selhal')
                     return web.json_response({'error':str(exc)},status=500)
+        if isinstance(body,dict) and body.get('command')=='self_check':
+            store=self.hass.data.get(DOMAIN,{})
+            audit=store.get('audit');co=store.get('monitor')
+            if audit is not None and (co is None or co.closed):
+                try:checks=await self.hass.async_add_executor_job(storage_checks,audit.folder)
+                except Exception as exc:checks=[dict(name='Úložiště',status='ERROR',detail=str(exc))]
+                checks.append(dict(name='Inicializace',status='ERROR',detail=store.get('setup_error') or 'Integrace není inicializována',blocking=True,action='Ověř HA log, konfiguraci a nouzový export.'))
+                audit.checks=checks
+                audit.self_check=dict(summarize_checks(checks),checked_at=time.time(),trigger='manual_partial',interval_s=SELF_CHECK_INTERVAL)
+                await audit.record(self.hass,'self_check_complete','ERROR',trigger='manual_partial',checks=checks)
+                return web.json_response(plain(audit.public()),headers={'Cache-Control':'no-store'})
         co=self.monitor(request)
         try:
             if not isinstance(body,dict):raise ValueError('Neplatný požadavek')
@@ -299,11 +387,7 @@ class ControlView(HomeAssistantView):
                 await co.audit.record(self.hass,'export_complete',path=Path(path).name)
                 return web.json_response({'path':path},headers={'Cache-Control':'no-store'})
             if cmd=='self_check':
-                checks=await self.hass.async_add_executor_job(storage_checks,co.audit.folder)
-                co.audit.checks=checks
-                await co.audit_checks(first=True)
-                await co.audit.record(self.hass,'manual_self_check_complete',checks=co.audit.checks)
-                result=co.audit.public()
+                result=await co.full_check('manual')
                 result['measurement_error']=co._update_error
                 result['config_missing']=[CONFIG_LABELS[k] for k in (co._missing_config or [])]
                 return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
@@ -442,6 +526,7 @@ async def async_setup_entry(hass,entry):
         if co.closed:return
         await audit.record(hass,'ha_started_refresh')
         await co.async_refresh()
+        await co.full_check('ha_started')
     # The initial refresh often runs before Deye, HDO and price sensors exist.
     # Do a second refresh after Home Assistant has completed startup.
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED,sources_started))
@@ -470,15 +555,19 @@ async def async_setup_entry(hass,entry):
     entry.async_on_unload(co.async_add_listener(lambda:None))
     entry.async_on_unload(entry.add_update_listener(reload_entry))
     try:
-        audit.checks=await hass.async_add_executor_job(storage_checks,journal.folder)
-        await audit.record(hass,'storage_checks',checks=audit.checks)
-        await co.audit_checks(first=True)
         # Reproduce real platform import ordering before declaring API ready.
         json.dumps(plain(co.live.public()),default=str,allow_nan=False)
         await audit.stage(hass,'Serializace API po načtení platforem','OK','Stav řadiče lze serializovat')
     except Exception:
         LOG.exception('Závěrečná kontrola inicializace selhala')
         await audit.stage(hass,'Závěrečná kontrola','ERROR',traceback.format_exc())
+    try:await co.full_check('startup')
+    except Exception as exc:
+        co._health_blockers=['Startovací Self-check selhal: '+str(exc)]
+        audit.self_check.update(status='ERROR',blockers=co.production_blockers())
+        await audit.record(hass,'self_check_error','ERROR',trigger='startup',error=str(exc),traceback=traceback.format_exc())
+    background=getattr(hass,'async_create_background_task',None)
+    co.health_task=background(co.health_loop(),'smart_energy_ai_self_check') if background else hass.async_create_task(co.health_loop())
     failed=any(x['status']=='ERROR' for x in audit.stages.values()) or any(x['status']=='ERROR' for x in audit.checks)
     await audit.record(hass,'startup_complete','WARNING' if failed else 'INFO',mode=co.live.data['mode'],elapsed_s=round(time.time()-audit.started,3),status='DEGRADED' if failed else 'INITIALIZED',recovery_pending=bool(co.live.data.get('snapshot')))
     return True
@@ -503,6 +592,10 @@ async def async_unload_entry(hass,entry):
         except asyncio.CancelledError:pass
     if ok:
         entry.runtime_data.closed=True
+        if entry.runtime_data.health_task:
+            entry.runtime_data.health_task.cancel()
+            try:await entry.runtime_data.health_task
+            except asyncio.CancelledError:pass
         try:frontend.async_remove_panel(hass,PANEL)
         except KeyError:pass
         hass.data[DOMAIN].pop('monitor',None)

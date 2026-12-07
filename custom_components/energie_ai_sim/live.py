@@ -229,6 +229,9 @@ class Live:
   try:await self.hass.async_add_executor_job(append)
   except OSError:logging.getLogger(__name__).exception('Live journal write failed')
  def raw(self):return self.co.collect(extra=True)
+ def health_errors(self):
+  check=getattr(self.co,'production_blockers',None)
+  return check() if callable(check) else []
  def settings(self):
   if self.data.get('settings'):return clean_settings(self.data['settings'])
   opts=self.co.journal.options
@@ -307,6 +310,8 @@ class Live:
    await asyncio.sleep(5)
  async def command(self,body):
   cmd=body.get('command')
+  if cmd in ('preview','arm') and self.health_errors():
+   raise ValueError('Self-check blokuje LIVE: '+'; '.join(self.health_errors()))
   if cmd in ('preview','arm') and getattr(self.co,'configuration_pending',False):
    raise ValueError('Konfigurace se mění; nejprve znovu načti integraci')
   if cmd in ('preview','arm') and getattr(self.co,'_missing_config',None) and (not self.native_profile() or self.mode_config()['enabled']['battery_ai']):
@@ -338,7 +343,7 @@ class Live:
     return {'id':digest([p,settings,cfg]),'created':t,'soc':b['soc'],'plan':p,'settings':settings,'mode_config':cfg,'native':standalone}
    result=await self.hass.async_add_executor_job(work)
    async with self.gate:
-    if self.closing or getattr(self.co,'configuration_pending',False) or generation!=self.generation or settings!=self.settings() or cfg!=self.mode_config() or self.data['mode']=='LIVE' or self.data.get('snapshot'):raise ValueError('Stav se změnil, přepočítejte znovu')
+    if self.closing or self.health_errors() or getattr(self.co,'configuration_pending',False) or generation!=self.generation or settings!=self.settings() or cfg!=self.mode_config() or self.data['mode']=='LIVE' or self.data.get('snapshot'):raise ValueError('Stav se změnil, přepočítejte znovu')
     self.preview=result;await self.event('preview',plan=result)
     return self.public()
   async with self.gate:
@@ -399,6 +404,7 @@ class Live:
      if key not in cfg[group]:raise ValueError('Neznámý parametr režimu')
      cfg=change_mode(cfg,group,key,body.get('value'))
     if in_live and cmd=='set_mode_enabled' and body.get('value') is True:
+     if self.health_errors():raise ValueError('Self-check blokuje aktivaci')
      if self.data.get('phase')=='restore' or self.pending:raise ValueError('Nejprve dokončete probíhající povel nebo obnovu')
      if body.get('key')=='battery_ai' and not valid_plan(self.data.get('plan',{}),time.time()):raise ValueError('Baterie AI vyžaduje platný schválený plán')
      errs=native.errors(self.raw(),time.time(),self.co.journal.options,cfg)
@@ -432,6 +438,7 @@ class Live:
     path=await self.hass.async_add_executor_job(maintenance,self.co.journal,cmd[6:])
     self.maintenance_result={'command':cmd,'path':str(path)};await self.event(cmd,path=str(Path(path).name))
    elif cmd=='arm':
+    if self.health_errors():raise ValueError('Self-check blokuje LIVE: '+'; '.join(self.health_errors()))
     if self.error or self.data.get('snapshot') or self.data['mode']=='LIVE':raise ValueError('Nejdříve bezpečný STOP bez obnovy')
     if not self.native_profile() and (not self.mode_config()['enabled']['battery_ai'] or any(v for k,v in self.mode_config()['enabled'].items() if k!='battery_ai')):raise ValueError('V párovém LIVE povol jen baterii AI')
     if body.get('confirm')!='OSTRY PROVOZ' or not self.preview or body.get('id')!=self.preview['id']:raise ValueError('Nutný schválený náhled a výslovné potvrzení')
@@ -456,7 +463,7 @@ class Live:
  async def send(self,raw,e,v,restoring=False,force=False):
   t=time.time()
   if not self.owns_device(raw):raise ValueError('Výhradní vlastnictví není potvrzeno; žádný zápis')
-  if not restoring and self.data['mode']!='LIVE':raise ValueError('Zápis zakázán mimo LIVE')
+  if not restoring and (self.data['mode']!='LIVE' or self.health_errors()):raise ValueError('Zápis zakázán mimo LIVE nebo při chybě Self-check')
   if not self.valid_control(raw,e,v,t):raise ValueError('Neplatná ovládací entita nebo hodnota '+e)
   if self.pending:
    p=self.pending
@@ -479,6 +486,7 @@ class Live:
   if not self.owns_device(check):raise ValueError('Vlastnictví se změnilo před zápisem')
   if not self.valid_control(check,e,v,now):raise ValueError('Registr se změnil před zápisem '+e)
   if not restoring:
+   if self.health_errors():raise ValueError('Self-check se změnil před zápisem')
    if self.data.get('native'):
     if e not in self.data.get('action',{}).get('values',{}) or not equal(self.data['action']['values'][e],v):raise ValueError('Povel není součástí schválené akce')
     cfg=self.mode_config()
@@ -592,6 +600,11 @@ class Live:
    return
   self.status='Obnova potvrzena';await self.event('restored')
  async def tick(self):
+  if self.data['mode']=='LIVE' and self.health_errors():
+   self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle'
+   self.status='STOP – Self-check: '+'; '.join(self.health_errors());self.preview=None;self.generation+=1
+   await self.persist();await self.event('self_check_stop',reason=self.status)
+   return  # restoration continues on the next tick, never blocked by Self-check
   if self.corrupt or (self.error and not self.data.get('snapshot')):return
   if self.data['mode']!='LIVE' and not self.data.get('snapshot'):return
   if self.data.get('native'):

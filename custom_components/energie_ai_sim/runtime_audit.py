@@ -4,7 +4,7 @@ from contextlib import closing
 from pathlib import Path
 import json, logging, os, shutil, sqlite3, sys, threading, time, uuid, zipfile, tempfile
 from datetime import datetime, timezone
-from .const import VERSION, CONTROL_MAX_AGE
+from .const import VERSION, CONTROL_MAX_AGE, DB_SCHEMA
 from .config_check import missing_settings, LABELS
 from .setup_sources import selectable
 
@@ -21,6 +21,7 @@ class RuntimeAudit:
         self.level = 'DEBUG'
         self.stages = {}
         self.checks = []
+        self.self_check = {'status':'ČEKÁ','checked_at':None,'trigger':'startup','blockers':['Čekám na úplný Self-check'],'counts':{}}
         self.last_error = ''
         self._file_failed = False
 
@@ -65,7 +66,7 @@ class RuntimeAudit:
 
     def public(self):
         return dict(version=VERSION, boot_id=self.boot_id, started=self.started,
-                    stages=self.stages.copy(), checks=list(self.checks), last_error=self.last_error,
+                    stages=self.stages.copy(), checks=list(self.checks), self_check=dict(self.self_check), last_error=self.last_error,
                     log_path=str(self.folder / FILES[0]), log_writable=not self._file_failed)
 
 
@@ -85,7 +86,11 @@ def storage_checks(folder):
                 tables={r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
                 required={'monitor','samples','changes','incidents','snapshots','forecasts','reference_soc'}
                 if required-tables:raise ValueError('Chybí tabulky: '+', '.join(sorted(required-tables)))
-                add('SQLite','OK',f'quick_check OK; user_version={c.execute("PRAGMA user_version").fetchone()[0]}')
+                schema=c.execute('PRAGMA user_version').fetchone()[0]
+                if schema!=DB_SCHEMA:raise ValueError(f'Nepodporované schéma SQLite {schema}; očekáváno {DB_SCHEMA}')
+                add('SQLite','OK',f'quick_check OK; user_version={schema}')
+        except sqlite3.OperationalError as exc:
+            add('SQLite','WARNING' if any(x in str(exc).lower() for x in ('locked','busy')) else 'ERROR',str(exc))
         except (OSError,ValueError,sqlite3.Error) as exc:add('SQLite','ERROR',str(exc))
     else:add('SQLite','ČEKÁ','Databáze vznikne při prvním měření')
     model=folder/'learned_model.json'
@@ -94,7 +99,97 @@ def storage_checks(folder):
             from .model_store import read_model
             read_model(model);add('AI model','OK',f'{model.stat().st_size} B, platný JSON objekt')
         except (OSError,ValueError,TypeError) as exc:add('AI model','ERROR',str(exc))
-    else:add('AI model','ČEKÁ','Dosud neuložený model; počáteční odhad nebo import')
+    else:add('AI model','ČEKÁ','Dosud neuložený model; počáteční odhad')
+    for row in result:
+        row['blocking']=row['name'] in ('Úložiště','SQLite') and row['status'] in ('ERROR','ČEKÁ')
+        row['action']={'Úložiště':'Ověř volné místo a oprávnění adresáře.','SQLite':'Ověř databázi, její schéma a bezpečnou zálohu; nemaž ji.','AI model':'Při chybě zkontroluj vlastní zálohu modelu; nový model může vzniknout až z platných měření.'}[row['name']]
+    return result
+
+
+def summarize_checks(checks):
+    counts={}
+    for row in checks:counts[row['status']]=counts.get(row['status'],0)+1
+    status=next((x for x in ('ERROR','WARNING','ČEKÁ','OK') if counts.get(x)),'ČEKÁ')
+    blockers=[r['name']+': '+r['detail'] for r in checks if r.get('blocking') and r['status'] in ('ERROR','ČEKÁ')]
+    return dict(status=status,counts=counts,blockers=list(dict.fromkeys(blockers)))
+
+
+def runtime_checks(co,now,plain):
+    """Read-only runtime inspection. Never call device services or repair files."""
+    from .live import clean_settings,NUM,CONTROLS,ZAPPI,valid_plan
+    from .mode_coordinator import MODES,LABELS,clean
+    from .device_profile import aliases
+    from . import native_runtime as native
+    from .automation_modes import car,house,sale,battery
+    from .setup_sources import duplicate_measurements
+    result=[]
+    def add(name,status,detail,action='',blocking=False):
+        result.append(dict(name=name,status=status,detail=detail,action=action,blocking=blocking))
+    def guarded(name,fn,blocking=False):
+        try:fn()
+        except Exception as exc:add(name,'ERROR',f'{type(exc).__name__}: {exc}','Zkontroluj konfiguraci a export diagnostiky.',blocking)
+    opts=co.journal.options
+    live=co.live
+    def settings():
+        stored=live.data.get('settings')
+        clean_settings(stored if stored is not None else {k:v for k,v in opts.items() if k in NUM})
+        clean(live.data.get('mode_config',live.mode_config()))
+        if duplicate_measurements(opts.get('entities',{})):raise ValueError('Duplicitní zdroje nezávislých měření')
+        aliases(opts)
+        add('Parametry a mapování','OK','Nastavení AI a automatizací prošla validací')
+    guarded('Parametry a mapování',settings,True)
+    def lifecycle():
+        active=live.task is not None and not live.task.done() and not live.closing
+        failed=live.corrupt or bool(live.error) or not active
+        add('Řadič a obnovovací žurnál','ERROR' if failed else 'OK',live.error or ('Úloha řadiče neběží' if not active else 'Úloha běží; režim '+str(live.data.get('mode'))),'Při chybě zkontroluj log a dokonči případnou bezpečnou obnovu.',True)
+        pending=bool(live.data.get('snapshot') or live.pending)
+        add('Nedokončená transakce','ČEKÁ' if pending and live.data.get('mode')!='LIVE' else 'OK','Obnova nebo potvrzení povelu čeká' if pending else 'Bez nedokončené transakce','Nevynucuj start před obnovou.')
+        for name in ('API a statické soubory','Frontend','Platformy entit'):
+            stage=co.audit.stages.get(name,{})
+            status=stage.get('status','ČEKÁ')
+            add('Registrace: '+name,status,stage.get('detail') or 'Registrace není potvrzena','Zkontroluj HA a restart/reload integrace.',True)
+        json.dumps(plain(live.public()),default=str,allow_nan=False)
+        add('API serializace','OK','Stav řadiče lze serializovat; bez síťového testu')
+    guarded('Lifecycle a API',lifecycle,True)
+    def modules():
+        handlers={'auto_nt':car.evaluate,'auto_fve':car.evaluate,'auto_grid':car.evaluate,'house_nt':house.evaluate,'manual_sale':sale.evaluate,'manual_charge':battery.evaluate,'battery_ai':battery.evaluate}
+        cfg=live.mode_config()
+        for key in MODES:
+            ok=callable(handlers.get(key))
+            add('Modul: '+LABELS[key],'ERROR' if not ok else 'OK' if cfg['enabled'][key] else 'NEPOUŽITO','Implementace dostupná; '+('povoleno' if cfg['enabled'][key] else 'vypnuto') if ok else 'Chybí obsluha modulu','Ověř konfiguraci modulu.',not ok)
+        if not callable(getattr(co.journal.mode_coordinator,'evaluate',None)):raise ValueError('Chybí společný koordinátor')
+        add('Koordinátor automatizací','OK','Společný vyhodnocovací modul dostupný')
+    guarded('Moduly automatizací',modules,True)
+    def planner():
+        cfg=live.mode_config()
+        plan=live.data.get('plan') if live.data.get('mode')=='LIVE' else co.journal.plan
+        if not cfg['enabled']['battery_ai']:
+            add('Plánovač AI','NEPOUŽITO','Baterie AI vypnuta');return
+        ready=bool(plan and valid_plan(plan,now))
+        add('Plánovač AI','OK' if ready else 'ČEKÁ','Platný plán' if ready else 'Čeká na platné časové okno a vstupy','Ověř SOC, ceny a HDO; podle potřeby přepočítej SIM.')
+    guarded('Plánovač AI',planner)
+    def production():
+        raw=live.raw()
+        owned=native.ownership(raw,opts)
+        add('Výhradní řízení','OK' if owned else 'WARNING','Známý původní řadič nezjištěn; nejde o důkaz výhradního vlastnictví' if owned else 'Zjištěn starý profil nebo známé konfliktní entity','Před LIVE ověř, že Deye a Zappi neřídí jiná automatizace.')
+        cfg=live.mode_config()
+        if live.native_profile() and any(cfg['enabled'].values()):
+            errors=native.errors(raw,now,opts,cfg,False)
+            add('Podmínky produkce','ČEKÁ' if errors else 'OK','; '.join(errors) if errors else 'Kontroly čtení prošly; schválení LIVE stále povinné','Doplň zdroje a ověř fyzické registry; nikdy automaticky nespouštěj LIVE.')
+        else:add('Podmínky produkce','NEPOUŽITO','Žádný aktivní samostatný režim')
+        services=getattr(co.hass.services,'has_service',None)
+        domains={key.split('.')[0] for key in CONTROLS}
+        if opts.get('wallbox') or any(cfg['enabled'].get(k) for k in ('auto_nt','auto_fve','auto_grid')):domains.add(ZAPPI.split('.')[0])
+        service_names={'number':('set_value',),'select':('select_option',),'switch':('turn_on','turn_off'),'time':('set_value',)}
+        pairs=[(d,x) for d in sorted(domains) for x in service_names.get(d,())]
+        absent=[d+'.'+x for d,x in pairs if not callable(services) or not services(d,x)]
+        add('Ovládací služby HA','ERROR' if absent else 'OK',', '.join(absent) if absent else 'Služby registrovány; žádný testovací zápis','Ověř integrace fyzických zařízení.',True)
+        phone=opts.get('notify_service','')
+        if not phone:add('Telefonní notifikace','NEPOUŽITO','Telefon není vybrán')
+        else:
+            ok=isinstance(phone,str) and phone.startswith('notify.mobile_app_') and callable(services) and services('notify',phone.split('.',1)[1])
+            add('Telefonní notifikace','OK' if ok else 'WARNING','Služba dostupná' if ok else 'Vybraná služba není dostupná','Oprav výběr mobilní notifikační služby.')
+    guarded('Připravenost produkce',production,True)
     return result
 
 
@@ -139,6 +234,9 @@ def source_checks(opts, get_state, now):
             add('Zappi – režim','OK' if ok else 'ČEKÁ',f'{regs[ZAPPI]}: '+str(raw.get(ZAPPI,{}).get('state','nedostupné')))
         else:add('Zappi – režim','NEPOUŽITO','Wallbox není nastaven')
     except (ValueError,TypeError,KeyError) as exc:add('Ovládací mapování','ERROR',str(exc))
+    for row in result:
+        if row['status'] not in ('OK','NEPOUŽITO'):
+            row['action']='Doplň mapování v konfiguraci nebo ověř dostupnost, typ, jednotku a stáří zdroje.'
     return result
 
 

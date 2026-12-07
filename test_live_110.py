@@ -142,3 +142,21 @@ class Controller(unittest.IsolatedAsyncioTestCase):
   self.l.folder.mkdir(parents=True,exist_ok=True);self.l.path.write_text('{');self.l=Live(self.co,self.l.folder);self.assertTrue(self.l.corrupt);await self.tick(2);self.assertFalse(self.co.hass.services.calls);self.assertEqual(self.l.path.read_text(),'{')
 
 if __name__=='__main__':unittest.main()
+
+
+class SelfCheckGate(unittest.IsolatedAsyncioTestCase):
+ async def test_blocks_activation_and_stops_without_new_device_commands(self):
+  with tempfile.TemporaryDirectory() as d:
+   co=FakeCo(d,epoch(2));l=Live(co,co.journal.folder)
+   co.production_blockers=lambda:['SQLite: test fault']
+   with self.assertRaisesRegex(ValueError,'Self-check'):
+    await l.command({'command':'preview'})
+   l.data.update(mode='LIVE',phase='run',snapshot={LOW:'25'})
+   await l.tick()
+   self.assertEqual(l.data['mode'],'STOP');self.assertEqual(l.data['phase'],'restore')
+   self.assertEqual(l.data['snapshot'],{LOW:'25'});self.assertFalse(co.hass.services.calls)
+   called=[]
+   async def restore(raw):called.append(True)
+   l.restore=restore
+   await l.tick()
+   self.assertEqual(called,[True]) # recovery remains available while health is blocked
