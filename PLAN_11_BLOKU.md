@@ -1,6 +1,6 @@
 # Smart Energy AI — závazný plán 11 bloků a předání vývoje
 
-Aktualizace: 2026-12-07. Stav: blok 01 dokončen; blok 02 rozpracován ve větvi block-02-1.2.1, čeká kontrolu CI a akceptaci. Bez zásahu do funkčního kódu a bez změny verze.
+Aktualizace: 2026-12-07. Blok 01 dokončen; blok 02 prošel offline CI, skutečný HA čeká; blok 03 implementován ve větvi block-03-1.2.2, čeká CI a skutečnou akceptaci.
 Repozitář: ales-keil/smart-energy-ai, větev main. Výchozí manifest ověřen: 1.2.0-rc.2, doména energie_ai_sim.
 Tento dokument má přednost před staršími plány vývoje tam, kde se požadavky změnily. Historické dokumenty zůstávají zachovány.
 
@@ -22,8 +22,8 @@ Tento dokument má přednost před staršími plány vývoje tam, kde se požada
 | ID | Stav | Oblast | Akceptační kritérium |
 |---|---|---|---|
 | 01 | Dokončeno – dokumentace | Dokumentace a evidence | Jediný aktuální rozcestník, stav všech bloků, rozhodnutí, historie změn, související soubory, testy a další krok. |
-| 02 | Implementace ve větvi, čeká ověření | Čistá instalace a odstranění legacy importu | Instalace na čistý HA bez 2.x; vlastní senzory, binary senzory, přepínače, čísla, volby, tlačítka, časové parametry, panely a storage vzniknou bez ručního YAML. Odstranění importu 2.x včetně UI/služeb/testů; vlastní data a upgrade integrace zachovány. |
-| 03 | Čeká | Konfigurace a mapování | Průvodce se ptá na chybějící povinné hodnoty, rozlišuje volitelné moduly, validuje doménu/jednotky/rozsah/dostupnost, zachová všechna ostatní nastavení při změně jednoho parametru a po reloadu/restartu. |
+| 02 | CI úspěšné; skutečný HA čeká | Čistá instalace a odstranění legacy importu | Instalace na čistý HA bez 2.x; vlastní senzory, binary senzory, přepínače, čísla, volby, tlačítka, časové parametry, panely a storage vzniknou bez ručního YAML. Odstranění importu 2.x včetně UI/služeb/testů; vlastní data a upgrade integrace zachovány. |
+| 03 | Implementace ve větvi, čeká CI | Konfigurace a mapování | Průvodce se ptá na chybějící povinné hodnoty, rozlišuje volitelné moduly, validuje doménu/jednotky/rozsah/dostupnost, zachová všechna ostatní nastavení při změně jednoho parametru a po reloadu/restartu. |
 | 04 | Čeká | Self-check a lifecycle | Kontrola při instalaci, startu, změně konfigurace, pravidelně a na vyžádání: entity, služby, registry, čerstvost, jednotky, storage, DB, model, plánovač, API a konflikty řízení. Výsledek OK/WARN/ERROR, příčina a postup nápravy. Při chybě bezpečný režim, audit i při částečném startu. |
 | 05 | Čeká | Diagnostika a export | Podrobné strukturované logy s časem, režimem, korelací rozhodnutí, vstupy, stavem a důvody; žádné automatické mazání; export kompletního ZIP a ruční Smazat diagnostická data. Ochrana aktivního recovery žurnálu, redakce tajných údajů, signalizace místa na disku. Stávající cesta se nemění. |
 | 06 | Čeká | Nastavení automatizací a UI | Samostatné přehledné skupiny pro Auto NT/FVE/Grid, domácnost NT, ruční prodej/nabíjení a AI; editace všech vlastních parametrů, validace, persistentní hodnoty, read-only informační položky, shoda backendu a panelu, srozumitelná chyba u nedostupného zdroje. Desktopové panely a použitelnost na mobilu. |
@@ -116,3 +116,11 @@ Stav zjištěný z manifestu, stromu repozitáře a dostupné dokumentace RC.2 n
 - Zadavatel požaduje číselné verze bez RC; další verze 1.2.1. Číselné označení neznamená produkční akceptaci.
 - Ve větvi block-02-1.2.1 odstraněn import parametrů, modelu a historie 2.x, nastavena výchozí samostatná konfigurace, povoleno založení integrace při nedostupných zdrojích, zachovány vlastní upgrady a obnovovací ochrana. Starý aktivní párový žurnál je výjimka pouze kvůli bezpečné obnově, nikoli novému párovému řízení.
 - Commity d3f9e3848f985dc3ae4c767d7e5da7dd3589d036 a 389b5033ddb9a0cde15b6dfafd56929a15c955ba. Upraven manifest, const, frontend, konfigurace, runtime, testy a návody. Čeká skutečný výsledek CI a test čistého HA; blok není označen jako dokončený. Žádné mazání provozních dat a žádný produkční release.
+
+
+### 2026-12-07 — bloky 02 a 03 / 1.2.2
+- Blok 02: CI 47920948802 neprošlo kvůli zastaralému importu odstraněného history_import v test_dev4.py (ostatní 119 úspěšných, 36 přeskočených). Opraven test bez odstranění ostatních scénářů, commit e74906c8d2a9abc99bd11e56a369382abb6c6970; [opakované CI](https://github.com/ales-keil/smart-energy-ai/actions/runs/47922566949) úspěšné. Reálný čistý HA a Marketplace stále neověřeny.
+- Blok 03: větev block-03-1.2.2 vychází z opraveného bloku 02. Úpravy config_flow.py, setup_sources.py, runtime_audit.py, live.py, __init__.py, překladů a testů. Volitelné mapování se odstraňuje výslovně, vynechané vazby zůstávají, chybějící zdroje lze doplňovat postupně; ruční výběr obecně pojmenovaných měření, kontrola duplicit, vyloučení vlastních entit z výběru. Částečné API změny zachovají ostatní parametry; ověření znovunačtení. Provozní parametry po instalaci jen v panelu, konfigurace zdrojů v HA. Žádné oslabení podmínek LIVE.
+- Commity 0e4e020b1671f48eef936c0ad48b34bc32154302 a 07443d32fe67bea7e3d318d288908aa8502da858, navazující verze 1.2.2. Čeká výsledek CI, reálné config/options flow HA, čistá Marketplace instalace a fyzický test. Bez nového release; blok 04 nezačínat bez dalšího pokynu.
+
+- Blok 02 sloučen do main: PR #3, commit 23aef87d92ae6fcc418b64754e491bde93160032. Blok 03: [PR #4](https://github.com/ales-keil/smart-energy-ai/pull/4), head 6daab0084ffe5335e84073ab3777eb082e31bdd7. CI in_progress / bez výsledku — https://github.com/ales-keil/smart-energy-ai/actions/runs/47923922439. Před dalším blokem vyřešit případné chyby a ověřit CI.
