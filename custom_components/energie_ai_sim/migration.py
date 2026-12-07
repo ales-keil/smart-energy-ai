@@ -6,7 +6,7 @@ from pathlib import Path
 import hashlib, json, os, sqlite3, tempfile, zipfile
 from .const import CONFIG_SCHEMA_VERSION, DB_SCHEMA, VERSION
 
-DEFAULT_OPTIONS = dict(alerts=True, paired=True, read_model=True, paused=False,
+DEFAULT_OPTIONS = dict(alerts=True, paired=False, read_model=False, paused=False,
                        wallbox=False, vehicle=False, modules=False, summer=False,
                        minutes=5, hdo_source='entity', invert_grid=False,
                        invert_battery=False, device_registers={}, notify_service='')
@@ -27,6 +27,16 @@ def migrate_options(data, options):
     if not isinstance(result['device_registers'],dict):raise ValueError('Neplatná mapa registrů')
     if result['hdo_source'] not in ('entity','manual'):raise ValueError('Neznámý zdroj HDO')
     # No automatic substitution of missing entities. Configuration repair asks the user.
+    return result
+
+
+def standalone_options(data, options):
+    """Normalize our own config entry; never load another controller's files."""
+    result=migrate_options(data, options)
+    result['paired']=False
+    result['read_model']=False
+    for key in ('stop','ref','owner','controller','auto','home','cartarget'):
+        result['entities'].pop(key,None)
     return result
 
 

@@ -36,13 +36,24 @@ def plain(v):
 
 def make_journal(base,opts):
     from .journal import Journal
-    return Journal(base,opts)
+    from .migration import standalone_options
+    journal=Journal(base,opts)
+    # Preserve the physical recovery path until its recorded transaction is resolved.
+    state_path=journal.folder/'live_state.json'
+    recovery=False
+    if opts.get('paired',False) and state_path.exists():
+        try:
+            saved=json.loads(state_path.read_text(encoding='utf-8'))
+            recovery=not isinstance(saved,dict) or (not saved.get('native') and bool(saved.get('snapshot') or saved.get('pending') or saved.get('mode')=='LIVE'))
+        except (OSError,ValueError,TypeError):recovery=True
+    if not recovery:journal.options=standalone_options({},opts)
+    return journal
 
 class Monitor(DataUpdateCoordinator):
     def __init__(self,hass,entry,journal):
         super().__init__(hass,LOG,name=DOMAIN,config_entry=entry,update_interval=timedelta(seconds=30))
         self.journal=journal
-        self.mapping=mapping(entry.options)
+        self.mapping=mapping(journal.options)
         self.gate=asyncio.Lock()
         self.events=[]
         self.closed=False
@@ -311,6 +322,8 @@ class ControlView(HomeAssistantView):
                 if not co.last_update_success or not co.data:raise ValueError('Přepočet simulace selhal; viz diagnostika')
                 await co.audit.record(self.hass,'simulation_recalculate_complete',plan_id=co.data['row'].get('plan_id'),status=co.data['row'].get('status'))
                 return web.json_response(plain(dict(co.data,live=co.live.public())),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
+            if cmd in ('preview','arm') and not co.live.native_profile():
+                raise ValueError('Párový režim je ukončen. Dokonči případnou obnovu a znovu načti integraci.')
             result=await co.live.command(body)
             co.journal.runtime_mode=result['mode']
             co.journal.local_settings=co.live.data.get('settings')
@@ -387,6 +400,11 @@ async def async_setup_entry(hass,entry):
         await audit.stage(hass,'Moduly automatizací','OK',', '.join(MODES)+'; import a vytvoření koordinátoru dokončeny')
         co=Monitor(hass,entry,journal)
         co.live=await hass.async_add_executor_job(Live,co,journal.folder)
+        if journal.options!=dict(entry.options) and not co.live.corrupt:
+            from .migration import config_backup
+            await hass.async_add_executor_job(config_backup,journal.folder,dict(entry.data),dict(entry.options),entry.version,getattr(entry,'minor_version',1))
+            hass.config_entries.async_update_entry(entry,options=journal.options)
+            await audit.record(hass,'standalone_config_normalized',paired=False)
         await audit.stage(hass,'Řadič','ERROR' if co.live.error else 'OK',co.live.error or co.live.data['mode'])
     except Exception as exc:
         hass.data[DOMAIN]['setup_error']=f'{type(exc).__name__}: {exc}'
