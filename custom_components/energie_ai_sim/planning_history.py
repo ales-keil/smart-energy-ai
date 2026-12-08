@@ -43,7 +43,8 @@ def own_timeline(cfg,hdo,plan,t,active=None):
     if enabled['manual_charge']:
         add('manual_charge','nabíjení',p['charge_from'],p['charge_to'],'povolené okno',p['charge_kw'])
     if enabled['manual_sale']:
-        add('manual_sale','prodej',p['sale_from'] if p['sale_window'] else t,p['sale_to'] if p['sale_window'] else None,'podmíněný požadavek',p['sale_power']/1000)
+        from .export_guard import cap_w
+        add('manual_sale','prodej',p['sale_from'] if p['sale_window'] else t,p['sale_to'] if p['sale_window'] else None,'podmíněný požadavek (limit ČEZ 4,6 kW)',cap_w(p['sale_power'])/1000)
     for w in plan.get('windows',[]):
         if w['mode'] in ('charge','sell'):
             add('battery_ai','nabíjení' if w['mode']=='charge' else 'prodej',w['start'],w['end'],'podmíněný plán' if w.get('conditional') else 'návrh' if not enabled['battery_ai'] or not active.get('approved') else 'schválený plán',w.get('power'))

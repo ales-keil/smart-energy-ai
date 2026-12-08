@@ -34,6 +34,7 @@ class Journal:
         self.live_context={}
         self.simulation_context={}
         self.live_plan=None
+        self.export_alert_state=None
         self.model_path=self.folder/'learned_model.json'
         self.mode_config=copy.deepcopy(MODE_DEFAULT)
         self.mode_coordinator=Coordinator()
@@ -183,6 +184,16 @@ class Journal:
                 self.record_calculation(dict(record,variants=trace,error=str(exc),accepted=False));raise
             self.record_calculation(dict(record,result=result,variants=trace,status='candidate',accepted=True))
             return result
+
+    def observe_export_limit(self,raw,t):
+        from .export_guard import observe
+        with self.lock,closing(self.connect()) as c,c:
+            prior=get(c,'contract_export_limit',self.export_alert_state)
+            result=observe(raw,t,self.options,prior)
+            saved=dict(result,transition=None)
+            if saved!=prior:put(c,'contract_export_limit',saved)
+        self.export_alert_state=saved
+        return result
 
     def tick(self,s,t,events=(),physical=None):
         with self.lock,closing(self.connect()) as c,c:

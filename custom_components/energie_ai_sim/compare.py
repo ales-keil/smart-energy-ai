@@ -53,6 +53,9 @@ def inputs(s,t):
     return b,h,prices,spot,errors
 def calculate(s,t,model,h,prices,trace=None):
     data=dict(s,__diagnostic__=True,__trace__=trace if trace is not None else [],__compute_deadline__=time.monotonic()+35)
+    from .export_guard import cap_kw
+    key='input_number.nt_baterie_prodej_kw'
+    if key in data:data[key]=dict(data[key],state=str(cap_kw(state(data,key))))
     data['binary_sensor.energie_auto_rezerva']={'state':'on' if car.planning_priority({},s,t) else 'off'}
     result=policy.commercial_plan(data,h,prices,copy.deepcopy(model),t)
     # Detailed solver evidence is returned through trace, not embedded in

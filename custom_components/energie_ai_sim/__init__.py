@@ -75,6 +75,8 @@ class Monitor(DataUpdateCoordinator):
         self._disk_status=None
         self._runtime_checks=[]
         self._source_checks=[]
+        self._export_signature=None
+        self._export_storage_error=None
 
     @callback
     def check_configuration(self):
@@ -279,6 +281,38 @@ class Monitor(DataUpdateCoordinator):
             mode=self.live.data['mode'],phase=self.live.data['phase'],sim=r.get('sim'),reason=r.get('reason'),notes=r.get('notes'),plan_id=r.get('plan_id'),live_plan_id=r.get('live_plan_id'),missing=result.get('missing'),automation_sim=r.get('automation_sim'))
         return result
 
+    async def publish_export_limit(self,states,t):
+        from .export_guard import observe,configuration
+        try:
+            row=await self.hass.async_add_executor_job(self.journal.observe_export_limit,states,t)
+            self._export_storage_error=None
+        except Exception as exc:
+            # Monitoring remains available even when history/storage is broken.
+            row=observe(states,t,self.journal.options,self.journal.export_alert_state)
+            self.journal.export_alert_state=dict(row,transition=None)
+            if self._export_storage_error!=str(exc):LOG.exception('Exportní upozornění: nelze uložit stav do SQLite')
+            self._export_storage_error=str(exc)
+        cfg=configuration(self.live.settings(),self.live.mode_config())
+        status=dict(configuration=cfg,measurement=row)
+        try:
+            ident='energie_ai_export_limit_'+self.entry_id
+            if row['active'] is True:
+                value=row['measured_w'] if row['quality']=='fresh' else row['last_export_w']
+                detail=(f'Naměřený export {value:.0f} W překročil smluvní limit ČEZ 4600 W.' if value is not None else 'Poslední měření překročilo limit ČEZ 4600 W.')
+                if row['quality']!='fresh':detail+=' Aktuální měření není platné; návrat pod limit nepotvrzen.'
+                persistent_notification.async_create(self.hass,detail+' Upozornění trvá do potvrzeného návratu. Zahrnuje FVE i baterii.',title='Smart Energy AI – překročení limitu ČEZ',notification_id=ident)
+            elif row['quality']=='fresh':persistent_notification.async_dismiss(self.hass,ident)
+            config_id='energie_ai_export_configuration_'+self.entry_id
+            if cfg['above_auto'] or cfg['above_manual']:
+                persistent_notification.async_create(self.hass,f"Uložené požadavky: AI {cfg['requested_auto_kw']} kW, ruční {cfg['requested_manual_w']} W. Smluvní limit ČEZ je 4,6 kW; nový požadavek bude omezen. Uložené hodnoty nebyly přepsány.",title='Smart Energy AI – nadlimitní nastavení exportu',notification_id=config_id)
+            else:persistent_notification.async_dismiss(self.hass,config_id)
+            signature=(row['active'],row['quality'],cfg['requested_auto_kw'],cfg['requested_manual_w'])
+            if signature!=self._export_signature or row.get('transition'):
+                await self.audit.record(self.hass,'contract_export_limit','WARNING' if row['active'] or cfg['above_auto'] or cfg['above_manual'] else 'INFO',**status)
+                self._export_signature=signature
+        except Exception:LOG.exception('Publikace upozornění na limit ČEZ selhala')
+        return status
+
     async def _update_measurements(self):
         async with self.gate:
             try:self.check_configuration()
@@ -288,9 +322,11 @@ class Monitor(DataUpdateCoordinator):
             # Read physical registers for reference SIM; mapped measurements keep priority.
             physical={k:v for k,v in self.collect(extra=True).items() if k not in states and k not in MAPPED.values()}
             t=time.time()
+            export_limit=await self.publish_export_limit(states,t)
             batch=list(self.events)
             await self.audit.record(self.hass,'measurement_inputs','DEBUG',mode=self.live.data['mode'],states=states,physical=physical,changes=batch)
             result=await self.hass.async_add_executor_job(self.journal.tick,states,t,batch,physical)
+            result['export_limit']=export_limit
             del self.events[:len(batch)]
             pending=result.pop('pending',[])
             if pending and not self.closed:

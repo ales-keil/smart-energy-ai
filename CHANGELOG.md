@@ -1,6 +1,7 @@
 # Historie verzí – Smart Energy AI
 
 ## Rozpracováno — 1.4 (vývojová větev, nevydáno)
+- N14-05: strop nových exportních povelů 4600 W a trvalé upozornění na skutečné překročení, konfigurace zachována. CI čeká.
 - N14-04 korekce: automatické učení tolerance, ruční fallback v pokročilém, audit dopadu a upozornění na nevyřešenou potřebu přepočtu. CI čeká.
 - N14-02: aditivní prezentační metadata pro rozdělení všech 66 parametrů; zachovány původní klíče, validace a revize. CI success (s katalogovou výhradou).
 - N14-03: skupiny základní/pokročilé/AI, významové posuvníky původních voleb a společný OFF/HH:MM. CI success (s katalogovou výhradou).

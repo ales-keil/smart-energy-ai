@@ -13,6 +13,7 @@ from .engine import energy_charge as charge, energy_plan_policy as policy, ai_en
 from .profile import KEYS
 from . import native_runtime as native
 from .settings_presentation import presentation_schema
+from .export_guard import LIMIT_W, cap_kw, number as export_number, configuration as export_configuration
 from .engine.adaptive_policy import PROFILES, NEW_DEFAULTS
 from .mode_coordinator import DEFAULT as MODE_DEFAULT, clean as clean_modes, change as change_mode, NUM as MODE_NUM, BOOL as MODE_BOOL, LABELS as MODE_LABELS, NAMES as MODE_NAMES
 
@@ -58,6 +59,7 @@ def own_states(raw,t,opts,settings):
  for k in list(s):
   if k.startswith(('input_number.nt_baterie_','input_select.nt_baterie_','input_boolean.nt_baterie_','input_datetime.nt_baterie_','input_boolean.fve_prodej_','input_text.fve_prodej_','input_text.auto_rizeni_','input_text.nt_baterie_','input_boolean.auto_','input_boolean.nabijeni_auta_','input_boolean.domacnost_')):s.pop(k)
  for k,v in settings.items():
+  if k=='prodej_kw':v=cap_kw(v)
   if k=='cena_vt':s['input_number.energie_bilance_cena_vt']={'state':str(v),'reported':t};continue
   if k=='auto_doplnit_minuta':s[policy.EXTEND_TIME]={'state':f'{int(v)//60:02}:{int(v)%60:02}:00','reported':t};continue
   d='input_number' if k in NUM else 'input_select' if k in SELECT else 'input_boolean';s[d+'.nt_baterie_'+k]={'state':('on' if v else 'off') if k in BOOL else str(v),'reported':t,'attributes':{}}
@@ -189,7 +191,7 @@ def action_for(plan,s,raw,t,settings):
  load=measured(s,POWER['house'],t)
  if load is None:return None,'Chybí měření spotřeby domu pro prodej'
  floor=max(n.number(plan.get('sale_floor'),100),ai_engine.sale_floor(s),n.number(state(raw,LOW),100))
- kw=min(settings['prodej_kw'],n.number(w.get('power'),0),max(0,min(amps,maxa)*volts/1000-max(0,load/1000)))
+ kw=min(cap_kw(settings['prodej_kw']),n.number(w.get('power'),0),max(0,min(amps,maxa)*volts/1000-max(0,load/1000)))
  step=max(1,n.number(raw[EXPORT]['attributes'].get('step'),1));watts=math.floor(kw*1000/step)*step
  if b['soc']<=floor+1 or watts<100 or w['end']-t<90:return None,'Prodej: nedostatek energie nebo času'
  return dict(mode=mode,end=w['end'],key=f'{w["start"]}:{w["end"]}',values={LOW:math.ceil(floor),EXPORT:watts},target=floor,kw=watts/1000),'Prodej'
@@ -291,7 +293,7 @@ class Live:
  def deviation_status(self):
   from .engine.energy_adaptive import deviation_view
   return deviation_view(self.data.get('adaptive_runtime',{}),time.time()) if self.data['mode']=='LIVE' else {}
- def public(self):return dict(deviation=self.deviation_status(),layout=copy.deepcopy((getattr(self.co.journal,'config_cache',None) or {}).get('layout',{})),layout_revision=getattr(self.co.journal,'config_revision',None),simulation=copy.deepcopy(getattr(self.co.journal,'simulation_context',{})) if self.data['mode']=='SIM' else {},backup_busy=self.backup_busy,replan_pending=self.data['mode']=='LIVE' and self.data.get('adaptive_runtime',{}).get('manual_request') is not None,replan_result=self.data.get('adaptive_runtime',{}).get('manual_result'),car_flow_confirmed=bool(self.data.get('car_flow_confirmed')),configuration_pending=getattr(self.co,'configuration_pending',False),corrupt=self.corrupt,command_pending=bool(self.pending),adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.data['mode'],phase=self.data['phase'],status=self.status,error=self.error,settings=self.settings(),preview=self.preview,plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot')),legacy_locked=interlock(self.raw()),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL,'presentation':presentation_schema()})
+ def public(self):return dict(export_limit=dict(configuration=export_configuration(self.settings(),self.mode_config()),measurement=copy.deepcopy(getattr(self.co.journal,'export_alert_state',None))),deviation=self.deviation_status(),layout=copy.deepcopy((getattr(self.co.journal,'config_cache',None) or {}).get('layout',{})),layout_revision=getattr(self.co.journal,'config_revision',None),simulation=copy.deepcopy(getattr(self.co.journal,'simulation_context',{})) if self.data['mode']=='SIM' else {},backup_busy=self.backup_busy,replan_pending=self.data['mode']=='LIVE' and self.data.get('adaptive_runtime',{}).get('manual_request') is not None,replan_result=self.data.get('adaptive_runtime',{}).get('manual_result'),car_flow_confirmed=bool(self.data.get('car_flow_confirmed')),configuration_pending=getattr(self.co,'configuration_pending',False),corrupt=self.corrupt,command_pending=bool(self.pending),adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.data['mode'],phase=self.data['phase'],status=self.status,error=self.error,settings=self.settings(),preview=self.preview,plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot')),legacy_locked=interlock(self.raw()),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL,'presentation':presentation_schema()})
  async def start(self):
   if not self.error:
    try:await self.persist()
@@ -550,6 +552,7 @@ class Live:
    return self.public()
  async def send(self,raw,e,v,restoring=False,force=False):
   t=time.time()
+  if e==EXPORT and not restoring and (export_number(v) is None or not 0<=export_number(v)<=LIMIT_W):raise ValueError('Smluvní limit ČEZ 4600 W – nový exportní povel odmítnut')
   if not self.owns_device(raw):raise ValueError('Výhradní vlastnictví není potvrzeno; žádný zápis')
   if not restoring and (self.data['mode']!='LIVE' or self.health_errors()):raise ValueError('Zápis zakázán mimo LIVE nebo při chybě Self-check')
   if not self.valid_control(raw,e,v,t):raise ValueError('Neplatná ovládací entita nebo hodnota '+e)
