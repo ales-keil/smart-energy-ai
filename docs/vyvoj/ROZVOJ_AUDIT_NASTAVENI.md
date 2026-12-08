@@ -128,3 +128,6 @@ Prioritně prověřit a zlepšit využití nejvýnosnějších prodejních inter
 
 
 - Další rozvoj: [Simulace plánování a výběr variant pro učení AI](ROZVOJ_SIMULACE_VARIANT.md), dostupná přímo v plánovači; nezatěžovat základní nastavení dalšími technickými ovladači.
+
+
+- Upřesnění vlastníka: simulaci variant otevírat existujícím ručním „Přepočítat plán“, zadat počet, generovat, vybrat a uložit konkrétní plán. Žádné samostatné tlačítko simulace; automatické přepočty zachovat. Viz ROZVOJ_SIMULACE_VARIANT.md.

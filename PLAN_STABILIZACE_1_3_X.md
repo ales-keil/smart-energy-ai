@@ -310,3 +310,6 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 
 
 - 2026-12-08 — vlastník žádá simulaci plánování v samostatném okně se stávajícími grafy, nastavitelný počet různých variant a výběr jako podklad učení AI. ROZVOJ_SIMULACE_VARIANT.md: opětovné využití stávajícího plánovače/preview/plan_runs/plan_variants/calendar_days, návrh 2–10 variant (5), stejný snapshot a porovnání, explicitně oddělit prohlížení/uložení preference/použití plánu, učení preferencí oddělené od fyzických měření, zachovat ochrany a aktivní plán. SIMVAR-01–04. Navazuje na odložené preference, ruční editace grafu zatím mimo nové zadání. Pouze dokumentace.
+
+
+- 2026-12-08 — vlastník upřesnil SIMVAR: přímo stávající ruční Přepočítat plán otevře dialog, zadat počet plánů, vygenerovat, vybrat jeden a uložit jej. Žádné samostatné tlačítko simulace. Společný dialog SIM/LIVE, pouze náhled a automatické přepočty zachovat. Uložit přesně vybraný kandidát, žádná tichá náhrada; ochrany, aktualita a audit. Návrh 1–10 (5) včetně jednoduchého jednoho plánu, volitelné učení při uložení. Aktualizováno ROZVOJ_SIMULACE_VARIANT.md a související plán. Pouze dokumentace.
