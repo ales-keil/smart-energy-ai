@@ -66,7 +66,7 @@ class SimPanel extends HTMLElement{
  livePage(){const l=this.live;if(!l){this.q('#body').innerHTML=this.mappingBlock()+block('Měření zatím nejsou dostupná','<p>Řadič není dostupný.</p>');this.applyLayout();return}
  const busy=l.mode==='LIVE'||l.recovery_pending||!!l.error||l.configuration_pending||l.corrupt||l.command_pending, disabled=busy?' disabled':'';
  let html=this.configBlock()+this.mappingBlock()+block('Nastavení automatizací','<p>Každý režim má vlastní kartu a ukládání. Informační hodnoty jsou pouze ke čtení. Parametry lze měnit i bez měření; při LIVE nejdřív bezpečně zastav řízení.</p>');if(l.mode_config)html+=this.modeSettings(disabled);
- const names={ai_autonomy:'Samostatnost AI',odchylka_auto:'AI řízená tolerance SOC',kapacita:'Kapacita baterie (kWh)',nabijeni_kw:'Max. nabíjení (kW)',prodej_kw:'Max. prodej (kW)',min_soc:'Min. SOC (%)',nakup_cena:'Cena NT (Kč/kWh)',ucinnost_cyklu:'Účinnost cyklu (%)',min_cena:'Min. cena prodeje (Kč/kWh)',spotreba_kw:'Odhad spotřeby (kW)',dum_rezerva_soc:'Rezerva domu (p. b.)',hystereze_prodeje:'Hystereze prodeje (%)',pred_koncem_nt:'Ukončit před NT (min)',nocni_cil_soc:'Noční cíl (%)',nocni_rezerva_min:'Noční rezerva (min)',min_vysledek_kc:'Min. výsledek (Kč)',ucinnost:'Účinnost směru (%)',prepocet_interval:'Interval přepočtu (min)',odchylka_soc:'Tolerance odchylky SOC (p. b.)',auto_doplnit_minuta:'Čas doplnění plánu',odchylka_rezim:'Reakce na odchylku SOC',prepocet_behem:'Přepočet během nabíjení',prepocet_po:'Přepočet po nabíjení',prepocet_vstupy:'Přepočet po změně cen, SOC, HDO a spotřeby',auto_doplnit:'Doplňovat plán na další den',notify_plan:'Telefon – změna plánu',notify_odchylka:'Telefon – odchylka SOC',notify_navrat:'Telefon – návrat k plánu',notify_sale_end:'Telefon – ukončení ručního prodeje',cena_vt:'Cena VT (Kč/kWh)',ekonomika:'Ekonomický režim',vykon_rezim:'Odhad výkonu',strategie_nabijeni:'Strategie nabíjení',strategie_prodeje:'Strategie prodeje',rezerva_rezim:'Rezerva',spotreba_rezim:'Předpověď spotřeby',rezerva_dum:'Rezerva pro dům',bms_plan:'BMS odhad',nt_do99:'Dobíjení v NT',nocni_dve_faze:'Dvoufázové nabíjení',tyden95:'Týdenní 95 %',test_nabijeni:'Pasivní měření nabíjení'};
+ const names={ai_autonomy:'Samostatnost AI',odchylka_auto:'AI řízená tolerance SOC',kapacita:'Kapacita baterie (kWh)',nabijeni_kw:'Max. nabíjení (kW)',prodej_kw:'Max. prodej (kW)',min_soc:'Min. SOC (%)',nakup_cena:'Cena NT (Kč/kWh)',ucinnost_cyklu:'Účinnost cyklu (%)',min_cena:'Min. cena prodeje (Kč/kWh)',spotreba_kw:'Odhad spotřeby (kW)',dum_rezerva_soc:'Rezerva domu (p. b.)',hystereze_prodeje:'Hystereze prodeje (%)',pred_koncem_nt:'Ukončit před NT (min)',nocni_cil_soc:'Noční cíl (%)',nocni_rezerva_min:'Noční rezerva (min)',min_vysledek_kc:'Min. výsledek (Kč)',ucinnost:'Účinnost směru (%)',prepocet_interval:'Interval přepočtu (min)',odchylka_soc:'Citlivost na odchylku baterie',auto_doplnit_minuta:'Čas doplnění plánu',odchylka_rezim:'Reakce na odchylku SOC',prepocet_behem:'Přepočet během nabíjení',prepocet_po:'Přepočet po nabíjení',prepocet_vstupy:'Přepočet po změně cen, SOC, HDO a spotřeby',auto_doplnit:'Doplňovat plán na další den',notify_plan:'Telefon – změna plánu',notify_odchylka:'Telefon – odchylka SOC',notify_navrat:'Telefon – návrat k plánu',notify_sale_end:'Telefon – ukončení ručního prodeje',cena_vt:'Cena VT (Kč/kWh)',ekonomika:'Ekonomický režim',vykon_rezim:'Odhad výkonu',strategie_nabijeni:'Strategie nabíjení',strategie_prodeje:'Strategie prodeje',rezerva_rezim:'Rezerva',spotreba_rezim:'Předpověď spotřeby',rezerva_dum:'Rezerva pro dům',bms_plan:'BMS odhad',nt_do99:'Dobíjení v NT',nocni_dve_faze:'Dvoufázové nabíjení',tyden95:'Týdenní 95 %',test_nabijeni:'Pasivní měření nabíjení'};
  const values={...l.settings,...this.edit}, schema=l.settings_schema;
  const formKeys=[...Object.keys(schema.number),...Object.keys(schema.select),...Object.keys(schema.boolean)].filter(k=>!['logovani','export_obdobi'].includes(k));
  const meta=schema.presentation?.groups||{},assigned=new Set(),sections=[['basic','Základní nastavení','Cíle, ceny, uživatelské limity, čas doplnění a telefonní upozornění.'],['advanced','Pokročilé nastavení','Původní ekonomické politiky a přesné technické parametry. Každá volba zachovává původní význam.'],['ai','AI – odhady a ruční hodnoty','Nastavené politiky a ruční hodnoty pro odhady a adaptivní přepočty. Naučené hodnoty jsou oddělené; změna zde sama nepovoluje nové fyzické povely.']];
@@ -77,6 +77,7 @@ class SimPanel extends HTMLElement{
  const field=k=>{
   if(combined&&k==='auto_doplnit')return this.dailyExtensionField(values,disabled);
   if(combined&&k==='auto_doplnit_minuta')return '';
+  if(k==='odchylka_soc'&&Object.hasOwn(schema.number,k))return this.toleranceField(schema.number[k],values[k],disabled);
   if(Object.hasOwn(schema.number,k))return this.numericField('data-k',k,names[k]||k,schema.number[k],values[k],disabled);
   if(Object.hasOwn(schema.select,k))return this.choiceField('data-k',k,names[k]||k,schema.select[k],values[k],disabled);
   return '<label><input style="width:auto" data-k="'+esc(k)+'" type="checkbox"'+(values[k]?' checked':'')+disabled+'> '+esc(names[k]||k)+this.fieldHelp(k)+'</label>';
@@ -95,6 +96,7 @@ class SimPanel extends HTMLElement{
    if(e.hasAttribute('data-extension-slider')||e.hasAttribute('data-extension-clock')){
     for(const input of this.syncDailyExtension(e))remember(input);update();return;
    }
+   if(e.hasAttribute('data-tolerance-preset')||e.getAttribute(attr)==='odchylka_soc'){const input=this.syncTolerance(e);if(input)remember(input);update();return;}
    if(e.dataset.choice){const input=this.syncChoice(e);if(!input)return;remember(input);update();return;}
    if(e.dataset.slider){const input=fields.find(x=>key(x)===e.dataset.slider);if(!input)return;input.value=e.value;e=input;}
    if(!e.hasAttribute(attr))return;
@@ -188,6 +190,35 @@ class SimPanel extends HTMLElement{
  diagnosticActions(){return '<div class="mode-actions"><button id="generate"'+(this.exporting||this.clearing?' disabled':'')+'>'+(this.exporting?'Generuji…':'Vygenerovat diagnostická data / ZIP')+'</button><button id="clear-diagnostics"'+(this.exporting||this.clearing?' disabled':'')+'>Smazat diagnostická data</button></div><p role="status">'+esc(this.exportMessage||'')+'</p><p>Každý ZIP má vlastní název v <code>/config/energie_ai_sim_data/</code>. Logy se automaticky nemažou. Export obsahuje soukromé provozní údaje.</p>'}
  bindDiagnosticActions(){this.bindRevisions();const generate=this.q('#generate'),clear=this.q('#clear-diagnostics');if(generate)generate.onclick=()=>this.exportDiagnostics();if(clear)clear.onclick=()=>this.clearDiagnostics();for(const el of this.q('#body').querySelectorAll('[data-log-filter]'))el.oninput=()=>{(this.logFilter??={period:'24 hodin',level:'',stream:'',query:''})[el.dataset.logFilter]=el.value};const days=this.q('#storage-days');if(days)days.onchange=()=>{this.storageDays=+days.value;this.draw()};const search=this.q('#log-search'),zip=this.q('#log-zip');if(search)search.onclick=()=>this.logAction('logs_search');if(zip)zip.onclick=()=>this.logAction('logs_export')}
  async exportDiagnostics(){if(this.exporting||this.clearing)return;this.exporting=true;this.draw();try{const result=await this.h.callApi('POST','energie_ai_sim/control',{command:'diagnostics_export'});this.exportMessage=(result.partial?'Nouzový export logů vytvořen: ':'Diagnostika vytvořena: ')+result.path;}catch(e){this.exportMessage='Export selhal: '+(e?.body?.error||e?.message||'neznámá chyba');}finally{this.exporting=false;if(this.page===2)this.draw();}}
+ toleranceValues(){return [null,15,10,5,2]}
+ toleranceNames(){return ['Vlastní','LOW','MED','HIGH','EXTRA HIGH']}
+ tolerancePosition(value){return Math.max(0,this.toleranceValues().indexOf(Number(value)))}
+ toleranceExample(value){
+  if(value==null||!Number.isFinite(Number(value))||Number(value)<1||Number(value)>50)return 'Zadej platnou hodnotu 1–50 p. b.';
+  const v=Number(value),plan=v<=20?80:50;
+  return 'Příklad: plán '+fmt(plan,'%')+', odchylka při '+fmt(plan-v,'%')+' nebo '+fmt(plan+v,'%')+' a dál. Vyhodnocení v kontrolních bodech.';
+ }
+ toleranceField(schema,value,disabled){
+  const pos=this.tolerancePosition(value),name=this.toleranceNames()[pos],label=name+' · '+fmt(value,'p. b.');
+  return '<div class="number-field" data-tolerance-field data-custom="'+esc(value??schema[0])+'"><div>Citlivost na odchylku baterie</div><span class="setting-value" data-tolerance-value>'+esc(label)+'</span><input type="range" min="0" max="4" step="1" value="'+pos+'" data-tolerance-preset aria-label="Citlivost na odchylku – předvolba" aria-valuetext="'+esc(label)+'"'+disabled+'><small class="setting-positions">Vlastní · LOW 15 · MED 10 · HIGH 5 · EXTRA HIGH 2</small><label>Přesný ruční práh (p. b.)<input type="number" step="any" min="'+schema[1]+'" max="'+schema[2]+'" required data-k="odchylka_soc" value="'+esc(value??'')+'"'+disabled+'></label><small data-tolerance-example>'+esc(this.toleranceExample(value))+'</small>'+this.fieldHelp('odchylka_soc')+'</div>';
+ }
+ syncTolerance(eventInput){
+  const wrap=eventInput.closest('[data-tolerance-field]');if(!wrap||eventInput.disabled)return null;
+  const slider=wrap.querySelector('[data-tolerance-preset]'),input=wrap.querySelector('[data-k=odchylka_soc]');
+  if(eventInput===slider){
+   const value=this.toleranceValues()[Number(slider.value)];
+   input.value=String(value??wrap.dataset.custom);
+  }else{
+   const valid=input.value!==''&&input.validity.valid;
+   slider.value=String(valid?this.tolerancePosition(input.value):0);
+   if(valid)wrap.dataset.custom=input.value;
+  }
+  const name=this.toleranceNames()[Number(slider.value)],valid=input.value!==''&&input.validity.valid;
+  const label=valid?name+' · '+fmt(input.value,'p. b.'):'Neplatná hodnota';
+  slider.setAttribute('aria-valuetext',label);wrap.querySelector('[data-tolerance-value]').textContent=label;
+  wrap.querySelector('[data-tolerance-example]').textContent=this.toleranceExample(valid?Number(input.value):null);
+  return input;
+ }
  autonomyInfo(l){
   const s=l.settings||{};if(!Object.hasOwn(s,'ai_autonomy'))return '';
   const evidence=this.d?.presentation?.learning?.soc_tolerance||{};

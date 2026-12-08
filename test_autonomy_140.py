@@ -43,6 +43,12 @@ class Autonomy140(unittest.TestCase):
         off=dict(settings,ai_autonomy='EXTRA HIGH',prepocet_behem=False,prepocet_vstupy=False,prepocet_po=False,odchylka_rezim=pref.NOTIFY)
         self.assertEqual(resolve(off,{},self.t,self.key)[0],off)
 
+    def test_evidence_context_missing_config(self):
+        self.assertIsNone(evidence_context(self.opts,None))
+        self.assertIsNone(evidence_context({},self.settings))
+        self.assertIsNone(evidence_context({'entities':[]},self.settings))
+        self.assertIsNone(evidence_context(self.opts,dict(self.settings,kapacita=float('nan'))))
+
     def test_evidence_and_fallback(self):
         cfg=dict(self.settings,ai_autonomy='EXTRA HIGH',odchylka_auto=True)
         self.assertEqual(resolve(cfg,{'soc_error':{'n':1000,'mae':.1}},self.t,self.key)[1]['used_threshold'],5)

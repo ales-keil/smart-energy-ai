@@ -268,3 +268,30 @@ class SettingsGroups140(unittest.TestCase):
    page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v1310');el.live.mode='LIVE';el.livePage()}""")
    self.assertTrue(daily.is_disabled());self.assertTrue(clock.is_disabled())
    self.assertFalse(errors,errors);browser.close()
+
+
+ def test_autonomy_and_tolerance_presets_keep_custom_exact_value(self):
+  from energie_ai_sim.live import NUM, SELECT, BOOL, DEFAULT
+  from energie_ai_sim.settings_presentation import presentation_schema
+  payload={'settings':dict(DEFAULT,odchylka_soc=7.25),'schema':{'number':NUM,'select':SELECT,'boolean':BOOL,'presentation':presentation_schema()}}
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+   page=browser.new_page(viewport={'width':390,'height':844});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.set_content('<energie-ai-sim-panel-v1310></energie-ai-sim-panel-v1310>')
+   page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+   page.evaluate("""p=>{const el=document.querySelector('energie-ai-sim-panel-v1310');el.page=3;el.live={mode:'STOP',settings:p.settings,settings_schema:p.schema,layout_revision:1};el.control=(command,args)=>{window.saved={command,args}};el.livePage()}""",payload)
+   preset=page.locator('[data-tolerance-preset]');exact=page.locator('[data-k=odchylka_soc]')
+   self.assertEqual(preset.input_value(),'0');self.assertEqual(exact.input_value(),'7.25')
+   for position,value in ((1,'15'),(2,'10'),(3,'5'),(4,'2')):
+    preset.fill(str(position));self.assertEqual(exact.input_value(),value)
+   preset.fill('0');self.assertEqual(exact.input_value(),'7.25')
+   exact.fill('6.75');self.assertEqual(preset.input_value(),'0')
+   exact.fill('7.25')
+   self.assertEqual(page.evaluate("document.querySelector('energie-ai-sim-panel-v1310').edit"),{})
+   page.locator('[data-settings-group=basic] [data-choice=ai_autonomy]').fill('4')
+   self.assertEqual(page.locator('[data-k=ai_autonomy]').input_value(),'EXTRA HIGH')
+   page.locator('[data-k=odchylka_auto]').check()
+   self.assertFalse(page.evaluate("Boolean(window.saved)"))
+   page.locator('#ai-settings button[type=submit]').click()
+   self.assertEqual(page.evaluate('window.saved.args.settings'),{'ai_autonomy':'EXTRA HIGH','odchylka_auto':True})
+   self.assertFalse(errors,errors);browser.close()

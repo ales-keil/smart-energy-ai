@@ -18,7 +18,12 @@ def finite(value):
 
 
 def evidence_context(options, settings):
-    entity = (options.get('entities') or {}).get('soc')
+    if not isinstance(options, dict) or not isinstance(settings, dict):
+        return None
+    entities = options.get('entities')
+    if not isinstance(entities, dict):
+        return None
+    entity = entities.get('soc')
     capacity = settings.get('kapacita', 50)
     if not isinstance(entity, str) or not entity or not finite(capacity):
         return None
