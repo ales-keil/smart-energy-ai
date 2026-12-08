@@ -96,6 +96,8 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 ## Další rozvoj po 1.3.10 — požadavky vlastníka
 - [ ] [TUV: dva bojlery, vytěžování FVE a cirkulace](docs/vyvoj/ROZVOJ_TUV.md) — návrh TUV-01 až TUV-04, prioritní letní ohřev alespoň jednoho bojleru na 55 °C k večeru, minimum B1 43 °C, B2 nahřívaný cirkulačním přenosem z B1, výhradně FVE s kritickým NT B1 pouze po upozornění a schválení, čeká na upřesnění a samostatný pokyn k implementaci. Nejde o rozšíření již dokončeného plánu 00–30.
 
+- [ ] [Maximální prodej: upozornění a potvrzení nad 4,6 kW](docs/vyvoj/ROZVOJ_MAX_PRODEJ.md) — samostatný požadavek vlastníka, čeká na implementaci.
+
 ## Deník
 - 2026-12-08 — 00: ověřen release v1.3.0 (draft=false, prerelease=false), commit tagu ba81d2fe3e5c54a2506aab90b275247cc54b7a68, výchozí main 7d183054ec165b6f10cb0c713c8969dc6b47a747. Prohlédnuty zdroje storage, migration, log, recovery, backup a startup. Dokumentační změna, žádný nový runtime test. Podrobnosti docs/STABILIZACE_00_INVENTURA.md. Další 01.
 
@@ -262,3 +264,6 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 
 
 - 2026-12-08 — vlastník požaduje zachovat kompletní nastavitelné parametry TUV a přidat samostatné adaptivní AI řízení, které se učí a samo optimalizuje ohřev B1 a přenos do B2. Návrh v ROZVOJ_TUV.md §3e: ruční parametry vs. AI, oddělení uživatelských limitů od naučených odhadů, učení z reálného provozu, automatické přepočty, konzervativní fallback, audit/model v existujícím úložišti, karta učení. Zachovat minimum B1, večerní cíl, ochrany, FVE-only a individuální schválení kritického NT; AI nesmí sama změnit konfiguraci ani schválit NT. Pouze dokumentace, bez implementace a vydání.
+
+
+- 2026-12-08 — nový požadavek vlastníka: Maximální prodej (manual_sale), při požadovaném exportu nad 4,6 kW/4600 W upozornit a vyžádat potvrzení před překročením. Bez souhlasu nepovolit vyšší výkon; návrh individuálního časově omezeného schválení, backendová kontrola, audit a zachování všech stávajících ochran. Výklad celkového exportu, rozsah platnosti souhlasu a omezení vs. neprovedení prodeje při odmítnutí k potvrzení před implementací. Viz ROZVOJ_MAX_PRODEJ.md. Pouze dokumentace, bez implementace a vydání.

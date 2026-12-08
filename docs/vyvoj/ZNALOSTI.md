@@ -150,3 +150,6 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 
 
 - 2026-12-08 — vlastník požaduje zachovat kompletní nastavitelné parametry TUV a přidat samostatné adaptivní AI řízení, které se učí a samo optimalizuje ohřev B1 a přenos do B2. Návrh v ROZVOJ_TUV.md §3e: ruční parametry vs. AI, oddělení uživatelských limitů od naučených odhadů, učení z reálného provozu, automatické přepočty, konzervativní fallback, audit/model v existujícím úložišti, karta učení. Zachovat minimum B1, večerní cíl, ochrany, FVE-only a individuální schválení kritického NT; AI nesmí sama změnit konfiguraci ani schválit NT. Pouze dokumentace, bez implementace a vydání.
+
+
+- 2026-12-08 — nový požadavek vlastníka: Maximální prodej (manual_sale), při požadovaném exportu nad 4,6 kW/4600 W upozornit a vyžádat potvrzení před překročením. Bez souhlasu nepovolit vyšší výkon; návrh individuálního časově omezeného schválení, backendová kontrola, audit a zachování všech stávajících ochran. Výklad celkového exportu, rozsah platnosti souhlasu a omezení vs. neprovedení prodeje při odmítnutí k potvrzení před implementací. Viz ROZVOJ_MAX_PRODEJ.md. Pouze dokumentace, bez implementace a vydání.
