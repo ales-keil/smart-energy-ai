@@ -43,3 +43,22 @@ def own_timeline(cfg,hdo,plan,t,active=None):
     for key,label in (('auto_fve','Auto FVE'),('auto_grid','Auto Grid')):
         if enabled[key]:add(label,'nabíjení',t,None,'podmíněný požadavek')
     return sorted(rows,key=lambda x:(x['start'],x['owner']))
+
+def replay(record):
+    """Pure offline replay from stored inputs. Never touches HA or controller."""
+    import copy
+    from .compare import calculate,inputs
+    from .live import trusted_prices
+    from .planning_runtime import initial_plan,candidate
+    from .adaptive_runtime import propose
+    r=copy.deepcopy(record)
+    if r.get('trigger')=='candidate_tick':
+        s=r['states'];t=r['now'];h=inputs(s,t)[1]
+        return calculate(s,t,r['model'],h,trusted_prices(s,t))
+    if r.get('trigger')=='activation_preview':
+        return initial_plan(r['inputs'],r['now'],r['options'],r['mode_config'],r['settings'],r['model'])
+    if r.get('trigger')=='ui_preview':
+        return candidate(r['inputs'],r['now'],r['options'],r['mode_config'],r['settings'],r['model'])[0]
+    if r.get('event')=='plan_calculation':
+        return propose(r['inputs'],r['at'],r['options'],r['mode_config'],r['settings'],r['previous_plan'],r['replay_context'],r['model'],r['active_action'],r['controller_phase'])[0]
+    raise ValueError('Nepodporovaný typ výpočtu')

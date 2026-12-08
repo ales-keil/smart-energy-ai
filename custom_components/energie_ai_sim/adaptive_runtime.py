@@ -134,7 +134,7 @@ async def request_manual(live,t):
     from .planning_history import new_id
     ctx=live.data.setdefault('adaptive_runtime',{});previous=copy.deepcopy(ctx)
     if ctx.get('manual_request') is None:
-        ctx['manual_request']=t;ctx['manual_result']='Požadavek přijat';ctx['manual_request_id']=new_id()
+        ctx['manual_request']=t;ctx['manual_result']='Požadavek přijat';ctx['manual_request_id']=digest([live.data.get('plan_id'),t,'manual',ctx.get('manual_request_id')])
         ctx.pop('last_manual_attempt',None);ctx.pop('last_check',None)
         try:await live.persist()
         except Exception:
@@ -159,6 +159,9 @@ async def update(live,raw,t):
         ctx.pop('manual_request',None);ctx['manual_result']='Požadavek vypršel'
     from .planning_history import new_id
     calculation_id=new_id();model=None
+    replay_context=copy.deepcopy(ctx)
+    active=copy.deepcopy(d.get('action') if d.get('snapshot') else None)
+    phase=d['phase']
     try:
         model=await live.hass.async_add_executor_job(live.co.journal.model)
         q,why=await live.hass.async_add_executor_job(propose,raw,t,live.co.journal.options,cfg,settings,old,ctx,model[0],d.get('action') if d.get('snapshot') else None,d['phase'])
@@ -189,7 +192,7 @@ async def update(live,raw,t):
             if 'last_success' in prior:a['last_success']=prior['last_success']
             else:a.pop('last_success',None)
     if q or prior_context.get('manual_request') is not None or any(ctx.get(k)!=prior_context.get(k) for k in ('last_inputs_attempt','last_extend_attempt','last_conditional_attempt','last_manual_attempt','adaptive')):
-        audited=await live.event('plan_calculation',calculation_id=calculation_id,request_id=prior_context.get('manual_request_id'),config_revision=getattr(live.co.journal,'config_revision',None),settings=settings,mode_config=cfg,inputs=raw,model=model[0] if model else None,previous_plan=old,result=q,reason=d['adaptive_status'],accepted=bool(q))
+        audited=await live.event('plan_calculation',calculation_id=calculation_id,request_id=prior_context.get('manual_request_id'),config_revision=getattr(live.co.journal,'config_revision',None),settings=settings,mode_config=cfg,inputs=raw,options=live.co.journal.options,at=t,model=model[0] if model else None,previous_plan=old,replay_context=replay_context,active_action=active,controller_phase=phase,result=q,reason=d['adaptive_status'],accepted=bool(q))
         if q and not audited:
             q=None;d['adaptive_status']='Přepočet odmítnut: audit nedostupný';d['adaptive_runtime']=prior_context
     if q:

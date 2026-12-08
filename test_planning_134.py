@@ -18,3 +18,14 @@ class Calendar(unittest.TestCase):
  def test_own_modes_without_legacy(self):
   cfg=copy.deepcopy(DEFAULT);cfg['enabled']['auto_grid']=True
   self.assertIn('Auto Grid',[r['owner'] for r in own_timeline(cfg,{}, {},epoch(2))])
+
+class Replay(unittest.TestCase):
+ def test_candidate_replay(self):
+  from test_shared_controller_132 import setup_frame
+  from energie_ai_sim.planning_runtime import candidate
+  from energie_ai_sim.planning_history import replay
+  from energie_ai_sim.live import DEFAULT
+  raw,t,opts,cfg=setup_frame('battery_ai')
+  record=dict(trigger='ui_preview',inputs=raw,now=t,options=opts,mode_config=cfg,settings=DEFAULT,model={})
+  expected=candidate(raw,t,opts,cfg,DEFAULT,{})[0]
+  self.assertEqual(expected,replay(record))

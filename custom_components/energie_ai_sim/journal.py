@@ -84,13 +84,25 @@ class Journal:
                 return m,'Vlastní naučený model 1.1'
             except (OSError,ValueError):return {},'Vlastní model nedostupný – bez přepsání'
         return {},'Vlastní model – výchozí'
+    def record_calculation(self,record):
+        """Called under journal.lock; durable evidence even for rejected previews."""
+        from .planning_history import new_id
+        record=redact(dict(record,calculation_id=new_id(),config_revision=self.config_revision,version=VERSION))
+        with closing(self.connect()) as c,c:
+            c.execute('INSERT INTO snapshots VALUES(?,?,?)',(record['calculation_id'],record['now'],pack(record)))
+
     def preview_plan(self, raw, t, settings, mode_config):
         """Independent read-only snapshot for UI. Never an activation preview."""
         with self.lock:
             if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
             from .planning_runtime import candidate
             model,source=self.model()
-            plan,_=candidate(raw,t,self.options,mode_config,settings,model)
+            record=dict(trigger='ui_preview',now=t,inputs=raw,options=self.options,settings=settings,mode_config=mode_config,model=model)
+            try:
+                plan,_=candidate(raw,t,self.options,mode_config,settings,model)
+            except Exception as exc:
+                self.record_calculation(dict(record,error=str(exc),accepted=False));raise
+            self.record_calculation(dict(record,plan=plan,accepted=True))
             return {'created':t,'source':source,'plan':plan}
 
     def activation_preview(self,raw,t,opts,settings,mode_config):
@@ -98,7 +110,13 @@ class Journal:
         with self.lock:
             if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
             from .planning_runtime import initial_plan
-            return initial_plan(raw,t,opts,mode_config,settings,self.model()[0])
+            model=self.model()[0]
+            record=dict(trigger='activation_preview',now=t,inputs=raw,options=opts,settings=settings,mode_config=mode_config,model=model)
+            try:result=initial_plan(raw,t,opts,mode_config,settings,model)
+            except Exception as exc:
+                self.record_calculation(dict(record,error=str(exc),accepted=False));raise
+            self.record_calculation(dict(record,result=result,accepted=True))
+            return result
 
     def tick(self,s,t,events=(),physical=None):
         with self.lock,closing(self.connect()) as c,c:
@@ -185,6 +203,9 @@ class Journal:
             approved=self.live_plan
             if approved and approved['id']==live.get('plan_id'):
                 c.execute('INSERT OR IGNORE INTO snapshots VALUES(?,?,?)',(approved['id'],t,pack(dict(approved_live=approved))))
+                for w in approved.get('plan',{}).get('windows',[]):
+                    if n.number(w.get('end_soc')) is not None and w['end']>t:
+                        c.execute('INSERT OR IGNORE INTO forecasts VALUES(?,?,?,?,NULL,NULL)',(approved['id']+':'+str(w['end']),t,w['end'],w['end_soc']))
             r.update(live_plan_id=live.get('plan_id'),live_run_id=live.get('run_id'),
                      live_phase=live.get('phase'),live_status=live.get('status'),
                      live_error=live.get('error'),live_target=live.get('target'),
@@ -275,7 +296,11 @@ class Journal:
                 LOG.exception('Doplňující údaje přehledu nedostupné')
             from .planning_history import calendar_days,own_timeline
             calendar=calendar_days(t,prices)
-            if p:self.last_candidate=copy.deepcopy(p)
+            if p:
+                self.last_candidate=copy.deepcopy(p)
+                put(c,'last_candidate_plan',self.last_candidate)
+            elif not hasattr(self,'last_candidate'):
+                self.last_candidate=get(c,'last_candidate_plan',{})
             return dict(calendar_days=calendar,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
                         timeline=own_timeline(self.mode_config,h,p,t) if not self.options.get('paired',True) else timeline.build(s,h,p,t) if p else [],prices=prices,nt=h.get('windows',[]),
                         recent=[{k:x.get(k) for k in ('ts','soc','battery','grid','sim','legacy','match','status','execution','phase')} for x in recent[:60]],
