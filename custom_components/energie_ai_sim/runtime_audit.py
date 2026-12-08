@@ -116,7 +116,7 @@ def export_path(folder,kind='export'):
 
 
 def is_diagnostic_export(name):
-    return bool(re.fullmatch(r'energie_ai_sim_(?:startup_)?export(?:_\d{8}T\d{12}Z_[0-9a-f]{8})?\.zip',name))
+    return bool(re.fullmatch(r'energie_ai_sim_(?:(?:startup_)?export|logs_export)(?:_\d{8}T\d{12}Z_[0-9a-f]{8})?\.zip',name))
 
 
 def clear_diagnostics(folder):

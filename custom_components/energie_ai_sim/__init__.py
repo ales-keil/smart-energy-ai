@@ -364,6 +364,21 @@ class ControlView(HomeAssistantView):
         if not request['hass_user'].is_admin:raise web.HTTPForbidden()
         try:body=await request.json()
         except (ValueError,TypeError):return web.json_response({'error':'Neplatný JSON'},status=400)
+        if isinstance(body,dict) and body.get('command') in ('logs_search','logs_export'):
+            audit=self.hass.data.get(DOMAIN,{}).get('audit')
+            if audit is None:return web.json_response({'error':'Diagnostika není inicializována'},status=503)
+            from .diagnostic_logs import search,export_logs
+            try:
+                if body['command']=='logs_search':
+                    result=await self.hass.async_add_executor_job(search,audit.folder,body.get('period','24 hodin'),body.get('level',''),body.get('stream',''),body.get('query',''))
+                else:
+                    result=await self.hass.async_add_executor_job(export_logs,audit.folder,body.get('period','24 hodin'))
+                    await audit.record(self.hass,'logs_export_complete',period=result['period'],partial=result['partial'],records=result['records'])
+                return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
+            except ValueError as exc:return web.json_response({'error':str(exc)},status=400)
+            except Exception as exc:
+                LOG.exception('Čtení/export logů selhal')
+                return web.json_response({'error':str(exc)},status=500)
         if isinstance(body,dict) and body.get('command')=='diagnostics_clear':
             if body.get('confirm')!='diagnostics_clear':return web.json_response({'error':'Vyžadováno výslovné potvrzení mazání diagnostiky'},status=400)
             audit=self.hass.data.get(DOMAIN,{}).get('audit')
