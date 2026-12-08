@@ -240,6 +240,35 @@ def deviation(db,s,p,result,now,blocked=''):
 
 
 def commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
+ """Always return the safe 30-minute executable plan. Short alternatives are
+ evidence only, never the active plan, until device qualification exists."""
+ import time, copy
+ from .sale_duration import alternative, comparison_row
+ requested=pref.state(s,pref.SALE_DURATION,'30 min')
+ if requested not in pref.SALE_DURATIONS:requested='30 min'
+ base=dict(s);base.pop('__sale_length_experiment__',None)
+ plan=_commercial_plan(base,hdo,prices,model,now,allow_sale=allow_sale)
+ if requested=='30 min' or not allow_sale or not plan.get('windows'):return plan
+ info=dict(requested=requested,effective='30 min',scope_start=now,scope_end=plan.get('horizon_end'),
+           reason='15 min pouze hypotetická analýza; fyzická způsobilost Deye není ověřena',
+           baseline=comparison_row(plan),alternatives=[],complete=False)
+ deadline=min(s.get('__compute_deadline__',float('inf')),time.monotonic()+8)
+ trial=dict(base,__sale_length_experiment__=True,__compute_deadline__=deadline)
+ try:
+  if time.monotonic()>=deadline:raise TimeoutError('Časový rozpočet vyčerpán')
+  q=_commercial_plan(trial,hdo,prices,copy.deepcopy(model),now,allow_sale=allow_sale)
+  row=alternative(q,plan)
+  info['alternatives'].append(row)
+  info['complete']=row['complete']
+  info['model_preference']='15 min' if row['complete'] and (requested=='15 min' or (row.get('objective_delta') or 0)>1e-8) else '30 min'
+ except (TimeoutError,ValueError) as exc:
+  info['reason']+='; porovnání nedokončeno: '+str(exc)
+ if s.get('__trace__') is not None:s['__trace__'].append(dict(kind='sale_duration_comparison',variant='30 / 15 min',status='comparison' if info['complete'] else 'incomplete',reason=info['reason'],comparison=copy.deepcopy(info)))
+ plan['sale_duration_comparison']=info
+ return plan
+
+
+def _commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
  # Compare alternate sale preferences only when explicitly selected; identical
  # financial metric, bounded number of attempts, strict constraints retained.
  if pref.state(s,pref.SALE)==pref.AI:
@@ -248,7 +277,7 @@ def commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
   deadline=min(s.get('__compute_deadline__',float('inf')),time.monotonic()+12)
   for mode in (pref.LEGACY,pref.CONT,pref.PEAK,pref.MIX):
    q=dict(s,**{pref.SALE:{'state':mode},'__compute_deadline__':deadline})
-   try:r=commercial_plan(q,hdo,prices,model,now,allow_sale=allow_sale)
+   try:r=_commercial_plan(q,hdo,prices,model,now,allow_sale=allow_sale)
    except TimeoutError:
     if s.get('__trace__') is not None:s['__trace__'].append(dict(variant='strategie prodeje '+mode,status='incomplete',reason='Časový limit výpočtu'))
     if not candidates:raise
@@ -397,6 +426,9 @@ def extend_plan(old,s,hdo,prices,model,now):
  previous=[w for w in result.get('windows',[]) if w['end']>cutoff]
  appended=[dict(w,conditional=True,appended=True) if start>now else dict(w,appended=True) for w in q['windows']]
  result['windows']=previous+appended;result['horizon_end']=q['horizon_end'];result['extended_at']=now
+ # Analysis is scoped to the newly computed segment, not the combined historical plan.
+ result.pop('sale_duration_comparison',None)
+ if q.get('sale_duration_comparison'):result['sale_duration_comparison']=copy.deepcopy(q['sale_duration_comparison'])
  result['reason']=old.get('reason','')+'; doplněn další den' if not old.get('extended_at') else old.get('reason','')
  result['nt_notes']=[w for w in old.get('nt_notes',[]) if w['end']>cutoff and w['start']<end]+[w for w in q.get('nt_notes',[]) if w['end']>start]
  result['approved_prices']={**q.get('approved_prices',{}),**{k:v for k,v in old.get('approved_prices',{}).items() if cutoff-900<=int(k)<end}}

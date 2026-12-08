@@ -36,7 +36,7 @@ ALARMS=sorted(k for k in KEYS if k.startswith('binary_sensor.') and 'battery' in
 EXTRA=set(CONTROLS+['sensor.el999hb_state_of_charge']+[SOLAR,LOCK,MARK,STOP,OWNER,WALL,ZAPPI,PLUG,n.NT,n.DUR,n.HDO_VALID,n.HDO_SCHEDULE,n.SOC,n.BP,'sensor.nt_baterie_plan','input_text.auto_rizeni_zurnal','input_text.fve_prodej_zurnal','input_text.nt_baterie_prodej','binary_sensor.energie_centralni_stop_aktivni','sensor.energie_rizeni_posledni_ok']+['script.'+k for k in SCRIPT_KEYS]+['input_boolean.'+k for k in FLAGS]+ALARMS)
 # Only whitelisted local settings are imported, never old enables/journals or secrets.
 NUM={'kapacita':(50,1,1000),'nabijeni_kw':(12,.1,15),'prodej_kw':(4.6,.1,15),'min_soc':(20,20,95),'nakup_cena':(3.5,0,50),'ucinnost_cyklu':(85,50,100),'min_cena':(7,0,100),'spotreba_kw':(.7,0,30),'dum_rezerva_soc':(10,0,70),'hystereze_prodeje':(5,1,70),'pred_koncem_nt':(5,2,60),'nocni_cil_soc':(95,0,99),'nocni_rezerva_min':(30,0,120),'min_vysledek_kc':(10,0,10000),'ucinnost':(90,50,100),'prepocet_interval':(15,5,60),'cena_vt':(6,0,50),'odchylka_soc':(5,1,50),'auto_doplnit_minuta':(870,0,1439)}
-SELECT={'ekonomika':list(policy.MODES),'vykon_rezim':['Dosavadní nastavení','Nastavený výkon','Aktuální BMS','Adaptivní BMS a historie'],'strategie_nabijeni':['Dosavadní nastavení','Pouze pro plánovaný prodej','Maximální využití NT','Adaptivní podle cen a domu','Maximalizace následného prodeje'],'strategie_prodeje':['Dosavadní nastavení','Souvislý prodej','Cenové špičky','Kombinace podle cen','AI preference'],'rezerva_rezim':['Dosavadní nastavení','Pevná rezerva','Dynamická podle spotřeby','Pevná + dynamická'],'spotreba_rezim':['Dosavadní nastavení','Pevná spotřeba','Historie','Historie + aktuální trend'],'odchylka_rezim':[pref.NOTIFY,pref.REPLAN,pref.MAJOR],'logovani':['DEBUG','NORMAL'],'export_obdobi':['7 dní','24 hodin','30 dní','Vše'],'ai_autonomy':list(PROFILES)}
+SELECT={'ekonomika':list(policy.MODES),'vykon_rezim':['Dosavadní nastavení','Nastavený výkon','Aktuální BMS','Adaptivní BMS a historie'],'strategie_nabijeni':['Dosavadní nastavení','Pouze pro plánovaný prodej','Maximální využití NT','Adaptivní podle cen a domu','Maximalizace následného prodeje'],'strategie_prodeje':['Dosavadní nastavení','Souvislý prodej','Cenové špičky','Kombinace podle cen','AI preference'],'rezerva_rezim':['Dosavadní nastavení','Pevná rezerva','Dynamická podle spotřeby','Pevná + dynamická'],'spotreba_rezim':['Dosavadní nastavení','Pevná spotřeba','Historie','Historie + aktuální trend'],'odchylka_rezim':[pref.NOTIFY,pref.REPLAN,pref.MAJOR],'logovani':['DEBUG','NORMAL'],'export_obdobi':['7 dní','24 hodin','30 dní','Vše'],'ai_autonomy':list(PROFILES),'sale_duration':list(pref.SALE_DURATIONS)}
 BOOL={'rezerva_dum':True,'bms_plan':True,'nt_do99':True,'nocni_dve_faze':True,'tyden95':False,'test_nabijeni':False,'prepocet_behem':False,'prepocet_po':False,'prepocet_vstupy':True,'auto_doplnit':True,'notify_plan':False,'notify_odchylka':False,'notify_navrat':False,'notify_sale_end':True,'odchylka_auto':NEW_DEFAULTS['odchylka_auto']}
 DEFAULT={**{k:v[0] for k,v in NUM.items()},**{k:(policy.OPT if k=='ekonomika' else v[0]) for k,v in SELECT.items()},**BOOL}
 DEFAULT['export_obdobi']='Vše'
@@ -140,11 +140,12 @@ def baseline(s,t):
  return errors
 
 def valid_plan(plan,t):
+ if plan.get('analysis_only'):return False
  ws=plan.get('windows')
  if not isinstance(ws,list) or not ws or len(ws)>200:return False
  last=-1
  for w in ws:
-  if not isinstance(w,dict):return False
+  if not isinstance(w,dict) or w.get('analysis_only'):return False
   a,b,p=n.number(w.get('start')),n.number(w.get('end')),n.number(w.get('power'))
   if None in (a,b,p) or a<last-0.01 or a>=b or p<0 or w.get('mode') not in ('hold','charge','sell'):return False
   if w['mode']=='charge' and not 0<=n.number(w.get('end_soc'),-1)<=99:return False
@@ -161,6 +162,7 @@ def trusted_prices(s, t):
 
 def action_for(plan,s,raw,t,settings):
  w=policy.active(plan,t);mode=w.get('mode');h=n.hdo_info(s,t);b=charge.read(s,t)
+ if plan.get('analysis_only') or w.get('analysis_only'):return None,'Experimentální prodejní varianta není povolena pro řízení'
  if not w or mode not in ('charge','sell') or w.get('conditional') or w.get('manual'):return None,'Čekám podle schváleného plánu'
  if not h['valid'] or h['conflict'] or validity(s,t,h,{}) or state(raw,n.NT) not in ('on','off') or any(state(raw,k) in (None,'unknown','unavailable') for k in (n.HDO_SCHEDULE,n.HDO_VALID)):return None,'HDO: čekám na platné údaje; plán zachován'
  if any(not control_ok(raw,k,state(raw,k),t) for k in CONTROLS) or not fresh(raw,SOLAR,t,CONTROL_MAX_AGE) or state(raw,SOLAR)!='on':return None,'Neaktuální nebo neplatný registr Deye'

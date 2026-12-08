@@ -167,7 +167,7 @@ def trace_solver(s,hdo,prices,model,now,slots,choices,initial,step,eta,sell,thre
    need=math.ceil((sell+x['load'])*x['h']/eta/step)
    if not allow_sale:reasons.append('sale_disabled_for_variant')
    if mode==4:reasons.append('charge_transition')
-   if mode!=3:
+   if mode!=3 and not (s.get('__sale_length_experiment__') is True and x['h']>=.249999 and x['price']>=threshold):
     if not pair:reasons.append('no_complete_30min_pair')
     elif mean<threshold:reasons.append('price_below_minimum')
    if x['manual']:reasons.append('manual_priority')
@@ -181,7 +181,7 @@ def trace_solver(s,hdo,prices,model,now,slots,choices,initial,step,eta,sell,thre
    elif not reasons:reasons=['eligible_but_not_selected_by_objective_or_future_constraints']
    rows.append(dict(start=x['start'],end=x['end'],price_kwh=x['price'],pair_mean_price=mean,action=action,soc_before=round(minimum+e*step/cap*100,3),soc_after=round(minimum+ne*step/cap*100,3),energy_above_reserve_kwh=round(e*step,4),sale_energy_needed_kwh=round(need*step,4),load_kw=x['load'],pv_kw=x['pv'],charge_hours=x['charge_h'],sale_reasons=reasons))
    e,mode=ne,nm
-  trace.append(dict(kind='solver_detail',variant='DP',at=now,score=score,reason='Podmínky pro prodej podél skutečně zvolené trajektorie (nikoliv všechny DP stavy)',inputs=copy.deepcopy({k:v for k,v in s.items() if not k.startswith('__')}),hdo=copy.deepcopy(hdo),prices_kc_mwh=copy.deepcopy(prices),model=copy.deepcopy(model),flags=copy.deepcopy(dict(flags,active_timer_end=s.get('__active_timer_end__'))),baseline=copy.deepcopy(baseline),sale_floor=minimum,capacity_kwh=cap,eta=eta,step_kwh=step,sell_kw=sell,threshold=threshold,slots=rows))
+  trace.append(dict(kind='solver_detail',variant='DP',at=now,score=score,reason='Podmínky pro prodej podél skutečně zvolené trajektorie (nikoliv všechny DP stavy)',inputs=copy.deepcopy({k:v for k,v in s.items() if not k.startswith('__')}),hdo=copy.deepcopy(hdo),prices_kc_mwh=copy.deepcopy(prices),model=copy.deepcopy(model),flags=copy.deepcopy(dict(flags,active_timer_end=s.get('__active_timer_end__'),sale_length_experiment=s.get('__sale_length_experiment__') is True)),baseline=copy.deepcopy(baseline),sale_floor=minimum,capacity_kwh=cap,eta=eta,step_kwh=step,sell_kw=sell,threshold=threshold,slots=rows))
  except Exception:
   # Diagnostic failures must never change a plan or its exception behaviour.
   return
