@@ -1,5 +1,6 @@
 """Bounded local historical PV/house forecast. No weather or external service assumed."""
 from . import energy_preferences as pref
+from .learning_quality import physical,coherent
 import bisect,datetime as dt,math,sqlite3,time,statistics
 from zoneinfo import ZoneInfo
 TZ=ZoneInfo('Europe/Prague');P='sensor.deye_stridac_';CAR='sensor.myenergi_wallbox1_power_charging'
@@ -8,16 +9,56 @@ def number(v):
   x=float(v);return x if math.isfinite(x) else None
  except (TypeError,ValueError):return None
 def fresh(s,e,now):
- v=number(s.get(e,{}).get('state'));t=number(s.get(e,{}).get('reported'))
- return v if v is not None and 0<=v<=100000 and t is not None and 0<=now-t<=180 else None
-def record(m,kind,stamp,kw):
+ row=physical(s,e,now,('W',),0,100000)
+ return row[0] if row is not None else None
+
+def observed(s,now):
+ pv=physical(s,P+'pv_power',now,('W',),0,100000)
+ ups=physical(s,P+'load_ups_power',now,('W',),0,100000)
+ car=physical(s,CAR,now,('W',),0,100000)
+ house=None
+ if ups is not None and s.get('__house_aggregate__'):house=(ups[0]/1000,ups[1],(ups[1],))
+ elif coherent(ups,car) and 0<=car[0]<=ups[0]:
+  house=((ups[0]-car[0])/1000,max(ups[1],car[1]),(ups[1],car[1]))
+ return {'pv':(pv[0]/1000,pv[1],(pv[1],)) if pv is not None else None,'house':house}
+
+def record(m,kind,stamp,kw,seconds=None,source='legacy'):
+ """Keep epoch evidence; two autumn folds form one weighted civil profile.
+ Never sum overlapping Recorder and live estimates for the same epoch.
+ """
  if kw is None or not math.isfinite(kw) or not 0<=kw<=100:return
  local=dt.datetime.fromtimestamp(stamp,TZ);day=local.date().isoformat();slot=str(local.hour*2+local.minute//30)
- m.setdefault('profiles',{}).setdefault(kind,{}).setdefault(day,{})[slot]=round(kw,4)
- # Keep 365 days for retrospective/seasonal learning; default forecast still uses recent 14.
- cutoff=(local.date()-dt.timedelta(days=364)).isoformat()
- for k in list(m['profiles'][kind]):
-  if k<cutoff:del m['profiles'][kind][k]
+ profile=m.setdefault('profiles',{}).setdefault(kind,{}).setdefault(day,{})
+ if seconds is None:
+  if slot not in m.get('profile_evidence',{}).get(kind,{}).get(day,{}):profile[slot]=round(kw,4)
+  return
+ if not 0<seconds<=1800:return
+ evidence=m.setdefault('profile_evidence',{}).setdefault(kind,{}).setdefault(day,{}).setdefault(slot,{})
+ key=str(int(stamp//1800)*1800);old=evidence.get(key)
+ if old and (old[1]>seconds or old[1]==seconds and old[2]=='live' and source!='live'):return
+ evidence[key]=[round(kw,4),round(seconds,3),source]
+ total=sum(v[1] for v in evidence.values())
+ profile[slot]=round(sum(v[0]*v[1] for v in evidence.values())/total,4)
+
+def source_change(m,mapped):
+ old=m.get('mapped_history_sources')
+ if old==mapped:return
+ if old is not None or m.get('profiles'):
+  affected=[k for k in ('pv','house') if old is None or old.get(k)!=mapped.get(k) or k=='house' and any(old.get(x)!=mapped.get(x) for x in ('car','aggregate_house'))]
+  archive={'sources':old,'profiles':{},'profile_evidence':{},'forecast_errors':{}}
+  for k in affected:
+   for name in ('profiles','profile_evidence','forecast_errors'):
+    if k in m.get(name,{}):archive[name][k]=m[name].pop(k)
+  if 'pv' in affected and 'forecast_error' in m:archive['forecast_error']=m.pop('forecast_error')
+  if affected:
+   archive['backtest']=m.pop('forecast_backtest',None)
+   m.pop('forecast_backtest_day',None)
+   m.pop('forecast_live',None);m.pop('forecast_pending',None)
+   if any(archive[x] for x in ('profiles','profile_evidence','forecast_errors')) or archive.get('forecast_error'):
+    m.setdefault('profile_source_history',[]).append(archive)
+ m['mapped_history_sources']=dict(mapped)
+ m.pop('mapped_history_cursor',None);m.pop('mapped_history_checked',None)
+
 def history(root,m,now):
  if now-m.get('forecast_history_checked',0)<86400:return
  m['forecast_history_checked']=now
@@ -50,55 +91,121 @@ def history(root,m,now):
  except (sqlite3.Error,OSError,ValueError) as e:m['history_status']='Historie nedostupná; živé učení ('+type(e).__name__+')'
  finally:
   if con:con.close()
+def history_values(m,kind,date,slot,days=14,same_weekday_type=False):
+ rows=m.get('profiles',{}).get(kind,{})
+ out=[]
+ for i in range(1,days+1):
+  prior=date-dt.timedelta(days=i)
+  if same_weekday_type and (prior.weekday()<5)!=(date.weekday()<5):continue
+  value=number(rows.get(prior.isoformat(),{}).get(slot))
+  if value is not None and 0<=value<=100:out.append(value)
+ return out
+
 def distribution(m,kind,stamp):
  date=dt.datetime.fromtimestamp(stamp,TZ);slot=str(date.hour*2+date.minute//30)
- return [r[slot] for day,r in m.get('profiles',{}).get(kind,{}).items() if slot in r and (date.date()-dt.timedelta(days=14)).isoformat()<=day<date.date().isoformat()]
+ return history_values(m,kind,date.date(),slot)
+
+def quantile(values,fraction):
+ return sorted(values)[int((len(values)-1)*fraction)]
+
 def predict(m,s,stamp,now):
- pv=distribution(m,'pv',stamp);house=distribution(m,'house',stamp)
- # Lower historical quartile, reduced by measured forecast error.
- err=m.get('forecast_error',{});mae=err.get('mae',0)
- solar=max(0,sorted(pv)[int((len(pv)-1)*.25)]-.5*mae) if len(pv)>=3 else 0
- ups=fresh(s,P+'load_ups_power',now);car=fresh(s,CAR,now)
- house_now=ups/1000 if ups is not None and s.get('__house_aggregate__') else max(0,(ups-car)/1000) if ups is not None and car is not None else None
- fallback=house_now if house_now is not None else 1
- demand=sorted(house)[int((len(house)-1)*.75)] if len(house)>=3 else fallback
+ local=dt.datetime.fromtimestamp(stamp,TZ);slot=str(local.hour*2+local.minute//30)
+ pv=history_values(m,'pv',local.date(),slot);house=history_values(m,'house',local.date(),slot)
+ err=m.get('forecast_error',{});mae=number(err.get('mae',0)) or 0
+ solar=max(0,quantile(pv,.25)-.5*max(0,mae)) if len(pv)>=3 else 0
+ actual=observed(s,now)['house'];house_now=actual[0] if actual else None
+ fixed=number(pref.state(s,'input_number.nt_baterie_spotreba_kw','1'))
+ fixed=1 if fixed is None or fixed<0 else fixed
+ fallback=house_now if house_now is not None else fixed
+ demand=quantile(house,.75) if len(house)>=3 else fallback
+ house_source='historie 14 dní' if len(house)>=3 else 'aktuální měření' if house_now is not None else 'nastavený odhad'
  mode=pref.state(s,pref.LOAD)
  if mode in ('Historie','Historie + aktuální trend'):
-  local=dt.datetime.fromtimestamp(stamp,TZ);slot=str(local.hour*2+local.minute//30)
-  same=[]
-  for day,row in m.get('profiles',{}).get('house',{}).items():
-   date=dt.date.fromisoformat(day);age=(local.date()-date).days
-   if 0<age<=90 and (date.weekday()<5)==(local.weekday()<5) and slot in row:same.append(row[slot])
-  if len(same)>=3:demand=sorted(same)[int((len(same)-1)*.75)]
- if mode=='Pevná spotřeba':demand=max(0,number(pref.state(s,'input_number.nt_baterie_spotreba_kw','1')) or 0)
- elif mode=='Historie + aktuální trend' and house_now is not None:demand=.65*demand+.35*fallback
- return dict(pv_kw=round(solar,3),house_kw=round(demand,3),samples=len(pv),confidence='historie ≥3 dnů' if len(pv)>=3 else 'málo dat: FVE 0',mae_kw=round(mae,3) if err.get('n') else None)
+  same=history_values(m,'house',local.date(),slot,90,True)
+  if len(same)>=3:
+   demand=quantile(same,.75);house=same;house_source='pracovní den/víkend'
+ if mode=='Pevná spotřeba':
+  demand=fixed;house_source='nastavená pevná spotřeba'
+ elif mode=='Historie + aktuální trend' and house_now is not None:
+  weight=.35*max(0,1-max(0,stamp-now)/21600)
+  demand=(1-weight)*demand+weight*house_now
+  if weight>0:house_source+=' + aktuální trend'
+ errors=m.get('forecast_errors',{})
+ return dict(pv_kw=round(solar,3),house_kw=round(demand,3),samples=len(pv),pv_samples=len(pv),house_samples=len(house),
+  pv_source='historie 14 dní' if len(pv)>=3 else 'bez historie – konzervativní odhad 0',house_source=house_source,
+  confidence='historie ≥3 dnů' if len(pv)>=3 else 'málo dat: FVE 0',
+  mae_kw=round(mae,3) if err.get('n') else None,house_mae_kw=number(errors.get('house',{}).get('mae')))
+
+def score(errors,kind,predicted,actual):
+ e=errors.setdefault(kind,dict(n=0,absolute=0.,squared=0.,signed=0.))
+ residual=actual-predicted;e['n']+=1;e['absolute']+=abs(residual);e['squared']+=residual**2;e['signed']+=residual
+ e.update(mae=round(e['absolute']/e['n'],4),rmse=round(math.sqrt(e['squared']/e['n']),4),bias=round(e['signed']/e['n'],4))
+
+def backtest(m,now,days=14):
+ """Walk-forward history-only baseline, no current sensor or future date."""
+ today=dt.datetime.fromtimestamp(now,TZ).date();errors={}
+ for kind,fraction in (('pv',.25),('house',.75)):
+  profiles=m.get('profiles',{}).get(kind,{})
+  for offset in range(days,0,-1):
+   date=today-dt.timedelta(days=offset)
+   for slot,value in profiles.get(date.isoformat(),{}).items():
+    actual=number(value)
+    if actual is None or not 0<=actual<=100:continue
+    values=history_values(m,kind,date,slot,90,True) if kind=='house' else []
+    if len(values)<3:values=history_values(m,kind,date,slot)
+    if len(values)>=3:score(errors,kind,quantile(values,fraction),actual)
+ return dict(through=(today-dt.timedelta(days=1)).isoformat(),days=days,method='history_only_walk_forward',errors=errors)
+
 def update(m,s,now):
  history_data=m.setdefault('forecast_live',{});previous=history_data.get('sample')
- pv=fresh(s,P+'pv_power',now);ups=fresh(s,P+'load_ups_power',now);car=fresh(s,CAR,now)
- x=dict(t=now,pv=pv/1000 if pv is not None else None,house=ups/1000 if ups is not None and s.get('__house_aggregate__') else max(0,(ups-car)/1000) if ups is not None and car is not None else None)
  if previous and now<=previous['t']:return
- history_data['sample']=x
- if previous and 0<now-previous['t']<=90:
-  cursor=previous['t']
-  while cursor<now:
-   slot=int(cursor//1800);end=min(now,(slot+1)*1800);bucket=history_data.setdefault('buckets',{}).setdefault(str(slot),{})
-   for kind in ('pv','house'):
-    if previous[kind] is not None and x[kind] is not None:
-     row=bucket.setdefault(kind,[0,0]);row[0]+=(previous[kind]+x[kind])/2*(end-cursor);row[1]+=end-cursor
-   cursor=end
- for key,bucket in list(history_data.get('buckets',{}).items()):
-  if (int(key)+1)*1800>now:continue
-  for kind,(total,seconds) in bucket.items():
-   if seconds>=1200:
-    actual=total/seconds;record(m,kind,int(key)*1800,actual)
-    if kind=='pv':
-     predicted=m.setdefault('forecast_pending',{}).pop(key,None)
-     if predicted is not None:
-      e=m.setdefault('forecast_error',dict(n=0,mae=0));error=abs(actual-predicted);e['mae']=.95*e['mae']+.05*error if e['n'] else error;e['n']=min(e['n']+1,1000)
-  del history_data['buckets'][key]
+ readings=observed(s,now);anchors=history_data.setdefault('anchors',{})
+ history_data['sample']=dict(t=now,**{kind:row[0] if row is not None else None for kind,row in readings.items()})
+ buckets=history_data.setdefault('buckets',{})
+ # Legacy buckets used polling rather than distinct reports; do not score them.
+ if history_data.get('schema')!=2:
+  buckets.clear();anchors.clear();history_data['schema']=2
+ for kind,row in readings.items():
+  if row is None:
+   anchors.pop(kind,None);continue
+  value,stamp,reports=row;old=anchors.get(kind)
+  if old is not None and len(reports)==len(old['reports']) and not all(a>b for a,b in zip(reports,old['reports'])):
+   # Don't move the physical integration anchor on repeated polls.
+   if now-old['t']>90:anchors.pop(kind,None)
+   continue
+  anchors[kind]=dict(t=stamp,kw=value,reports=list(reports))
+  if old is None or len(reports)!=len(old['reports']) or not 0<stamp-old['t']<=90:continue
+  cursor=old['t'];duration=stamp-old['t']
+  while cursor<stamp:
+   slot=int(cursor//1800);end=min(stamp,(slot+1)*1800)
+   middle=(cursor+end)/2
+   average=old['kw']+(value-old['kw'])*(middle-old['t'])/duration
+   bucket=buckets.setdefault(str(slot),{}).setdefault(kind,[0.,0.])
+   bucket[0]+=average*(end-cursor);bucket[1]+=end-cursor;cursor=end
  pending=m.setdefault('forecast_pending',{})
- for stamp in range((int(now//1800)+1)*1800,(int(now//1800)+49)*1800,1800):pending.setdefault(str(stamp//1800),predict(m,s,stamp,now)['pv_kw'])
+ for key,bucket in list(buckets.items()):
+  end=(int(key)+1)*1800
+  if now<end:continue
+  if now<end+90 and any(anchors.get(k,{}).get('t',0)<end for k in bucket):continue
+  forecast=pending.pop(key,None)
+  for kind,(total,seconds) in bucket.items():
+   if 1200<=seconds<=1800:
+    actual=total/seconds;record(m,kind,int(key)*1800,actual,seconds,'live')
+    if isinstance(forecast,dict) and forecast.get('issued',end)<int(key)*1800:
+     predicted=number(forecast.get(kind))
+     if predicted is not None:
+      errors=m.setdefault('forecast_errors',{})
+      score(errors,kind,predicted,actual)
+      if kind=='pv':m['forecast_error']={'n':errors['pv']['n'],'mae':errors['pv']['mae']}
+  del buckets[key]
+ for stamp in range((int(now//1800)+1)*1800,(int(now//1800)+49)*1800,1800):
+  key=str(stamp//1800)
+  if key not in pending or not isinstance(pending[key],dict):
+   pred=predict(m,s,stamp,now)
+   pending[key]=dict(issued=now,pv=pred['pv_kw'],house=pred['house_kw'],pv_source=pred['pv_source'],house_source=pred['house_source'])
  for key in list(pending):
   if int(key)*1800<now-86400:del pending[key]
+ day=dt.datetime.fromtimestamp(now,TZ).date().isoformat()
+ if m.get('forecast_backtest_day')!=day:
+  m['forecast_backtest']=backtest(m,now);m['forecast_backtest_day']=day
  m['forecast_status']=predict(m,s,now,now)

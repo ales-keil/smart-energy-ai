@@ -80,3 +80,5 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 - K20: blok 06 funkčně uzavřen 599e708, všechny CI success, 299/263 OK/36 skipped. 1.3.6 číslovací CI ověř dle HEAD. Reference 2.6.4 energie_bilance_site.py měla Recorder backfill; neprovádět automatický přepočet staré historie aktuálním tarifem. Přesná fakturační bilance není garantována, chybějící historická data zůstávají neznámá. Dále 19 až na pokyn uživatele.
 
 - K21: fyzické AC/DC přírůstky dříve nebyly přímo využity pro model účinnosti; 19 nová měřená evidence, min 5 kWh oběma směry, reset bez reimportu, čerstvé jednotky/teploty/SOC. Žádné hypotetické potvrzení pro učení. CI čeká.
+
+- K22: forecast polling nesmí navyšovat pokrytí; epoch evidence odděluje podzimní fold, zdroje při změně mapování archivovat. Recorder nesmí extrapolovat wallbox přes nový report/platnost. Chyby obou veličin a walk-forward z minulých dnů, bez aktuálního trendu v backtestu. CI čeká.

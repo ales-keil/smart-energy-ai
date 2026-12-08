@@ -54,3 +54,78 @@ class PhysicalLearning(unittest.TestCase):
    s,_=fixtures(at);s[n.BP]['state']='-900';s[POWER['grid']]['state']='1700'
    acc.update(l,s,at,'idle')
   self.assertNotIn('physical_efficiency',l)
+
+
+import datetime as dt
+from energie_ai_sim.engine import energy_forecast as fc
+
+class ForecastLearning(unittest.TestCase):
+ def test_distinct_reports_and_unknown_car(self):
+  t=epoch(8);m={};s,_=fixtures(t);s[POWER['pv']]['state']='2000'
+  fc.update(m,s,t)
+  fc.update(m,s,t+30)
+  self.assertFalse(m['forecast_live']['buckets'])
+  q,_=fixtures(t+60);q[POWER['pv']]['state']='2000';q.pop(POWER['car'])
+  fc.update(m,q,t+60)
+  bucket=next(iter(m['forecast_live']['buckets'].values()))
+  self.assertEqual(bucket['pv'],[120,60])
+  self.assertNotIn('house',bucket)
+  self.assertIsNone(m['forecast_live']['sample']['house'])
+ def test_dst_folds_and_no_duplicate_recorder(self):
+  t=dt.datetime(2026,10,25,2,tzinfo=fc.TZ,fold=0).timestamp();m={}
+  fc.record(m,'pv',t,2,1800,'live')
+  fc.record(m,'pv',t+3600,4,1800,'live')
+  fc.record(m,'pv',t,10,600,'recorder')
+  self.assertEqual(m['profiles']['pv']['2026-10-25']['4'],3)
+  self.assertEqual(len(m['profile_evidence']['pv']['2026-10-25']['4']),2)
+ def test_source_change_archives_house_not_pv(self):
+  old=dict(pv='sensor.pv',house='sensor.ups',car='sensor.car',aggregate_house=False)
+  m={'mapped_history_sources':old,'profiles':{'pv':{'a':{'0':1}},'house':{'a':{'0':2}}}}
+  fc.source_change(m,dict(old,aggregate_house=True,car=None))
+  self.assertIn('pv',m['profiles']);self.assertNotIn('house',m['profiles'])
+  self.assertEqual(m['profile_source_history'][0]['profiles']['house']['a']['0'],2)
+ def test_walk_forward_no_future_data(self):
+  t=dt.datetime(2026,12,8,0,tzinfo=fc.TZ).timestamp()
+  m={'profiles':{'pv':{},'house':{}}}
+  for day in range(1,9):
+   d=f'2026-12-{day:02d}'
+   m['profiles']['pv'][d]={'0':2 if day<7 else 4 if day==7 else 100}
+   m['profiles']['house'][d]={'0':1}
+  result=fc.backtest(m,t)
+  self.assertEqual(result['errors']['pv']['n'],4)
+  self.assertAlmostEqual(result['errors']['pv']['mae'],.5)
+  self.assertEqual(result['errors']['house']['mae'],0)
+  self.assertEqual(result['through'],'2026-12-07')
+ def test_live_forecast_scored_only_after_measured_slot(self):
+  t=epoch(8);m={}
+  for offset in range(0,3661,60):
+   s,_=fixtures(t+offset);s[POWER['pv']]['state']='2000'
+   fc.update(m,s,t+offset)
+  self.assertEqual(m['forecast_errors']['pv']['n'],1)
+  self.assertEqual(m['forecast_errors']['pv']['mae'],2)
+  self.assertEqual(m['forecast_errors']['house']['n'],1)
+  self.assertEqual(m['profiles']['pv']['2026-12-07']['17'],2)
+ def test_trend_expires_and_fixed_fallback(self):
+  t=epoch(8);s,_=fixtures(t);s[pref.LOAD]={'state':'Historie + aktuální trend'}
+  s[POWER['house']]['state']='4000';s['input_number.nt_baterie_spotreba_kw']={'state':'2'}
+  m={'profiles':{'house':{f'2026-12-{d:02d}':{'16':1,'30':1} for d in range(1,7)}}}
+  self.assertGreater(fc.predict(m,s,t,t)['house_kw'],1)
+  self.assertEqual(fc.predict(m,s,t+7*3600,t)['house_kw'],1)
+  s.pop(POWER['car'])
+  self.assertEqual(fc.predict({},s,t,t)['house_kw'],2)
+ def test_recorder_car_transition_not_extrapolated(self):
+  import tempfile,sqlite3
+  from contextlib import closing
+  from pathlib import Path
+  from energie_ai_sim.recorder_learning import update_history
+  t=epoch(8);start=t-1800
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d)
+   with closing(sqlite3.connect(root/'home-assistant_v2.db')) as db,db:
+    db.executescript('CREATE TABLE states_meta(metadata_id INTEGER,entity_id TEXT);CREATE TABLE state_attributes(attributes_id INTEGER,shared_attrs TEXT);CREATE TABLE states(metadata_id INTEGER,last_updated_ts REAL,state TEXT,attributes_id INTEGER);')
+    db.executemany('INSERT INTO states_meta VALUES(?,?)',[(1,'sensor.ups'),(2,'sensor.car')])
+    db.execute('INSERT INTO state_attributes VALUES(1,?)',('{"unit_of_measurement":"W"}',))
+    db.executemany('INSERT INTO states VALUES(?,?,?,1)',[(1,x,'2000') for x in range(int(start),int(t)+1,120)])
+    db.executemany('INSERT INTO states VALUES(?,?,?,1)',[(2,x,'0' if (x-start)%120==0 else '1000') for x in range(int(start),int(t)+1,60)])
+   m={};update_history(root,m,t,{'wallbox':True,'entities':{'house':'sensor.ups','car':'sensor.car'}})
+   self.assertAlmostEqual(m['profiles']['house']['2026-12-07']['15'],1.5)
