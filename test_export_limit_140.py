@@ -82,3 +82,22 @@ class ExportLimit140(unittest.TestCase):
             normal=restarted.observe_export_limit(raw,1300)
             self.assertFalse(normal['active']);self.assertEqual(normal['transition'],'returned')
             self.assertFalse(Journal(folder,opts).observe_export_limit({},1600)['active'])
+
+
+class ExportTransport140(unittest.IsolatedAsyncioTestCase):
+    async def test_unexpected_overlimit_stops_but_allows_restore(self):
+        from unittest.mock import patch
+        from test_live_110 import FakeCo
+        from energie_ai_sim.live import Live
+        with tempfile.TemporaryDirectory() as folder:
+            co=FakeCo(folder,epoch(2));live=Live(co,co.journal.folder)
+            live.data.update(mode='LIVE',phase='prepare',snapshot={EXPORT:'20'},action={'mode':'sell'})
+            with patch('energie_ai_sim.live.time.time',return_value=co.t):
+                with self.assertRaisesRegex(ValueError,'4600'):
+                    await live.send(live.raw(),EXPORT,4601)
+                self.assertEqual(live.data['mode'],'STOP')
+                self.assertEqual(live.data['phase'],'restore')
+                self.assertFalse(co.hass.services.calls)
+                co.s[EXPORT]['state']='5000'
+                await live.send(live.raw(),EXPORT,20,True)
+                self.assertEqual(co.hass.services.calls[-1][:2],(EXPORT,20.0))

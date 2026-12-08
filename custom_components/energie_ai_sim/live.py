@@ -552,9 +552,14 @@ class Live:
    return self.public()
  async def send(self,raw,e,v,restoring=False,force=False):
   t=time.time()
-  if e==EXPORT and not restoring and (export_number(v) is None or not 0<=export_number(v)<=LIMIT_W):raise ValueError('Smluvní limit ČEZ 4600 W – nový exportní povel odmítnut')
   if not self.owns_device(raw):raise ValueError('Výhradní vlastnictví není potvrzeno; žádný zápis')
   if not restoring and (self.data['mode']!='LIVE' or self.health_errors()):raise ValueError('Zápis zakázán mimo LIVE nebo při chybě Self-check')
+  if e==EXPORT and not restoring and (export_number(v) is None or not 0<=export_number(v)<=LIMIT_W):
+   self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle'
+   self.status='STOP – smluvní limit ČEZ 4600 W, nový exportní povel odmítnut'
+   self.preview=None;self.generation+=1
+   await self.persist();await self.event('contract_export_command_blocked',entity=e,requested=v,limit_w=LIMIT_W)
+   raise ValueError(self.status)
   if not self.valid_control(raw,e,v,t):raise ValueError('Neplatná ovládací entita nebo hodnota '+e)
   if self.pending:
    p=self.pending
