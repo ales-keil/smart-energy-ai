@@ -57,7 +57,17 @@ class Recovery(unittest.IsolatedAsyncioTestCase):
    if self.l.data.get('action',{}).get('kind')=='house':break
   self.assertEqual(self.l.data['action']['kind'],'house');self.assertEqual(self.l.data['snapshot'],{LOW:'25'});self.assertEqual(float(state(self.co.s,LOW)),99);self.assertFalse(any(e==LOW and float(v)==25 for e,v,t in self.co.hass.services.calls));await self.stop()
  async def test_house_off_does_not_stop_grid(self):
-  self.setmode('auto_grid','house_nt');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run');await self.l.command({'command':'set_mode_enabled','key':'house_nt','value':False});await self.tick(2)
+  self.setmode('auto_grid','house_nt');self.co.s[PLUG]['state']='EV Connected';await self.arm()
+  # First running action is now the independent household reserve, not FAST.
+  await self.until('run');self.assertEqual(self.l.data['action']['kind'],'house')
+  self.assertEqual(self.l.data['snapshot'],{LOW:'25'})
+  for _ in range(120):
+   await self.tick()
+   if self.l.data['phase']=='run' and self.l.data.get('action',{}).get('kind')=='car':break
+  self.assertEqual(self.l.data['action']['kind'],'car');self.assertEqual(self.l.data['phase'],'run')
+  self.assertEqual(state(self.co.s,ZAPPI),'Fast');self.assertEqual(self.l.data['snapshot'][LOW],'25')
+  self.assertFalse(any(e==LOW and float(v)==25 for e,v,t in self.co.hass.services.calls))
+  await self.l.command({'command':'set_mode_enabled','key':'house_nt','value':False});await self.tick(2)
   self.assertEqual(self.l.data['phase'],'run');self.assertEqual(self.l.data['action']['owners'],['auto_grid']);self.assertEqual(state(self.co.s,ZAPPI),'Fast');self.assertEqual(float(state(self.co.s,LOW)),99);await self.stop()
 
 

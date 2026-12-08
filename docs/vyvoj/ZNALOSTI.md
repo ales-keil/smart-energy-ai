@@ -48,3 +48,5 @@ Převzít obsah původních pohledů 2.6.4, nikoli nutně rozložení. PC i mobi
 Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživatele), dopad, rozhodnutí, ověřovací důkaz, další krok. Po vyřešení výhradu označit uzavřenou s odkazem; nemaž historii. Citlivé podklady ponechat mimo veřejný GitHub, zapsat pouze bezpečný souhrn.
 
 - 2026-12-08 K06: house_nt z idle dříve čekala na car guard, nyní bezpečně přebírá Low SOC pouze při STOP/no_grid a bez cizího snapshotu. Viz úsek 07; nové testy čekají CI. O01 trvá.
+
+- K07: fáze run sama neurčuje vlastníka; test při více požadavcích musí čekat na konkrétní kind/owners i phase a ověřit skutečné povely. CI 48038542827 zachyceno, nový test zachovává původní aserce.

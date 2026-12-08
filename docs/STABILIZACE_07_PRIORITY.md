@@ -58,3 +58,5 @@ označen jako fyzické nebo produkční ověření.
 - Ověřen skutečný native.desired, společná matice, jednotlivé režimy, starší interní controller264 a energy_coordination. Přesný ZIP opět nenalezen v Project/Library ani v dostupných souborech. Historické zdroje nenahrazují přesnou paritu.
 - Zjištěno: při čekání auta na bezpečný start se ochrana domácnosti nepovolila z idle, ač je samostatně požadována. Nyní lze bezpečně zřídit house snapshot při potvrzeném STOP/no_grid; existující house snapshot se zachovává, cizí FAST/Grid ani jiná transakce se nepřebírá. Přednost prodeje beze změny. Změněno očekávání příslušného testu z žádné akce na house (záměrná změna funkce, nikoli odstranění testu).
 - Přidány přímé testy výhradního prodeje se všemi dalšími požadavky a nepřevzetí cizího FAST/Grid. Čeká CI. 07 zdrojová výhrada trvá.
+
+- CI 48038542827 neprošlo: test_house_off_does_not_stop_grid čekal pouze na fázi run, která nově nejprve znamená house. Test rozšířen: nejprve explicitně ověřit house a originální snapshot, poté počkat na car/run a skutečný FAST, zkontrolovat zachování snapshotu, teprve poté vypnout house. Původní závěrečné aserce zachovány. Opakované CI čeká.
