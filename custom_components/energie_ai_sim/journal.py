@@ -301,7 +301,7 @@ class Journal:
             except (ValueError,TypeError,KeyError,AttributeError):
                 LOG.exception('Doplňující údaje přehledu nedostupné')
             from .planning_history import calendar_days,own_timeline
-            calendar=calendar_days(t,prices)
+            calendar=calendar_days(t,prices,h)
             if p:
                 self.last_candidate=copy.deepcopy(p)
                 put(c,'last_candidate_plan',self.last_candidate)

@@ -4,7 +4,7 @@ import uuid
 from zoneinfo import ZoneInfo
 TZ=ZoneInfo('Europe/Prague')
 
-def calendar_days(t,prices):
+def calendar_days(t,prices,hdo=None):
     day=dt.datetime.fromtimestamp(t,TZ).date()
     points={}
     for key,value in prices.items():
@@ -12,12 +12,17 @@ def calendar_days(t,prices):
             stamp=dt.datetime.fromisoformat(key)
             if stamp.tzinfo is not None:points[int(stamp.timestamp())]=value
         except (ValueError,TypeError):continue
+    intervals=(hdo or {}).get('calendar_intervals',[])
     result=[]
     for offset in range(2):
         date=day+dt.timedelta(days=offset)
         start=int(dt.datetime.combine(date,dt.time(),TZ).timestamp())
         end=int(dt.datetime.combine(date+dt.timedelta(days=1),dt.time(),TZ).timestamp())
-        slots=[dict(start=x,end=x+900,price=points.get(x)) for x in range(start,end,900)]
+        slots=[]
+        for x in range(start,end,900):
+            known=sum(max(0,min(x+900,w['end'])-max(x,w['start'])) for w in intervals)
+            nt=sum(max(0,min(x+900,w['end'])-max(x,w['start'])) for w in intervals if w['tariff']=='NT')
+            slots.append(dict(start=x,end=x+900,price=points.get(x),tariff=('NT' if nt==900 else 'VT' if nt==0 else 'mixed') if known==900 else None,nt_seconds=nt if known==900 else None))
         result.append(dict(date=date.isoformat(),start=start,end=end,slots=slots,complete=all(x['price'] is not None for x in slots)))
     return result
 

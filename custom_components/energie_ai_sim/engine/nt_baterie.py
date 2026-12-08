@@ -122,6 +122,7 @@ def hdo_info(states,now):
             days.append(dict(date=day.strftime('%d.%m.%Y'),intervals=', '.join(spans) or 'Bez NT v dostupných datech',hours=round(total/3600,2)))
     return dict(valid=bool(valid),conflict=conflict,expiry=expiry,remaining=remaining,nt=nt,current_end=current_end,
         clock_start=clock_start,clock_end=clock_end,windows=windows,source=source,days=days,
+        calendar_intervals=[dict(start=i['start'],end=min(i['end'],expiry),tariff=i['tariff']) for i in intervals if valid and not conflict and i['start']<expiry],
         last_update=states.get(HDO_SCHEDULE,{}).get('attributes',{}).get('last_update'))
 
 

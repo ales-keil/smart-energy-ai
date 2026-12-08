@@ -57,3 +57,37 @@ class Replay(unittest.TestCase):
   record=dict(trigger='ui_preview',inputs=raw,now=t,options=opts,mode_config=cfg,settings=DEFAULT,model={})
   expected=candidate(raw,t,opts,cfg,DEFAULT,{})[0]
   self.assertEqual(expected,replay(record))
+
+class Extension(unittest.TestCase):
+ def test_midnight_and_dst_prices_and_tariff(self):
+  day=dt.date(2026,10,25);t=dt.datetime.combine(day,dt.time(),TZ).timestamp()
+  days=calendar_days(t,{dt.datetime.fromtimestamp(t,TZ).isoformat():0},{'calendar_intervals':[dict(start=t,end=t+450,tariff='NT'),dict(start=t+450,end=t+900,tariff='VT')]})
+  self.assertEqual(len(days[0]['slots']),100);self.assertEqual(days[0]['slots'][0]['price'],0)
+  self.assertEqual(days[0]['slots'][0]['tariff'],'mixed');self.assertEqual(days[0]['slots'][0]['nt_seconds'],450)
+  self.assertIsNone(days[0]['slots'][1]['tariff'])
+  self.assertEqual(days[0]['end'],days[1]['start'])
+ def test_extension_preserves_approved_windows_and_requires_full_prices(self):
+  from test_live_110 import fixtures
+  from energie_ai_sim.live import own_states,trusted_prices,DEFAULT,n
+  from energie_ai_sim.engine import energy_plan_policy as policy
+  t=epoch(15);raw,opts=fixtures(t);s=own_states(raw,t,opts,DEFAULT)
+  h=n.hdo_info(s,t);prices=trusted_prices(s,t)
+  old=policy.commercial_plan(s,h,prices,{},t)
+  before=copy.deepcopy(old);end=old['horizon_end']
+  self.assertEqual(end,epoch(0)+86400)
+  more={dt.datetime.fromtimestamp(x,TZ).isoformat():6000 for x in range(int(end),int(end+86400),900)}
+  full={**prices,**more}
+  missing=dict(full);missing.pop(next(iter(more)))
+  self.assertIsNone(policy.extend_plan(old,s,h,missing,{},t))
+  result=policy.extend_plan(old,s,h,full,{},t)
+  self.assertIsNotNone(result)
+  self.assertEqual(result['horizon_end'],end+86400)
+  self.assertEqual(result['windows'][:len(old['windows'])],old['windows'])
+  self.assertTrue(all(w.get('conditional') for w in result['windows'][len(old['windows']):]))
+  self.assertEqual(old,before)
+ def test_schedule_retry_after_midnight(self):
+  from energie_ai_sim.engine import energy_plan_policy as p
+  s={p.EXTEND:{'state':'on'},p.EXTEND_TIME:{'state':'14:30:00'}}
+  self.assertEqual(p.extension_target({},s,epoch(14))[0],None)
+  due,target=p.extension_target({},s,epoch(15))
+  self.assertEqual(p.extension_target({'extension_pending_day':due},s,epoch(0)+86400+60),(due,target))

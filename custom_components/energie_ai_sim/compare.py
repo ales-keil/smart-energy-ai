@@ -56,6 +56,8 @@ def calculate(s,t,model,h,prices):
     data['binary_sensor.energie_auto_rezerva']={'state':'on' if car.planning_priority({},s,t) else 'off'}
     result=policy.commercial_plan(data,h,prices,copy.deepcopy(model),t)
     result['evaluated_variants']=data['__trace__']
+    from .planning_history import calendar_days
+    result['calendar_days']=calendar_days(t,prices,h)
     return result
 def actual(bp,grid):
     if bp is None:return 'Bez měření'

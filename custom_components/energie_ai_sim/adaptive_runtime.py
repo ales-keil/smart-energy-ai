@@ -43,7 +43,9 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None
         initial=copy.deepcopy(signature)
         approved=old.get('approved_prices')
         if isinstance(approved,dict) and approved:
-            initial['prices']={k:v for k,v in approved.items() if k in signature['prices']}
+            # Approved prices are epoch-string keys; live inputs use ISO keys.
+            # Keep the original value even when the live price differs.
+            initial['prices']={k:approved.get(str(int(dt.datetime.fromisoformat(k).timestamp())),approved.get(k)) for k in signature['prices'] if str(int(dt.datetime.fromisoformat(k).timestamp())) in approved or k in approved}
         ctx['input_baseline']=initial
     ctx.setdefault('ai_cache',{})['plan']=old
     is_charge=active_action and active_action.get('kind') in ('charge','charge_car') and 'battery_ai' in active_action.get('owners',[])
