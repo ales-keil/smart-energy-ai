@@ -17,6 +17,8 @@ from .revisions import GROUPS, Revisions
 from .storage_upgrade import ACTIVE, prepare, existing_database
 from .migration import TABLES, validate_tables
 
+GUARD = 'storage_active_131.json'
+
 STRATEGY = frozenset(('ekonomika','vykon_rezim','strategie_nabijeni','strategie_prodeje',
     'rezerva_rezim','spotreba_rezim','rezerva_dum','bms_plan','nt_do99','nocni_dve_faze','tyden95','test_nabijeni'))
 ECONOMY = frozenset(('nakup_cena','cena_vt','min_cena','min_vysledek_kc'))
@@ -93,13 +95,20 @@ def validate_config(config):
 def active_storage(folder):
     """Read-only probe; a corrupt database is not treated as an inactive DB."""
     storage=Storage(Path(folder)/'comparison.sqlite',timeout=2)
-    if not storage.path.exists(): return None
+    guard=Path(folder)/GUARD
+    if guard.is_symlink():raise ValueError('Unsafe activation guard')
+    if not storage.path.exists():
+        if guard.exists():raise ValueError('Previously activated database missing; restore required')
+        return None
     with closing(storage._open()) as db:
         if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='storage_schema'").fetchone():
+            if guard.exists():raise ValueError('Previously activated schema missing')
             return None
         validate_schema(db)
         row=db.execute('SELECT manifest_hash FROM migration_state WHERE name=?',(ACTIVE,)).fetchone()
-        if not row: return None
+        if not row:
+            if guard.exists():raise ValueError('Previously activated database lacks activation marker')
+            return None
         manifest=storage.get(db,row[0])
         if manifest.get('activation')!='active': raise ValueError('Invalid activation marker')
     return storage
@@ -123,7 +132,10 @@ def activate(journal,settings,modes):
         # The HA entry, including a newly saved OptionsFlow, is authoritative for mapping.
         candidate=encode_config(settings,modes,journal.options,layout)
         ident=revisions.save(candidate,expected=current['id'],source='ha_mapping_or_startup')
+        from .live import atomic
+        atomic(journal.folder/GUARD,{'schema':1,'active':True})
         journal.storage=storage
+        journal.storage_fault=None
         journal.revisions=revisions
         journal.config_revision=ident
         journal.config_cache=candidate
@@ -138,22 +150,21 @@ def save_checkpoint(journal,path,data,settings,modes):
     The caller must fail closed on any error; no device call follows a failure.
     """
     from .live import atomic
-    with journal.lock:
-        if journal.revisions is None:
-            atomic(path,data)
-            return
-        old=journal.config_cache
-        config=encode_config(settings,modes,journal.options,old['layout'])
-        if canonical(old)==canonical(config):
-            data['config_revision']=journal.config_revision
-            atomic(path,data)
-            return
-        with journal.storage.transaction(write=True) as db:
-            ident=journal.revisions._commit(db,config,journal.config_revision,'runtime_settings')
-            data['config_revision']=ident
-            atomic(path,data)
-        journal.config_revision=ident
-        journal.config_cache=config
+    if journal.revisions is None:
+        atomic(path,data)
+        return
+    old=journal.config_cache
+    config=encode_config(settings,modes,journal.options,old['layout'])
+    if canonical(old)==canonical(config):
+        data['config_revision']=journal.config_revision
+        atomic(path,data)
+        return
+    with journal.storage.transaction(write=True) as db:
+        ident=journal.revisions._commit(db,config,journal.config_revision,'runtime_settings')
+        data['config_revision']=ident
+        atomic(path,data)
+    journal.config_revision=ident
+    journal.config_cache=config
 
 
 def load_model(storage,db=None):

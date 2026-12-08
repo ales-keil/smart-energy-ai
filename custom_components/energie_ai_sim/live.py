@@ -214,7 +214,7 @@ class Live:
   if self.corrupt:raise ValueError('Poškozený žurnál se nesmí přepsat')
   self.data['pending']=copy.deepcopy(self.pending)
   journal=self.co.journal
-  if getattr(journal,'revisions',None) is None:
+  if getattr(journal,'revisions',None) is None or (getattr(journal,'storage_fault',None) and self.data['mode']=='STOP'):
    await self.hass.async_add_executor_job(atomic,self.path,copy.deepcopy(self.data));return
   from .storage_runtime import save_checkpoint
   try:

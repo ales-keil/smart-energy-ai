@@ -72,3 +72,12 @@ class RuntimeStorageTests(unittest.TestCase):
         self.assertEqual(self.j.storage.stats()['counts']['runtime_events'],1)
         self.assertEqual(self.j.storage.stats()['counts']['model_revisions'],3)
         pathlib.Path(result['marker']).unlink()
+
+    def test_missing_active_db_fails_closed(self):
+        activate(self.j,DEFAULT,MODE_DEFAULT)
+        self.j.path.unlink()
+        with self.assertRaises(ValueError):active_storage(self.j.folder)
+        with self.assertRaises(OSError):
+            append_log(self.j.folder,'runtime.jsonl',{'event':'db_missing'})
+        self.assertIn('db_missing',(self.j.folder/'emergency_runtime.jsonl').read_text())
+        self.assertFalse(self.j.path.exists())

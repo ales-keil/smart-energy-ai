@@ -223,11 +223,11 @@ asyncio.run(lifecycle())
         for name in keep:(audit.folder/name).write_text('keep')
         (audit.folder/'backup').mkdir();(audit.folder/'backup/data_keep.zip').write_text('keep')
         (audit.folder/'runtime.jsonl.999').symlink_to(audit.folder/'live_state.json')
-        result=clear_diagnostics(audit.folder);self.assertFalse(result['failures']);self.assertEqual(result['removed'],8)
+        result=clear_diagnostics(audit.folder);self.assertEqual(result['failures'][0]['name'],'comparison.sqlite');self.assertEqual(result['removed'],8)
         for name in keep:self.assertEqual((audit.folder/name).read_text(),'keep')
         self.assertTrue((audit.folder/'backup/data_keep.zip').exists());self.assertTrue((audit.folder/'runtime.jsonl.999').is_symlink())
         self.assertFalse(Path(a).exists());self.assertFalse(Path(b).exists())
-        audit.write('after_clear');self.assertIn('after_clear',(audit.folder/'runtime.jsonl').read_text())
+        audit.write('after_clear');self.assertIn('after_clear',(audit.folder/'emergency_runtime.jsonl').read_text());self.assertFalse(audit.public()['log_writable'])
  def test_log_disk_failure_does_not_raise(self):
     with tempfile.TemporaryDirectory() as d:
         a=RuntimeAudit(d);a.folder.write_text('not a folder')

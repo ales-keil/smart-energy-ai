@@ -49,7 +49,7 @@ def append_log(folder,stream,record):
         path=folder/('emergency_'+stream if failure else stream)
         if path.is_symlink():raise OSError('Diagnostický soubor je symbolický odkaz')
         if not failure and path.exists() and path.stat().st_size and path.stat().st_size+len(line)>MAX_BYTES:
-            serial=max([int(p.name.rsplit('.',1)[1]) for p in log_paths(folder,(stream,)) if p.name!=stream],default=0)+1
+            serial=max([int(p.name.rsplit('.',1)[1]) for p in log_paths(folder,(stream,)) if re.fullmatch(re.escape(stream)+r'\.[0-9]+',p.name)],default=0)+1
             target=folder/(stream+'.'+str(serial))
             while os.path.lexists(target):
                 serial+=1;target=folder/(stream+'.'+str(serial))
@@ -123,15 +123,18 @@ def clear_diagnostics(folder):
     """Explicit deletion of diagnostic streams and generated exports only."""
     removed=[];size=0;failures=[]
     with EXPORT_LOCK,_LOCK:
-        from .storage_runtime import active_storage
-        storage=active_storage(folder)
-        if storage is not None:
-            with storage.transaction(write=True) as db:
-                db.execute('CREATE TEMP TABLE clear_payloads AS SELECT DISTINCT payload_hash AS digest FROM runtime_events')
-                count=db.execute('SELECT count(*) FROM runtime_events').fetchone()[0]
-                db.execute('DELETE FROM runtime_events')
-                db.execute('DELETE FROM payloads WHERE digest IN (SELECT digest FROM clear_payloads) AND digest NOT IN (SELECT payload_hash FROM config_revisions UNION SELECT old_hash FROM config_changes WHERE old_hash IS NOT NULL UNION SELECT new_hash FROM config_changes WHERE new_hash IS NOT NULL UNION SELECT payload_hash FROM model_revisions UNION SELECT inputs_hash FROM plan_runs WHERE inputs_hash IS NOT NULL UNION SELECT old_hash FROM plan_runs WHERE old_hash IS NOT NULL UNION SELECT result_hash FROM plan_runs WHERE result_hash IS NOT NULL UNION SELECT payload_hash FROM plan_variants WHERE payload_hash IS NOT NULL UNION SELECT manifest_hash FROM migration_state WHERE manifest_hash IS NOT NULL)')
-                removed.append('SQLite runtime_events ('+str(count)+')')
+        try:
+            from .storage_runtime import active_storage
+            storage=active_storage(folder)
+            if storage is not None:
+                with storage.transaction(write=True) as db:
+                    db.execute('CREATE TEMP TABLE clear_payloads AS SELECT DISTINCT payload_hash AS digest FROM runtime_events')
+                    count=db.execute('SELECT count(*) FROM runtime_events').fetchone()[0]
+                    db.execute('DELETE FROM runtime_events')
+                    db.execute('DELETE FROM payloads WHERE digest IN (SELECT digest FROM clear_payloads) AND digest NOT IN (SELECT payload_hash FROM config_revisions UNION SELECT old_hash FROM config_changes WHERE old_hash IS NOT NULL UNION SELECT new_hash FROM config_changes WHERE new_hash IS NOT NULL UNION SELECT payload_hash FROM model_revisions UNION SELECT inputs_hash FROM plan_runs WHERE inputs_hash IS NOT NULL UNION SELECT old_hash FROM plan_runs WHERE old_hash IS NOT NULL UNION SELECT result_hash FROM plan_runs WHERE result_hash IS NOT NULL UNION SELECT payload_hash FROM plan_variants WHERE payload_hash IS NOT NULL UNION SELECT manifest_hash FROM migration_state WHERE manifest_hash IS NOT NULL)')
+                    removed.append('SQLite runtime_events ('+str(count)+')')
+        except (OSError,ValueError,TypeError,KeyError,sqlite3.Error) as exc:
+            failures.append({'name':'comparison.sqlite','error':str(exc)})
         for path in sorted(folder.iterdir()) if folder.is_dir() else []:
             if not (is_log_name(path.name) or is_diagnostic_export(path.name)) or path.is_symlink():continue
             try:
