@@ -1,0 +1,19 @@
+name: Stabilization storage tests
+on:
+  push:
+    branches: [stabilization-1.3.x]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: sha256sum --strict -c SHA256SUMS.txt
+      - run: python -m compileall -q custom_components
+      - run: python -m unittest -v test_storage_131
