@@ -60,3 +60,5 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 - 2026-12-08: K06–K11 ověřeny v závěrečné CI e6283cc (64/64 cílených, 240 OK, 36 skipped, oba HA Core success). O02 technicky uzavřeno, O01/O03/O04/O06/O07 nadále otevřené. Žádné skutečné zařízení připojeno.
 
 - 2026-12-08 — O01 aktualizována: referenční archiv dodán, CRC a 88/88 SHA256 OK; zbývá úplné porovnání 07. [REFERENCE_264](REFERENCE_264.md) obsahuje ověřené poznatky, identifikaci archivu a inventuru UI. Zachovat vylepšené ochrany (3 kW skutečná DC mez místo 3,3 kW tolerance, čerstvý readback, export 0–20 W, společný řadič). Původní záznamy o nedostupnosti jsou historické.
+
+- O01 uzavřena 2026-12-08 po porovnání skutečného ZIPu (4), viz STABILIZACE_07_PRIORITY.md. O02 technicky uzavřeno, O06 již není blokováno O01; verzi je nutné sjednotit v kontrolovaném commitu. K12: starý ruční plán mohl být vyňat z ai_block, nový house-only má konzervativně přednost před samostatným nabitím; záměrná odchylka, bez oslabení recovery. Archiv nezveřejňovat s konkrétními identifikátory a replay daty.

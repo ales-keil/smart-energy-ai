@@ -14,3 +14,19 @@ Referenční funkce, uživatelská data a bezpečnostní invarianta, nikoli povi
 - pohledy/tri_pohledy_do_views.yaml: sloučené pohledy. Další reference: ENTITIES.md, DIAGNOSTICS.md, testy/test_deep264.py, testy/test_final_audit264.py, testy/test_release264.py.
 ## Další krok
 Dokončit porovnání 07 se skutečným YAML a Pythonem, rozhodnutí a případné odchylky doložit, zachovat přísnější bezpečnost. Poté aktualizovat akceptaci a verze dle plánu; UI až na pokyn. Pokud v novém chatu není příloha dostupná, použít zde uložené ověřené poznatky; netvrdit, že byly přečteny další části archivu bez skutečného přístupu. Žádná fyzická zkouška ani release.
+
+## Dokončení zdrojového porovnání 07 — 2026-12-08
+Dodaný ZIP (4), SHA-256 4e4ef96d880f1c6ccd4278f247b0b180c59d0da2011b804288785db26f9e6ccc, znovu otevřen lokálně. Zdrojové cesty jsou relativní k archivu, bez zveřejnění identifikátorů zařízení. Porovnán automatizace_fve.yaml, core/nt_baterie.py, core/energy_coordination.py a aktuální native_runtime.py, priority_matrix.py, automation_modes/car.py, house.py a sale.py.
+| Funkce | Reference 2.6.4 | Integrace / rozhodnutí |
+|---|---|---|
+| Výhradní ruční prodej | YAML 269–271, 2007–2354, nt_baterie.py 454–465: blokuje nabití, car/home čekají na vlastnictví. | Shodná priorita platného požadavku, vlastní transakce. Před startem STOP a Disabled všech šesti Grid, BMS a čerstvá cena; bezpečnější. Mimo platné okno nebo při ukončeném požadavku není prodej vlastníkem. |
+| Ruční nabití vs AI | nt_baterie.py 287–295, 461–474: ruční okno před AI, může být mimo NT. | Shodná priorita; ruční plán má vlastní čas a cíl. |
+| Domácnost NT | YAML 358–432: Low SOC 99, návrat 5 min před koncem, vlastní hr; prodej má přednost. | Shodná ochrana, sdílený jediný snapshot, bezpečná obnova a handoff. Záměrně konzervativní rozdíl: samostatný požadavek domu má přednost před samostatným nabitím (starý kód mohl ruční okno vyjmout z ai_block, nt_baterie.py 472). Bez současného auta se tato kolize nyní nepovolí. |
+| Auto NT | YAML 789–793 a následná kontrola cíle/hystereze/restartu; Low SOC 99. | Vlastní požadavek, platný HDO, stejná omezení a přísnější nové hlášení. |
+| Auto FVE | YAML 792–793, 985, 1413: cílové SOC auta, minimum a hystereze domácí baterie, FAST. | Stejný princip; FVE nemá samostatný Low SOC povel, není smyšlený měřič přebytku. |
+| Auto Grid | YAML 830–857, 1338–1349: cílové SOC, uložený a potvrzený Low SOC 99. | Shodný princip; jeden car režim, zákaz současných car režimů místo příkazového přepínání legacy. |
+| Souběh | energy_coordination.py 39–111, nt_baterie.py 422–424: 3kW nastavení, tolerance 3300 W DC, 30s/90s/180s. | Přísnější limit 3000 W DC, nová potvrzení registrů i obnovy; konzervativní ukončení starého vlastníka před novou transakcí. |
+| STOP a recovery | YAML 2632–2672, 2356–2390: zvláštní cesty STOP/obnovy. | STOP blokuje nový provoz, nikoli recovery; jeden trvalý recovery journal, audit faults. Rozdíl: po prodeji bezpečný export 0–20 W, nepřebírat starší širší hodnotu. |
+Závěr: funkční účely a priorita režimů ověřeny na zdroji, nikoli bitová shoda. Zachovány záměrné konzervativní odlišnosti podle schváleného plánu; zvláštní přezkum ekonomiky a úplné obsahové parity zůstává v 16–18 a 28. Neproveden fyzický test ani běh legacy na skutečném HA. Existující 07–09 testy a finální CI e6283cc (64/64, 240 OK, 36 skipped, Core 2026.11/12) a 9e88950 všechny 3 success jsou důkaz aktuálního kódu. Akceptace úseku 07 technicky uzavřena, O01 uzavřena pro dostupnost a porovnání.
+
+Archiv samotný na veřejný GitHub nevkládat: obsahuje konkrétní identifikátory zařízení/HDO a soubory replay/migrace. Uživatel umožnil uložení; bezpečnější řešení je sanitizovaná inventura a zdrojové odkazy, původní příloha zůstává soukromá. Pro blok 05 číst skutečné pohledy z přílohy; souhrnná inventura se rozšíří v 13.
