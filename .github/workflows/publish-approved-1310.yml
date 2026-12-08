@@ -1,6 +1,6 @@
-# One-time owner-approved SIM publication, scoped to version 1.3.10 and exact tested main SHA.
+# One-time owner-approved normal release, scoped to version 1.3.10 and exact tested main SHA.
 # Permanent main publication workflow remains manual-only. No application changes.
-name: Publish explicitly approved 1.3.10 once
+name: Publish approved stable 1.3.10 once
 on:
   push:
     branches: [release/approved-1.3.10]
@@ -10,10 +10,10 @@ permissions:
   actions: read
 concurrency:
   group: smart-energy-ai-publish
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   publish:
-    if: github.ref == 'refs/heads/release/approved-1.3.10' && github.event.before == '44801f71acf0b501bb4f82c63504b72396e10a54'
+    if: github.ref == 'refs/heads/release/approved-1.3.10' && github.event.before == 'b0b094fd8c9cae1b19b4c94d6a39f5d2dfcec4c8'
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     permissions:
@@ -72,11 +72,18 @@ jobs:
           done
           test "$ready" = true
           tag="v$version"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Release already exists; refusing to replace it."; exit 0
-          fi
-          if git show-ref --verify --quiet "refs/tags/$tag"; then
-            test "$(git rev-list -n 1 "$tag")" = "$TARGET_SHA"
-          fi
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$TARGET_SHA"
-          gh release create "$tag" --target "$TARGET_SHA" --prerelease --latest=false --title "Smart Energy AI $version – SIM" --notes "Testovací vydání pro SIM. Před aktualizací zálohujte HA a dokončete případnou fyzickou obnovu. Přímá instalace přes nativní Marketplace s povolením prerelease, bez migrace z 2.6.4. Skutečné Deye/Zappi a LIVE vyžadují provozní akceptaci. Viz AUDIT.md a CHANGELOG.md."
+          notes="Řádné vydání 1.3.10. Přímá aktualizace z 1.3.0 bez meziverzí. Před aktualizací zálohujte HA a dokončete případnou fyzickou obnovu. Po instalaci nejprve ověřte SIM; samotné vydání neznamená ověření fyzického LIVE provozu. Viz AUDIT.md a CHANGELOG.md."
+          if gh release view "$tag" >/dev/null 2>&1; then
+            git fetch --no-tags origin "refs/tags/$tag"
+            test "$(git rev-list -n 1 FETCH_HEAD)" = "$TARGET_SHA"
+            gh release edit "$tag" --prerelease=false --draft=false --latest --title "Smart Energy AI $version" --notes "$notes"
+          else
+            if git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null 2>&1; then
+              git fetch --no-tags origin "refs/tags/$tag"
+              test "$(git rev-list -n 1 FETCH_HEAD)" = "$TARGET_SHA"
+            fi
+            gh release create "$tag" --target "$TARGET_SHA" --latest --title "Smart Energy AI $version" --notes "$notes"
+          fi
+          gh release view "$tag" --json tagName,isPrerelease,isDraft,url | tee release-result.json
+          jq -e --arg tag "$tag" '.tagName==$tag and .isPrerelease==false and .isDraft==false' release-result.json
