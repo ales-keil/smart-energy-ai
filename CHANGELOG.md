@@ -1,5 +1,12 @@
 # Historie verzí – Smart Energy AI
 
+## 1.3.6 — 2026-12-08 (stabilizace, blok 06, vývojová větev)
+
+- Ekonomický solver porovnán se skutečným referenčním 2.6.4; prodej přes půlnoc oceňuje schválené čtvrthodiny, minimum bez předčasného zaokrouhlení, neplatná účinnost/SOC/kapacita neplánují.
+- Skutečné AC/DC účetnictví: uchování všech dnů, nové reporty, FIFO bez slučování rozdílných nákladů, mezery po kalendářních dnech, oddělené neoceněné toky a známé náklady bez alokace. Nejde o fakturační odečet.
+- Denní a celkové finance, známé subtotály vs neznámé ceny, odhady původního/posledního plánu podle zdroje, kalendářní cashflow vs obchodní podmínka a FIFO marže. Dnes/zítra explicitní i bez plánu. Žádné zpětné účtování historických toků novými sazbami, ani import YAML.
+- Funkční commit 599e708: storage 48050448339, plná CI 48050448282 (299/263 OK/36 skipped), oba HA Core 48050448259 success. Číslovací commit s drobnou prezentační úpravou čeká na CI. Nezveřejněno.
+
 ## 1.3.5 — 2026-12-08 (stabilizace, blok 05, vývojová větev)
 
 - Celodenní grafy dnes/zítra z kalendářní historie, společné ceny Kč/MWh, oddělené měření a plány. Sanitizovaná inventura původního UI.

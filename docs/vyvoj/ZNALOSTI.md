@@ -76,3 +76,5 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 - K18: ledger dříve mazal starší dny, opakovaný poll počítal energii a FIFO komprese změnila pořadí. 17 uchovává historii, vyžaduje nové reporty, zachovává loty, rozděluje mezery podle dne, odděluje neoceněné toky a nealokované náklady. Staré chybějící detaily nedopočítávat. Čeká CI.
 
 - K19: finanční kalendářní tok a obchodní den mají jinou alokaci nákupů; UI je odděluje. Neznámé částky null, známé subtotály samostatně, žádný součet přípojky a obchodu. Nový denní finanční detail pouze ze stejného ID plánu, ne z aktuální ceny. Viz STABILIZACE_18_FINANCE_UI.md. Čeká CI.
+
+- K20: blok 06 funkčně uzavřen 599e708, všechny CI success, 299/263 OK/36 skipped. 1.3.6 číslovací CI ověř dle HEAD. Reference 2.6.4 energie_bilance_site.py měla Recorder backfill; neprovádět automatický přepočet staré historie aktuálním tarifem. Přesná fakturační bilance není garantována, chybějící historická data zůstávají neznámá. Dále 19 až na pokyn uživatele.

@@ -252,5 +252,5 @@ def summary(ledger, t):
                            balance=round(s['revenue']-s['cost'], 2),
                            incomplete_price=s['unpriced_import_kwh']>1e-8 or s['unpriced_export_kwh']>1e-8,
                            incomplete_time=s['seconds'] < span-1)
-    return dict(updated=t,measurement_basis='sampled_AC_power_estimate', through=(today-dt.timedelta(days=1)).isoformat(), periods=out, history=ledger.get('history','Čekám na načtení historie'))
+    return dict(updated=t,measurement_basis='sampled_AC_power_estimate', through=(today-dt.timedelta(days=1)).isoformat(), periods=out, history=ledger.get('history','Vlastní měření od instalace; bez zpětného účtování Recorderu'))
 
