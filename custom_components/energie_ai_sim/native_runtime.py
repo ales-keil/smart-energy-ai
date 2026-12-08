@@ -72,6 +72,21 @@ def reset_car_guard(mem):
     for key in ('car_safe_since','car_safe_report','last_safe_check','car_safe_mode'):mem.pop(key,None)
 
 
+def invalidate_observation(mem):
+    reset_car_guard(mem)
+    for k in ('overlap_since','overlap_report','overlap_last_check'):
+        mem.pop(k,None)
+
+
+async def stop_fault(live,reason):
+    """Stop authorizing new work; retain every physical recovery resource."""
+    d=live.data
+    d['mode']='STOP';d['phase']='restore' if d.get('snapshot') else 'idle'
+    invalidate_observation(d.setdefault('native_memory',{}))
+    live.status='STOP – '+reason
+    await live.persist()
+
+
 def car_start_safe(raw,t,mem,mode):
     """Independent last-moment gate for a new non-overlap FAST write."""
     since=mem.get('car_safe_since');report=mem.get('car_safe_report')
@@ -276,6 +291,7 @@ def decision_frame(raw,t,opts,cfg,settings,plan,memory,existing=None):
     mem=copy.deepcopy(memory)
     errs=errors(raw,t,opts,cfg)
     if errs:
+        invalidate_observation(mem)
         return dict(action=None,reason='; '.join(errs),blockers=errs,memory=mem)
     action,reason=desired(raw,t,opts,cfg,settings,plan,mem,copy.deepcopy(existing))
     return dict(action=action,reason=reason,blockers=[],memory=mem)
@@ -288,14 +304,20 @@ async def tick(live):
     if d.get('snapshot') and (d['mode']!='LIVE' or d['phase']=='restore'):
         await live.restore(raw);return
     if not live.owns_device(raw):
-        d['mode']='STOP';d['phase']='restore' if d.get('snapshot') else 'idle';live.status='KRITICKÉ: ztraceno výhradní vlastnictví';await live.persist();return
+        await stop_fault(live,'KRITICKÉ: ztraceno výhradní vlastnictví');return
     e=errors(raw,t,opts,cfg)
     if e:
+        invalidate_observation(d.setdefault('native_memory',{}))
         live.status='; '.join(e)
-        if d.get('snapshot'):d['mode']='STOP';d['phase']='restore';await live.persist()
+        if d.get('snapshot'):await stop_fault(live,live.status)
         return
     from .adaptive_runtime import update
     await update(live,raw,t)
+    # A rejected adaptive transaction or failed storage write can set STOP.
+    # Do not create a new native snapshot after the shared mode has changed.
+    if d['mode']!='LIVE' or d['phase']=='restore':return
+    if live.health_errors():
+        await stop_fault(live,'Self-check po přepočtu: '+'; '.join(live.health_errors()));return
     raw=live.raw();t=time.time()
     mem=d.setdefault('native_memory',{});old=d.get('action') if d.get('snapshot') else None
     if old and LOW in d['snapshot']:old.setdefault('low_before',d['snapshot'][LOW])
@@ -306,7 +328,9 @@ async def tick(live):
         return
     audit={'owners':(action or {}).get('owners',[]),'kind':(action or {}).get('kind'),'reason':why,'key':(action or {}).get('key')}
     if audit!=getattr(live,'_native_decision',None):
-        live._native_decision=audit;await live.event('native_decision',decision=audit,parameters=cfg['parameters'])
+        if not await live.event('native_decision',decision=audit,parameters=cfg['parameters']):
+            await stop_fault(live,'audit rozhodnutí nedostupný');return
+        live._native_decision=audit
     if old:
         # Atomic handoff: the household keeps its ORIGINAL Low SOC backup, not 99 %.
         if old['kind']=='house' and action and action['kind'] in ('car','charge_car') and action['values'].get(LOW)==99 and d['phase']=='run' and not live.pending and equal(state(raw,LOW),99):
@@ -404,7 +428,20 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
             live.status='2.6.4: '+reference.get('status','Bez požadavku');return
         if action['kind']=='sell' and reference.get('command')!='sale_start':
             live.status='2.6.4: '+reference.get('status','Bez požadavku');return
-        await live.event('reference_decision',reference=reference)
+        if not await live.event('reference_decision',reference=reference):
+            await stop_fault(live,'audit referenčního rozhodnutí nedostupný');return
+    # Executor/IO may take time. Revalidate without replacing the originally
+    # approved intent or taking a snapshot from changed register values.
+    check=live.raw();now=time.time()
+    existing=d.get('action') if d.get('snapshot') else None
+    frame=decision_frame(check,now,opts,cfg,live.settings(),d.get('plan',{}),mem,existing)
+    candidate=frame['action']
+    if (d['mode']!='LIVE' or live.health_errors() or not live.owns_device(check) or
+        frame['blockers'] or not candidate or candidate['key']!=action['key'] or
+        restrictive_change(action,candidate) or candidate['end']+5<action['end'] or
+        baseline(check,now) or any(state(check,k)!=state(raw,k) or not control_ok(check,k,v,now) for k,v in action['values'].items())):
+        live.status='Vstupy se změnily před uložením transakce';return
+    raw=check;t=now
     for k in ('overlap_since','overlap_report','overlap_attempt','overlap_last_check','overlap_prepared_at','overlap_enabled_at'):mem.pop(k,None)
     if 'manual_sale' in action.get('owners',[]):mem.setdefault('sale_started',t)
     for key in ('car_flow_since','car_flow_deadline','car_flow_confirmed'):d.pop(key,None)
@@ -414,8 +451,11 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
     d.update(snapshot=snap,action=action,phase='prepare',started=t)
     try:await live.persist()
     except Exception:
-        live.data=previous;raise
-    await live.event('native_snapshot',snapshot=d['snapshot'],action=action,retained_house=bool(retain))
+        live.data=previous
+        live.data['mode']='STOP';live.data['phase']='restore' if previous.get('snapshot') else 'idle'
+        raise
+    if not await live.event('native_snapshot',snapshot=d['snapshot'],action=action,retained_house=bool(retain)):
+        await stop_fault(live,'audit uložené transakce nedostupný')
 
 def house_handoff(live,raw,snap,t):
     """Keep the same durable Low SOC backup while the house still owns protection.

@@ -38,3 +38,5 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 Revize 07: d0c6f49 cílená CI OK, úplná CI 48038542827 failed; opravný test ověřuje obě fáze house/run a car/run. Ověřit nový HEAD a všechny CI před 08.
 
 Revize 07 d0e833c všechny CI success, 231 OK/36 skipped; zdrojová výhrada trvá. Úsek 08 revidován (readback i při recovery), čeká CI nového HEAD. Po úspěchu přejít na revizi 09; 05 stále nezahájen.
+
+Revize 08 dc87cb9 všechny CI success 48039517384/48039517369/48039517333. Úsek 09 revidován: audit fault, STOP a monotonic, historická SQLite revize sale_after. Ověřit nový HEAD, všechny CI, poté zapsat výsledky a aktualizovat akceptaci 08–09; 07 zdrojová výhrada trvá.

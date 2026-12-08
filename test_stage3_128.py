@@ -160,3 +160,50 @@ class Safety09(unittest.IsolatedAsyncioTestCase):
    await self.l.command({'command':'set_mode_parameter','key':'sale_after','value':21})
   self.assertEqual(self.l.mode_config()['parameters']['sale_after'],20)
   self.assertFalse(self.co.hass.services.calls)
+
+class FaultRevision09(unittest.IsolatedAsyncioTestCase):
+ asyncSetUp=fixture.Native.asyncSetUp
+ setmode=fixture.Native.setmode;arm=fixture.Native.arm;tick=fixture.Native.tick;until=fixture.Native.until
+ async def test_native_decision_audit_failure_stops_before_snapshot(self):
+  from unittest.mock import patch
+  self.setmode('house_nt');await self.arm()
+  orig=self.l.event
+  async def event(kind,**detail):
+   return False if kind=='native_decision' else await orig(kind,**detail)
+  with patch.object(self.l,'event',side_effect=event):await self.tick()
+  self.assertEqual(self.l.data['mode'],'STOP');self.assertFalse(self.l.data['snapshot']);self.assertFalse(self.co.hass.services.calls)
+ async def test_native_snapshot_audit_failure_keeps_recovery_without_command(self):
+  from unittest.mock import patch
+  self.setmode('house_nt');await self.arm()
+  orig=self.l.event
+  async def event(kind,**detail):
+   return False if kind=='native_snapshot' else await orig(kind,**detail)
+  with patch.object(self.l,'event',side_effect=event):await self.tick()
+  self.assertEqual(self.l.data['mode'],'STOP');self.assertTrue(self.l.data['snapshot']);self.assertFalse(self.co.hass.services.calls)
+  await self.until('idle');self.assertEqual(float(state(self.co.s,LOW)),25)
+ async def test_confirmation_audit_failure_does_not_prevent_restore(self):
+  from unittest.mock import patch
+  self.setmode('house_nt');await self.arm();await self.tick(2)
+  self.assertIsNotNone(self.l.pending)
+  orig=self.l.event
+  async def event(kind,**detail):
+   return False if kind=='confirmed' else await orig(kind,**detail)
+  with patch.object(self.l,'event',side_effect=event):
+   with self.assertRaisesRegex(ValueError,'potvrzení povelu'):await self.tick()
+   self.assertEqual(self.l.data['mode'],'STOP');self.assertTrue(self.l.data['snapshot'])
+   await self.until('idle')
+  self.assertEqual(float(state(self.co.s,LOW)),25)
+ async def test_adaptive_stop_prevents_new_snapshot(self):
+  from unittest.mock import patch
+  self.setmode('house_nt');await self.arm()
+  async def fail(live,raw,t):
+   live.data['mode']='STOP';live.data['phase']='idle'
+  with patch('energie_ai_sim.adaptive_runtime.update',side_effect=fail):await self.tick()
+  self.assertEqual(self.l.data['mode'],'STOP');self.assertFalse(self.l.data['snapshot']);self.assertFalse(self.co.hass.services.calls)
+ async def test_monotonic_scheduler_gap_with_unchanged_wall_clock(self):
+  import time
+  self.setmode('house_nt');await self.arm();await self.until('run')
+  self.l._last_tick_monotonic=time.monotonic()-301
+  await self.tick()
+  self.assertEqual(self.l.data['mode'],'STOP')
+  await self.until('idle');self.assertEqual(float(state(self.co.s,LOW)),25)

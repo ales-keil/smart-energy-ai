@@ -550,6 +550,11 @@ async def async_setup_entry(hass,entry):
             from .storage_runtime import activate
             settings,modes,revision=await hass.async_add_executor_job(activate,journal,co.live.settings(),co.live.mode_config())
             co.live.data.update(settings=settings,mode_config=modes,config_revision=revision)
+            if getattr(journal,'safety_migration',False):
+                co.live.data.update(mode='STOP',phase='idle')
+                co.live.status='STOP – historický limit po prodeji opraven na 20 W'
+                journal.runtime_mode='STOP'
+                await audit.record(hass,'safety_sale_after_upgrade','WARNING',revision=revision)
             journal.local_settings=settings;journal.mode_config=modes
             audit.level=settings.get('logovani','DEBUG');audit.db_active=True
             await audit.stage(hass,'SQLite revize','OK','Aktivní revize '+str(revision))

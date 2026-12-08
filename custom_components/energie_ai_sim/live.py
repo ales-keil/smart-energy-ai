@@ -538,7 +538,12 @@ class Live:
    p=self.pending
    if p['entity']==e and equal(p['value'],v):
     if equal(state(raw,e),v) and fresh(raw,e,t,300) and raw[e]['reported']>p['at']:
-     self.pending=None;await self.persist();await self.event('confirmed',entity=e,value=v,command_id=p.get('id'),latency_s=round(t-p['at'],3));return True
+     self.pending=None;await self.persist()
+     audited=await self.event('confirmed',entity=e,value=v,command_id=p.get('id'),latency_s=round(t-p['at'],3))
+     if not audited and not restoring:
+      self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle'
+      self.status='STOP – nelze uložit potvrzení povelu';await self.persist();raise ValueError(self.status)
+     return True
     if t-p['at']>(180 if e==ZAPPI else 60):raise ValueError('Nepotvrzený příkaz '+e)
     return False
    if not restoring:raise ValueError('Předchozí povel dosud nepotvrzen')
@@ -706,7 +711,8 @@ class Live:
   # A wall-clock rollback or prolonged scheduler gap invalidates the
   # approved timing context. Restoration remains available in STOP.
   now=time.time();last=getattr(self,'_last_tick_time',None);self._last_tick_time=now
-  if self.data['mode']=='LIVE' and last is not None and (now<last or now-last>300):
+  monotonic=time.monotonic();last_monotonic=getattr(self,'_last_tick_monotonic',None);self._last_tick_monotonic=monotonic
+  if self.data['mode']=='LIVE' and ((last is not None and (now<last or now-last>300)) or (last_monotonic is not None and not 0<=monotonic-last_monotonic<=300)):
    self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle'
    self.preview=None;self.generation+=1
    self.status='STOP – skok času nebo výpadek cyklu řadiče'
