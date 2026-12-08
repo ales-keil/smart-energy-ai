@@ -156,7 +156,8 @@ async def lifecycle():
                 assert json.loads(response.text)['removed']==1
                 clear.assert_called_once_with(co.audit.folder)
             assert co.journal.path.exists() and co.live.data['mode']=='SIM'
-            assert 'diagnostics_cleared' in (co.audit.folder/'runtime.jsonl').read_text()
+            with co.journal.storage.transaction() as db:
+                assert db.execute("SELECT 1 FROM runtime_events WHERE event='diagnostics_cleared'").fetchone()
             from test_live_110 import epoch
             t=epoch(2);fixed,_=fixtures(t)
             available.update({k:state_obj(v) for k,v in fixed.items() if not k.startswith(('input_','script.','sensor.energie_','sensor.nt_baterie_plan','sensor.smart_energy_ai_legacy_interlock'))})
@@ -180,7 +181,10 @@ async def lifecycle():
             assert entry.runtime_data.live.data['mode']=='SIM'
             assert await pkg.async_unload_entry(hass,entry)
             assert co.health_task.done()
-        events=[json.loads(line) for line in (Path(d)/'energie_ai_sim_data/runtime.jsonl').read_text().splitlines()]
+        from energie_ai_sim.storage_runtime import active_storage
+        storage=active_storage(Path(d)/'energie_ai_sim_data')
+        with storage.transaction() as db:
+            events=[storage.get(db,digest) for digest, in db.execute("SELECT payload_hash FROM runtime_events WHERE stream='runtime.jsonl' AND import_key IS NULL ORDER BY seq")]
         assert sum(e['event']=='startup_complete' for e in events)==2
         assert sum(e['event']=='unload_complete' for e in events)==2
         assert calls

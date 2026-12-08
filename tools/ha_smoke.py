@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 
 ROOT=Path(__file__).resolve().parents[1]
 DOMAIN='energie_ai_sim'
@@ -37,16 +38,19 @@ def stop():
     run('docker','rm',NAME)
 
 def wait_ready(config,previous):
-    log=config/'energie_ai_sim_data/runtime.jsonl'
+    db=config/'energie_ai_sim_data/comparison.sqlite'
     deadline=time.monotonic()+240
     while time.monotonic()<deadline:
         running=run('docker','inspect','--format','{{.State.Running}}',NAME,capture_output=True).stdout.strip()
         if running!='true':raise RuntimeError('Home Assistant container exited before confirmed startup')
-        if log.exists():
+        if db.exists():
             records=[]
-            for line in log.read_text(encoding='utf-8').splitlines():
-                try:records.append(json.loads(line))
-                except json.JSONDecodeError:continue
+            try:
+                with sqlite3.connect(db.resolve().as_uri()+'?mode=ro',uri=True,timeout=1) as conn:
+                    for codec,data,key in conn.execute("SELECT p.codec,p.data,e.import_key FROM runtime_events e JOIN payloads p ON p.digest=e.payload_hash WHERE e.stream='runtime.jsonl' ORDER BY e.seq"):
+                        value=json.loads(zlib.decompress(data) if codec=='zlib' else data)
+                        records.append(value['record'] if key is not None else value)
+            except sqlite3.Error:pass
             starts=[x for x in records if x.get('event')=='startup_complete']
             if len(starts)>previous:
                 last=starts[-1];boot_id=last['boot_id']

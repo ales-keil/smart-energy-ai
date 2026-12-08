@@ -160,6 +160,8 @@ class Monitor(DataUpdateCoordinator):
 
     def production_blockers(self):
         blockers=[*self._health_blockers,*summarize_checks(self._source_checks)['blockers']]
+        if self.journal.revisions is None or self.journal.storage_fault:
+            blockers.append(self.journal.storage_fault or 'Nové SQLite úložiště čeká na bezpečnou aktivaci')
         if self.health_checked_monotonic is not None and time.monotonic()-self.health_checked_monotonic>2*SELF_CHECK_INTERVAL:
             blockers.append('Úplný Self-check je zastaralý')
         return list(dict.fromkeys(blockers))
@@ -533,6 +535,21 @@ async def async_setup_entry(hass,entry):
     except (ValueError,TypeError,KeyError):
         LOG.exception('Uložené nastavení řadiče není platné; logování zůstává DEBUG')
         await audit.stage(hass,'Nastavení řadiče','ERROR',traceback.format_exc())
+    # Do not let a storage upgrade overwrite an unresolved physical journal.
+    if not co.live.corrupt and not co.live.data.get('snapshot') and not co.live.pending:
+        try:
+            from .storage_runtime import activate
+            settings,modes,revision=await hass.async_add_executor_job(activate,journal,co.live.settings(),co.live.mode_config())
+            co.live.data.update(settings=settings,mode_config=modes,config_revision=revision)
+            journal.local_settings=settings;journal.mode_config=modes
+            audit.level=settings.get('logovani','DEBUG');audit.db_active=True
+            await audit.stage(hass,'SQLite revize','OK','Aktivní revize '+str(revision))
+        except Exception as exc:
+            journal.storage_fault='Aktivace SQLite: '+str(exc)
+            await audit.stage(hass,'SQLite revize','ERROR',journal.storage_fault)
+    else:
+        journal.storage_fault='Nejdříve dokončete obnovu zařízení a znovu načtěte integraci'
+        await audit.stage(hass,'SQLite revize','WARNING',journal.storage_fault)
     await co.live.start()
     await audit.stage(hass,'Běh řadiče','ERROR' if co.live.error else 'OK',co.live.error or ('Obnova čeká' if co.live.data.get('snapshot') else 'Úloha spuštěna'))
     async def shutdown(event):

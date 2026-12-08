@@ -36,7 +36,16 @@ class Journal:
         self.model_path=self.folder/'learned_model.json'
         self.mode_config=copy.deepcopy(MODE_DEFAULT)
         self.mode_coordinator=Coordinator()
+        self.storage=None
+        self.revisions=None
+        self.config_revision=None
+        self.config_cache=None
+        self.storage_fault=None
         recover_interrupted(self)
+        try:
+            from .storage_runtime import active_storage
+            self.storage=active_storage(self.folder)
+        except (OSError,ValueError,sqlite3.Error) as exc:self.storage_fault=str(exc)
     def mode_settings_fallback(self):
         from .live import DEFAULT
         if not self.options.get('paired',True):return {**DEFAULT,**{k:v for k,v in self.options.items() if k in DEFAULT}}
@@ -52,13 +61,21 @@ class Journal:
             if result:
                 (getattr(self,'audit',None) or RuntimeAudit(self.base)).write('database_migration_complete',**result)
             c.execute('PRAGMA journal_mode=WAL')
+            c.execute('PRAGMA foreign_keys=ON')
+            if self.storage is not None:c.execute('PRAGMA synchronous=FULL')
         except Exception as exc:
             c.close()
             LOG.exception('Migrace SQLite selhala')
             (getattr(self,'audit',None) or RuntimeAudit(self.base)).write('database_migration_error','ERROR',error=str(exc))
             raise
         return c
-    def model(self):
+    def model(self,db=None):
+        if self.storage is not None:
+            from .storage_runtime import load_model
+            try:
+                value=load_model(self.storage,db)
+                return (value,'Vlastní naučený model SQLite') if value is not None else ({},'Vlastní model – výchozí')
+            except (OSError,ValueError,sqlite3.Error,KeyError):return {},'Vlastní model nedostupný – bez přepsání'
         if self.model_path.exists():
             try:
                 from .model_store import read_model
@@ -94,7 +111,7 @@ class Journal:
             prices=trusted_prices(planning,t)
             spot=prices.get(dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat())
             if spot is None and not any('čtvrthodinová cena' in e for e in errors):errors.append('Chybí aktuální ověřená čtvrthodinová cena')
-            model,source=self.model()
+            model,source=self.model(c)
             planning_model=copy.deepcopy(model)
             # Observe real inputs in both SIM and LIVE; never learn from a fictitious simulation action.
             if self.runtime_mode!='STOP' and not self.options.get('paused') and 'bez přepsání' not in source:
@@ -107,7 +124,10 @@ class Journal:
                     confirmed=(state(s,n.NT)=='on' and measured(s,n.BP,t) is not None and measured(s,n.BP,t)<-100 and s.get(n.BP,{}).get('attributes',{}).get('unit_of_measurement')=='W')
                     energy_charge.observe(model,learning,t,confirmed)
                     energy_charge.test_observe(model,learning,t,confirmed)
-                    atomic(self.model_path,model)
+                    if self.storage is not None:
+                        from .storage_runtime import store_model
+                        store_model(self.storage,model,c)
+                    else:atomic(self.model_path,model)
                 except (OSError,ValueError,TypeError,KeyError):LOG.exception('Samostatné učení selhalo; původní 2.x beze změny')
             errors.extend(validity(s,t,h,prices))
             record_events(c,events,self.options.get('paired',True) and not self.options.get('paused'))
@@ -301,7 +321,15 @@ class Journal:
                         w.writerows(c.execute('SELECT *,round(actual-soc,3) FROM reference_soc WHERE until>=? ORDER BY until',(since,)))
                     z.writestr('site_ledger.json',encode(get(c,'site_ledger',{})))
                     z.writestr('live_ledger.json',encode(get(c,'live_ledger',{})))
-                    for name in ('learned_model.json','live_state.json'):
+                    if self.storage is not None:
+                        from .storage_runtime import load_model
+                        from .storage import Storage
+                        model=load_model(self.storage,c)
+                        if model is not None:z.writestr('learned_model.json',encode(redact(model)))
+                        with z.open('config_revisions.jsonl','w',force_zip64=True) as f:
+                            for ident,parent,created,source,digest in c.execute('SELECT id,parent_id,created,source,payload_hash FROM config_revisions ORDER BY id'):
+                                f.write(encode(redact(dict(id=ident,parent_id=parent,created=created,source=source,config=Storage.get(c,digest))))+b'\n')
+                    for name in (('live_state.json',) if self.storage is not None else ('learned_model.json','live_state.json')):
                         f=self.folder/name
                         if f.is_file() and not f.is_symlink():
                             try:z.writestr(name,encode(redact(json.loads(f.read_text(encoding='utf-8')))))

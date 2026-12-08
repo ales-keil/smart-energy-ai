@@ -37,7 +37,20 @@ def capture(journal,tmp,settings,mode_config):
     if (folder/'restore_pending.json').exists():raise ValueError('Nedokončená obnova dat')
     with closing(journal.connect()) as src,closing(sqlite3.connect(db)) as dst:src.backup(dst)
     sources={db.name:db}
+    active=getattr(journal,'storage',None) is not None
+    if active:
+        from .storage import Storage,canonical
+        from .storage_runtime import load_model,decode_config,validate_config
+        from .revisions import Revisions
+        snapshot=Storage(db,min_free=0)
+        model=load_model(snapshot)
+        if model is not None:
+            target=tmp/'learned_model.json';target.write_bytes(canonical(model));sources[target.name]=target
+        current=Revisions(snapshot,validate_config).current()
+        if current is None:raise ValueError('Chybí revize konfigurace v záloze')
+        settings,mode_config,_,_=decode_config(current['config'])
     for k in names(folder):
+        if active and k=='learned_model.json':continue
         # Logs are append-only evidence and are streamed separately below.
         if k not in ('learned_model.json',) and not k.startswith('archive_'):continue
         origin=folder/k;target=tmp/k
@@ -122,6 +135,11 @@ def extract(path,target):
 
 def apply_locked(journal,stage,manifest,reset_session=True):
     folder=journal.folder
+    from .storage_runtime import active_storage,restore_operational
+    if active_storage(folder) is not None:
+        restore_operational(journal,stage,manifest,reset_session)
+        journal.plan={};journal.key=None;journal.force=True;journal.soc_at_plan=None;journal.last_export='';journal.mode_coordinator.memory={};journal.mode_coordinator.last=None
+        return
     # No open SQLite connections under journal.lock; WAL has to be checkpointed before replacement.
     if journal.path.exists():
         with closing(sqlite3.connect(journal.path,timeout=10)) as c:
@@ -168,6 +186,8 @@ def recover_interrupted(journal):
             if data.get('mode') not in ('STOP','SIM') or data.get('snapshot') or data.get('pending'):raise ValueError('Nelze vrátit nastavení při aktivní obnově zařízení')
         apply_locked(journal,stage,m,False)
         if data is not None:
+            from .storage_runtime import restore_config_from_archive
+            restore_config_from_archive(journal,m['settings'],m['mode_config'])
             data.update(settings=m['settings'],mode_config=m['mode_config']);atomic(live,data)
         marker.unlink();fsync_dir(journal.folder)
 

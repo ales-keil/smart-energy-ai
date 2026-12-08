@@ -1,7 +1,7 @@
 name: CI and test release
 on:
   push:
-    branches: [main]
+    branches: [main, stabilization-1.3.x]
   pull_request:
   workflow_dispatch:
 permissions:

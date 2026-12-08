@@ -213,7 +213,19 @@ class Live:
  async def persist(self):
   if self.corrupt:raise ValueError('Poškozený žurnál se nesmí přepsat')
   self.data['pending']=copy.deepcopy(self.pending)
-  await self.hass.async_add_executor_job(atomic,self.path,copy.deepcopy(self.data))
+  journal=self.co.journal
+  if getattr(journal,'revisions',None) is None:
+   await self.hass.async_add_executor_job(atomic,self.path,copy.deepcopy(self.data));return
+  from .storage_runtime import save_checkpoint
+  try:
+   await self.hass.async_add_executor_job(save_checkpoint,journal,self.path,copy.deepcopy(self.data),self.settings(),self.mode_config())
+  except Exception as exc:
+   journal.storage_fault='Zápis revize/checkpointu: '+str(exc)
+   self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle'
+   self.error=journal.storage_fault
+   # Preserve the physical recovery journal even when SQLite cannot commit.
+   await self.hass.async_add_executor_job(atomic,self.path,copy.deepcopy(self.data))
+   raise OSError(self.error) from exc
  async def notify_phone(self,title,message):
   target=self.co.journal.options.get('notify_service','')
   if not isinstance(target,str) or not target.startswith('notify.mobile_app_'):return False

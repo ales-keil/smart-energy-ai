@@ -29,7 +29,11 @@ def maintenance(journal,action):
         if (journal.folder/'restore_pending.json').exists():raise ValueError('Nedokončená obnova dat')
         directory=journal.folder/'backup';directory.mkdir(parents=True,exist_ok=True)
         latest=directory/'ai_model.json';model_path=journal.model_path
-        current=read_model(model_path) if model_path.exists() else {}
+        storage=getattr(journal,'storage',None)
+        if storage is not None:
+            from .storage_runtime import load_model,store_model
+            current=load_model(storage) or {}
+        else:current=read_model(model_path) if model_path.exists() else {}
         stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
         if action=='backup':
             record=envelope(current);atomic(directory/('ai_model_'+stamp+'.json'),record);atomic(latest,record);return str(latest)
@@ -41,5 +45,7 @@ def maintenance(journal,action):
         elif action=='reset':restored={}
         else:raise ValueError('Neznámá operace AI')
         atomic(directory/('before_'+action+'_'+stamp+'.json'),envelope(current))
-        atomic(model_path,restored);journal.force=True;journal.plan={};journal.key=None
-        return str(model_path)
+        if storage is not None:store_model(storage,restored,source='model_'+action)
+        else:atomic(model_path,restored)
+        journal.force=True;journal.plan={};journal.key=None
+        return str(journal.path if storage is not None else model_path)
