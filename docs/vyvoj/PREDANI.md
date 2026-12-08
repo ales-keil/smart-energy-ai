@@ -33,3 +33,5 @@ Diagnostika: [22](../STABILIZACE_22_LOGS.md), [23](../STABILIZACE_23_STORAGE.md)
 
 ## Aktualizace předání
 Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a CI, blokery a další krok; staré záznamy ponech v kumulativním deníku plánu. Dokumentace nemá vydávat verzi. Nepřidávej vymyšlené výsledky ani soukromé podklady.
+
+- 25 první commit 49f548a: CI 48069471538 (119/119), 48069471431 (342/306 OK/36 skipped), 48069471427 oba Core success. Následná revize doplňuje samostatný modelový export (zámky, validace před publikací), zámek rotace při odhadu velikosti a testy zámků/timeoutu; ověř novou CI.

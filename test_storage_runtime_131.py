@@ -172,3 +172,67 @@ class OnlineSnapshotTests(unittest.TestCase):
         self.assertEqual(set(directory.iterdir()),files)
         self.assertEqual((directory/'latest_data.json').read_bytes(),latest)
         self.assertTrue(pathlib.Path(good['path']).is_file())
+
+    def test_model_only_backup_uses_export_lock_and_validates_before_publish(self):
+        import shutil
+        from unittest.mock import patch
+        from energie_ai_sim import model_store
+        j=self.j
+        store_model(j.storage,{'capacity_kwh':48})
+        original=model_store.atomic
+        changed=[]
+        def concurrent_write(path,record):
+            self.assertTrue(j.export_lock.locked())
+            self.assertFalse(j.lock.locked())
+            if not changed:
+                with j.lock:changed.append(store_model(j.storage,{'capacity_kwh':49}))
+            return original(path,record)
+        with patch.object(model_store,'atomic',side_effect=concurrent_write):
+            latest=pathlib.Path(model_store.maintenance(j,'backup'))
+        self.assertTrue(changed)
+        self.assertEqual(model_store.validate(model_store.read_model(latest)),{'capacity_kwh':48})
+        self.assertEqual(load_model(j.storage),{'capacity_kwh':49})
+        files=set(latest.parent.iterdir());before=latest.read_bytes()
+        with patch.object(model_store.shutil,'disk_usage',return_value=shutil._ntuple_diskusage(1024,1024,0)):
+            with self.assertRaises(OSError):model_store.maintenance(j,'backup')
+        def corrupt_latest(path,record):
+            original(path,record)
+            if path.name=='ai_model.json':path.write_text('{}')
+        with patch.object(model_store,'atomic',side_effect=corrupt_latest):
+            with self.assertRaises(ValueError):model_store.maintenance(j,'backup')
+        self.assertEqual(set(latest.parent.iterdir()),files)
+        self.assertEqual(latest.read_bytes(),before)
+
+    def test_export_serialization_and_snapshot_timeout(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event,Lock
+        from unittest.mock import patch
+        from energie_ai_sim import data_backup
+        j=self.j
+        entered=Event();captured=Event()
+        class TrackingLock:
+            def __init__(self):self.lock=Lock()
+            def __enter__(self):
+                entered.set();self.lock.acquire()
+            def __exit__(self,*args):self.lock.release()
+        lock=TrackingLock();j.export_lock=lock
+        capture=data_backup.capture
+        def probe(*args):
+            captured.set()
+            return capture(*args)
+        with ThreadPoolExecutor(max_workers=1) as pool,patch.object(data_backup,'capture',side_effect=probe):
+            lock.lock.acquire()
+            try:
+                future=pool.submit(data_backup.backup,j,self.settings,self.modes)
+                self.assertTrue(entered.wait(5))
+                self.assertFalse(captured.is_set())
+            finally:lock.lock.release()
+            result=future.result(timeout=10)
+        self.assertTrue(captured.is_set())
+        directory=j.folder/'backup';latest=directory/'latest_data.json';before=latest.read_bytes()
+        files=set(directory.iterdir())
+        with patch.object(data_backup.time,'monotonic',side_effect=[0,121]):
+            with self.assertRaises(TimeoutError):data_backup.backup(j,self.settings,self.modes)
+        self.assertEqual(set(directory.iterdir()),files)
+        self.assertEqual(latest.read_bytes(),before)
+        self.assertTrue(pathlib.Path(result['path']).is_file())

@@ -1,7 +1,7 @@
 """Atomic, local AI model maintenance. Never restores actuator state or financial history."""
 from pathlib import Path
 from datetime import datetime, timezone
-import json, hashlib, shutil
+import json, hashlib, os, shutil, tempfile
 from .live import atomic
 
 MAX_BYTES=16*1024*1024
@@ -23,8 +23,42 @@ def validate(data):
         raise ValueError('Neplatná nebo poškozená záloha AI')
     return data['model']
 
+def backup_model(journal):
+    """Serialize exports, but release monitoring lock before writing verified files."""
+    with journal.export_lock:
+        with journal.lock:
+            folder=journal.folder
+            if (folder/'restore_pending.json').exists():raise ValueError('Nedokončená obnova dat')
+            storage=getattr(journal,'storage',None)
+            if getattr(journal,'storage_fault',None) or (storage is None and (folder/'storage_active_131.json').exists()):
+                raise ValueError('Aktivní úložiště není dostupné')
+            if storage is not None:
+                from .storage_runtime import load_model
+                current=load_model(storage) or {}
+            else:current=read_model(journal.model_path) if journal.model_path.exists() else {}
+        directory=folder/'backup';directory.mkdir(parents=True,exist_ok=True)
+        record=envelope(current)
+        # Match atomic() serialization, including whitespace and UTF-8 bytes.
+        size=len(json.dumps(record,ensure_ascii=False,allow_nan=False).encode('utf-8'))
+        if size>MAX_BYTES+1024:raise ValueError('Záloha modelu je příliš velká')
+        if shutil.disk_usage(directory).free < 512*1024**2+2*size+4096:
+            raise OSError('Nedostatek místa pro zálohu modelu')
+        stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
+        archived=directory/('ai_model_'+stamp+'.json');latest=directory/'ai_model.json'
+        from .data_backup import fsync_dir
+        with tempfile.TemporaryDirectory(dir=directory) as tmp:
+            first=Path(tmp)/archived.name;second=Path(tmp)/latest.name
+            for path in (first,second):
+                atomic(path,record)
+                if read_model(path)!=record:raise ValueError('Nesouhlasí obsah zálohy modelu')
+                validate(read_model(path))
+            os.replace(first,archived);fsync_dir(directory)
+            os.replace(second,latest);fsync_dir(directory)
+        return str(latest)
+
 def maintenance(journal,action):
     """Read-only backup in any mode; mutations require safe caller state."""
+    if action=='backup':return backup_model(journal)
     with journal.lock:
         if (journal.folder/'restore_pending.json').exists():raise ValueError('Nedokončená obnova dat')
         directory=journal.folder/'backup';directory.mkdir(parents=True,exist_ok=True)
@@ -35,16 +69,6 @@ def maintenance(journal,action):
             current=load_model(storage) or {}
         else:current=read_model(model_path) if model_path.exists() else {}
         stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
-        if action=='backup':
-            record=envelope(current)
-            required=2*len(encoded(record))+4096
-            if shutil.disk_usage(directory).free < 512*1024**2+required:raise OSError('Nedostatek místa pro zálohu modelu')
-            archived=directory/('ai_model_'+stamp+'.json')
-            atomic(archived,record)
-            validate(read_model(archived))
-            atomic(latest,record)
-            validate(read_model(latest))
-            return str(latest)
         if action=='restore':
             if not latest.is_file():raise ValueError('Záloha AI neexistuje')
             restored=validate(read_model(latest))

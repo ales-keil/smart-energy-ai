@@ -1,5 +1,5 @@
 """Consistent archive of operation data. Never replay a physical recovery journal.
-Backup is read-only and available in any mode; only capture holds journal.lock.
+Backup is read-only and available in any mode; legacy capture holds journal.lock.
 Restore requires inactive physical control. A pre-restore archive enables rollback.
 """
 import copy,hashlib,json,os,shutil,sqlite3,tempfile,time,uuid,zipfile
@@ -8,7 +8,7 @@ from datetime import datetime,timezone
 from pathlib import Path
 from .live import atomic
 from .model_store import read_model
-from .runtime_audit import write_log_archive, is_log_name, log_paths, EXPORT_LOCK
+from .runtime_audit import write_log_archive, is_log_name, log_paths, EXPORT_LOCK, _LOCK
 
 SCHEMA=1
 DATA={'comparison.sqlite','learned_model.json','live_events.jsonl','live_events.jsonl.1'}
@@ -59,7 +59,7 @@ def copy_database(journal,target,active):
 def pack_space(folder,sources,active):
     # Conservative disk estimate; source files can grow, so this is not a reservation.
     size=sum(p.stat().st_size for p in sources.values())
-    size+=sum(p.stat().st_size for p in log_paths(folder))
+    with _LOCK:size+=sum(p.stat().st_size for p in log_paths(folder))
     if active:
         from .storage import Storage
         with Storage(sources['comparison.sqlite'],min_free=0).transaction() as db:
