@@ -1,5 +1,12 @@
 # Historie verzí – Smart Energy AI
 
+## 1.3.10 — 2026-12-08 (stabilizace, blok 10, nevydaný kandidát)
+
+- Audit 28: ochrana před ztrátou/nahrazením aktivní SQLite, kompatibilní limit 64 MiB kanonického modelu, uzavírání spojení, konsolidace referenční matice.
+- Validace 29: reálná syntetická storage zátěž 135,3 MiB SQLite, 32 000 logů, 64+64 revizí, 1000 plánů, konzistentní backup při 50 souběžných zápisech; plná CI bez SQLite ResourceWarning. Oba skutečné HA Core, Hassfest; katalog 8/10 (license/topics).
+- Finální kontrola 30: částečná diagnostika při poškozeném zlib payloadu, sjednocení verze a pouze ruční vydání s povinnou technickou akceptací. 29 d827c81: storage 48080195850 (131/131), full 48080196375 (353/317 OK/36 skipped/0 chyb, bez SQLite ResourceWarning), oba skutečné HA Core 48080195868, load 48080195858 success; Hassfest success v 48080196108, katalog failure pouze license/topics. Opakovaná zátěž: DB 141922304 B, raw 135641856 B, packed 78947294 B, 32000 logů, 64+64 revizí, 1000 plánů, 50 souběžných zápisů, backup 18.472 s, export 24.135 s, extract 2.56 s, integrity 1.345 s, filtered 0.009 s, bounded 3.001 s/4433 řádků, report 0.106 s, 50 zápisů 0.040 s, restart 0.007 s. Úsek technicky přijat s fyzickými a katalogovými výhradami. Finální CI verze 1.3.10 čeká. Fyzický LIVE a skutečný Marketplace UI upgrade neověřeny; release nevytvořen.
+
+
 ## 1.3.9 — 2026-12-08 (stabilizace, blok 09, vývojová větev)
 
 - Konzistentní online SQLite backup, ID revize modelu a konfigurace, audit ze stejného WAL snapshotu; SHA256 všech položek ZIP, prostorová rezerva a samostatná ověřená modelová záloha.

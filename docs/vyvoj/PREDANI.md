@@ -4,9 +4,9 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 
 ## Aktuální stav
 - Repo `ales-keil/smart-energy-ai`, větev `stabilization-1.3.x`. Ověř aktuální HEAD.
-- Poslední ověřený funkční commit [b1483de](https://github.com/ales-keil/smart-energy-ai/commit/b1483deaf7494d8cd10ae41d0fe7f2c0429f06bc); [storage](https://github.com/ales-keil/smart-energy-ai/actions/runs/48073696301) 128/128, [full](https://github.com/ales-keil/smart-energy-ai/actions/runs/48073696016) 351/315 OK/36 skipped/0 failed, [oba Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/48073696378) success. [25](../STABILIZACE_25_BACKUP.md), [26](../STABILIZACE_26_RESTORE.md), [27](../STABILIZACE_27_UPGRADE.md).
-- Vývojový manifest 1.3.9; závěrečný číslovací commit [3515b8e](https://github.com/ales-keil/smart-energy-ai/commit/3515b8ec2ad47d29cf83ce9c1eaecba82df4a80c), [storage](https://github.com/ales-keil/smart-energy-ai/actions/runs/48074845254) 128/128, [full](https://github.com/ales-keil/smart-energy-ai/actions/runs/48074845204) 351/315 OK/36 skipped/0 failed, [Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/48074845623) oba success (skutečný v1.3.0 -> 1.3.9). Publikované vydání v1.3.0 beze změny.
-- 29/30 implementováno (96,7 %), 28/30 technicky přijato s výhradami (93,3 %), 00 mimo jmenovatel. Žádné fyzické ani fakturační ověření.
+- Poslední ověřený funkční commit d827c81; 29 d827c81: storage 48080195850 (131/131), full 48080196375 (353/317 OK/36 skipped/0 chyb, bez SQLite ResourceWarning), oba skutečné HA Core 48080195868, load 48080195858 success; Hassfest success v 48080196108, katalog failure pouze license/topics. Opakovaná zátěž: DB 141922304 B, raw 135641856 B, packed 78947294 B, 32000 logů, 64+64 revizí, 1000 plánů, 50 souběžných zápisů, backup 18.472 s, export 24.135 s, extract 2.56 s, integrity 1.345 s, filtered 0.009 s, bounded 3.001 s/4433 řádků, report 0.106 s, 50 zápisů 0.040 s, restart 0.007 s. Úsek technicky přijat s fyzickými a katalogovými výhradami.
+- Vývojový manifest 1.3.10, finální CI čeká; v1.3.0 zůstává jediný vydaný základ. 30: verze 1.3.10 sjednocena manifest/const/frontend/testy/CHANGELOG. Poškozený zlib payload převeden na ValueError; regresní test částečného log exportu zachová dobrý záznam i vadná data. Odstraněny automatické publikační cesty; ruční workflow vyžaduje main SHA, verzi, výslovný souhlas a offline/Core/Hassfest/load. Finální CI tohoto commitu ještě ověřit, žádný merge/release/tag.
+- 30/30 implementováno (100 %), 29/30 technicky přijato s výhradami (96,7 %), 00 mimo jmenovatel. Žádné fyzické ani fakturační ověření.
 
 | Blok | Úseky | Implementováno | Akceptace |
 |---|---|---:|---|
@@ -19,11 +19,11 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 | 1.3.7 AI/učení | 19–21 | 3/3 | uzavřeno, 124fccb CI success |
 | 1.3.8 Diagnostika | 22–24 | 3/3 | funkční i číslovací CI success |
 | 1.3.9 Zálohy | 25–27 | 3/3 | uzavřeno, funkční i číslovací CI success |
-| 1.3.10 Audit | 28–30 | 2/3 | 28 přijato s výhradou, 29 čeká CI |
+| 1.3.10 Audit | 28–30 | 3/3 | 28–29 technicky přijato s výhradami; 30 čeká finální CI |
 
 ## Přesný další krok
 1. 1.3.9 číslovací CI 3515b8e všechny success, blok 09 přijat. Ověřit aktuální dokumentační HEAD a jeho CI před další prací.
-2. Ověřit HEAD 29 a jeho CI, včetně Hassfest/katalogu, load a ResourceWarning. 28 947f2f0 všechny CI success s výhradou nového úplného ZIP diffu. 30 až po technické akceptaci 29, poté číslo 1.3.10, bez release.
+2. Ověřit HEAD 1.3.10 a finální CI: storage/full/Core/load/Hassfest samostatně, katalog explicitně; po úspěchu zaznamenat přesné SHA a výsledky do plánu, [30](../STABILIZACE_30_FINAL.md) a předání. Poté pouze po samostatném souhlasu SIM release, s fyzickými výhradami.
 3. Žádný release/merge bez explicitního souhlasu.
 
 ## Rozpracované výhrady
@@ -53,3 +53,7 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 - 28 [audit](../STABILIZACE_28_AUDIT.md) 947f2f0 všechny CI success; 130 cílených, 317/353 OK, 36 skipped. 29 [validace](../STABILIZACE_29_VALIDATION.md) přidává load benchmark a metadata CI, opravuje poslední známá neuzavřená testovací spojení a kontroluje ResourceWarning. Ověřit CI a skutečné metriky, fyzické scénáře neprovedeny. 30 zatím nezačato.
 
 - 2026-12-08 — 29 f621cd1: cílená CI 48079004241, oba Core 48079004660 a load 48079004770 success; Hassfest success v 48079004349, katalog failure výhradně license/topics (2/10, dřívější rozhodnutí vlastníka neměnit). Load: 141922304 B DB, 135641856 B raw, 78947294 B packed, 32000 logů, 64 config/model revizí, 1000 plánů, 50 souběžných zápisů, backup 18.314 s (163292328 B), log ZIP 23.961 s (76852306 B), extract 2.552 s, integrity 1.324 s, filtered search 0.009 s, bounded 3.001 s/4454 řádků, report 0.104 s, 50 zápisů 0.042 s, restart 0.006 s. Full 48079004689 failure: 353 testů, 316 OK / 36 skipped / 1 error NameError closing v test_dev4.test_limited_export_does_not_prune. Import doplněn a dotčený test přidán do cílené sady; původní aserce nezměněny. 29 stále čeká opakovanou CI, 30 nepřijato, žádný release.
+
+
+- 29 d827c81: storage 48080195850 (131/131), full 48080196375 (353/317 OK/36 skipped/0 chyb, bez SQLite ResourceWarning), oba skutečné HA Core 48080195868, load 48080195858 success; Hassfest success v 48080196108, katalog failure pouze license/topics. Opakovaná zátěž: DB 141922304 B, raw 135641856 B, packed 78947294 B, 32000 logů, 64+64 revizí, 1000 plánů, 50 souběžných zápisů, backup 18.472 s, export 24.135 s, extract 2.56 s, integrity 1.345 s, filtered 0.009 s, bounded 3.001 s/4433 řádků, report 0.106 s, 50 zápisů 0.040 s, restart 0.007 s. Úsek technicky přijat s fyzickými a katalogovými výhradami.
+- 30: verze 1.3.10 sjednocena manifest/const/frontend/testy/CHANGELOG. Poškozený zlib payload převeden na ValueError; regresní test částečného log exportu zachová dobrý záznam i vadná data. Odstraněny automatické publikační cesty; ruční workflow vyžaduje main SHA, verzi, výslovný souhlas a offline/Core/Hassfest/load. Finální CI tohoto commitu ještě ověřit, žádný merge/release/tag.

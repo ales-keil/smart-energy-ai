@@ -194,7 +194,10 @@ class Storage:
             raise ValueError('Invalid payload length')
         if codec == 'zlib':
             decoder = zlib.decompressobj()
-            raw = decoder.decompress(data,size+1)
+            try:
+                raw = decoder.decompress(data,size+1)
+            except zlib.error as exc:
+                raise ValueError('Invalid compressed payload') from exc
             if not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
                 raise ValueError('Invalid compressed payload')
         elif codec == 'json':

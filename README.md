@@ -1,6 +1,6 @@
 # Smart Energy AI
 
-**Publikovaný základ 1.3.0 — pouze SIM do reálné akceptace.** Vývojová větev stabilizace má 1.3.9 (27/30 úseků technicky přijato; všechny CI 1.3.9 success), nevydáno. Aktuální vývoj: [předání](docs/vyvoj/PREDANI.md) a [plán](PLAN_STABILIZACE_1_3_X.md). Kód ve větvi, vydání až po kontrole CI a schválení. Viz [závěrečný audit](AUDIT.md). Viz [rozsah, bezpečnost a rozdíly](DEV_1_2_0.md). Není to stabilní náhrada řízení 2.6.4.
+**Publikovaný základ 1.3.0 — pouze SIM do reálné akceptace.** Vývojová větev stabilizace má 1.3.10 (30/30 implementováno, 29/30 technicky přijato; finální CI 1.3.10 čeká), nevydáno. Aktuální vývoj: [předání](docs/vyvoj/PREDANI.md) a [plán](PLAN_STABILIZACE_1_3_X.md). Kód ve větvi, vydání až po kontrole CI a schválení. Viz [závěrečný audit](AUDIT.md). Viz [rozsah, bezpečnost a rozdíly](DEV_1_2_0.md). Není to stabilní náhrada řízení 2.6.4.
 
 Energetická integrace pro Home Assistant: Deye, HDO, spotové ceny, baterie, skutečná měření a samostatný adaptivní model.
 
@@ -13,7 +13,7 @@ Předchozí stabilizační základ 1.1.2 je dostupný v commitu `8114ee3d6fe1074
 3. Nainstalujte / aktualizujte Smart Energy AI a restartujte HA. Při první instalaci přidejte integraci přes Nastavení → Zařízení a služby. Při aktualizaci ji neodebírejte.
 4. Zkontrolujte verzi 1.3.0 a SIM. Na čistém HA se vlastní entity a panel vytvářejí automaticky. Namapujte skutečné externí zdroje, pokud jsou dostupné; při chybějících zdrojích pokračuje diagnostika. Nepotřebujete 2.6.4, HACS ani YAML. Pokud 2.6.4 již běží, ponechte ji beze změny a nepovolujte souběžné produkční řízení.
 
-Nejde o ověřenou bezobslužnou náhradu původního řadiče. LIVE vyžaduje konkrétní profil Deye, zámek a dozor. HA Core a fyzická zařízení nebyly v offline prostředí k dispozici. Podrobnosti viz instalační návod.
+Nejde o ověřenou bezobslužnou náhradu původního řadiče. LIVE vyžaduje konkrétní profil Deye, zámek a dozor. Skutečné izolované HA Core 2026.11.0/2026.12.0 ověřeny v CI; fyzická zařízení a Marketplace UI neověřeny. Podrobnosti viz instalační návod.
 
 - **Aktivní vývoj 1.3.x:** [Předání a další krok](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/PREDANI.md) · [Závazný plán 30 úseků](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/PLAN_STABILIZACE_1_3_X.md) · [Pravidla vývoje](AGENTS.md)
 - [Historický plán původních 11 bloků](PLAN_11_BLOKU.md)
@@ -24,7 +24,7 @@ Nejde o ověřenou bezobslužnou náhradu původního řadiče. LIVE vyžaduje k
 - [Kumulativní historie](CHANGELOG.md)
 - [Audit](AUDIT.md) a [výsledky testů](TESTY.txt)
 
-Repozitář je veřejný, obsahuje identifikátory referenčního profilu. Neukládejte provozní data, zálohy ani exporty. Jde o vlastní integraci, nikoliv součást HA Core. Verze 1.3.0 je ve vývoji. Číselné označení neznamená ověřený produkční release. Skutečná instalace v HA zatím neověřena.
+Repozitář je veřejný, obsahuje identifikátory referenčního profilu. Neukládejte provozní data, zálohy ani exporty. Jde o vlastní integraci, nikoliv součást HA Core. Vydaný základ je 1.3.0; vývojový kandidát 1.3.10 není release. Číselné označení neznamená ověřený produkční provoz. Skutečné izolované HA Core starty a direct upgrade ověřeny, Marketplace UI a fyzická instalace ne.
 
 ## Rozsah 1.2.0-dev.6
 Čtyři desktopové panely, potvrzení LIVE v horní liště, diagnostický export přímo z panelu. Dev.2 přidal vlastní režimy Auto NT/FVE/Grid, domácnost NT, ruční nabití/prodej, SIM všech režimů, experimentální samostatný řadič a úplnou zálohu provozních dat. Plnou shodu s 2.6.4 a provoz na HA/Deye/Zappi zatím neprokazuje.
@@ -43,4 +43,4 @@ Přímá aktualizace: HA config-entry schéma 1 → 2, SQLite schéma 0 → 1. Z
 
 ## Kandidát a vydání
 
-[Závěrečná akceptační matice](docs/ETAPA_5_AKCEPTACE.md). CI na main ověřuje integritu, syntaxe a regresní testy a po úspěchu publikuje číselný prerelease v1.2.0-rc.2. Stav Actions a vznik tagu je třeba zkontrolovat; instalaci lze provést z main i bez tagu podle možností Marketplace. Produkční označení FINAL vyžaduje reálné HA a kontrolované zařízení.
+[Závěrečná akceptační matice](docs/ETAPA_5_AKCEPTACE.md). CI nepublikuje automaticky. Vydání pouze ručně po výslovném souhlasu, kontrole přesného main SHA a úspěchu offline/Core/Hassfest/load; dosavadní tag v1.3.0 neměnit. Aktuální audit: [30](docs/STABILIZACE_30_FINAL.md). Produkční označení FINAL vyžaduje reálné HA a kontrolované zařízení.

@@ -159,3 +159,25 @@ class RestoreController(unittest.IsolatedAsyncioTestCase):
    self.assertEqual(live.data['mode'],'STOP');self.assertEqual(live.settings()['kapacita'],DEFAULT['kapacita'])
    self.assertEqual(result['recalculation']['status'],'candidate');self.assertEqual(co.hass.services.calls,[])
    self.assertEqual(j.revisions.current()['id'],result['revision'])
+
+class CompressedPayloadFault(unittest.TestCase):
+ def test_damaged_compressed_log_still_exports_valid_evidence(self):
+  with tempfile.TemporaryDirectory() as d:
+   folder=Path(d);now=1800000000
+   s=Storage(folder/'comparison.sqlite',min_free=0);s.initialize()
+   s.append_event('runtime.jsonl',dict(ts=now-2,event='valid_evidence'))
+   s.append_event('runtime.jsonl',dict(ts=now-1,event='damaged',detail='x'*4096))
+   with s.transaction(write=True) as db:
+    digest=db.execute("SELECT payload_hash FROM runtime_events WHERE event='damaged'").fetchone()[0]
+    self.assertEqual(db.execute('SELECT codec FROM payloads WHERE digest=?',(digest,)).fetchone()[0],'zlib')
+    db.execute('UPDATE payloads SET data=zeroblob(packed_size) WHERE digest=?',(digest,))
+   with self.assertRaises(ValueError):s.check(full=True)
+   with patch('energie_ai_sim.diagnostic_logs.active_storage',return_value=s):
+    result=search(folder,'Vše',now=now)
+    self.assertTrue(result['partial'])
+    self.assertEqual([x['event'] for x in result['rows']],['valid_evidence'])
+    out=export_logs(folder,'Vše',now)
+   self.assertTrue(out['partial']);self.assertEqual(out['records'],1)
+   with zipfile.ZipFile(out['path']) as z:
+    self.assertIn(b'valid_evidence',z.read('logs.jsonl'))
+   self.assertEqual(s.stats()['counts']['runtime_events'],2)
