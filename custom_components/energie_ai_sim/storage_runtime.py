@@ -219,53 +219,67 @@ def store_model(storage,model,db=None,source='learning'):
                       (time.time(),source,digest)).lastrowid
 
 
-def restore_operational(journal,stage,manifest,reset_session):
-    """Restore only the original operational tables; retain cumulative new audit.
-
-    Call under journal/export locks. Existing restore marker and pre-restore
-    backup provide cross-file rollback. Never attach/replace the active DB file.
-    """
+def archive_configuration(stage,manifest):
+    """Validate the archived configuration/model against the archived DB, not live files."""
     from .model_store import read_model
-    storage=active_storage(journal.folder)
-    if storage is None: raise ValueError('Active storage missing during restore')
     model=read_model(stage/'learned_model.json') if 'learned_model.json' in manifest['files'] else {}
-    if reset_session:
-        for key in ('capacity_sample','capacity_segment','forecast_live','charge_test_session','charge_session','test_session'):
-            model.pop(key,None)
-    with closing(sqlite3.connect((stage/'comparison.sqlite').resolve().as_uri()+'?mode=ro',uri=True)) as src:
+    path=stage/'comparison.sqlite'
+    with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True)) as src:
         validate_tables(src)
-        with storage.transaction(write=True) as db:
-            for table,columns in TABLES.items():
-                fields=','.join(columns)
-                placeholders=','.join('?' for _ in columns)
-                db.execute('DELETE FROM '+table)
-                cursor=src.execute('SELECT '+fields+' FROM '+table)
-                while True:
-                    rows=cursor.fetchmany(512)
-                    if not rows: break
-                    db.executemany('INSERT INTO '+table+'('+fields+') VALUES('+placeholders+')',rows)
-            if reset_session:
-                for key in ('site_ledger','live_ledger'):
-                    row=db.execute('SELECT value FROM monitor WHERE key=?',(key,)).fetchone()
-                    if row:
-                        ledger=json.loads(row[0]);ledger.pop('sample',None)
-                        if key=='live_ledger':ledger.update(lots=[],inventory_initialized=False,inventory_dc_kwh=None,inventory_known_cost=None)
-                        db.execute('UPDATE monitor SET value=? WHERE key=?',(json.dumps(ledger,ensure_ascii=False,allow_nan=False),key))
-            store_model(storage,model,db,'data_restore')
-    journal.storage=storage
+        has_storage=src.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='storage_schema'").fetchone()
+    if not has_storage:
+        if manifest.get('config_revision') is not None or manifest.get('model_revision') is not None:
+            raise ValueError('Chybí schéma revizí zálohy')
+        return None,model
+    snapshot=Storage(path,min_free=0)
+    snapshot.check(full=True)
+    with snapshot.transaction() as db:
+        current=Revisions(snapshot,validate_config)._current(db)
+        if current is None:raise ValueError('Chybí konfigurace zálohy')
+        settings,modes,options,_=decode_config(current['config'])
+        if canonical(settings)!=canonical(manifest['settings']) or canonical(modes)!=canonical(manifest['mode_config']) or canonical(options)!=canonical(manifest['options']):
+            raise ValueError('Manifest neodpovídá konfiguraci SQLite')
+        if manifest.get('config_revision') is not None and current['id']!=manifest['config_revision']:
+            raise ValueError('Nesouhlasí revize konfigurace')
+        row=db.execute('SELECT id FROM model_revisions ORDER BY id DESC LIMIT 1').fetchone()
+        if 'model_revision' in manifest and (row[0] if row else None)!=manifest['model_revision']:
+            raise ValueError('Nesouhlasí revize modelu')
+        stored=load_model(snapshot,db)
+        if canonical(stored or {})!=canonical(model) or (stored is not None and 'learned_model.json' not in manifest['files']):
+            raise ValueError('Model neodpovídá SQLite')
+        return current['config'],model
 
 
-def restore_config_from_archive(journal,settings,modes):
-    """Rollback of interrupted data restore, before normal startup activation."""
+def restore_operational(journal,stage,manifest,reset_session):
+    """Restore configuration/model as new revisions, never rewind the cumulative DB.
+
+    Existing historical samples, ledgers, plans, revisions and audits are retained;
+    the archive remains available for offline disaster recovery. Session endpoints
+    are detached on restore AND rollback so gaps are never billed as measured.
+    """
     storage=active_storage(journal.folder)
-    if storage is None: return
+    if storage is None:raise ValueError('Active storage missing during restore')
+    archived,model=archive_configuration(stage,manifest)
+    if manifest['options']!=journal.options:raise ValueError('Mapování zálohy se liší')
+    from .model_store import detach_sessions
+    model=detach_sessions(model)
     revisions=Revisions(storage,validate_config)
-    current=revisions.current()
-    if current is None: raise ValueError('Missing configuration for recovery')
-    _,_,_,layout=decode_config(current['config'])
-    config=encode_config(settings,modes,journal.options,layout)
-    ident=revisions.save(config,expected=current['id'],source='restore_rollback')
+    source='data_restore' if reset_session else 'restore_rollback'
+    with storage.transaction(write=True) as db:
+        current=revisions._current(db)
+        if current is None:raise ValueError('Missing configuration for recovery')
+        _,_,_,layout=decode_config(current['config'])
+        config=validate_config(archived) if archived is not None else encode_config(manifest['settings'],manifest['mode_config'],journal.options,layout)
+        ident=revisions._commit(db,config,current['id'],source)
+        # Keep cumulative days and FIFO evidence. Only disconnect old metering endpoints.
+        for key in ('site_ledger','live_ledger'):
+            row=db.execute('SELECT value FROM monitor WHERE key=?',(key,)).fetchone()
+            if row:
+                ledger=json.loads(row[0]);ledger.pop('sample',None)
+                db.execute('UPDATE monitor SET value=? WHERE key=?',(json.dumps(ledger,ensure_ascii=False,allow_nan=False),key))
+        store_model(storage,model,db,source)
     journal.storage=storage
-    if getattr(journal,'revisions',None) is not None:
-        journal.config_cache=config
-        journal.config_revision=ident
+    journal.config_cache=config
+    journal.config_revision=ident
+    if getattr(journal,'revisions',None) is not None:journal.revisions=revisions
+    journal.local_settings,journal.mode_config,_,_=decode_config(config)

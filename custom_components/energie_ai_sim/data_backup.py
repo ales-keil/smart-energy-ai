@@ -184,7 +184,9 @@ def backup(journal,settings,mode_config):
 def extract(path,target):
     target.mkdir(parents=True,exist_ok=True)
     with zipfile.ZipFile(path) as z:
-        if len(set(z.namelist()))!=len(z.namelist()) or sum(x.file_size for x in z.infolist())>MAX_TOTAL:raise ValueError('Neplatná velikost nebo duplicitní soubor')
+        total=sum(x.file_size for x in z.infolist())
+        if len(set(z.namelist()))!=len(z.namelist()) or total>MAX_TOTAL:raise ValueError('Neplatná velikost nebo duplicitní soubor')
+        check_space(target,total)
         if z.getinfo('manifest.json').file_size>1024*1024:raise ValueError('Manifest příliš velký')
         m=json.loads(z.read('manifest.json'))
         if m.get('schema')!=SCHEMA or not isinstance(m.get('files'),dict) or 'comparison.sqlite' not in m['files']:raise ValueError('Neplatné schéma zálohy')
@@ -207,6 +209,8 @@ def extract(path,target):
             if sha(target/name)!=info['sha256']:raise ValueError('Kontrolní součet nesouhlasí '+name)
     validate_db(target/'comparison.sqlite')
     if (target/'learned_model.json').exists():read_model(target/'learned_model.json')
+    from .storage_runtime import archive_configuration
+    archive_configuration(target,m)
     return m
 
 def apply_locked(journal,stage,manifest,reset_session=True):
@@ -246,6 +250,16 @@ def apply_locked(journal,stage,manifest,reset_session=True):
         for k in ('capacity_sample','capacity_segment','forecast_live','charge_test_session','charge_session','test_session'):m.pop(k,None)
         atomic(journal.model_path,m)
 
+def physical_idle(folder):
+    """Never allow archived evidence to replace a live physical recovery journal."""
+    live=folder/'live_state.json'
+    if live.is_symlink():raise ValueError('Neplatný fyzický žurnál')
+    if not live.exists():return None
+    data=json.loads(live.read_text())
+    if not isinstance(data,dict) or data.get('mode') not in ('STOP','SIM') or not isinstance(data.get('snapshot'),dict) or data.get('snapshot') or data.get('pending') or data.get('native_cancelled_writes') or data.get('phase')=='restore':
+        raise ValueError('Nelze obnovit data při aktivní fyzické obnově')
+    return data
+
 def recover_interrupted(journal):
     """Called before startup observation. Roll back interrupted restore; fail closed if invalid."""
     marker=journal.folder/'restore_pending.json'
@@ -253,18 +267,18 @@ def recover_interrupted(journal):
     if marker.is_symlink():raise ValueError('Neplatný žurnál obnovy')
     info=json.loads(marker.read_text());name=info['archive']
     if not isinstance(name,str) or Path(name).name!=name or not name.startswith('before_restore_') or not name.endswith('.zip') or (journal.folder/'backup'/name).is_symlink():raise ValueError('Neplatný žurnál obnovy')
-    with journal.lock,EXPORT_LOCK,tempfile.TemporaryDirectory(dir=journal.folder) as tmp:
+    with journal.export_lock,journal.lock,EXPORT_LOCK,tempfile.TemporaryDirectory(dir=journal.folder) as tmp:
+        data=physical_idle(journal.folder)
         stage=Path(tmp);m=extract(journal.folder/'backup'/name,stage)
-        # Check physical journal before modifying any data.
-        live=journal.folder/'live_state.json';data=None
-        if live.exists():
-            data=json.loads(live.read_text())
-            if data.get('mode') not in ('STOP','SIM') or data.get('snapshot') or data.get('pending'):raise ValueError('Nelze vrátit nastavení při aktivní obnově zařízení')
+        if m['options']!=journal.options:raise ValueError('Mapování rollback zálohy se liší')
         apply_locked(journal,stage,m,False)
         if data is not None:
-            from .storage_runtime import restore_config_from_archive
-            restore_config_from_archive(journal,m['settings'],m['mode_config'])
-            data.update(settings=m['settings'],mode_config=m['mode_config']);atomic(live,data)
+            # Only operational settings change; never copy archived physical state.
+            data.update(settings=m['settings'],mode_config=m['mode_config'],plan={},plan_id=None,run_id=None,done=[],native_memory={},adaptive_runtime={})
+            if getattr(journal,'config_revision',None) is not None:data['config_revision']=journal.config_revision
+            atomic(journal.folder/'live_state.json',data)
+        from .runtime_audit import append_log
+        append_log(journal.folder,'runtime.jsonl',{'ts':time.time(),'event':'data_restore_rollback','level':'WARNING','archive':name})
         marker.unlink();fsync_dir(journal.folder)
 
 def maintenance(journal,action,settings,mode_config,archive=None):
@@ -275,6 +289,7 @@ def maintenance(journal,action,settings,mode_config,archive=None):
         directory=journal.folder/'backup';directory.mkdir(parents=True,exist_ok=True)
         if (journal.folder/'restore_pending.json').exists():raise ValueError('Nedokončená obnova dat')
         if action!='restore':raise ValueError('Neznámá operace zálohy')
+        physical_idle(journal.folder)
         latest=directory/'latest_data.json'
         if archive is None:
             if not latest.is_file():raise ValueError('Úplná záloha neexistuje')
@@ -290,6 +305,9 @@ def maintenance(journal,action,settings,mode_config,archive=None):
             marker=journal.folder/'restore_pending.json';atomic(marker,{'archive':previous.name})
             try:apply_locked(journal,stage,m)
             except BaseException:
-                rollback=Path(tmp)/'rollback';old=extract(previous,rollback);apply_locked(journal,rollback,old,False);marker.unlink();fsync_dir(journal.folder);raise
+                rollback=Path(tmp)/'rollback';old=extract(previous,rollback);apply_locked(journal,rollback,old,False)
+                from .runtime_audit import append_log
+                append_log(journal.folder,'runtime.jsonl',{'ts':time.time(),'event':'data_restore_rollback','level':'WARNING','archive':previous.name})
+                marker.unlink();fsync_dir(journal.folder);raise
             # The live gate will persist new settings and remove marker only after success.
             return {'path':str(directory/name),'settings':new_settings,'mode_config':new_modes,'marker':str(marker)}

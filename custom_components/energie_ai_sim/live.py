@@ -472,7 +472,7 @@ class Live:
     self.co.journal.mode_config=cfg;self.co.journal.force=True
     self.generation+=1;self.preview=None;await self.event('mode_settings',settings=cfg)
    elif cmd=='data_restore':
-    if self.data['mode']=='LIVE' or self.data.get('snapshot') or self.pending or self.error or self.corrupt or self.backup_busy:raise ValueError('Úplná obnova vyžaduje SIM nebo STOP bez aktivní transakce či zálohy')
+    if self.data['mode']=='LIVE' or self.data.get('snapshot') or self.data.get('native_cancelled_writes') or self.data.get('phase')=='restore' or self.pending or self.error or self.corrupt or self.backup_busy:raise ValueError('Úplná obnova vyžaduje SIM nebo STOP bez aktivní transakce či zálohy')
     if body.get('confirm')!=cmd:raise ValueError('Nutné potvrzení zálohy/obnovy')
     from .data_backup import maintenance, recover_interrupted, fsync_dir
     self.generation+=1;self.preview=None
@@ -483,12 +483,21 @@ class Live:
      raise
     if cmd=='data_restore':
      previous=copy.deepcopy(self.data);self.data.update(settings=result['settings'],mode_config=result['mode_config'],plan={},plan_id=None,run_id=None,done=[],native_memory={},adaptive_runtime={})
-     try:await self.persist()
+     try:
+      await self.persist()
+      if getattr(self.co.journal,'storage_fault',None) or self.data['mode']!=previous['mode']:
+       raise OSError('Obnova checkpointu nebyla potvrzena')
+      if not await self.event('data_restore_committing',path=Path(result['path']).name):
+       raise OSError('Audit obnovy nebyl potvrzen')
      except Exception:
-      self.data=previous
-      try:await self.hass.async_add_executor_job(recover_interrupted,self.co.journal)
+      # persist() can enter STOP without raising. Do not revive the old mode.
+      self.data=previous;self.data.update(mode='STOP',phase='idle',plan={},plan_id=None,run_id=None,done=[],native_memory={},adaptive_runtime={})
+      try:
+       await self.hass.async_add_executor_job(recover_interrupted,self.co.journal)
+       await self.hass.async_add_executor_job(atomic,self.path,copy.deepcopy(self.data))
       except Exception:
        self.maintenance_fault=True;self.error='KRITICKÉ: rollback dat vyžaduje kontrolu';raise
+      self.maintenance_fault=True;self.error='Obnova vrácena; znovu načti integraci'
       raise
      def finish_restore():
       Path(result['marker']).unlink();fsync_dir(self.co.journal.folder)
@@ -498,7 +507,7 @@ class Live:
      self.co.journal.local_settings=self.settings();self.co.journal.mode_config=self.mode_config();self.co.journal.force=True
     self.maintenance_result={'command':cmd,'path':result['path']};await self.event(cmd,path=str(Path(result['path']).name))
    elif cmd in ('model_restore','model_reset'):
-    if self.data.get('snapshot') or self.pending or self.error or self.corrupt or self.backup_busy:raise ValueError('Počkej na dokončení aktivní transakce, obnovy nebo zálohy')
+    if self.data.get('snapshot') or self.data.get('native_cancelled_writes') or self.data.get('phase')=='restore' or self.pending or self.error or self.corrupt or self.backup_busy:raise ValueError('Počkej na dokončení aktivní transakce, obnovy nebo zálohy')
     if body.get('confirm')!=cmd:raise ValueError('Nutné potvrzení operace AI')
     from .model_store import maintenance
     self.generation+=1;self.preview=None

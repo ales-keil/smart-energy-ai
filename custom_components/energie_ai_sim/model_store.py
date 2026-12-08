@@ -56,27 +56,39 @@ def backup_model(journal):
             os.replace(second,latest);fsync_dir(directory)
         return str(latest)
 
+def detach_sessions(model):
+    model=dict(model)
+    for k in ('capacity_sample','capacity_segment','forecast_live','charge_test_session','charge_session','test_session'):
+        model.pop(k,None)
+    return model
+
 def maintenance(journal,action):
     """Read-only backup in any mode; mutations require safe caller state."""
     if action=='backup':return backup_model(journal)
-    with journal.lock:
+    with journal.export_lock,journal.lock:
         if (journal.folder/'restore_pending.json').exists():raise ValueError('Nedokončená obnova dat')
         directory=journal.folder/'backup';directory.mkdir(parents=True,exist_ok=True)
         latest=directory/'ai_model.json';model_path=journal.model_path
         storage=getattr(journal,'storage',None)
+        if getattr(journal,'storage_fault',None) or (storage is None and (journal.folder/'storage_active_131.json').exists()):
+            raise ValueError('Aktivní úložiště není dostupné')
         if storage is not None:
             from .storage_runtime import load_model,store_model
             current=load_model(storage) or {}
         else:current=read_model(model_path) if model_path.exists() else {}
         stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
         if action=='restore':
-            if not latest.is_file():raise ValueError('Záloha AI neexistuje')
-            restored=validate(read_model(latest))
-            # Learning sessions contain old meter endpoints; never resume them after restore.
-            for k in ('capacity_sample','capacity_segment','forecast_live','charge_test_session','charge_session','test_session'):restored.pop(k,None)
+            if not latest.is_file() or latest.is_symlink():raise ValueError('Záloha AI neexistuje nebo je neplatná')
+            restored=detach_sessions(validate(read_model(latest)))
         elif action=='reset':restored={}
         else:raise ValueError('Neznámá operace AI')
-        atomic(directory/('before_'+action+'_'+stamp+'.json'),envelope(current))
+        previous=directory/('before_'+action+'_'+stamp+'.json')
+        record=envelope(current)
+        size=len(json.dumps(record,ensure_ascii=False,allow_nan=False).encode('utf-8'))
+        if size>MAX_BYTES+1024:raise ValueError('Rollback modelu je příliš velký')
+        if shutil.disk_usage(directory).free < 512*1024**2+size:raise OSError('Nedostatek místa pro rollback modelu')
+        atomic(previous,record)
+        if validate(read_model(previous))!=current:raise ValueError('Rollback modelu nesouhlasí')
         if storage is not None:store_model(storage,restored,source='model_'+action)
         else:atomic(model_path,restored)
         journal.force=True;journal.plan={};journal.key=None

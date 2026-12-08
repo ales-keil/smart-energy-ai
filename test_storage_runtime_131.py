@@ -236,3 +236,83 @@ class OnlineSnapshotTests(unittest.TestCase):
         self.assertEqual(set(directory.iterdir()),files)
         self.assertEqual(latest.read_bytes(),before)
         self.assertTrue(pathlib.Path(result['path']).is_file())
+
+class RestoreSafetyTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.j=Journal(self.temp.name,{'paired':False})
+        self.settings,self.modes,self.rev=activate(self.j,DEFAULT,MODE_DEFAULT)
+
+    def test_restore_and_restart_rollback_keep_new_history(self):
+        from energie_ai_sim.data_backup import maintenance
+        from energie_ai_sim.live import atomic
+        j=self.j
+        store_model(j.storage,{'capacity_kwh':48,'charge_session':{'old':1}})
+        old=maintenance(j,'backup',self.settings,self.modes)
+        settings=dict(self.settings,nabijeni_kw=5)
+        checkpoint={'mode':'SIM','phase':'idle','snapshot':{},'pending':None,'settings':settings,'mode_config':self.modes}
+        save_checkpoint(j,j.folder/'live_state.json',checkpoint,settings,self.modes)
+        store_model(j.storage,{'capacity_kwh':49,'test_session':{'old':2}})
+        ledger={'days':{'2026-12-08':{'cost':123}},'lots':[{'dc':2,'cost':5}],'sample':{'ts':10}}
+        with j.storage.transaction(write=True) as db:
+            db.execute("INSERT INTO samples(id,ts,data,matched) VALUES(99,123,?,0)",(b'new',))
+            db.execute("INSERT INTO monitor VALUES('live_ledger',?)",(json.dumps(ledger),))
+        result=maintenance(j,'restore',settings,self.modes,pathlib.Path(old['path']).name)
+        self.assertEqual(load_model(j.storage),{'capacity_kwh':48})
+        self.assertEqual(decode_config(j.revisions.current()['config'])[0],self.settings)
+        self.assertTrue(pathlib.Path(result['marker']).exists())
+        def verify_history(storage):
+            with storage.transaction() as db:
+                self.assertEqual(db.execute('SELECT data FROM samples WHERE id=99').fetchone(),(b'new',))
+                current=json.loads(db.execute("SELECT value FROM monitor WHERE key='live_ledger'").fetchone()[0])
+                self.assertEqual(current['days'],ledger['days'])
+                self.assertEqual(current['lots'],ledger['lots'])
+                self.assertNotIn('sample',current)
+        verify_history(j.storage)
+        # Startup rollback while the original recovery journal remains safe.
+        restarted=Journal(self.temp.name,j.options)
+        self.assertEqual(load_model(restarted.storage),{'capacity_kwh':49})
+        self.assertFalse(pathlib.Path(result['marker']).exists())
+        saved,_,_=activate(restarted,DEFAULT,MODE_DEFAULT)
+        self.assertEqual(saved,settings)
+        verify_history(restarted.storage)
+        first=restarted.storage.stats()['counts']
+        again=Journal(self.temp.name,j.options)
+        self.assertEqual(again.storage.stats()['counts'],first)
+
+    def test_physical_recovery_and_bad_model_refuse_without_mutation(self):
+        from energie_ai_sim.data_backup import maintenance
+        from energie_ai_sim.model_store import maintenance as model_maintenance
+        from energie_ai_sim.live import atomic
+        j=self.j
+        store_model(j.storage,{'capacity_kwh':48})
+        old=maintenance(j,'backup',self.settings,self.modes)
+        latest=pathlib.Path(model_maintenance(j,'backup'))
+        store_model(j.storage,{'capacity_kwh':49})
+        latest.write_text('{"schema":1,"model":{"capacity_kwh":999},"sha256":"bad"}')
+        counts=j.storage.stats()['counts']
+        with self.assertRaises(ValueError):model_maintenance(j,'restore')
+        self.assertEqual(j.storage.stats()['counts'],counts)
+        self.assertEqual(load_model(j.storage),{'capacity_kwh':49})
+        path=j.folder/'live_state.json'
+        atomic(path,{'mode':'STOP','phase':'restore','snapshot':{'number.test':25},'pending':None})
+        before=path.read_bytes()
+        with self.assertRaises(ValueError):maintenance(j,'restore',self.settings,self.modes,pathlib.Path(old['path']).name)
+        self.assertEqual(path.read_bytes(),before)
+        self.assertFalse((j.folder/'restore_pending.json').exists())
+        self.assertEqual(load_model(j.storage),{'capacity_kwh':49})
+
+    def test_model_reset_fault_retains_previous_revision(self):
+        from unittest.mock import patch
+        from energie_ai_sim.model_store import maintenance
+        j=self.j
+        store_model(j.storage,{'capacity_kwh':48})
+        counts=j.storage.stats()['counts']
+        with patch('energie_ai_sim.storage_runtime.store_model',side_effect=OSError('injected')):
+            with self.assertRaises(OSError):maintenance(j,'reset')
+        self.assertEqual(load_model(j.storage),{'capacity_kwh':48})
+        self.assertEqual(j.storage.stats()['counts'],counts)
+        maintenance(j,'reset')
+        self.assertEqual(load_model(j.storage),{})
+        self.assertEqual(j.storage.stats()['counts']['model_revisions'],counts['model_revisions']+1)

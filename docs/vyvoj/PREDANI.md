@@ -18,7 +18,7 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 | 1.3.6 Ekonomika | 16–18 | 3/3 | uzavřeno, 7e350be CI success |
 | 1.3.7 AI/učení | 19–21 | 3/3 | uzavřeno, 124fccb CI success |
 | 1.3.8 Diagnostika | 22–24 | 3/3 | funkční i číslovací CI success |
-| 1.3.9 Zálohy | 25–27 | 1/3 | 25 přijato, 26–27 nezahájeny |
+| 1.3.9 Zálohy | 25–27 | 2/3 | 25 přijato, 26 čeká CI, 27 nezahájeno |
 | 1.3.10 Audit | 28–30 | 0/3 | nezahájeno |
 
 ## Přesný další krok
@@ -37,3 +37,5 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 - 25 první commit 49f548a: CI 48069471538 (119/119), 48069471431 (342/306 OK/36 skipped), 48069471427 oba Core success. Následná revize doplňuje samostatný modelový export (zámky, validace před publikací), zámek rotace při odhadu velikosti a testy zámků/timeoutu; ověř novou CI.
 
 - Úsek 25: [doklad](../STABILIZACE_25_BACKUP.md), revize 68b25e9, 48070219260 success, 48070219243 success, 48070219281 success (344 celkem / 308 OK / 36 skipped / 0 failed). WAL copy timeout 120 s, rezerva 512 MiB je odhad, nikoli rezervace. Fyzické ověření, velkoobjemová zátěž a pád restore zůstávají otevřené. Lokální klon nebyl dostupný, testy přes GitHub Actions.
+
+- 26 implementace: obnovuje konfiguraci/model atomicky a zachová kumulativní historii, validuje zálohu proti SQLite, chrání fyzický journal, kontroluje checkpoint/audit před odstraněním markeru; testy rollback/restart a model. Ověřit aktuální CI a případně opravit před 27; 25 dokumentační CI success. 26 dosud nepřijato.
