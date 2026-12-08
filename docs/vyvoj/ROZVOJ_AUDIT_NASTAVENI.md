@@ -103,3 +103,7 @@ Tři cíle auta neslučovat na jedinou uloženou hodnotu, pouze zobrazit podle a
 3. Prokázat mapování všech klíčů, všechny původní volby, hranice, draft/save/cancel, revize, restart, backup/restore, existující plánovací a ekonomické výsledky, PC/mobil a bezpečnost SIM/STOP/LIVE. Při změně algoritmů doplnit testy predikční chyby, stability prahu, nedostatku dat a limitů. Žádný nový release bez pokynu.
 
 Bez provedení runtime změn; přesný návrh profilů, adaptivní tolerance a počet viditelných ovladačů k odsouhlasení.
+
+
+## Rozhodnutí vlastníka 2026-12-08
+Rozdělení na základní, pokročilé a automaticky AI spravované parametry schváleno jako koncepce. Přesná mapa profilů a algoritmy nadále k odsouhlasení. Doplnit šetrný bateriový profil a rozšířit existující týdenní vysoké nabití podle [ROZVOJ_BATERIE_SETRENÍ.md](ROZVOJ_BATERIE_SETRENÍ.md). Žádná implementace dosud.

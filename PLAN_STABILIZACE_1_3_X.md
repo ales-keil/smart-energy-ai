@@ -102,6 +102,8 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 
 - [ ] [Audit a zjednodušení všech 66 provozních parametrů](docs/vyvoj/ROZVOJ_AUDIT_NASTAVENI.md) — návrh k odsouhlasení; navazuje na strategie UI, žádné mazání funkčních parametrů bez důkazu a souhlasu.
 
+- [ ] [Šetrný bateriový profil a týdenní vysoké nabití v nočním NT](docs/vyvoj/ROZVOJ_BATERIE_SETRENÍ.md) — požadavek vlastníka, návrh k odsouhlasení.
+
 ## Deník
 - 2026-12-08 — 00: ověřen release v1.3.0 (draft=false, prerelease=false), commit tagu ba81d2fe3e5c54a2506aab90b275247cc54b7a68, výchozí main 7d183054ec165b6f10cb0c713c8969dc6b47a747. Prohlédnuty zdroje storage, migration, log, recovery, backup a startup. Dokumentační změna, žádný nový runtime test. Podrobnosti docs/STABILIZACE_00_INVENTURA.md. Další 01.
 
@@ -283,3 +285,6 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 
 
 - 2026-12-08 — vlastník žádá prověřit všechna nastavení a zjednodušit je, včetně otázky potřebnosti tolerance. Statická inventura 66 provozních klíčů (42 AI/diagnostika + 24 režimů) a konfigurace napojení v ROZVOJ_AUDIT_NASTAVENI.md. Návrh základní cíle/limity, pokročilé ruční nastavení, AI správa technických odhadů, režimové karty a diagnostika. Tolerance SOC je funkčně používaná; navrženo skrýt ze základní stránky, zachovat jako AI/pokročilý parametr, nikoli smazat. Nové profily a adaptivní algoritmy k odsouhlasení, bez runtime změn a vydání.
+
+
+- 2026-12-08 — vlastník schválil rozdělení nastavení na základní, pokročilé a automaticky AI spravované. Dále žádá šetrný bateriový režim a týdenní co nejvyšší nabití v nočním NT. Ověřeno: existující tyden95 (false ve výchozím stavu) sleduje skutečných 95 % a 7 dní, plánuje první souvislé NT, nikoli nutně noční. Návrh rozšíření bez duplicit, šetrnost nezávislá na samostatnosti AI, nastavitelné meze a týdenní cíl, výrobce/BMS mají přednost; konkrétní mapování, cíle, započtení FVE a parametry k potvrzení. Viz ROZVOJ_BATERIE_SETRENÍ.md. Pouze dokumentace.
