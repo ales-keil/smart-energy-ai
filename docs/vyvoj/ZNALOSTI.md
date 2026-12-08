@@ -205,3 +205,6 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 
 
 - 2026-12-08 — organizační rozhodnutí vlastníka: rozvoj 1.4 seskupen do 10 bloků dle §5 PLAN_ROZVOJE_1_4.md, původní N14-01..24 a R01–R19 beze změny. Pokyn k bloku umožní postupné provedení jeho úseků, nikoli přeskočení akceptace nebo automatické vydání. N14-01 technicky přijat s výhradami; další blok 01 (02–04). N14-01 evidence SHA 7989c8c: storage 48165304979, full 48165304825, Core 48165304967, load 48165304819 success, Marketplace 48165304901 failure; předchozí HEAD 0bb3fc3: storage 48165435303, full 48165434877, Core 48165434957, load 48165434948 success, Marketplace 48165435457 hassfest success/catalog failure (license/topics ověřeny v job logu).
+
+
+- N14-02 (2026-12-08): settings_presentation.py je jediná prezentační mapa 42+24; přidána do live.public.settings_schema.presentation. Nesmí měnit SQLite GROUPS, validátory nebo uložená data. Test test_settings_140.py včetně starých hodnot a restartu; CI čeká. Nové profily ještě neaplikovány, podrobnosti N14_02_SETTINGS.md. Další N14-03 po akceptaci.

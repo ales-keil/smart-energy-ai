@@ -1,5 +1,9 @@
 # Historie verzí – Smart Energy AI
 
+## Rozpracováno — 1.4 (vývojová větev, nevydáno)
+- N14-02: aditivní prezentační metadata pro rozdělení všech 66 parametrů; zachovány původní klíče, validace a revize. Testy kompatibility přidány, CI čeká.
+
+
 ## 1.3.10 — 2026-12-08 (stabilizace, blok 10, technicky přijatý nevydaný kandidát)
 
 - 2026-12-08 — finální funkční commit 3aca2d3e30d6352578f416a9e50635eaf9558346, úplná CI 48081570944 success (354 celkem, 318 OK, 36 skipped, 0 chyb, bez SQLite ResourceWarning). Storage 48081570520 132/132, Core 48081570393 oba success, load 48081570506 success, Hassfest 48081570382 success, veřejný katalog 8/10 (failure pouze licence/topics; rozhodnutí vlastníka zachováno). Všechny technické brány kandidáta pro SIM splněny; 30/30 implementováno a technicky přijato s výhradami. Fyzické LIVE, skutečný Marketplace UI, soukromé regresní podklady a výhrady v dokladu 30 zůstávají. Žádné vydání ani merge; samostatný souhlas a kontrola přesného main SHA před SIM release. Tento následný commit mění pouze dokumentaci a její SHA256, jeho vlastní CI ještě není doložena.
