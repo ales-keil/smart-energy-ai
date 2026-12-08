@@ -1,6 +1,7 @@
 """Targeted regressions for native coexistence, planning, mapping and history."""
 import asyncio,copy,datetime as dt,json,tempfile,unittest,zipfile
 from pathlib import Path
+from contextlib import closing
 from unittest.mock import patch
 import test_native_120 as fixtures
 from test_live_110 import epoch,make_plan
