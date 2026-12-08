@@ -1,0 +1,49 @@
+# Úsek 07 — matice priorit a jedno vlastnictví (1.3.3)
+
+## Rozsah
+Vývojová větev \`stabilization-1.3.x\`. Závazné je \`PLAN_STABILIZACE_1_3_X.md\`.
+V tomto úseku se mění pouze deterministický výběr priorit. Fyzické ochrany,
+obnovovací žurnál a měřené omezení 3 kW zůstávají v \`native_runtime.py\`.
+Úsek 08 řeší samostatně detailní testy obousměrného přebírání a readbacku;
+úsek 09 výpadky, časové pojistky a fault injection.
+
+## Autorita a pořadí
+| Pořadí | Režim | Vztah k ostatním |
+| --- | --- | --- |
+| 1 | Ruční prodej | Výhradní Deye, Low SOC, export a STOP Zappi. Ostatní režimy čekají. |
+| 2 | Auto Grid / FVE / NT (právě jeden) | Vlastní Zappi; v NT/Grid také Low SOC 99. Ochrana domácnosti může přistoupit; nabíjení baterie jen při samostatně potvrzeném bezpečném souběhu. |
+| 3 | Domácnost NT | Drží Low SOC 99 s obnovením původní hodnoty. Samostatné nabíjení baterie blokuje. |
+| 4 | Ruční nabíjení baterie | Má přednost před baterií AI uvnitř platného okna. |
+| 5 | Baterie AI | Běží, pokud není blokována vyšší prioritou a existuje platný schválený plán. |
+
+Jedno **vlastnictví** znamená jedinou trvalou transakci/snapshot.
+Více názvů v \`owners\` znamená výslovně slučitelné spoluvlastníky
+téže transakce, nikoli dvě nezávislé sady fyzických příkazů.
+
+### Co matice NEDĚLÁ
+- Nevydává příkazy, nepotvrzuje Deye/Zappi a nepovoluje přímé LIVE.
+- Kandidát souběhu auta a baterie není schválením: nutný readback všech
+  šesti programů, nové měření toku baterie, 30 s stabilita a nejvýše
+  3000 W nastaveného výkonu; bez spolehlivého měření se výstup blokuje.
+- Při STOP, konkurenčním řadiči, BMS/alarmu, stale datech nebo při aktivní
+  obnově se priorita nesmí použít k obcházení brány.
+- SIM a LIVE čtou stejnou matici, ale SIM nikdy neprovádí fyzický zápis.
+
+## Implementace a akceptace
+- \`priority_matrix.py\`: jedna deterministická deklarace pořadí,
+  prostředků, kompatibilit a odložených požadavků.
+- \`native_runtime.desired\`: vybírá primární režim a auto přes tuto matici;
+  fyzická bezpečnost i původní pořadí zůstávají zachovány.
+- \`mode_coordinator\`: starší referenční simulace používá stejné
+  pořadí ruční prodej / auto / domácnost; skutečné povely SIM již
+  vykonává společný nativní řadič 1.3.2.
+- \`test_priority_133.py\`: všechny booleovské kombinace režimů včetně
+  odmítnutí více režimů auta a regresní rámce pro Deye/Zappi.
+
+## Rozdíly a omezení porovnání 2.6.4
+Interní \`engine/controller264.py\` a historické YAML 2.6.3 v repozitáři
+jsou sekundární reference. **Přesný archiv 2.6.4 FINAL OPRAVENO nebyl
+v tomto chatu přímo k dispozici**. Proto nelze poctivě potvrdit
+úplnou paritu priority s posledním nasazeným YAML 2.6.4.
+Tento bod zůstává akceptační výhradou úseku 07 a nesmí být
+označen jako fyzické nebo produkční ověření.

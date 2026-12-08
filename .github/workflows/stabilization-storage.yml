@@ -16,4 +16,4 @@ jobs:
           python-version: '3.13'
       - run: sha256sum --strict -c SHA256SUMS.txt
       - run: python -m compileall -q custom_components
-      - run: python -m unittest -v test_storage_131 test_revisions_131 test_storage_upgrade_131 test_storage_runtime_131 test_shared_controller_132
+      - run: python -m unittest -v test_storage_131 test_revisions_131 test_storage_upgrade_131 test_storage_runtime_131 test_shared_controller_132 test_priority_133

@@ -5,6 +5,7 @@ import copy, datetime as dt, json, math
 from .automation_modes.common import *
 from .automation_modes import car, house, sale, battery
 from .engine import energy_coordination
+from . import priority_matrix
 
 # Reference range/units; conservative defaults are local, disabled on initial install.
 NUM={
@@ -89,16 +90,16 @@ class Coordinator:
             for e,v in d.commands.items():
                 if e in commands and commands[e][0]!=v:raise ValueError('Konflikt '+e)
                 commands[e]=(v,d.mode)
-        if dec['manual_sale'].requested:
+        priority=priority_matrix.resolve({k:dec[k].requested for k in ('manual_sale','auto_grid','auto_fve','auto_nt','house_nt')})
+        if priority['primary']=='manual_sale':
             take(dec['manual_sale']);m.setdefault('sale_started',t)
         else:
-            for k in ('auto_grid','auto_fve','auto_nt'):
-                if dec[k].requested:
-                    guard=energy_coordination.prepare(m.setdefault('coordination',{}),s,t,{'auto_grid':'Grid','auto_fve':'FVE','auto_nt':'NT'}[k])
-                    if guard.get('allowed'):
-                        take(dec[k]);m['previous_car']=k
-                    else:blocked.append({'mode':k,'reason':guard['reason']})
-                    break
+            k=priority['car']
+            if k:
+                guard=energy_coordination.prepare(m.setdefault('coordination',{}),s,t,{'auto_grid':'Grid','auto_fve':'FVE','auto_nt':'NT'}[k])
+                if guard.get('allowed'):
+                    take(dec[k]);m['previous_car']=k
+                else:blocked.append({'mode':k,'reason':guard['reason']})
             if not any(k.startswith('auto_') for k in chosen):m.pop('previous_car',None)
             if dec['house_nt'].requested:take(dec['house_nt'])
         auto_pending=any(dec[k].requested for k in ('auto_nt','auto_fve','auto_grid'))

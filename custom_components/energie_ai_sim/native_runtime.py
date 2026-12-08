@@ -7,6 +7,7 @@ from .automation_modes import sale, battery, car
 from .automation_modes.common import CAR, LOW, EXPORT, ZAPPI, PLUG, Decision, nt_ok, value, within, make
 from .engine import energy_charge as charge, controller264 as ref, energy_plan_policy as policy
 from .mode_coordinator import inject, intents
+from . import priority_matrix
 from .compare import POWER, state, measured, inputs, n, digest
 
 OVERLAP_W=3000
@@ -178,15 +179,20 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None):
     # Hysteresis follows an existing owned action, not an unexecuted proposal.
     mem['previous_car']=next((k for k in (existing or {}).get('owners',[]) if k.startswith('auto_')),None) if state(raw,ZAPPI)=='Fast' else None
     dec=intents(s,t,h,cfg,mem);sd=dec['manual_sale'];hd=dec['house_nt']
-    cd=next((dec[k] for k in ('auto_grid','auto_fve','auto_nt') if dec[k].requested),None)
     p=cfg['parameters']
+    manual=cfg['enabled']['manual_charge'] and p['charge_from']<=t<p['charge_to']
+    priority=priority_matrix.resolve({
+        **{k:dec[k].requested for k in ('manual_sale','auto_grid','auto_fve','auto_nt','house_nt')},
+        'manual_charge':manual,
+        'battery_ai':bool(cfg['enabled']['battery_ai'] and plan.get('windows')),
+    })
+    cd=dec[priority['car']] if priority['car'] else None
     # A new owner never takes an actuator while another owner has an open snapshot.
-    if sd.requested:
+    if priority['primary']=='manual_sale':
         reset_car_guard(mem)
         if not stopped(raw,t):return None,'Prodej čeká na fyzický STOP Zappi'
         if not no_grid(raw,t):return None,'Prodej čeká na ukončení nabíjení baterie'
         return sale.manual_sale(s,raw,t,cfg,mem,sd,existing)
-    manual=cfg['enabled']['manual_charge'] and p['charge_from']<=t<p['charge_to']
     # Car gets priority; compatible charge may run at <=3 kW after physical confirmation.
     if cd and raw.get(CAR,{}).get('attributes',{}).get('unit_of_measurement')!='%':
         reset_car_guard(mem)
@@ -230,13 +236,13 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None):
         out['low_before']=(existing or {}).get('low_before',state(raw,LOW))
         return out,'Auto '+cd.mode
     reset_car_guard(mem);mem.pop('previous_car',None)
-    if hd.requested:
+    if priority['primary']=='house_nt':
         if not stopped(raw,t):return None,'Domácnost čeká na STOP Zappi mimo vlastnictví'
         return house_action(h,t),'Domácnost NT'
-    if manual:
+    if priority['primary']=='manual_charge':
         if not stopped(raw,t):return None,'Ruční nabití čeká na STOP Zappi'
         return battery.manual_charge(s,raw,t,cfg)
-    if cfg['enabled']['battery_ai'] and plan.get('windows'):
+    if priority['primary']=='battery_ai':
         if not stopped(raw,t):return None,'Baterie AI čeká na STOP Zappi'
         a,why=action_for(plan,s,raw,t,settings)
         if a:return make(a['mode'],['battery_ai'],a['values'],a['end'],'ai:'+a['key'],a['target'],a['kw']),why
