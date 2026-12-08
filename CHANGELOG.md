@@ -1,5 +1,11 @@
 # Historie verzí – Smart Energy AI
 
+## 1.3.2 — 2026-12-08 (stabilizace, blok 02, vývojová větev)
+
+- Společný deterministický rámec rozhodování, nativní stavový automat, bezpečnostní brány a obnova pro SIM a LIVE; SIM efektový adaptér bez HA services a bez fyzického recovery souboru. Hypotetické registry pouze na oddělené kopii, skutečné měření a čas reportu se nemění.
+- Stejný počáteční plán, adaptivní přepočet a ruční požadavek s bezpečným odložením. Kandidát z měření je odlišen od aktivního plánu. SIM zobrazuje i blokace výhradního vlastnictví; při konkurenci zůstává nezávazný kandidát, ne hypotetický povel.
+- Testy parity sedmi režimů, bez fyzických zápisů ze SIM; shoda při totožných vstupních datech/stavu, nikoli garance shodného fyzického účinku. Funkční commit a9635dd prošel cílenými testy, kompletní CI (233 testů, 197 OK, 36 přeskočeno) a HA Core 2026.11.0 / 2026.12.0. Číslování 1.3.2 vyžaduje kontrolní rerun; nepublikováno.
+
 ## 1.3.1 — 2026-12-08 (stabilizace, blok 01, vývojová větev)
 
 - Jedna SQLite databáze s komprimovanými deduplikovanými payloady, revizemi konfigurace a modelu, automatický záznam změn mapování HA a parametrů. Fyzický recovery checkpoint zůstává samostatný.
