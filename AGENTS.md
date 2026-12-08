@@ -1,4 +1,17 @@
-# Smart Energy AI — předání stabilizačního vývoje 1.3.x
+# Rozcestník pro nový chat — Smart Energy AI
+
+**Tato větev není aktuální vývojový stav.** Vývoj probíhá na `stabilization-1.3.x`. Nepracuj podle lokálních historických plánů na main. Nejdříve načti přímo ze stabilizační větve:
+
+1. [AGENTS.md — závazná pravidla](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/AGENTS.md)
+2. [PREDANI.md — aktuální stav a další krok](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/PREDANI.md)
+3. [PLAN_STABILIZACE_1_3_X.md — závazný plán 30 úseků a deník](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/PLAN_STABILIZACE_1_3_X.md)
+4. [POSTUP.md — pracovní a testovací postup](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/POSTUP.md)
+5. [ZNALOSTI.md — technické poznatky a otevřené výhrady](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/ZNALOSTI.md)
+
+Ověř HEAD vývojové větve, manifest, CI konkrétního SHA a Releases. Veškeré poznatky, požadavky, opravy, výsledky testů a další kroky aktualizuj na stabilizační větvi. Nepokračuj přes neúspěšné testy ani neuzavřenou akceptaci bez výslovného rozhodnutí uživatele. Nepublikuj release, nepřesouvej tag a neslučuj vývoj do main bez autorizace. Tento rozcestník nemění vydanou verzi. Veřejný GitHub neobsahuje soukromé diagnostiky, databáze nebo tajné údaje.
+
+## Historické instrukce
+Následující text je pouze historický kontext; při rozporu platí dokumentace na stabilizační větvi.
 
 1. Začni [PLAN_STABILIZACE_1_3_X.md](PLAN_STABILIZACE_1_3_X.md) — jediný závazný aktuální plán, úseky 00–30, deník a další krok.
 2. Načti [inventuru úložiště](docs/STABILIZACE_00_INVENTURA.md), ověř head větve stabilization-1.3.x, manifest, Actions, Releases a relevantní zdroje.
