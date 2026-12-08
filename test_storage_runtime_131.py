@@ -81,6 +81,25 @@ class RuntimeStorageTests(unittest.TestCase):
             append_log(self.j.folder,'runtime.jsonl',{'event':'db_missing'})
         self.assertIn('db_missing',(self.j.folder/'emergency_runtime.jsonl').read_text())
         self.assertFalse(self.j.path.exists())
+        with self.assertRaises((OSError,__import__('sqlite3').Error)):self.j.connect()
+        self.assertTrue(self.j.storage_fault)
+        self.assertFalse(self.j.path.exists())
+        restarted=Journal(self.temp.name,self.j.options)
+        with self.assertRaises(OSError):restarted.connect()
+        self.assertFalse(self.j.path.exists())
+
+    def test_replaced_active_database_is_not_initialized(self):
+        import sqlite3
+        activate(self.j,DEFAULT,MODE_DEFAULT)
+        self.j.path.unlink()
+        with closing(sqlite3.connect(self.j.path)) as db,db:
+            db.execute('CREATE TABLE unrelated(a)')
+        before=self.j.path.read_bytes()
+        with self.assertRaises((ValueError,sqlite3.Error)):self.j.connect()
+        self.assertTrue(self.j.storage_fault)
+        self.assertEqual(self.j.path.read_bytes(),before)
+        with closing(sqlite3.connect(self.j.path)) as db:
+            self.assertEqual(db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall(),[('unrelated',)])
 
 class UnsafeHistoricalRevision(unittest.TestCase):
  def test_legacy_sale_after_sqlite_corrected_as_new_revision(self):
@@ -406,3 +425,19 @@ class ActivationCrashTests(unittest.TestCase):
             self.assertEqual(list((j.folder/'backup').glob('before_storage_131_*.zip')),archives)
             with restarted.storage.transaction() as db:
                 self.assertEqual(db.execute("SELECT value FROM monitor WHERE key='upgrade_marker'").fetchone(),('preserved',))
+
+class ModelSizeAuditTests(unittest.TestCase):
+    def test_active_model_over_old_file_limit_is_backed_up(self):
+        from energie_ai_sim.data_backup import maintenance,extract
+        from energie_ai_sim.model_store import maintenance as model_maintenance,read_model,validate
+        with tempfile.TemporaryDirectory() as d:
+            j=Journal(d,{'paired':False})
+            settings,modes,_=activate(j,DEFAULT,MODE_DEFAULT)
+            model={'history':'x'*(16*1024*1024+1)}
+            store_model(j.storage,model)
+            latest=pathlib.Path(model_maintenance(j,'backup'))
+            self.assertEqual(validate(read_model(latest)),model)
+            archive=maintenance(j,'backup',settings,modes)
+            stage=j.folder/'checked'
+            extract(pathlib.Path(archive['path']),stage)
+            self.assertEqual(read_model(stage/'learned_model.json'),model)

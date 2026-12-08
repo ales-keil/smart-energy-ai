@@ -19,7 +19,7 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 | 1.3.7 AI/učení | 19–21 | 3/3 | uzavřeno, 124fccb CI success |
 | 1.3.8 Diagnostika | 22–24 | 3/3 | funkční i číslovací CI success |
 | 1.3.9 Zálohy | 25–27 | 3/3 | uzavřeno, funkční i číslovací CI success |
-| 1.3.10 Audit | 28–30 | 0/3 | nezahájeno |
+| 1.3.10 Audit | 28–30 | 1/3 rozpracováno | 28 matice a opravy, čeká CI |
 
 ## Přesný další krok
 1. 1.3.9 číslovací CI 3515b8e všechny success, blok 09 přijat. Ověřit aktuální dokumentační HEAD a jeho CI před další prací.
@@ -47,3 +47,5 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 - Blok 09 funkčně přijat b1483de, storage 128/128, full 351/315 OK/36 skipped, oba Core 2026.11.0/12.0 se skutečným startem v1.3.0 a přímým upgrade, 117 entit, jediný import 41 záznamů v každém běhu a ověřený původní archiv. Sjednoceno 1.3.9, ověř číslovací CI. Neověřeno skutečné Marketplace UI/download, fyzická zařízení, výkon velké DB a náhrada zničené DB. ResourceWarning SQLite auditovat v 28. Žádný release.
 
 - Blok 09 definitivně technicky uzavřen: 3515b8e, 48074845254/48074845204/48074845623 success, 128 cílených, 315/351 OK, 36 skipped, skutečný source upgrade na 1.3.9 na obou Core. 27/30 (90 %). Čistě dokumentační HEAD bez změny funkce; další 28 na pokyn uživatele. Výhrady viz 26/27 a O05; vydání stále 1.3.0.
+
+- 28 [audit](../STABILIZACE_28_AUDIT.md): konsolidovaná referenční matice, nový přístup k soukromému ZIP nedostupný. Opraven chybějící closing v testu, zabráněno znovuvytvoření aktivní DB a nesoulad limitu modelu. Ověřit HEAD a CI; 29 nezačínat před akceptací. Výhrady zaznamenány; žádný release.

@@ -1,5 +1,6 @@
 """Isolated stdlib storage regression; no HA runtime or actuator calls."""
 import concurrent.futures
+from contextlib import closing
 import importlib.util
 import pathlib
 import sqlite3
@@ -81,7 +82,7 @@ class StorageTests(unittest.TestCase):
 
     def test_legacy_tables_and_version_preserved(self):
         p = self.path.with_name('legacy.sqlite')
-        with sqlite3.connect(p) as db:
+        with closing(sqlite3.connect(p)) as db,db:
             db.execute('CREATE TABLE monitor(key TEXT PRIMARY KEY,value TEXT)')
             db.execute("INSERT INTO monitor VALUES('old','preserve')")
             db.execute('PRAGMA user_version=1')

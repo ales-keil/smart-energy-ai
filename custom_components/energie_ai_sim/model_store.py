@@ -4,13 +4,20 @@ from datetime import datetime, timezone
 import json, hashlib, os, shutil, tempfile
 from .live import atomic
 
-MAX_BYTES=16*1024*1024
+from .storage import MAX_PAYLOAD
+
+# SQLite stores canonical models up to MAX_PAYLOAD; the JSON envelope uses
+# whitespace, so its physical length can be larger. Keep a separate bounded
+# file limit and enforce the canonical payload limit after parsing.
+MAX_BYTES=2*MAX_PAYLOAD
 
 def read_model(path):
     if path.stat().st_size>MAX_BYTES+(1024 if path.name.startswith(('ai_model','before_')) else 0):raise ValueError('Model nebo záloha je příliš velká')
     def reject(value):raise ValueError('Neplatné číslo v modelu: '+value)
     data=json.loads(path.read_text(encoding='utf-8'),parse_constant=reject)
     if not isinstance(data,dict):raise ValueError('Model musí být objekt JSON')
+    if not path.name.startswith(('ai_model','before_')) and len(encoded(data))>MAX_PAYLOAD:
+        raise ValueError('Model přesahuje limit SQLite')
     return data
 
 def encoded(data):return json.dumps(data,sort_keys=True,ensure_ascii=False,allow_nan=False,separators=(',',':')).encode('utf-8')
@@ -19,7 +26,10 @@ def envelope(model):
     return {'schema':1,'created':datetime.now(timezone.utc).isoformat(),'sha256':hashlib.sha256(encoded(model)).hexdigest(),'model':model}
 
 def validate(data):
-    if data.get('schema')!=1 or not isinstance(data.get('model'),dict) or hashlib.sha256(encoded(data['model'])).hexdigest()!=data.get('sha256'):
+    if data.get('schema')!=1 or not isinstance(data.get('model'),dict):
+        raise ValueError('Neplatná nebo poškozená záloha AI')
+    raw=encoded(data['model'])
+    if len(raw)>MAX_PAYLOAD or hashlib.sha256(raw).hexdigest()!=data.get('sha256'):
         raise ValueError('Neplatná nebo poškozená záloha AI')
     return data['model']
 

@@ -62,8 +62,28 @@ class Journal:
         if shutil.disk_usage(self.folder).free<512*1024**2:raise OSError('Méně než 512 MiB volného místa')
         from .migration import migrate_database
         from .runtime_audit import RuntimeAudit
-        c=sqlite3.connect(self.path,timeout=10)
+        from .storage_runtime import GUARD,ACTIVE
+        from .storage import Storage,validate_schema
+        active=self.storage is not None or (self.folder/GUARD).exists()
+        # A failed activation/restore must never turn monitoring into legacy initialization.
+        if self.storage_fault or self.restore_fault:
+            raise OSError(self.storage_fault or self.restore_fault)
+        if self.path.is_symlink() or (self.folder/GUARD).is_symlink():
+            self.storage_fault='Neplatná cesta SQLite nebo aktivačního markeru'
+            raise OSError(self.storage_fault)
         try:
+            c=sqlite3.connect(self.path.resolve().as_uri()+'?mode=rw',uri=True,timeout=10) if active else sqlite3.connect(self.path,timeout=10)
+        except (OSError,sqlite3.Error) as exc:
+            if active:self.storage_fault='Aktivní SQLite nelze otevřít: '+str(exc)
+            raise
+        try:
+            if active:
+                validate_schema(c)
+                row=c.execute('SELECT manifest_hash FROM migration_state WHERE name=?',(ACTIVE,)).fetchone()
+                if not row or Storage.get(c,row[0]).get('activation')!='active':
+                    raise ValueError('Aktivní SQLite nemá platný aktivační marker')
+                if self.storage is None:
+                    raise ValueError('Aktivní SQLite není připojena; znovu načti integraci')
             result=migrate_database(c,self.folder)
             if result:
                 (getattr(self,'audit',None) or RuntimeAudit(self.base)).write('database_migration_complete',**result)
@@ -72,6 +92,7 @@ class Journal:
             if self.storage is not None:c.execute('PRAGMA synchronous=FULL')
         except Exception as exc:
             c.close()
+            if active:self.storage_fault='Aktivní SQLite: '+str(exc)
             LOG.exception('Migrace SQLite selhala')
             (getattr(self,'audit',None) or RuntimeAudit(self.base)).write('database_migration_error','ERROR',error=str(exc))
             raise
