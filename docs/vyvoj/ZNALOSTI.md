@@ -135,3 +135,6 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 
 
 - 2026-12-08 — nový požadavek vlastníka na další rozvoj: TUV (dva bojlery s čidly, vytěžování FVE, cirkulační čerpadlo ovládané Sonoffem). Návrh [ROZVOJ_TUV](ROZVOJ_TUV.md) navazuje na existující letní odhad jednoho bojleru v 1.3.10. Mapování, priority, hydrauliku a parametry potvrdit před implementací. Pouze evidováno, neimplementováno, bez změny verze/release.
+
+
+- 2026-12-08 — doplnění vlastníka k TUV: v letním režimu volitelný prioritní ohřev s cílem nejméně 55 °C alespoň v jednom bojleru k večeru. TUV má při zapnuté prioritě přednost před plánovaným nabíjením baterie/auta a prodejem i za cenu nulové plánované energetické rezervy domácnosti; fyzické bezpečnostní limity a STOP zůstávají. Přesná večerní hodina, výběr bojleru a povolení dohřevu z baterie/sítě budou upřesněny. Závazný požadavek a návrh algoritmu/akceptace v ROZVOJ_TUV.md §3a; pouze dokumentace, bez implementace a vydání.
