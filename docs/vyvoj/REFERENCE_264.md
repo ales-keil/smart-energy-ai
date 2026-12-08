@@ -1,0 +1,16 @@
+# Referenční archiv Energie AI 2.6.4 FINAL OPRAVENO
+Přijat od uživatele 2026-12-08 jako Energie_AI_v2_6_4_FINAL_OPRAVENO(4).zip. SHA-256: 4e4ef96d880f1c6ccd4278f247b0b180c59d0da2011b804288785db26f9e6ccc. ZIP CRC OK, všech 88 souborů uvedených v SHA256.json souhlasí, jediný neuvedený soubor je samotný manifest (89 položek). Toto ověřuje vnitřní integritu dodaného archivu, ne shodu s dřívějším nedostupným souborem s jinou příponou názvu. Archiv nezveřejňovat: může obsahovat identifikátory a historická provozní data.
+## Zásada použití
+Referenční funkce, uživatelská data a bezpečnostní invarianta, nikoli povinná kopie implementace. Uživatel výslovně upozorňuje, že integrace již některé věci řeší lépe. Zachovat vylepšenou architekturu, přísnější ochrany a společný SIM/LIVE algoritmus. Žádná migrace YAML, žádný návrat starého kódu jen kvůli shodě.
+## První ověřené poznatky
+- ARCHITECTURE.md a AUDIT_FINAL.md popisují centrální STOP, nezávislou recovery, čerstvost HDO 180 s, šest registrů Deye, 90 s čerstvost výkonu, 30 s stabilitu, 90 s timeout, 180 s uvolnění rezervy a blokaci nových zápisů při chybě auditu. Původní audit uvádí 478/478 lokálních testů; v tomto chatu tyto testy nebyly znovu spuštěny.
+- config/packages/energie_ai/core/energy_coordination.py: LIMIT=3300 je tolerance DC měření, nikoli garantovaný AC limit; nastavení všech šesti registrů <=3000 W; STABLE=30, TIMEOUT=90, RELEASE=180. Aktuální native_runtime.py má OVERLAP_W=3000, přísnější měřený limit a nové readback i při recovery. Neoslabovat.
+- config/packages/energie_ai/automatizace_fve.yaml kolem řádků 1873–2020: centrální STOP, oddělené stop_car/stop_home a ruční prodej. Staré recovery v chybové větvi připouští export až 24000 W; nová integrace má bezpečný limit po prodeji 0–20 W. Nepřenášet staré chování automaticky.
+- Úplné porovnání priority všech režimů a výjimek 07 ještě provést. Dostupnost archivu již není blokující v tomto chatu; akceptace 07 čeká na doložení srovnání, nikoli bitovou identitu kódu.
+## Inventura UI pro blok 05
+- pohledy/01_Automatizace.yaml: Auto, Domácnost, Úplné stavové zprávy, potvrzené statistiky 7 dokončených dní a celkem bez dneška, Jak číst výsledky.
+- pohledy/02_Nastaveni_automatizaci.yaml: Auto NT/FVE/Grid, ruční prodej, Baterie AI, Diagnostika AI, pouze náhled, telefonní notifikace, ruční nabití, Přímo ze střídače, Domácnost NT, Jak číst výsledky, nabíjecí limity BMS.
+- pohledy/03_Prehled_a_plan.yaml: společný průběh a plán, detail plánu, dnes/zítra (plocha + tři čáry), učení/předpověď, aktuální hodnoty, obchodování s baterií 7 dokončených dní a celkem bez dneška, diagnostika a vysvětlení. Před implementací 13 projít jednotlivé položky a datové vazby, nikoli jen názvy karet.
+- pohledy/tri_pohledy_do_views.yaml: sloučené pohledy. Další reference: ENTITIES.md, DIAGNOSTICS.md, testy/test_deep264.py, testy/test_final_audit264.py, testy/test_release264.py.
+## Další krok
+Dokončit porovnání 07 se skutečným YAML a Pythonem, rozhodnutí a případné odchylky doložit, zachovat přísnější bezpečnost. Poté aktualizovat akceptaci a verze dle plánu; UI až na pokyn. Pokud v novém chatu není příloha dostupná, použít zde uložené ověřené poznatky; netvrdit, že byly přečteny další části archivu bez skutečného přístupu. Žádná fyzická zkouška ani release.

@@ -62,3 +62,6 @@ označen jako fyzické nebo produkční ověření.
 - CI 48038542827 neprošlo: test_house_off_does_not_stop_grid čekal pouze na fázi run, která nově nejprve znamená house. Test rozšířen: nejprve explicitně ověřit house a originální snapshot, poté počkat na car/run a skutečný FAST, zkontrolovat zachování snapshotu, teprve poté vypnout house. Původní závěrečné aserce zachovány. Opakované CI čeká.
 
 - Opravný commit d0e833c: 48038989047/48038989087/48038989036 success, 267 testů celkem, 231 OK, 36 skipped. Závěrečná kumulativní CI e6283cc rovněž success. Přesný ZIP stále chybí, 07 NEUZAVŘEN.
+
+## Nový referenční podklad 2026-12-08
+Uživatel poskytl 2.6.4 FINAL OPRAVENO (4). Integrita archivu ověřena, [REFERENCE_264](vyvoj/REFERENCE_264.md). První srovnání bezpečnostních invariant a UI zaznamenáno. Dokončit úplnou matici priorit a výjimek; nezavádět zpět slabší ochrany ani starou architekturu. Akceptace 07 zatím otevřena.
