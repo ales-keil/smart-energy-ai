@@ -85,6 +85,14 @@ class CarSafety(unittest.TestCase):
   t=epoch(2);s,_=fixtures(t);mem={'car_safe_mode':'auto_nt','car_safe_since':t-35,'car_safe_report':t-35,'last_safe_check':t}
   self.assertTrue(car_start_safe(s,t,mem,'auto_nt'));self.assertFalse(car_start_safe(s,t,mem,'auto_grid'))
   s[n.BP]['reported']=t-100;self.assertFalse(car_start_safe(s,t,mem,'auto_nt'))
+ def test_new_fast_report_must_be_after_start_of_observation(self):
+  t=epoch(2);s,_=fixtures(t)
+  mem={'car_safe_mode':'auto_nt','car_safe_since':t-35,'car_safe_report':t-70,'last_safe_check':t}
+  s[n.BP]['reported']=t-50
+  self.assertFalse(car_start_safe(s,t,mem,'auto_nt'))
+  s[n.BP]['reported']=t-1
+  self.assertTrue(car_start_safe(s,t,mem,'auto_nt'))
+
  def test_nt_disconnect_requires_new_observation(self):
   t=epoch(2);s,_=fixtures(t);cfg=copy.deepcopy(MODES);cfg['enabled']['auto_nt']=True;mem={'auto_nt_target_reached':True}
   h=dict(valid=True,conflict=False,live_fresh=True,nt=True,remaining=60)

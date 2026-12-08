@@ -73,6 +73,32 @@ class Overlap(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(overlap_readback(raw,self.co.t,POWERS,mem['overlap_prepared_at']))
         self.assertFalse(overlap_start_safe(raw,self.co.t,action,mem))
 
+    async def test_restore_revalidates_grid_after_audit_before_power_write(self):
+        await self.prepare();await self.until('run')
+        await self.l.command({'command':'stop'})
+        t=self.co.t
+        for key in CHARGING:self.co.s[key].update(state='Disabled',reported=t)
+        self.co.s[ZAPPI].update(state='Stopped',reported=t)
+        self.co.s[WALL].update(state='0',reported=t)
+        self.co.s[PLUG].update(state='EV Connected',reported=t)
+        self.l.data.update(native_disable_since=t-190,native_stop_since=t-190,native_stop_report=t)
+        original=self.l.event
+        async def change_after_audit(kind,**detail):
+            result=await original(kind,**detail)
+            if kind=='command':
+                self.co.s[CHARGING[0]].update(state='Grid',reported=t)
+            return result
+        before=len(self.co.hass.services.calls)
+        with patch.object(self.l,'event',side_effect=change_after_audit):
+            with self.assertRaisesRegex(ValueError,'Závislé registry'):
+                await self.l.send(self.l.raw(),POWERS[0],12000,restoring=True)
+        self.assertEqual(len(self.co.hass.services.calls),before)
+        self.assertIsNone(self.l.pending)
+        self.assertTrue(self.l.data['snapshot'])
+        await self.tick()
+        self.assertEqual(state(self.co.s,CHARGING[0]),'Disabled')
+        self.assertTrue(self.l.data['snapshot'])
+
     async def test_all_six_grid_reports_required(self):
         from energie_ai_sim.native_runtime import overlap_readback
         await self.prepare()

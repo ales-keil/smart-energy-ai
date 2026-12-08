@@ -36,3 +36,5 @@ Viz [ZNALOSTI](ZNALOSTI.md). Žádná fyzická zkouška Deye/Zappi, přesný arc
 Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a CI, blokery a další krok; staré záznamy ponech v kumulativním deníku plánu. Dokumentace nemá vydávat verzi. Nepřidávej vymyšlené výsledky ani soukromé podklady.
 
 Revize 07: d0c6f49 cílená CI OK, úplná CI 48038542827 failed; opravný test ověřuje obě fáze house/run a car/run. Ověřit nový HEAD a všechny CI před 08.
+
+Revize 07 d0e833c všechny CI success, 231 OK/36 skipped; zdrojová výhrada trvá. Úsek 08 revidován (readback i při recovery), čeká CI nového HEAD. Po úspěchu přejít na revizi 09; 05 stále nezahájen.

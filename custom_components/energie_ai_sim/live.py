@@ -557,6 +557,14 @@ class Live:
   check=self.raw();now=time.time()
   if not self.owns_device(check):raise ValueError('Vlastnictví se změnilo před zápisem')
   if not self.valid_control(check,e,v,now):raise ValueError('Registr se změnil před zápisem '+e)
+  if restoring and self.data.get('native') and not native.restore_dependencies(check,now,self.data,e):
+   # No delivery has taken place. Cancel this intent so a newly unsafe
+   # Grid/FAST state can be stopped on the next cycle, not after a timeout.
+   self.pending=None
+   try:await self.persist()
+   except OSError:logging.getLogger(__name__).exception('Obnova: potvrzení zrušení zápisu nelze uložit')
+   await self.event('restore_retry',entity=e,message='Bezpečné STOP/Grid potvrzení se změnilo před obnovou')
+   raise ValueError('Závislé registry nelze obnovit bez potvrzeného STOP/Grid')
   if not restoring:
    if self.health_errors():raise ValueError('Self-check se změnil před zápisem')
    if self.data.get('native'):

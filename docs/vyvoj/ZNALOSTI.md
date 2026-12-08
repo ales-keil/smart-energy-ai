@@ -50,3 +50,5 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 - 2026-12-08 K06: house_nt z idle dříve čekala na car guard, nyní bezpečně přebírá Low SOC pouze při STOP/no_grid a bez cizího snapshotu. Viz úsek 07; nové testy čekají CI. O01 trvá.
 
 - K07: fáze run sama neurčuje vlastníka; test při více požadavcích musí čekat na konkrétní kind/owners i phase a ověřit skutečné povely. CI 48038542827 zachyceno, nový test zachovává původní aserce.
+
+- K08: poslední readback musí platit i při obnově, ne pouze při FAST. Nová brána závislých zápisů nepřekáží safe STOP/disable, kontroluje stav znovu bezprostředně před povely a před ukončením snapshotu. Viz STABILIZACE_08_OVERLAP.md, testy čekají CI.
