@@ -3,7 +3,7 @@
 ## Rozpracováno — 1.4 (vývojová větev, nevydáno)
 - N14-02: aditivní prezentační metadata pro rozdělení všech 66 parametrů; zachovány původní klíče, validace a revize. CI success (s katalogovou výhradou).
 - N14-03: skupiny základní/pokročilé/AI, významové posuvníky původních voleb a společný OFF/HH:MM. CI success (s katalogovou výhradou).
-- N14-04: strop samostatnosti AI, opt-in adaptivní SOC tolerance, předvolby a přesný práh; kompatibilita starších revizí a záloh. Nové testy přidány; CI čeká.
+- N14-04: strop samostatnosti AI, opt-in adaptivní SOC tolerance, předvolby a přesný práh; kompatibilita starších revizí a záloh. Funkční SHA 06bfb94: 368 testů, 332 OK, 36 skipped; storage/load/Core/hassfest success, katalog license/topics failure. Blok 01 technicky uzavřen s výhradami.
 
 
 ## 1.3.10 — 2026-12-08 (stabilizace, blok 10, technicky přijatý nevydaný kandidát)
