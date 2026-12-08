@@ -32,6 +32,7 @@ class Journal:
         self.local_settings=None
         self.live_action='idle'
         self.live_context={}
+        self.simulation_context={}
         self.live_plan=None
         self.model_path=self.folder/'learned_model.json'
         self.mode_config=copy.deepcopy(MODE_DEFAULT)
@@ -172,15 +173,9 @@ class Journal:
                      reason=p.get('reason'),guard=policy.runtime_block(p,planning,prices,t) if p else '',
                      soc_reported=s.get(n.SOC,{}).get('reported'))
             r['profile_id']=digest([self.options,self.local_settings,self.mode_config])
-            try:
-                sim_raw={**(physical or {}),**raw}
-                sim_states=own_states(sim_raw,t,self.options,self.local_settings or self.mode_settings_fallback())
-                # Legacy comparison remains independent; own mode settings never change the external system.
-                r['automation_sim']=self.mode_coordinator.evaluate(sim_states,t,self.mode_config,p,planning_model,self.runtime_mode if not self.options.get('paused') else 'STOP',raw=sim_raw,opts=self.options,settings=self.local_settings or self.mode_settings_fallback())
-            except Exception as exc:
-                LOG.exception('Vyhodnocení společného SIM řadiče selhalo')
-                r['automation_sim']={'mode':self.runtime_mode,'error':str(exc),'commands':[],'decisions':[],'blocked':[]}
-            
+            # The async shared controller is the sole source of SIM actions.
+            # No second arbitration, hypothetical state or synthetic measurement in Journal.
+            r['automation_sim']=copy.deepcopy(self.simulation_context) if self.runtime_mode=='SIM' else {'mode':self.runtime_mode,'commands':[],'decisions':[],'blocked':[]}
             r['input_quality']={k:{'state':raw.get(k,{}).get('state'),'reported':raw.get(k,{}).get('reported'),'unit':raw.get(k,{}).get('attributes',{}).get('unit_of_measurement')} for k in (n.SOC,n.NT,n.DUR,n.HDO_VALID,n.HDO_SCHEDULE,PRICE,*POWER.values(),MAPPED['plug'],MAPPED['wallstatus'])}
             live=copy.deepcopy(self.live_context)
             approved=self.live_plan
