@@ -7,7 +7,7 @@ from .engine import energy_adaptive as adapt, energy_plan_policy as policy, ener
 from .compare import inputs, n, digest, state, measured, POWER
 from .monitoring import validity
 from .mode_coordinator import inject
-from .engine.adaptive_policy import resolve as resolve_autonomy, evidence_context
+from .engine.adaptive_policy import resolve as resolve_autonomy, evidence_context, review_boundary
 
 
 def input_snapshot(s,t,h,prices,b,horizon):
@@ -31,7 +31,7 @@ def input_changes(previous,current,t,settings):
 
 def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None):
     from .live import own_states,trusted_prices,valid_plan
-    settings,autonomy=resolve_autonomy(settings,model,t,evidence_context(opts,settings))
+    settings,autonomy=resolve_autonomy(settings,model,t,evidence_context(opts,settings),managed=True)
     autonomy['inputs_valid']=False;ctx['autonomy_policy']=autonomy
     s=inject(own_states(raw,t,opts,settings),t,cfg)
     if trace is not None:s['__trace__']=trace
@@ -87,10 +87,12 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None
             w=max(ended,key=lambda q:q['end']);key=str(w['end'])+':'+w['mode']
             if key!=notice.get('deviation_seen'):
                 notice['deviation_seen']=key;error=soc-w['end_soc']
-                if abs(error)>=settings['odchylka_soc']:
+                review=review_boundary(old,t,soc,w['end_soc'],settings['odchylka_soc'])
+                notice['last_review']=dict(review,at=t,actual=soc,planned=w['end_soc'],mode=w['mode'],reported=reported,threshold=settings['odchylka_soc'],learning=autonomy['learned_threshold'] is None)
+                if review['significant'] or review['needs_replan']:
                     notice['deviation_active']=True
                     notice['last_deviation']={'at':t,'error':error,'actual':soc,'planned':w['end_soc'],'mode':w['mode'],'reported':reported,'threshold':settings['odchylka_soc']}
-                    if settings['odchylka_rezim'] in (pref.REPLAN,pref.MAJOR) and (w['mode']=='sell' or adapt.soc_replan_ready(ctx,{'mode':'charge','at':t},t)):
+                    if review['needs_replan'] and settings['odchylka_rezim'] in (pref.REPLAN,pref.MAJOR) and (w['mode']=='sell' or adapt.soc_replan_ready(ctx,{'mode':'charge','at':t},t)):
                         reason=reason or 'soc_deviation'
                 elif notice.pop('deviation_active',False):notice['return_at']=t
     cache=ctx.get('cache',{'version':25,'plan':old});cache=dict(cache,plan=old)
@@ -196,7 +198,7 @@ async def update(live,raw,t):
     prior_status=d.get('adaptive_status')
     # Keep regular 5s device checks cheap. Track charge start/end each cycle;
     # expensive calculation only when policy determines a replan is due.
-    enabled=ctx.get('manual_request') is not None or settings.get('prepocet_vstupy',True) or settings['prepocet_behem'] or settings['prepocet_po'] or settings['auto_doplnit'] or settings['odchylka_rezim']!=pref.NOTIFY or settings['notify_odchylka'] or settings['notify_navrat'] or settings.get('odchylka_auto',False)
+    enabled=ctx.get('manual_request') is not None or settings.get('prepocet_vstupy',True) or settings['prepocet_behem'] or settings['prepocet_po'] or settings['auto_doplnit'] or settings['odchylka_rezim']!=pref.NOTIFY or settings['notify_odchylka'] or settings['notify_navrat'] or bool(old.get('windows'))
     if not enabled and not (d.get('action') or ctx.get('power_notice')):return
     if t-ctx.get('last_check',-1e20)<30:return
     ctx['last_check']=t
@@ -277,10 +279,17 @@ async def update(live,raw,t):
     # If audit/adoption rolled context back, do not publish a rejected transition.
     ctx=d.get('adaptive_runtime',{})
     await publish_power_notice(live,ctx,settings)
+    review=ctx.get('soc_notice',{}).get('last_review')
+    if review and review.get('at')!=d.get('last_soc_review_at'):
+        review=dict(review,accepted=bool(q),decision=d.get('adaptive_status'))
+        ctx['soc_notice']['last_review']=review
+        d['last_soc_review_at']=review['at'];await live.persist()
+        audited=await live.event('soc_boundary_review',review=review)
+        if audited and review['needs_replan'] and not q and settings['notify_odchylka']:
+            await live.notify_phone('Nutnost prověřit / přepočítat plán',review['reason']+'; '+str(d.get('adaptive_status') or 'automatický přepočet neproveden'))
     deviation=ctx.get('soc_notice',{}).get('last_deviation')
     if deviation and deviation.get('at')!=d.get('last_notified_soc'):
         d['last_notified_soc']=deviation['at'];await live.persist();await live.event('soc_deviation',deviation=deviation)
-        if settings['notify_odchylka']:await live.notify_phone('Odchylka SOC',f"Plán {deviation['planned']} %, skutečnost {deviation['actual']} %, rozdíl {deviation['error']:+.1f} p. b.")
 
     returned=ctx.get('soc_notice',{}).get('return_at')
     if returned and returned!=d.get('last_notified_return'):

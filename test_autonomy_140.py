@@ -137,3 +137,24 @@ class OldConfiguration140(unittest.TestCase):
             self.assertIs(restored['odchylka_auto'],False)
             self.assertEqual(restored['odchylka_soc'],7.25)
             self.assertEqual(restored['kapacita'],51)
+
+
+class BoundaryReview140(unittest.TestCase):
+    def test_remaining_plan_impact(self):
+        from energie_ai_sim.engine.adaptive_policy import review_boundary
+        t=1000
+        plan={'sale_floor':30,'windows':[dict(mode='sell',start=t,end=t+900,end_soc=35)]}
+        self.assertFalse(review_boundary(plan,t,79,80,5)['needs_replan'])
+        self.assertTrue(review_boundary(plan,t,74,80,5)['needs_replan'])
+        self.assertFalse(review_boundary({'windows':[]},t,50,80,5)['needs_replan'])
+        self.assertTrue(review_boundary(plan,t,87,80,5)['needs_replan'])
+        self.assertTrue(review_boundary(dict(plan,sale_floor=35),t,79,80,5)['needs_replan'])
+
+    def test_managed_learning_does_not_grant_replan_permission(self):
+        c=Autonomy140();c.setUp()
+        cfg=dict(c.settings,ai_autonomy='LOW',odchylka_auto=False)
+        effective,info=resolve(cfg,c.model([1]*12),c.t,c.key,managed=True)
+        self.assertEqual(info['used_threshold'],2)
+        self.assertEqual(effective['odchylka_rezim'],pref.NOTIFY)
+        self.assertFalse(effective['prepocet_vstupy'])
+        self.assertEqual(resolve(cfg,{},c.t,c.key,managed=True)[1]['used_threshold'],5)

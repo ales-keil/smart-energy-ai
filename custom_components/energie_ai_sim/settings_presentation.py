@@ -19,13 +19,13 @@ SETTING_GROUPS = {
     'advanced': (
         'ekonomika', 'strategie_nabijeni', 'hystereze_prodeje',
         'pred_koncem_nt', 'nocni_cil_soc', 'nt_do99', 'nocni_dve_faze',
-        'tyden95', 'notify_navrat',
+        'tyden95', 'notify_navrat', 'odchylka_soc',
     ),
     'ai': (
         'kapacita', 'ucinnost_cyklu', 'ucinnost', 'spotreba_kw',
         'nocni_rezerva_min', 'vykon_rezim', 'strategie_prodeje',
         'rezerva_rezim', 'spotreba_rezim', 'bms_plan', 'test_nabijeni',
-        'prepocet_interval', 'odchylka_auto', 'odchylka_soc', 'odchylka_rezim',
+        'prepocet_interval', 'odchylka_auto', 'odchylka_rezim',
         'prepocet_behem', 'prepocet_po', 'prepocet_vstupy',
     ),
     'diagnostics': ('logovani', 'export_obdobi'),

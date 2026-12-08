@@ -56,7 +56,7 @@ def learned_tolerance(model, now, context):
     return dict(value=suggested, samples=n, last_at=last, reason='2× medián absolutní chyby LIVE hranic')
 
 
-def resolve(settings, model, now, context=None):
+def resolve(settings, model, now, context=None, *, managed=False):
     """Effective copy only. A profile restricts, never grants existing consent."""
     effective = dict(settings)
     profile = settings.get('ai_autonomy', 'Vlastní')
@@ -74,11 +74,11 @@ def resolve(settings, model, now, context=None):
     if not finite(configured) or not 1 <= configured <= 50:
         raise ValueError('Neplatná tolerance SOC')
     learned = learned_tolerance(model, now, context)
-    auto = settings.get('odchylka_auto', False) is True
+    auto = managed or settings.get('odchylka_auto', False) is True
     used = configured
     if not auto:
         reason = 'Ruční tolerance'
-    elif not during:
+    elif not during and not managed:
         reason = 'Profil nepovoluje adaptivní toleranci; ruční hodnota'
     elif learned['value'] is None:
         reason = learned['reason'] + '; ruční hodnota'
@@ -94,3 +94,43 @@ def resolve(settings, model, now, context=None):
         configured_threshold=configured, learned_threshold=learned['value'], used_threshold=used,
         auto_requested=auto, evidence_count=learned['samples'], evidence_last_at=learned['last_at'],
         reason=reason, at=now)
+
+def review_boundary(plan, now, actual, planned, threshold):
+    """Conservative forecast-impact screen, not an economic optimization.
+
+    A sale reserve violation requires review even below the noise threshold.
+    Known future charging can absorb excess SOC, but never invent extra charge
+    to repair a deficit. Unknown or conditional forecasts are not proof of
+    feasibility. No future trade means no actionable trade warning.
+    """
+    error = actual - planned
+    remaining = [w for w in plan.get('windows', []) if w.get('end', 0) > now]
+    trades = [w for w in remaining if w.get('mode') in ('charge', 'sell') and not w.get('manual')]
+    result = dict(error=error, significant=abs(error) >= threshold,
+                  needs_replan=False, reason='Bez zbývajícího obchodního okna')
+    if not trades:
+        return result
+    floor = plan.get('sale_floor')
+    projected = actual
+    previous = planned
+    unknown = False
+    for w in remaining:
+        end = w.get('end_soc')
+        if w.get('manual') or w.get('conditional') or not finite(end) or not 0 <= end <= 100:
+            unknown = True
+            break
+        projected = min(99., projected + end - previous)
+        previous = end
+        if w.get('mode') == 'sell':
+            if not finite(floor):
+                unknown = True
+                break
+            if projected < floor - 1e-6:
+                return dict(result, needs_replan=True, reason='Odhadovaný prodej zasahuje do rezervy SOC', projected_soc=round(projected, 2), floor=floor)
+        if w.get('mode') == 'charge' and projected < end - threshold and any(x.get('mode') == 'sell' and x['start'] >= w['end'] for x in trades):
+            return dict(result, needs_replan=True, reason='Odhadovaný deficit po nabíjení před prodejem', projected_soc=round(projected, 2), target=end)
+    if unknown:
+        return dict(result, needs_replan=result['significant'], reason='Neúplný nebo podmíněný výhled; realizovatelnost nelze potvrdit')
+    if error >= threshold and any(w.get('mode') == 'sell' for w in trades):
+        return dict(result, needs_replan=True, reason='Přebytek energie může změnit výhodný prodej; ověřit optimalizátorem')
+    return dict(result, reason='Zbývající plán podle dostupného odhadu zachovává rezervu; ekonomický přínos nového plánu neprokázán')

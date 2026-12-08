@@ -1,0 +1,5 @@
+# N14-04 — změna dle vlastníka
+
+2026-12-08 — vlastník schválil změnu N14-04: citlivost není běžný ovladač; automatické využití evidence nezávislé na profilu (profil nadále omezuje přepočet), ruční fallback v pokročilém, původní klíč odchylka_auto zachován pro revize bez ovladače. Posouzení dopadu na zbývající plán, zejména rezervu a deficit po nabití, přebytek jako podnět k optimalizaci, nikoli garantovaný ekonomický přínos. Každá doložená dokončená hranice posouzena a auditována, telefon dle existujícího opt-in pouze při nevyřešené potřebě přepočtu; automatický přepočet stále dle původních povolení, ostatní změny vstupů a ochrany zachovány. Fallback při nedostatku dat; nelze zaručit vymizení výjimek. Změna implementována, CI čeká. N14-05..06 zadány, až po technické kontrole této změny.
+
+Testy BoundaryReview140 a SettingsGroups140; žádný nový fyzický povel ani release. Posouzení je konzervativní screen, ne úplný kontrafaktuální ekonomický replay; ten navazuje v N14-06..08. Historický replay odchylky dle aktuálního kódu může mít změněný výsledek; původní audit se nemění.

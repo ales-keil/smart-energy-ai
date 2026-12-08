@@ -109,7 +109,7 @@ def observe_power(db,s,p,now,action,phase):
 def deviation_view(ctx,now):
  notice=ctx.get('power_notice',{});stamp=policy.num(notice.get('sample_at'),None)
  fresh=notice.get('quality')=='skutečné AC měření' and stamp is not None and 0<=now-stamp<=90 and notice.get('actual_kw') is not None
- return dict(quality='skutečné AC měření' if fresh else 'neaktuální nebo nedostupné',sample_at=stamp,actual_kw=notice.get('actual_kw') if fresh else None,planned_kw=notice.get('planned_kw') if fresh else None,active=bool(notice.get('active')) if fresh else None,last_deviation=copy.deepcopy(notice.get('last_deviation')),return_at=notice.get('return_at'),last_soc_deviation=copy.deepcopy(ctx.get('soc_notice',{}).get('last_deviation')),autonomy_policy=copy.deepcopy(ctx.get('autonomy_policy')))
+ return dict(quality='skutečné AC měření' if fresh else 'neaktuální nebo nedostupné',sample_at=stamp,actual_kw=notice.get('actual_kw') if fresh else None,planned_kw=notice.get('planned_kw') if fresh else None,active=bool(notice.get('active')) if fresh else None,last_deviation=copy.deepcopy(notice.get('last_deviation')),return_at=notice.get('return_at'),last_soc_deviation=copy.deepcopy(ctx.get('soc_notice',{}).get('last_deviation')),autonomy_policy=copy.deepcopy(ctx.get('autonomy_policy')),last_soc_review=copy.deepcopy(ctx.get('soc_notice',{}).get('last_review')))
 
 def observe(db,s,now,command,hdo=None,*,allow_during=True):
  """Persistent session marker; detect end only after the hardware restore phase.
