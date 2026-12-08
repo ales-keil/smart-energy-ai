@@ -47,3 +47,5 @@ Aktuální pokyn: další blok 05. Začít úsekem 13 po kontrole CI; zachovat p
 Úsek 13 implementován: calendarChart + planEvidence, sanitizovaná inventura v [STABILIZACE_13_UI](../STABILIZACE_13_UI.md), browser test test_ui_135.py. Ověřit aktuální HEAD a CI; po úspěchu vyhodnotit úplnost 13 a zahájit 14. Nepřepisovat bezpečnostní logiku. Původní ZIP má osobní identifikátory, zůstává mimo veřejný GitHub.
 
 13 commit 6544ce4: všechny CI success, 241 OK/36 skipped; technicky uzavřen. 14 implementace layout engine + SQLite revize, čeká CI aktuálního HEAD. Po úspěchu 15. 13–14 jsou skutečné UI změny, ne fyzické ověření.
+
+14 první CI: storage a oba Core success, plná CI 48045036641 failure (předčasné překreslení izolovaného grafu při resize). Oprava podmínky lifecycle nahrána; znovu ověřit všechny CI. 15 zatím nezahájen.

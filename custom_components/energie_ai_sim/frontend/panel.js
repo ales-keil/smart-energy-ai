@@ -27,7 +27,7 @@ class SimPanel extends HTMLElement{
  ['Automatizace','Přehled a plán','Diagnostika','Nastavení automatizací'].forEach((name,i)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{this.page=i;this.draw()};this.q('nav').append(b)});
  }
  set hass(h){this.h=h;if(!this.loaded&&this.isConnected)this.refresh()}
- connectedCallback(){this.refresh();this.timer=setInterval(()=>this.refresh(),15000);this.layoutMedia=matchMedia('(max-width:660px)');this.layoutResize=()=>{if(!this.layoutDraft&&!Object.keys(this.edit).length&&!Object.keys(this.modeEdit).length)this.draw()};this.layoutMedia.addEventListener('change',this.layoutResize)}
+ connectedCallback(){this.refresh();this.timer=setInterval(()=>this.refresh(),15000);this.layoutMedia=matchMedia('(max-width:660px)');this.layoutResize=()=>{if((this.loaded||this.q('#body')?.querySelector('.layout-grid'))&&!this.layoutDraft&&!Object.keys(this.edit).length&&!Object.keys(this.modeEdit).length)this.draw()};this.layoutMedia.addEventListener('change',this.layoutResize)}
  disconnectedCallback(){clearInterval(this.timer);this.layoutMedia?.removeEventListener('change',this.layoutResize)}
  errorText(e){return String(e?.body?.error||e?.body?.message||e?.message||e?.error||e?.status||'Neznámá chyba API')}
  async refresh(){if(!this.h||this.busy||this.controlling)return;this.busy=true;const token=this.controlToken||0,healthToken=this.healthToken||0;let controlError='';try{
