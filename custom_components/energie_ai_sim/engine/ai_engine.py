@@ -343,6 +343,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
   except Exception:pass
  if _baseline is not None and score<=-1e7:return _baseline
  e=initial;mode=0;windows=[];conditional=False
+ night_charge_kwh=0.;night_checkpoints=[]
  for i,x in enumerate(slots):
   choice=choices.get((i,e,mode))
   if choice is None:break
@@ -353,7 +354,12 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
    if b<=a:return
    h=(b-a)/3600;end_soc=round(minimum+(energy*step)/cap*100,1)
    reserve=bool(kind=='charge' and (x['boost'] or x['weekly'] or reserve_enabled and x['night_reason']=='incomplete_prices_reserve'))
-   planned_power=power_by_band.get(int(max(0,min(99,minimum+e*step/cap*100))//10)*10,kw) if kind=='charge' else x['sale_kw'] if kind=='sell' else 0
+   # Use the same pre-charge SOC as the selected DP option, including load
+   # outside a partial HDO slot. The emitted power is a forecast, not a command.
+   base_e=e-min(max(0,e-house_floor),math.ceil(x['load']*max(0,x['h']-x['charge_h'])/eta/step))
+   planned_power=power_by_band.get(int(max(0,min(99,minimum+base_e*step/cap*100))//10)*10,kw) if kind=='charge' else x['sale_kw'] if kind=='sell' else 0
+   nonlocal night_charge_kwh
+   if kind=='charge' and x['night_priority']:night_charge_kwh+=h*planned_power
    stage=('první' if x['night_early'] else 'dobití') if kind=='charge' and two and x['night_priority'] else ''
    if windows and windows[-1].get('reserve_candidate',False)==reserve and windows[-1]['mode']==kind and windows[-1].get('weekly_charge',False)==bool(kind=='charge' and x['weekly']) and windows[-1]['power']==planned_power and windows[-1].get('night_stage','')==stage and windows[-1]['end']==a and windows[-1].get('manual','')==label and windows[-1].get('conditional',False)==conditional:
     w=windows[-1];w['end']=b;w['price_sum']+=x['price']*h;w['hours']+=h;w['end_soc']=end_soc
@@ -361,6 +367,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
   if action=='charge':
    a,b=x['charge_start'],x['charge_end'];emit('hold',x['start'],a,e);emit('charge',a,b,ne);emit('hold',b,x['end'],ne)
   else:emit(action,x['start'],x['end'],ne)
+  if x['night_end']:night_checkpoints.append(dict(end=x['end'],soc=round(minimum+ne*step/cap*100,1),conditional=conditional))
   e,mode=ne,nm
  for w in windows:
   w['avg']=round(w.pop('price_sum')/w.pop('hours'),4)
@@ -375,8 +382,8 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  result['charge_availability']['command_ceiling_kw']=command_ceiling
  result['night_readiness']=dict(target_soc=99 if two else night_target,first_checkpoint_soc=night_target if two else None,
   price_coverage=[dict(x['night_price_coverage'],reason=x['night_reason'],best_pair_kwh=x['day_price']) for i,x in enumerate(slots) if x['night_priority'] and (i==0 or not slots[i-1]['night_priority'])],
-  planned_charge_kwh=round(sum((w['end']-w['start'])*w['power']/3600 for w in windows if w['mode']=='charge' and any(x['night_priority'] and x['start']<w['end'] and x['end']>w['start'] for x in slots)),4),
-  checkpoints=[dict(end=x['end'],soc=next((w.get('end_soc') for w in windows if w['end']==x['end']),None)) for x in slots if x['night_end']],
+  planned_charge_kwh=round(night_charge_kwh,4),
+  checkpoints=night_checkpoints,
   forecast_only=True,prices_not_invented=True)
  result['resource_estimates']=path_resources(slots,choices,initial,step,eta,minimum,cap,house_floor,hdo,buy,vt,sell)
  if experiment:result['analysis_only']=True

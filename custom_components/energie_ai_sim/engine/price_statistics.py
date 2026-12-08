@@ -33,6 +33,13 @@ def observe(model,prices,now):
     data=model.get(KEY)
     if not isinstance(data,dict):data={}
     data={k:v for k,v in data.items() if isinstance(k,str) and lo.isoformat()<=k<=hi.isoformat() and isinstance(v,dict)}
+    # Valid rows produced here are at most 100 quarters per civil day. Older
+    # restored/corrupt rows are not permitted to grow without bound.
+    for key,row in list(data.items()):
+        if len(row)<=100:continue
+        try:a,b=day_bounds(dt.date.fromisoformat(key))
+        except ValueError:data.pop(key);continue
+        data[key]={str(t):row[str(t)] for t in range(a,b,900) if str(t) in row}
     for t,price in points(prices).items():
         date=dt.datetime.fromtimestamp(t,TZ).date()
         if not lo<=date<=hi:continue

@@ -50,3 +50,17 @@ class NightPrices140(unittest.TestCase):
   p=dict(horizon_end=3600,windows=[dict(mode='charge',start=0,end=3600,power=2,charge_command_ceiling_kw=12,end_soc=70)],economics=dict(buy_price=3.5))
   r=plan_day(p,dict(start=0,end=3600,date='x'))
   self.assertEqual(r['buy_kwh'],12);self.assertEqual(r['cost'],42)
+ def test_checkpoint_exact_and_bounded_history(self):
+  s,t,h,prices=self.frame()
+  prices={k:(18000 if dt.datetime.fromisoformat(k).hour==12 else 1000) for k in prices}
+  p=ai.optimize(s,h,prices,{},t,include_boost=False)
+  q=p['night_readiness']
+  self.assertTrue(q['checkpoints']);self.assertTrue(all(x['soc'] is not None and 0<=x['soc']<=99.1 for x in q['checkpoints']))
+  self.assertLessEqual(q['planned_charge_kwh'],sum((w['end']-w['start'])*w['power']/3600 for w in p['windows'] if w['mode']=='charge')+1e-4)
+  m={};today=dt.datetime.fromtimestamp(t,stats.TZ).date()
+  for i in range(100):
+   day=today-dt.timedelta(days=i);a,b=stats.day_bounds(day)
+   m.setdefault(stats.KEY,{})[day.isoformat()]={str(v):1000 for v in range(a,b,900)}
+  stats.observe(m,{},t)
+  self.assertEqual(len(m[stats.KEY]),91)
+  self.assertEqual(stats.summary(m,t,7)['days'],90)
