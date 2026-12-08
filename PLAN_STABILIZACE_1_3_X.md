@@ -160,3 +160,5 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 - 2026-12-08 — 14 uzavřen, 2892969, tři CI success. 15 implementace nastavení, posuvníky + přesné hodnoty, nápověda a inventura mapování; změny přes existující OptionsFlow, testy browser a readback. CI čeká.
 
 - 2026-12-08 — blok 05 funkční commit 508c251, storage 48046755552/full 48046755583/Core 48046755788 success, 281/245 OK/36 skipped. Přehled mapování pouze čtení, OptionsFlow zůstává jediná cesta změn. Všechny 66 nápovědy ověřeny proti schématu. Číslo sjednoceno na 1.3.5 v manifest/const/frontend, aktualizovány testy a doplněn automatický test úplnosti. Kontrolní CI číslovacího commitu čeká; žádný release. Po ověření pokračovat 16 (ekonomika).
+
+- 2026-12-08 — závěrečná CI 1.3.5 (1c79536): 48047354365/48047354349/48047354347 success. Úsek 16: přesný referenční ZIP (4) znovu otevřen, solver a strategie porovnány. Oprava rozdělení schválených cen přes půlnoc, denní gate před zaokrouhlením a neplatná kapacita/SOC/účinnost. Golden testy test_economics_136.py, docs/STABILIZACE_16_ECONOMICS.md. CI čeká; 17 nezačínat před ověřením.

@@ -31,3 +31,5 @@ Fyzická zkouška Deye/Zappi a přímý Marketplace upgrade z 1.3.0 dosud neově
 
 ## Aktualizace předání
 Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a CI, blokery a další krok; staré záznamy ponech v kumulativním deníku plánu. Dokumentace nemá vydávat verzi. Nepřidávej vymyšlené výsledky ani soukromé podklady.
+
+Aktualizace: CI 1c79536 všechny success. Úsek 16 implementován, viz [ekonomika](../STABILIZACE_16_ECONOMICS.md), čeká CI aktuálního HEAD. Po úspěchu 17 (skutečná bilance a FIFO), poté 18. Manifest stále 1.3.5, bez release.

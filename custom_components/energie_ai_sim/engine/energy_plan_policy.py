@@ -69,8 +69,24 @@ def aggregate(cycles,limit,period):
   for d,v in sales.items():
    r=row(d if period=='day' else 'horizon');r['revenue']+=v['revenue'];r['sell_kwh']+=v['kwh']
  for r in groups.values():
-  r['net']=round(r['revenue']-r['cost'],4);r['ok']=bool(r['sell_kwh']>0 and r['net']+1e-8>=limit)
+  net=r['revenue']-r['cost'];r['net']=round(net,4);r['ok']=bool(r['sell_kwh']>0 and net+1e-8>=limit)
  return sorted(groups.values(),key=lambda r:r['day']),all(c['sell_kwh']>0 for c in cycles) and all(r['ok'] for r in groups.values())
+
+def sale_values(w,approved):
+ """AC export valued by actual approved quarter, including local midnight/DST.
+ Historic caller without approved prices retains its explicitly estimated average.
+ """
+ t=w['start'];days={};total=0.
+ while t<w['end']:
+  day=day_key(t);q=int(t//900)*900
+  midnight=dt.datetime.combine(dt.date.fromisoformat(day)+dt.timedelta(days=1),dt.time(),TZ).timestamp()
+  end=min(midnight,q+900,w['end'])
+  price=num(w.get('avg'),None) if approved is None else num(approved.get(str(q)),None)
+  if price is None:raise ValueError('Chybí schválená cena prodejního intervalu')
+  if approved is not None:price/=1000
+  energy=(end-t)/3600*w['power'];revenue=energy*price
+  row=days.setdefault(day,dict(kwh=0.,revenue=0.));row['kwh']+=energy;row['revenue']+=revenue;total+=revenue;t=end
+ return total,days
 
 def economics(plan,s):
  """Conservative full requested AC charge and export. Reserve-only charging
@@ -97,15 +113,13 @@ def economics(plan,s):
   current['end']=w['end']
   if mode=='charge':current['buy_kwh']+=kwh;current['cost']+=kwh*buy
   else:
-   current.setdefault('first_sale',w['start']);current['sell_kwh']+=kwh;current['revenue']+=kwh*w['avg']
-   # Use the same approved weighted average as the window total, split at midnight.
-   t=w['start']
-   while t<w['end']:
-    day=day_key(t);midnight=dt.datetime.combine(dt.date.fromisoformat(day)+dt.timedelta(days=1),dt.time(),TZ).timestamp()
-    end=min(midnight,w['end']);part=(end-t)/3600*w['power'];r=current['sale_days'].setdefault(day,dict(kwh=0.,revenue=0.));r['kwh']+=part;r['revenue']+=part*w['avg'];t=end
+   revenue,days=sale_values(w,plan.get('approved_prices'))
+   current.setdefault('first_sale',w['start']);current['sell_kwh']+=kwh;current['revenue']+=revenue
+   for day,v in days.items():
+    r=current['sale_days'].setdefault(day,dict(kwh=0.,revenue=0.));r['kwh']+=v['kwh'];r['revenue']+=v['revenue']
  close()
  groups,ok=aggregate(cycles,limit,scope(s))
- return dict(enabled=strict(s),strategy=state(s,ECON,OPT),minimum=limit,scope=scope(s),groups=groups,cycles=cycles,ok=ok,reserve_cost=round(reserve,2),net=round(sum(c['net'] for c in cycles),2),buy_price=buy)
+ return dict(enabled=strict(s),strategy=state(s,ECON,OPT),minimum=limit,scope=scope(s),groups=groups,cycles=cycles,ok=ok,reserve_cost=round(reserve,2),net=round(sum(c['revenue']-c['cost'] for c in cycles),2),buy_price=buy,price_basis='approved_quarters' if plan.get('approved_prices') is not None else 'window_average_estimate')
 
 def empty(now,reason):return dict(windows=[],created=now,horizon_end=now,target=99,reason=reason)
 
@@ -256,8 +270,8 @@ def commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
   windows=p.get('windows',[])
   for i,w in enumerate(windows):
    w['reserve_charge']=bool(w.get('reserve_candidate') and w['mode']=='charge' and not any(x['mode']=='sell' for x in windows[i+1:]))
-  p['economics']=economics(p,s)
   p['approved_prices']={str(int(dt.datetime.fromisoformat(k).timestamp())):v for k,v in prices.items()}
+  p['economics']=economics(p,s)
   return p
  candidates=[];trace=[]
  def consider(label,p):

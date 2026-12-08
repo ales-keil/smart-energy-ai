@@ -70,3 +70,5 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 - K15: čísla posuvníkem i přesně, ukládání a validace backendem; mapování je read-only diagnostika aktuálních entit, změny výhradně v nativní konfiguraci. Stav OK není autorizace LIVE. Viz STABILIZACE_15_SETTINGS.md.
 
 - K16: blok 05 funkčně uzavřen 508c251 (281/245 OK/36 skipped, všechny CI success); verze 1.3.5 sjednocena až po akceptaci 03–05. Číslovací CI ověř dle HEAD. Přesná kompletnost nápovědy backendu testována automaticky; referenční inventura zůstává sanitizovaná.
+
+- K17: oba zdroje (2.6.4 a 1.3.5) dělily výnos přes půlnoc průměrnou cenou celého okna; nově ocenění schválených epoch čtvrthodin, gate bez zaokrouhlení, neplatná účinnost neplánuje. AC okna nekrátit účinností podruhé. Viz STABILIZACE_16_ECONOMICS.md; čeká CI.

@@ -97,7 +97,9 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  Energy discretization floors all gains and ceils withdrawals to avoid overstating SOC.
  Optional new NT strategy prices household self-use separately from trade cashflow.
  """
- cap=usable_capacity(s,model);minimum=sale_floor(s);charge_strategy=pref.state(s,pref.CHARGE);sale_strategy=pref.state(s,pref.SALE);soc=val(s,P+'battery');eta=math.sqrt(model.get('efficiency_cycle',cfg(s,'ucinnost_cyklu',85))/100)
+ cap=num(usable_capacity(s,model));minimum=sale_floor(s);charge_strategy=pref.state(s,pref.CHARGE);sale_strategy=pref.state(s,pref.SALE);soc=val(s,P+'battery');cycle=num(model.get('efficiency_cycle',cfg(s,'ucinnost_cyklu',85)))
+ if cap is None or cap<=0 or soc is None or not 0<=soc<=100 or cycle is None or not 0<cycle<=100:return dict(windows=[],reason='Čekám na SOC a platné parametry účinnosti/kapacity',target=99)
+ eta=math.sqrt(cycle/100)
  if pref.state(s,pref.RESERVE) in ('Dynamická podle spotřeby','Pevná + dynamická') and cap>0:
   demand=sum(max(0,energy_forecast.predict(model,s,now+i*1800,now)['house_kw']-energy_forecast.predict(model,s,now+i*1800,now)['pv_kw'])*.5 for i in range(8))
   base=max(20,cfg(s,'min_soc',30));minimum=min(99,max(minimum,base+demand/cap*100) if pref.state(s,pref.RESERVE)=='Pevná + dynamická' else max(minimum,20+demand/cap*100))
