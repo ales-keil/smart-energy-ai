@@ -118,3 +118,7 @@ Vlastník potvrdil: odstranit rozbalovací ekonomický režim ze základního na
 
 ## Doporučení vlastníka pro lepší efektivitu (2026-12-08)
 Vlastník upozorňuje, aby zjednodušení nastavení a adaptivní řízení neztratily dosud společně navrženou logiku. Následně výslovně upřesnil, že jde především o jeho doporučení pro lepší efektivitu, nikoli nový rigidní zákaz optimalizace. Vycházet z dosavadních strategií, ekonomických podmínek, priorit, učení a testů; preferovat využití a účelné zdokonalení již funkčních mechanismů před jejich zbytečným nahrazením. Návrhy na zjednodušení a nové AI profily hodnotit podle skutečného ekonomického výsledku, využití FVE/NT, ochrany baterie, stability plánování a uživatelské srozumitelnosti. Detailní parametry mají nadále sloužit k ladění. Doporučení nezakazuje účelné úpravy algoritmu, pokud mají doložený přínos a jsou v odsouhlaseném rozsahu; nezavádí nové publikační podmínky ani povinnost zachovat každý interní detail navždy. Stávající pravidla AGENTS.md a již schválené cíle/bezpečnostní limity zůstávají platné. Při dalším návrhu porovnat účinnost s dosavadním chováním na shodných vstupech a vysvětlit případné změny. Pouze evidence doporučení, žádná změna kódu ani vydání.
+
+
+## Navazující doporučení vlastníka — cenové špičky
+Prioritně prověřit a zlepšit využití nejvýnosnějších prodejních intervalů podle [ROZVOJ_CENOVE_SPICKY.md](ROZVOJ_CENOVE_SPICKY.md). Nezvyšovat zisk fiktivním výpočtem ani obcházením omezení. Nevyžaduje nový základní posuvník ekonomiky.

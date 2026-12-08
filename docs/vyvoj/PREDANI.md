@@ -33,6 +33,8 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 
 - [Šetrný bateriový profil a týdenní vysoké nabití](ROZVOJ_BATERIE_SETRENÍ.md) — návrh, bez implementace; rozdělení základní/pokročilé/AI vlastník schválil.
 
+- [Maximální využití cenových špiček](ROZVOJ_CENOVE_SPICKY.md) — statická zjištění a návrh, bez prokázaného ušlého zisku; před implementací replay.
+
 ## Přesný další krok
 1. Plán 00–30 dokončen po technické stránce, blok 10 přijat s výhradami. Ověřit aktuální dokumentační HEAD a jeho CI před další prací.
 2. Pouze po samostatném souhlasu připravit SIM release 1.3.10, ověřit přesný main SHA a technické brány. Skutečný Marketplace upgrade a provozní akceptace podle [29](../STABILIZACE_29_VALIDATION.md); před LIVE bez výjimky potvrdit fyzické bezpečnostní podmínky.
@@ -123,3 +125,6 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 
 
 - 2026-12-08 — vlastník doporučuje při zjednodušování a AI optimalizaci neztratit dosud navrženou logiku; následně upřesnil, že jde o doporučení pro vyšší efektivitu, nikoli rigidní zákaz zdokonalení. Evidováno v ROZVOJ_AUDIT_NASTAVENI.md. Preferovat využití funkčních mechanismů a porovnání přínosu, detailní parametry pro ladění zachovat; stávající pravidla rozsahu a bezpečnosti beze změny. Pouze dokumentace.
+
+
+- 2026-12-08 — vlastník chce maximálně využívat cenové špičky, současné chování dle jeho dojmu nevyužívá potenciál. Statická kontrola 1.3.10: 15min ceny, minimální 30min prodej v párech, PEAK bonus 2 % nad min_cena, pevný plánovaný výkon, omezení aktivních přepočtů a rozdílné ekonomické cíle. Konkrétní ušlé špičky bez provozních dat neprokázány. Návrh replay a srovnání na stejných vstupech, efektivní alokace energie, prověření bezpečných 15min variant a výkonů, diagnostika důvodů nevyužití, zachovat všechny ochrany. ROZVOJ_CENOVE_SPICKY.md; pouze dokumentace.

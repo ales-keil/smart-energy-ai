@@ -174,3 +174,6 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 
 
 - 2026-12-08 — vlastník doporučuje při zjednodušování a AI optimalizaci neztratit dosud navrženou logiku; následně upřesnil, že jde o doporučení pro vyšší efektivitu, nikoli rigidní zákaz zdokonalení. Evidováno v ROZVOJ_AUDIT_NASTAVENI.md. Preferovat využití funkčních mechanismů a porovnání přínosu, detailní parametry pro ladění zachovat; stávající pravidla rozsahu a bezpečnosti beze změny. Pouze dokumentace.
+
+
+- 2026-12-08 — vlastník chce maximálně využívat cenové špičky, současné chování dle jeho dojmu nevyužívá potenciál. Statická kontrola 1.3.10: 15min ceny, minimální 30min prodej v párech, PEAK bonus 2 % nad min_cena, pevný plánovaný výkon, omezení aktivních přepočtů a rozdílné ekonomické cíle. Konkrétní ušlé špičky bez provozních dat neprokázány. Návrh replay a srovnání na stejných vstupech, efektivní alokace energie, prověření bezpečných 15min variant a výkonů, diagnostika důvodů nevyužití, zachovat všechny ochrany. ROZVOJ_CENOVE_SPICKY.md; pouze dokumentace.
