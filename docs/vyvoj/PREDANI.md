@@ -49,3 +49,5 @@ Aktuální pokyn: další blok 05. Začít úsekem 13 po kontrole CI; zachovat p
 13 commit 6544ce4: všechny CI success, 241 OK/36 skipped; technicky uzavřen. 14 implementace layout engine + SQLite revize, čeká CI aktuálního HEAD. Po úspěchu 15. 13–14 jsou skutečné UI změny, ne fyzické ověření.
 
 14 první CI: storage a oba Core success, plná CI 48045036641 failure (předčasné překreslení izolovaného grafu při resize). Oprava podmínky lifecycle nahrána; znovu ověřit všechny CI. 15 zatím nezahájen.
+
+14 uzavřen: opravný commit 2892969, všechny 3 CI 48045792146/48045791684/48045791457 success. 15 implementováno: posuvníky a přesné hodnoty, kontextová nápověda, read-only karta mapování v Nastavení a HA OptionsFlow. Ověřit aktuální HEAD a CI, teprve poté uzavřít blok 05 a srovnat verzi. Bez release.

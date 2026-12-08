@@ -71,3 +71,39 @@ class LayoutStorage(unittest.TestCase):
    with self.assertRaises(ValueError):save_layout(j,bad,result['layout_revision'])
    self.assertFalse((j.folder/'live_state.json').exists())
    activate(j,DEFAULT,MODES);self.assertEqual(j.config_cache['layout'],value)
+
+
+class MappingAndSettings(unittest.TestCase):
+ def test_mapping_live_readback(self):
+  from types import SimpleNamespace
+  from energie_ai_sim.mapping_status import mapping_status
+  now=dt.datetime(2026,12,8,12,tzinfo=TZ).timestamp()
+  def state(v,u,age=0,**attrs):
+   return SimpleNamespace(state=v,attributes={'unit_of_measurement':u,**attrs},last_reported=dt.datetime.fromtimestamp(now-age,TZ))
+  states={'sensor.battery_soc':state('50','%',**{'BMS Charging Current':30,'BMS Voltage':52}),'sensor.grid_meter':state('abc','W'),'sensor.pv':state('400','W',600)}
+  opts={'paired':False,'entities':{'soc':'sensor.battery_soc','grid':'sensor.grid_meter','pv':'sensor.pv'}}
+  report=mapping_status(opts,states.get,now)
+  rows={r['key']:r for g in report['groups'] for r in g['rows']}
+  self.assertEqual(rows['soc']['status'],'OK')
+  self.assertEqual(rows['price']['status'],'ERROR')
+  self.assertEqual(rows['amps']['status'],'ODVOZENO')
+  self.assertEqual(rows['grid']['status'],'WARNING')
+  self.assertEqual(rows['pv']['status'],'WARNING')
+  self.assertEqual(rows['carsoc']['status'],'NEPOUŽITO')
+  self.assertTrue(report['read_only'])
+ def test_slider_exact_number_mapping_and_help(self):
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+   page=browser.new_page(viewport={'width':1450,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.set_content('<energie-ai-sim-panel-v132></energie-ai-sim-panel-v132>')
+   page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+   page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v132');el.page=3;el.live={mode:'STOP',settings:{kapacita:50},settings_schema:{number:{kapacita:[50,1,1000]},select:{},boolean:{}},layout_revision:1};el.health={mapping_status:{checked_at:1,groups:[{label:'Základní zdroje',rows:[{label:'SOC baterie',entity:'sensor.battery_soc',status:'WARNING',required:true,detail:'Stará hodnota'}]}],read_only:true}};el.control=(command,args)=>{window.saved={command,args}};el.livePage()}""")
+   self.assertTrue(page.get_by_text('Konfigurace napojení',exact=True).is_visible())
+   self.assertTrue(page.get_by_text('sensor.battery_soc',exact=True).is_visible())
+   slider=page.locator('[data-slider=kapacita]');number=page.locator('[data-k=kapacita]')
+   slider.fill('60');self.assertEqual(number.input_value(),'60')
+   number.fill('51.25');page.locator('#ai-settings button[type=submit]').click()
+   self.assertEqual(page.evaluate('window.saved.args.settings.kapacita'),51.25)
+   self.assertGreater(page.locator('.card-help').count(),0)
+   self.assertIn('kapacita',page.locator('.field-help').first.inner_text())
+   self.assertFalse(errors,errors);browser.close()

@@ -154,3 +154,5 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 - 2026-12-08 — 13 implementace po zdrojovém porovnání 07 c6b5f43. Sanitizovaná inventura všech tří pohledů v docs/STABILIZACE_13_UI.md; frontend calendarChart používá celý kalendář i historii, jednotka Kč/MWh společná pro oba dny, chybějící ceny/NT a vzorky oddělené, původní/aktualizovaný plán a aktuální hypotetický nebo schválený zdroj, detail SOC a Kč/kWh, planEvidence a stav časové osy. Browser test test_ui_135.py. Čeká CI, 14 nezahajovat před ověřením. Manifest zatím 1.3.2, bez release.
 
 - 2026-12-08 — 13 všechny CI success. 14: společný layout engine na 4 pohledech, verze 1, desktop/mobile, přesun, šířka, viditelnost, reset, trvalá SQLite revize/CAS, chráněné bezpečnostní karty. Testy browser a storage; docs/STABILIZACE_14_LAYOUT.md. CI čeká. 15 nezačínat před kontrolou; bez release.
+
+- 2026-12-08 — 14 uzavřen, 2892969, tři CI success. 15 implementace nastavení, posuvníky + přesné hodnoty, nápověda a inventura mapování; změny přes existující OptionsFlow, testy browser a readback. CI čeká.

@@ -66,3 +66,5 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 - K13: 13 grafy musí číst autoritativní calendar_days/plan_history, ne odvozovat ceny nebo skutečnost z posledního plánu. Společný cenový rozsah obou dnů, DST, mezery, 0 Kč/MWh je skutečná nula. Oddělené body měřeného výkonu a SOC. Viz STABILIZACE_13_UI.md a test_ui_135.py. Čeká CI.
 
 - K14: layout nesmí skrýt STOP, kritické chyby ani měnit runtime. Trvalý formát 1, dva profily, CAS existující config revize; uložení pouze skupiny layout. Layout společný pro instalaci. Viz STABILIZACE_14_LAYOUT.md. Čeká CI.
+
+- K15: čísla posuvníkem i přesně, ukládání a validace backendem; mapování je read-only diagnostika aktuálních entit, změny výhradně v nativní konfiguraci. Stav OK není autorizace LIVE. Viz STABILIZACE_15_SETTINGS.md.

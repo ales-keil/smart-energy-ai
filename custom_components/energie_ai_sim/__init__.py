@@ -332,6 +332,12 @@ class HealthView(HomeAssistantView):
         result['setup_error']=store.get('setup_error')
         result['measurement_error']=getattr(co,'_update_error',None)
         result['config_missing']=[CONFIG_LABELS[k] for k in (getattr(co,'_missing_config',None) or [])]
+        if co is not None and getattr(co,'journal',None) is not None:
+            try:
+                from .mapping_status import mapping_status
+                result['mapping_status']=mapping_status(co.journal.options,self.hass.states.get,time.time(),self.hass.services.has_service)
+            except Exception as exc:
+                result['mapping_status']={'error':str(exc)}
         return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
 
 class ControlView(HomeAssistantView):
@@ -415,6 +421,11 @@ class ControlView(HomeAssistantView):
                 result=await co.full_check('manual')
                 result['measurement_error']=co._update_error
                 result['config_missing']=[CONFIG_LABELS[k] for k in (co._missing_config or [])]
+                try:
+                    from .mapping_status import mapping_status
+                    result['mapping_status']=mapping_status(co.journal.options,self.hass.states.get,time.time(),self.hass.services.has_service)
+                except Exception as exc:
+                    result['mapping_status']={'error':str(exc)}
                 return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
             if cmd=='layout_save':
                 from .storage_runtime import save_layout
