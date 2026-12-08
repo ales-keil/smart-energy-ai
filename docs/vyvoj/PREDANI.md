@@ -6,7 +6,7 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 - Repo `ales-keil/smart-energy-ai`, větev `stabilization-1.3.x`. Ověř aktuální HEAD.
 - Poslední ověřený funkční commit [68b25e9](https://github.com/ales-keil/smart-energy-ai/commit/68b25e929d4e87d9544984918d4b9cc733429a86); aktuální funkční revize [68b25e9](https://github.com/ales-keil/smart-energy-ai/commit/68b25e929d4e87d9544984918d4b9cc733429a86): 48070219260 success, 48070219243 success, 48070219281 success (344 celkem / 308 OK / 36 skipped / 0 failed); cílené 121/121. [Doklad 25](../STABILIZACE_25_BACKUP.md).
 - Vývojový manifest 1.3.8; číslovací CI 8910168 všechny success. Publikované vydání v1.3.0 beze změny.
-- 25/30 implementováno (83,3 %), 25/30 technicky přijato (83,3 %), 00 mimo jmenovatel. Žádné fyzické ani fakturační ověření.
+- 27/30 implementováno (90 %), 26/30 technicky přijato (86,7 %), 00 mimo jmenovatel. Žádné fyzické ani fakturační ověření.
 
 | Blok | Úseky | Implementováno | Akceptace |
 |---|---|---:|---|
@@ -18,12 +18,12 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 | 1.3.6 Ekonomika | 16–18 | 3/3 | uzavřeno, 7e350be CI success |
 | 1.3.7 AI/učení | 19–21 | 3/3 | uzavřeno, 124fccb CI success |
 | 1.3.8 Diagnostika | 22–24 | 3/3 | funkční i číslovací CI success |
-| 1.3.9 Zálohy | 25–27 | 2/3 | 25 přijato, 26 čeká CI, 27 nezahájeno |
+| 1.3.9 Zálohy | 25–27 | 3/3 | 25–26 přijato, 27 čeká CI |
 | 1.3.10 Audit | 28–30 | 0/3 | nezahájeno |
 
 ## Přesný další krok
 1. HEAD 8910168 před úsekem 25: CI 48066372162/48066372104/48066372173 success; manifest/const/frontend 1.3.8, tag v1.3.0 beze změny.
-2. Na pokyn uživatele začni 26: bezpečná obnova a rollback po chybě/pádu, reset modelu, zachování kumulativní historie a fyzické recovery, audit a test poškozeného modelu. Nejprve ověř CI dokumentačního HEAD a zdroje. Poté 27.
+2. 26 přijato cd2a94b: CI 48072380835/48072380862/48072380864 success. Ověřit HEAD úseku 27 a všechny CI, zejména oba skutečné Core testy s vydaným v1.3.0; při chybě opravit, po akceptaci sjednotit 1.3.9 a znovu ověřit CI. Bez release.
 3. Žádný release/merge bez explicitního souhlasu.
 
 ## Rozpracované výhrady
@@ -41,3 +41,5 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 - 26 implementace: obnovuje konfiguraci/model atomicky a zachová kumulativní historii, validuje zálohu proti SQLite, chrání fyzický journal, kontroluje checkpoint/audit před odstraněním markeru; testy rollback/restart a model. Ověřit aktuální CI a případně opravit před 27; 25 dokumentační CI success. 26 dosud nepřijato.
 
 - 26 doplňující revize: vadný rollback marker už nezablokuje konstrukci fyzického řadiče; STOP + maintenance_fault, snapshot zachován, aktivace zakázána. FIFO evidence zachována, neznámý interval oddělí aktivní nákladový základ. Testy skutečného rollback přes Live audit a marker. Čeká CI.
+
+- 26 doklad [STABILIZACE_26_RESTORE](../STABILIZACE_26_RESTORE.md), cd2a94b 126/126 a 349/313 OK/36 skipped, oba Core success. 27 [STABILIZACE_27_UPGRADE](../STABILIZACE_27_UPGRADE.md) implementace čeká nové CI; testuje skutečný tag v1.3.0, nikoli pouze přepis schématu. Přímé Marketplace UI, fyzický hardware neověřeny.

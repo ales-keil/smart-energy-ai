@@ -93,3 +93,13 @@ class UpgradeTests(unittest.TestCase):
             db.execute('CREATE TABLE unrelated(a)')
         with self.assertRaises(ValueError):
             prepare(self.s,config(),validate)
+
+    def test_incomplete_compensating_write_refuses_conversion(self):
+        self.fixture()
+        journal=self.folder/'live_state.json'
+        journal.write_text('{"mode":"STOP","snapshot":{},"native_cancelled_writes":{"number.x":25}}')
+        before=journal.read_bytes()
+        with self.assertRaises(ValueError):prepare(self.s,config(),validate,activate=True)
+        self.assertEqual(journal.read_bytes(),before)
+        self.assertIsNone(completed(self.s))
+        self.assertFalse((self.folder/'backup').exists())

@@ -370,3 +370,39 @@ class RestoreControllerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(load_model(j.storage),{'capacity_kwh':49})
             self.assertFalse((j.folder/'restore_pending.json').exists())
             self.assertFalse(co.hass.services.calls)
+
+class ActivationCrashTests(unittest.TestCase):
+    def test_crash_after_db_activation_before_guard_is_idempotent(self):
+        from unittest.mock import patch
+        from energie_ai_sim.storage_runtime import GUARD
+        from energie_ai_sim.live import atomic
+        from energie_ai_sim.storage_upgrade import completed
+        with tempfile.TemporaryDirectory() as d:
+            j=Journal(d,{'paired':False})
+            j.folder.mkdir()
+            with closing(j.connect()) as db,db:
+                db.execute("INSERT INTO monitor VALUES('upgrade_marker','preserved')")
+            j.model_path.write_text('{"capacity_kwh":48}')
+            (j.folder/'runtime.jsonl').write_text('{"ts":1,"event":"legacy_marker"}\n')
+            def fail(path,data):
+                if path.name==GUARD:raise OSError('injected guard failure')
+                return atomic(path,data)
+            with patch('energie_ai_sim.live.atomic',side_effect=fail):
+                with self.assertRaises(OSError):activate(j,DEFAULT,MODE_DEFAULT)
+            self.assertFalse((j.folder/GUARD).exists())
+            storage=active_storage(j.folder)
+            self.assertIsNotNone(storage)
+            manifest=completed(storage)
+            archives=list((j.folder/'backup').glob('before_storage_131_*.zip'))
+            self.assertEqual(len(archives),1)
+            counts=storage.stats()['counts']
+            restarted=Journal(d,j.options)
+            _,_,revision=activate(restarted,DEFAULT,MODE_DEFAULT)
+            self.assertTrue((j.folder/GUARD).exists())
+            self.assertEqual(revision,manifest['config_revision'])
+            self.assertEqual(completed(restarted.storage),manifest)
+            self.assertEqual(restarted.storage.stats()['counts'],counts)
+            self.assertEqual(load_model(restarted.storage),{'capacity_kwh':48})
+            self.assertEqual(list((j.folder/'backup').glob('before_storage_131_*.zip')),archives)
+            with restarted.storage.transaction() as db:
+                self.assertEqual(db.execute("SELECT value FROM monitor WHERE key='upgrade_marker'").fetchone(),('preserved',))

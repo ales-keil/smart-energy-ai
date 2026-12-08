@@ -16,7 +16,13 @@ jobs:
         core: ['2026.11.0', '2026.12.0']
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare exact published release source
+        run: |
+          git fetch --depth=1 origin tag v1.3.0
+          test "$(git rev-parse 'v1.3.0^{commit}')" = ba81d2fe3e5c54a2506aab90b275247cc54b7a68
+          mkdir -p "$RUNNER_TEMP/sea-130"
+          git archive v1.3.0 custom_components/energie_ai_sim | tar -x -C "$RUNNER_TEMP/sea-130"
       - name: Pull actual Core image
         run: docker pull ghcr.io/home-assistant/home-assistant:${{ matrix.core }}
-      - name: Isolated clean setup and direct schema upgrade
-        run: sudo python3 tools/ha_smoke.py "${{ matrix.core }}"
+      - name: Isolated clean setup, schema upgrade and actual 1.3.0 direct upgrade
+        run: sudo python3 tools/ha_smoke.py "${{ matrix.core }}" "$RUNNER_TEMP/sea-130/custom_components/energie_ai_sim"

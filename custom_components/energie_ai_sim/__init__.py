@@ -603,7 +603,7 @@ async def async_setup_entry(hass,entry):
         LOG.exception('Uložené nastavení řadiče není platné; logování zůstává DEBUG')
         await audit.stage(hass,'Nastavení řadiče','ERROR',traceback.format_exc())
     # Do not let a storage upgrade overwrite an unresolved physical journal.
-    if not co.live.corrupt and not co.live.data.get('snapshot') and not co.live.pending and not journal.restore_fault:
+    if not co.live.corrupt and not co.live.data.get('snapshot') and not co.live.pending and not co.live.data.get('native_cancelled_writes') and co.live.data.get('phase')!='restore' and not journal.restore_fault:
         try:
             from .storage_runtime import activate
             settings,modes,revision=await hass.async_add_executor_job(activate,journal,co.live.settings(),co.live.mode_config())

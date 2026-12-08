@@ -215,7 +215,7 @@ def prepare(storage,config,validate,*,fresh=False,activate=False):
     live=folder/'live_state.json'
     if live.exists():
         state=json.loads(live.read_bytes())
-        if not isinstance(state,dict) or state.get('mode') not in ('SIM','STOP') or state.get('snapshot') or state.get('pending'):
+        if not isinstance(state,dict) or state.get('mode') not in ('SIM','STOP') or state.get('snapshot') or state.get('pending') or state.get('native_cancelled_writes') or state.get('phase')=='restore':
             raise ValueError('Physical recovery must finish before conversion')
     backup,manifest=(None,{p.name:checksum(p) for p in files}) if fresh else archive(folder,storage.path,files,config)
     storage.initialize()
