@@ -420,7 +420,7 @@ class ControlView(HomeAssistantView):
                 async with co.live.gate:
                     if co.closed or co.live.closing:raise ValueError('Integrace se ukončuje')
                     raw=co.collect(extra=True);settings=co.live.settings();cfg=co.live.mode_config()
-                result=await self.hass.async_add_executor_job(co.journal.preview_plan,raw,time.time(),settings,cfg)
+                result=await self.hass.async_add_executor_job(co.journal.audited_preview_plan,raw,time.time(),settings,cfg)
                 await co.audit.record(self.hass,'simulation_preview_complete',windows=len(result['plan'].get('windows',[])))
                 return web.json_response(plain(result),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
             if cmd=='simulation_recalculate':
@@ -428,11 +428,13 @@ class ControlView(HomeAssistantView):
                     if co.live.closing or co.live.data['mode']!='SIM' or co.live.data.get('snapshot'):
                         raise ValueError('Ruční přepočet SIM pouze v simulaci bez obnovy')
                     from .simulation_runtime import request_recalculation
-                    queued=await request_recalculation(co.live,time.time())
-                    co.journal.force=True
+                    from .planning_history import new_id
+                    request_id=new_id();requested_at=time.time()
+                    await self.hass.async_add_executor_job(co.journal.request_candidate,co.collect(extra=True),requested_at,co.live.settings(),co.live.mode_config(),request_id)
+                    queued=await request_recalculation(co.live,requested_at,request_id)
                 await co.async_refresh()
                 if not co.last_update_success or not co.data:raise ValueError('Přepočet simulace selhal; viz diagnostika')
-                await co.audit.record(self.hass,'simulation_recalculate_complete',plan_id=co.data['row'].get('plan_id'),status=co.data['row'].get('status'),adaptive_queued=queued)
+                await co.audit.record(self.hass,'simulation_recalculate_complete',request_id=request_id,plan_id=co.data['row'].get('plan_id'),status=co.data['row'].get('status'),adaptive_queued=queued)
                 return web.json_response(plain(dict(co.data,live=co.live.public(),replan_pending=queued)),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
             if cmd in ('preview','arm') and not co.live.native_profile():
                 raise ValueError('Párový režim je ukončen. Dokonči případnou obnovu a znovu načti integraci.')

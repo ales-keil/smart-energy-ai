@@ -160,14 +160,14 @@ async def simulation_step(parent):
     journal.simulation_context=shadow.report()
     parent.status='SIM – '+shadow.status
 
-async def request_recalculation(parent,t):
+async def request_recalculation(parent,t,request_id=None):
     """Queue the same adaptive request; a blocked SIM still permits a read-only candidate."""
     if parent.data['mode']!='SIM' or parent.data.get('snapshot') or parent.pending or parent.corrupt or parent.error:
         raise ValueError('Ruční přepočet SIM pouze bez fyzické obnovy')
     shadow=parent.simulator
     if shadow is not None and shadow.data['mode']=='LIVE' and shadow.mode_config()['enabled']['battery_ai']:
         from .adaptive_runtime import request_manual
-        await request_manual(shadow,t)
+        await request_manual(shadow,t,request_id)
         parent.co.journal.simulation_context=shadow.report()
         return True
     if shadow is not None and not shadow.data.get('snapshot') and not shadow.pending:

@@ -123,3 +123,46 @@ class DayHistory(unittest.TestCase):
   rows=own_timeline(cfg,{}, {},t,dict(mode='SIM',phase='run',owners=['auto_grid']))
   self.assertEqual(next(r for r in rows if r['mode']=='auto_grid')['status'],'SIM – hypoteticky běží')
   self.assertTrue(all(r['status']=='STOP – bez nového řízení' for r in own_timeline(cfg,{}, {},t,dict(mode='STOP'))))
+
+class AuditLifecycle(unittest.TestCase):
+ def test_explicit_preview_and_request_with_active_database(self):
+  import tempfile,zipfile,json
+  from test_shared_controller_132 import setup_frame
+  from energie_ai_sim.journal import Journal
+  from energie_ai_sim.storage_runtime import activate
+  from energie_ai_sim.live import DEFAULT
+  from energie_ai_sim.planning_history import read_runs,replay
+  raw,t,opts,cfg=setup_frame('battery_ai')
+  with tempfile.TemporaryDirectory() as d:
+   j=Journal(d,opts);settings,modes,_=activate(j,DEFAULT,cfg);j.local_settings=settings;j.mode_config=modes
+   j.preview_plan(raw,t,settings,modes)
+   self.assertEqual(j.storage.stats()['counts']['plan_runs'],0)
+   expected=j.audited_preview_plan(raw,t,settings,modes)['plan']
+   j.request_candidate(raw,t,settings,modes,'request-test')
+   j.tick(copy.deepcopy(raw),t)
+   with j.storage.transaction() as db:
+    runs=list(read_runs(db))
+   preview=next(x for x in runs if x['trigger']=='ui_preview')
+   self.assertEqual(replay(preview),expected)
+   request=next(x for x in runs if x['run_id']=='request-test')
+   calc=next(x for x in runs if x['trigger']=='manual_candidate')
+   self.assertEqual(request['status'],'completed');self.assertEqual(calc['request_id'],'request-test')
+   self.assertEqual(request['stored_result']['calculation_id'],calc['run_id'])
+   self.assertIsNotNone(calc['revision_id'])
+   with zipfile.ZipFile(j.export()) as z:
+    exported=[json.loads(line) for line in z.read('plan_runs.jsonl').splitlines()]
+    self.assertTrue(any(x['request_id']=='request-test' for x in exported))
+ def test_terminal_status_is_written_once(self):
+  import tempfile
+  from pathlib import Path
+  from energie_ai_sim.storage import Storage
+  from energie_ai_sim.planning_history import write_run,finish_run,read_runs
+  with tempfile.TemporaryDirectory() as d:
+   s=Storage(Path(d)/'db',min_free=0);s.initialize()
+   with s.transaction(write=True) as db:
+    write_run(db,dict(calculation_id='run',now=1,mode='LIVE',status='proposed'))
+    finish_run(db,'run','accepted',2,'persisted',{'plan_id':'p'})
+   with s.transaction() as db:
+    row=next(read_runs(db));self.assertEqual(row['status'],'accepted');self.assertEqual(row['completed'],2);self.assertEqual(row['stored_result'],{'plan_id':'p'})
+   with self.assertRaises(ValueError):
+    with s.transaction(write=True) as db:finish_run(db,'run','accepted',3,'duplicate')

@@ -127,17 +127,25 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None
     if reason=='inputs':return q,'Přepočet po změně: '+', '.join(changes)
     return q,a.get('status','Přepočteno')
 
-async def request_manual(live,t):
+async def request_manual(live,t,request_id=None):
     """Same manual request and safe deferral for both effect adapters."""
     from .live import valid_plan
-    if live.data['mode']!='LIVE' or not live.data.get('native') or not live.mode_config()['enabled']['battery_ai'] or live.corrupt or live.error or live.health_errors() or getattr(live.co,'configuration_pending',False):
-        raise ValueError('Ruční přepočet vyžaduje aktivní samostatný řadič s povolenou baterií AI')
-    if not valid_plan(live.data.get('plan',{}),t):
-        raise ValueError('Neplatný horizont; vyžaduje nový plán')
     from .planning_history import new_id
     ctx=live.data.setdefault('adaptive_runtime',{});previous=copy.deepcopy(ctx)
+    ident=request_id or digest([live.data.get('plan_id'),t,'manual',ctx.get('manual_request_id')])
+    error=None
+    if live.data['mode']!='LIVE' or not live.data.get('native') or not live.mode_config()['enabled']['battery_ai'] or live.corrupt or live.error or live.health_errors() or getattr(live.co,'configuration_pending',False):
+        error='Ruční přepočet vyžaduje aktivní samostatný řadič s povolenou baterií AI'
+    elif not valid_plan(live.data.get('plan',{}),t):error='Neplatný horizont; vyžaduje nový plán'
+    model=await live.hass.async_add_executor_job(live.co.journal.model)
+    record=dict(calculation_id=new_id(),request_id=ident,trigger='manual_request',now=t,mode='SIM' if getattr(live,'hypothetical',False) else live.data['mode'],inputs=live.raw(),settings=live.settings(),mode_config=live.mode_config(),options=live.co.journal.options,model=model[0],previous_plan=live.data.get('plan',{}),status='rejected' if error else 'coalesced' if ctx.get('manual_request') is not None else 'requested',reason=error,linked_request_id=ctx.get('manual_request_id'))
+    if getattr(live.co.journal,'storage',None) is not None:
+        await live.hass.async_add_executor_job(live.co.journal.record_calculation,record)
+    if not await live.event('manual_recalculate_request',**{k:v for k,v in record.items() if k!='mode'}):
+        raise ValueError('Ruční přepočet: audit není dostupný')
+    if error:raise ValueError(error)
     if ctx.get('manual_request') is None:
-        ctx['manual_request']=t;ctx['manual_result']='Požadavek přijat';ctx['manual_request_id']=digest([live.data.get('plan_id'),t,'manual',ctx.get('manual_request_id')])
+        ctx['manual_request']=t;ctx['manual_result']='Požadavek přijat';ctx['manual_request_id']=ident
         ctx.pop('last_manual_attempt',None);ctx.pop('last_check',None)
         try:await live.persist()
         except Exception:
@@ -170,6 +178,7 @@ async def update(live,raw,t):
         q,why=await live.hass.async_add_executor_job(propose,raw,t,live.co.journal.options,cfg,settings,old,ctx,model[0],d.get('action') if d.get('snapshot') else None,d['phase'],trace)
     except (ValueError,KeyError,TypeError,TimeoutError,OverflowError) as exc:
         q=None;why='Přepočet odmítnut: '+str(exc)
+    proposed=copy.deepcopy(q);post_inputs=None
     ctx.pop('ai_cache',None)
     if isinstance(ctx.get('cache'),dict):ctx['cache'].pop('plan',None)
     d['adaptive_runtime']=ctx;d['adaptive_status']=why
@@ -177,7 +186,7 @@ async def update(live,raw,t):
         # Revalidate measured decision inputs after the executor, including price changes.
         from .native_runtime import errors
         from .live import own_states,trusted_prices,valid_plan
-        current=live.raw();now=time.time();opts=live.co.journal.options
+        current=live.raw();post_inputs=copy.deepcopy(current);now=time.time();opts=live.co.journal.options
         before=inject(own_states(raw,t,opts,settings),t,cfg);after=inject(own_states(current,now,opts,settings),now,cfg)
         b_after,h_after,_,_,input_errors=inputs(after,now)
         b_before=inputs(before,t)[0]
@@ -195,7 +204,7 @@ async def update(live,raw,t):
             if 'last_success' in prior:a['last_success']=prior['last_success']
             else:a.pop('last_success',None)
     if q or trace or prior_context.get('manual_request') is not None or any(ctx.get(k)!=prior_context.get(k) for k in ('last_inputs_attempt','last_extend_attempt','last_conditional_attempt','last_manual_attempt','adaptive')):
-        record=dict(event='plan_calculation',trigger='adaptive',now=t,at=t,mode='SIM' if getattr(live,'hypothetical',False) else 'LIVE',calculation_id=calculation_id,request_id=prior_context.get('manual_request_id'),config_revision=getattr(live.co.journal,'config_revision',None),settings=settings,mode_config=cfg,inputs=raw,options=live.co.journal.options,model=model[0] if model else None,previous_plan=old,replay_context=replay_context,active_action=active,controller_phase=phase,result=q,variants=trace,reason=d['adaptive_status'],status='proposed' if q else 'deferred' if prior_context.get('manual_request') is not None and ctx.get('manual_request') is not None else 'rejected',accepted=False)
+        record=dict(event='plan_calculation',trigger='adaptive',now=t,at=t,mode='SIM' if getattr(live,'hypothetical',False) else 'LIVE',calculation_id=calculation_id,request_id=prior_context.get('manual_request_id'),config_revision=getattr(live.co.journal,'config_revision',None),settings=settings,mode_config=cfg,inputs=raw,options=live.co.journal.options,model=model[0] if model else None,previous_plan=old,replay_context=replay_context,active_action=active,controller_phase=phase,result=q,proposed_result=proposed,post_inputs=post_inputs,variants=trace,reason=d['adaptive_status'],status='proposed' if q else 'deferred' if prior_context.get('manual_request') is not None and ctx.get('manual_request') is not None else 'rejected',accepted=False)
         audited=await live.event('plan_calculation',**{k:v for k,v in record.items() if k not in ('event','mode')})
         if audited and getattr(live.co.journal,'storage',None) is not None:
             try:await live.hass.async_add_executor_job(live.co.journal.record_calculation,record)
@@ -204,9 +213,15 @@ async def update(live,raw,t):
             q=None;d['adaptive_status']='Přepočet odmítnut: audit nedostupný';d['adaptive_runtime']=prior_context
     if q:
         previous=d['plan_id'];previous_done=copy.deepcopy(d.get('done',[]));d['plan']=q;d['plan_id']=digest([q,settings,cfg]);d['done']=[k for k in d.get('done',[]) if isinstance(k,str)]
-        try:await live.persist()
+        try:
+            await live.persist()
+            if getattr(live.co.journal,'storage',None) is not None:
+                await live.hass.async_add_executor_job(live.co.journal.finish_calculation,calculation_id,'accepted',time.time(),why,dict(plan_id=d['plan_id'],plan=q))
         except Exception:
-            d.update(plan=old,plan_id=previous,done=previous_done,adaptive_runtime=prior_context,adaptive_status='Nový plán nelze uložit; původní plán zachován');raise
+            d.update(plan=old,plan_id=previous,done=previous_done,adaptive_runtime=prior_context,adaptive_status='Nový plán nelze uložit nebo potvrdit audit; původní plán zachován',mode='STOP',phase='restore' if d.get('snapshot') else 'idle')
+            try:await live.persist()
+            except Exception:pass
+            raise
         await live.event('adaptive_plan',calculation_id=calculation_id,previous_plan_id=previous,plan=q,reason=why)
         if settings['notify_plan']:
             # Match reference: notify during charge only for changed sale windows, at most every 15 min.

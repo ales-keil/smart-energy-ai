@@ -9,7 +9,7 @@ import datetime as dt
 from .compare import inputs,calculate,digest,state,n
 from .monitoring import validity
 
-def candidate(raw,t,opts,cfg,settings,model):
+def candidate(raw,t,opts,cfg,settings,model,trace=None):
     from .live import own_states,trusted_prices
     from .mode_coordinator import inject
     s=own_states(copy.deepcopy(raw),t,opts,settings)
@@ -21,10 +21,10 @@ def candidate(raw,t,opts,cfg,settings,model):
     if dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat() not in prices:
         errors.append('Chybí aktuální ověřená čtvrthodinová cena')
     if errors:raise ValueError(' · '.join(dict.fromkeys(errors)))
-    plan=calculate(s,t,model,h,prices)
+    plan=calculate(s,t,model,h,prices,trace)
     return plan,b['soc']
 
-def initial_plan(raw,t,opts,cfg,settings,model):
+def initial_plan(raw,t,opts,cfg,settings,model,trace=None):
     from .live import valid_plan
     from .native_runtime import errors
     standalone=not opts.get('paired',True)
@@ -35,7 +35,7 @@ def initial_plan(raw,t,opts,cfg,settings,model):
         plan={'windows':[],'reason':'Schválené samostatné režimy bez baterie AI','created':t}
         soc=n.number(state(raw,n.SOC))
     else:
-        plan,soc=candidate(raw,t,opts,cfg,settings,model)
+        plan,soc=candidate(raw,t,opts,cfg,settings,model,trace)
         if not plan.get('windows') or not valid_plan(plan,t):
             raise ValueError(plan.get('reason','Prázdný nebo neplatný plán'))
     return {'id':digest([plan,settings,cfg]),'created':t,'soc':soc,

@@ -94,6 +94,32 @@ class Journal:
             with closing(self.connect()) as c,c:
                 c.execute('INSERT INTO snapshots VALUES(?,?,?)',(record['calculation_id'],record['now'],pack(record)))
 
+    def finish_calculation(self,ident,status,at,reason,result=None):
+        if self.storage is not None:
+            from .planning_history import finish_run
+            with self.storage.transaction(write=True) as db:finish_run(db,ident,status,at,reason,result)
+
+    def request_candidate(self,raw,t,settings,modes,request_id):
+        """Persist the explicit click before scheduling any calculation."""
+        with self.lock:
+            self.record_calculation(dict(calculation_id=request_id,request_id=request_id,trigger='manual_candidate_request',now=t,mode=self.runtime_mode,inputs=raw,settings=settings,mode_config=modes,options=self.options,model=self.model()[0],status='requested'))
+            self.candidate_requests=[*getattr(self,'candidate_requests',[]),request_id]
+            self.force=True
+
+    def audited_preview_plan(self,raw,t,settings,mode_config):
+        """Explicit UI request; pure preview_plan remains without side effects."""
+        with self.lock:
+            if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
+            from .planning_runtime import candidate
+            model,source=self.model()
+            record=dict(trigger='ui_preview',now=t,mode=self.runtime_mode,inputs=raw,options=self.options,settings=settings,mode_config=mode_config,model=model)
+            trace=[]
+            try:plan,_=candidate(raw,t,self.options,mode_config,settings,model,trace)
+            except Exception as exc:
+                self.record_calculation(dict(record,variants=trace,status='rejected',error=str(exc)));raise
+            self.record_calculation(dict(record,plan=plan,variants=trace,status='candidate',accepted=True))
+            return {'created':t,'source':source,'plan':plan}
+
     def preview_plan(self, raw, t, settings, mode_config):
         """Independent read-only snapshot for UI. Never an activation preview."""
         with self.lock:
@@ -110,15 +136,18 @@ class Journal:
             from .planning_runtime import initial_plan
             model=self.model()[0]
             record=dict(trigger='activation_preview',now=t,mode=self.runtime_mode,inputs=raw,options=opts,settings=settings,mode_config=mode_config,model=model)
-            try:result=initial_plan(raw,t,opts,mode_config,settings,model)
+            trace=[]
+            try:result=initial_plan(raw,t,opts,mode_config,settings,model,trace)
             except Exception as exc:
-                self.record_calculation(dict(record,error=str(exc),accepted=False));raise
-            self.record_calculation(dict(record,result=result,accepted=True))
+                self.record_calculation(dict(record,variants=trace,error=str(exc),accepted=False));raise
+            self.record_calculation(dict(record,result=result,variants=trace,status='candidate',accepted=True))
             return result
 
     def tick(self,s,t,events=(),physical=None):
         with self.lock,closing(self.connect()) as c,c:
             if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
+            requests=list(getattr(self,'candidate_requests',[]))
+            calculation_id=None
             raw=copy.deepcopy(s)
             notes=prepare(s,t,self.options)
             s=normalize(s)
@@ -155,22 +184,24 @@ class Journal:
             key=digest([int(t//period),int(t//900),state(s,n.NT),prices,[(max(int(t//900)*900,w['start']) if w['start']>t else 0,w['end']) for w in h.get('windows',[])],round(b['bms_kw'] or 0,2),bool(b['bms_kw']),b['soc'],car.planning_priority({},s,t),
                         {k:state(planning,k) for k in planning if k.startswith(('input_number.','input_select.','input_boolean.','input_datetime.'))}])
             if errors:
-                if self.storage is not None and (self.force or key!=self.key) and getattr(self,'last_rejected_key',None)!=key:
+                if self.storage is not None and (requests or ((self.force or key!=self.key) and getattr(self,'last_rejected_key',None)!=key)):
                     from .planning_history import write_run,new_id
-                    write_run(c,redact(dict(calculation_id=new_id(),trigger='candidate_tick',now=t,mode=self.runtime_mode,config_revision=self.config_revision,settings=self.local_settings,mode_config=self.mode_config,options=self.options,states=planning,model=planning_model,previous_plan=self.plan,accepted=False,reason=' · '.join(errors),errors=errors)))
+                    calculation_id=new_id()
+                    write_run(c,redact(dict(calculation_id=calculation_id,request_id=requests[0] if requests else None,related_request_ids=requests,trigger='manual_candidate' if requests else 'candidate_tick',attempted=False,now=t,mode=self.runtime_mode,config_revision=self.config_revision,settings=self.local_settings,mode_config=self.mode_config,options=self.options,states=planning,model=planning_model,previous_plan=self.plan,accepted=False,reason=' · '.join(errors),errors=errors)))
                     self.last_rejected_key=key
                 self.source='Výpočet pozastaven'
                 # Retain the last candidate for presentation; never authorize it.
                 self.plan={}
                 self.force=True
-            elif self.force or key!=self.key or action(self.plan,t)!=action(self.plan,getattr(self,'last_tick',t)) or t-self.plan.get('created',0)>=period:
+            elif requests or self.force or key!=self.key or action(self.plan,t)!=action(self.plan,getattr(self,'last_tick',t)) or t-self.plan.get('created',0)>=period:
                 from .planning_history import new_id
                 calculation_id=new_id()
                 previous_plan=copy.deepcopy(self.plan)
                 self.soc_at_plan=b['soc']
                 self.source=source
+                trace=[]
                 try:
-                    self.plan=calculate(planning,t,planning_model,h,prices)
+                    self.plan=calculate(planning,t,planning_model,h,prices,trace)
                     if not self.plan.get('windows'):errors.append(self.plan.get('reason') or 'Plán bez oken')
                 except Exception as exc:
                     LOG.exception('Výpočet simulace selhal')
@@ -179,7 +210,7 @@ class Journal:
                 self.key=key
                 self.last_rejected_key=None
                 self.force=True
-                snap=redact(dict(calculation_id=calculation_id,trigger='candidate_tick',mode=self.runtime_mode,config_revision=self.config_revision,settings=self.local_settings,mode_config=self.mode_config,previous_plan=previous_plan,options=self.options,states=planning,model=planning_model,plan=self.plan,now=t,version=VERSION,errors=errors))
+                snap=redact(dict(calculation_id=calculation_id,request_id=requests[0] if requests else None,related_request_ids=requests,trigger='manual_candidate' if requests else 'candidate_tick',attempted=True,variants=trace,mode=self.runtime_mode,config_revision=self.config_revision,settings=self.local_settings,mode_config=self.mode_config,previous_plan=previous_plan,options=self.options,states=planning,model=planning_model,plan=self.plan,now=t,version=VERSION,errors=errors))
                 self.sid=digest(snap)
                 c.execute('INSERT OR IGNORE INTO snapshots VALUES(?,?,?)',(self.sid,t,pack(snap)))
                 if self.storage is not None:
@@ -320,6 +351,14 @@ class Journal:
             history=[day_history(c,day,t,sources,r) for day in calendar]
             active={'mode':self.runtime_mode,'owners':sim.get('selected',[]) if self.runtime_mode=='SIM' else live.get('owners',[]),'phase':sim.get('phase') if self.runtime_mode=='SIM' else live.get('phase'),'approved':sim_ok or live_ok}
             timeline_plan=sim_plan if sim_ok else live_plan if live_ok else p
+            if requests:
+                if self.storage is not None:
+                    from .planning_history import finish_run
+                    for request in requests:
+                        finish_run(c,request,'completed' if p and not errors else 'rejected',t,'Kandidát vypočten' if p and not errors else ' · '.join(errors),dict(calculation_id=calculation_id,plan_id=r.get('plan_id')))
+                # Remove pending clicks only after durable commit.
+                c.commit()
+                self.candidate_requests=[x for x in getattr(self,'candidate_requests',[]) if x not in requests]
             return dict(calendar_days=calendar,plan_history=history,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
                         timeline=own_timeline(self.mode_config,h,timeline_plan,t,active) if not self.options.get('paired',True) else timeline.build(s,h,p,t) if p else [],prices=prices,nt=h.get('windows',[]),
                         recent=[{k:x.get(k) for k in ('ts','soc','battery','grid','sim','legacy','match','status','execution','phase')} for x in recent[:60]],
