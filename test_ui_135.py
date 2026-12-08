@@ -154,3 +154,18 @@ class LearningBrowser(unittest.TestCase):
    self.assertIn('—',page.get_by_text('AC vstup nabití / DC přírůstek',exact=True).locator('..').inner_text())
    page.set_viewport_size({'width':390,'height':844});self.assertTrue(page.get_by_text('Učení a předpověď',exact=True).is_visible())
    self.assertFalse(errors,errors);browser.close()
+
+
+class DiagnosticStorageBrowser(unittest.TestCase):
+ def test_graph_range_layout_and_unknown(self):
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+   page=browser.new_page(viewport={'width':1450,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.set_content('<energie-ai-sim-panel-v137></energie-ai-sim-panel-v137>');page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+   page.evaluate("""()=>{let el=document.querySelector('energie-ai-sim-panel-v137');el.page=2;el.live={mode:'STOP',layout_revision:1};el.health={storage_report:{at:1800000000,files:{db:1048576},history:[{ts:1799000000,db_bytes:100,wal_bytes:50,raw_bytes:120,packed_bytes:90},{ts:1800000000,db_bytes:200,wal_bytes:0,raw_bytes:150,packed_bytes:100}],growth:{bytes_per_day:null},counts:{runtime_events:5}}};el.draw=()=>{el.q('#body').innerHTML=el.storageBlock();el.bindDiagnosticActions();el.applyLayout()};el.draw()}""")
+   self.assertEqual(page.locator('[data-storage-series]').count(),3)
+   self.assertEqual(page.locator('[data-storage-series="DB + WAL"] circle').count(),2)
+   page.locator('#storage-days').select_option('7');self.assertEqual(page.locator('[data-storage-series="DB + WAL"] circle').count(),1)
+   page.locator('#layout-edit').click();self.assertTrue(page.locator('[data-width]').first.is_visible())
+   page.set_viewport_size({'width':390,'height':844});self.assertTrue(page.get_by_text('Úložiště – velikost a růst',exact=True).is_visible())
+   self.assertFalse(errors,errors);browser.close()

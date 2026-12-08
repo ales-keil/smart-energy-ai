@@ -5,3 +5,5 @@ Výchozí 124fccb, CI 48059008083/48059007467/48059007516 success (324/288 OK/36
 - Testy LogDiagnostics: hranice období, budoucnost, redakce, manifest, SQLite+nouzový soubor, porucha DB, mazání a validace filtrů. CI čeká. 23 až po kontrole. Bez release.
 
 - 2026-12-08 — 22 první CI 48062800216 selhala (108 testů, 3 chyby): zipfile nepovoluje současné zapisovací handly. Oprava: oddělený dočasný stream pro unknown_time, po uzavření logs přidán do ZIPu, bez změny testů. Další CI nutná; 23 zatím nezahájen.
+
+Oprava fb09d6b všechny CI success: 48063048701/48063048471/48063048584 (328/292 OK/36 skipped). 22 technicky přijato; dlouhodobý objem logů a výkon prohlížeče na skutečných datech neověřen.

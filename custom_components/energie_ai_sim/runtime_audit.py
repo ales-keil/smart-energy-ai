@@ -157,6 +157,7 @@ class RuntimeAudit:
         self.last_error = ''
         self._file_failed = False
         self.db_active = False
+        self.storage_report = {}
 
     def write(self, event, level='INFO', **detail):
         if level == 'DEBUG' and self.level != 'DEBUG':
@@ -190,7 +191,7 @@ class RuntimeAudit:
                           stage=name, status=status, detail=detail, elapsed_s=round(time.time()-self.started, 3))
 
     def public(self):
-        return dict(version=VERSION, boot_id=self.boot_id, started=self.started,
+        return dict(version=VERSION, boot_id=self.boot_id, started=self.started, storage_report=self.storage_report,
                     stages=self.stages.copy(), checks=list(self.checks), self_check=dict(self.self_check), last_error=self.last_error,
                     log_path=str(self.folder / ('comparison.sqlite' if self.db_active else FILES[0])), log_writable=not self._file_failed)
 

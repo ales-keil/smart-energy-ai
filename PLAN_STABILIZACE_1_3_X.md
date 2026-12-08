@@ -27,6 +27,7 @@ Povinně načti [PREDANI](docs/vyvoj/PREDANI.md), [POSTUP](docs/vyvoj/POSTUP.md)
 - [x] 19: fyzické učení, kapacita, BMS, teplota, účinnost; 94acf17, CI 48055227709/48055227638/48055227520 success (305/269 OK/36 skipped).
 - [x] 20: Recorder, skutečné profily, původ dat, předpovědi a backtest; 1518644, CI 48056102421/48056102494/48056102603 success (312/276 OK/36 skipped).
 - [x] 21: strategie, fyzické odchylky, 95 %, noční fáze, pasivní test, notifikace a UI modelu; 37b11b4, CI 48057458801/48057458697/48057458857 success (322/286 OK/36 skipped).
+- [x] 22: samostatný export logů a hledání, nouzová cesta, ruční mazání; fb09d6b CI 48063048701/48063048471/48063048584 success (328/292 OK/36 skipped).
 - Bloky 01–07 (01–21) technicky přijaty dle funkčních testů. 21/30 (70 %). Manifest vývojové větve 1.3.7, kontrolní CI číslovacího commitu čeká. Publikovaný release stále v1.3.0. Fyzické/fakturační ověření, dlouhodobá predikční přesnost a přímý Marketplace upgrade zůstávají otevřené.
 - Při zahájení dalšího chatu načíst tento plán, AGENTS.md, deník níže, inventuru, aktuální head vývojové větve, manifest, relevantní zdroje, Actions a Releases. Pokud nejsou dostupné, netvrdit, že byly přečteny. Ověřit referenční ZIP 2.6.4 FINAL OPRAVENO, nikoli odhad podle názvu souboru; chybí-li, označit srovnání jako neověřené.
 - Po každém úseku aktualizovat deník i stav; uvést commit/PR, soubory, testy skutečně provedené, výsledky, blokery, další krok. Udržovat checksum manifest a dokumentaci. Číslované verze 1.3.1–1.3.10 pouze na dokončení bloku, bez RC přípon; žádná automatická publikace ani změna tagu bez výslovného souhlasu. Průběžné commity na stabilization-1.3.x, PR a sloučení do main až po kontrole a autorizaci vydání. Při potřebě upravit rozcestník main pouze dokumentační commit.
@@ -186,3 +187,5 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 - 2026-12-08 — 1.3.7 závěrečná CI 124fccb 48059008083/48059007467/48059007516 success (324/288 OK/36 skipped). 22 samostatný log export, hledání, filtry, nouzový režim, bezpečné mazání; docs/STABILIZACE_22_LOGS.md a test_diagnostics_138.py, CI čeká. 23 až po ověření.
 
 - 2026-12-08 — 22 první CI 48062800216 selhala (108 testů, 3 chyby): zipfile nepovoluje současné zapisovací handly. Oprava: oddělený dočasný stream pro unknown_time, po uzavření logs přidán do ZIPu, bez změny testů. Další CI nutná; 23 zatím nezahájen.
+
+- 2026-12-08 — 22 opravená CI success. 23 storage_report.py, skutečné soubory, počty, komprese, denní měření, graf a podmíněný odhad růstu, browser test; docs/STABILIZACE_23_STORAGE.md. CI čeká. Bez release.

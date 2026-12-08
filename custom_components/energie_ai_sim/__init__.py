@@ -196,6 +196,11 @@ class Monitor(DataUpdateCoordinator):
             await self.audit.record(self.hass,'self_check_start',trigger=trigger)
             try:self._storage_checks=await self.hass.async_add_executor_job(storage_checks,self.audit.folder)
             except Exception as exc:self._storage_checks=[dict(name='Úložiště',status='ERROR',detail=str(exc),action='Ověř disk a SQLite.',blocking=True)]
+            try:
+                from .storage_report import report
+                # Measurement/history is advisory and never delays device writes under the gate.
+                self.audit.storage_report=await self.hass.async_add_executor_job(lambda:report(self.audit.folder,sample=True))
+            except Exception as exc:self.audit.storage_report={'available':False,'issues':[str(exc)]}
             try:self._runtime_checks=runtime_checks(self,time.time(),plain)
             except Exception as exc:
                 LOG.exception('Úplný Self-check selhal')
@@ -408,6 +413,9 @@ class ControlView(HomeAssistantView):
                 try:checks=await self.hass.async_add_executor_job(storage_checks,audit.folder)
                 except Exception as exc:checks=[dict(name='Úložiště',status='ERROR',detail=str(exc))]
                 checks.append(dict(name='Inicializace',status='ERROR',detail=store.get('setup_error') or 'Integrace není inicializována',blocking=True,action='Ověř HA log, konfiguraci a nouzový export.'))
+                from .storage_report import report
+                try:audit.storage_report=await self.hass.async_add_executor_job(report,audit.folder)
+                except Exception as exc:audit.storage_report={'available':False,'issues':[str(exc)]}
                 audit.checks=checks
                 audit.self_check=dict(summarize_checks(checks),checked_at=time.time(),trigger='manual_partial',interval_s=SELF_CHECK_INTERVAL)
                 await audit.record(self.hass,'self_check_complete','ERROR',trigger='manual_partial',checks=checks)

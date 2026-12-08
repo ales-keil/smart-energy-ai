@@ -88,3 +88,5 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 - K24: blok 07 funkčně uzavřen 37b11b4, všechny CI success, 322/286 OK/36 skipped. 1.3.7 číslovací CI ověř dle HEAD. Přehled skutečné odchylky expiruje po 90 s, neznámé nevydává jako aktuální. Notifikace vyžaduje audit. Dlouhodobá fyzická přesnost a růst modelu otevřeny; další 22 až na pokyn uživatele.
 
 - K25: samostatný ZIP logů má čas od aktuálního okamžiku, ne posledního měření; unknown čas zvlášť, partial při DB chybě. Úplný ZIP zachován. Vyhledávání omezené; export bez mazání. CI čeká.
+
+- K26: storage_stats tabulka dříve neplněna; denní skutečné snímky, bez backfillu, komprese unikátních payloadů, odhad růstu packed od 3 bodů/2 dnů, odlišit WAL a celkový disk. CI čeká.

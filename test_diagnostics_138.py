@@ -47,3 +47,29 @@ class LogDiagnostics(unittest.TestCase):
  def test_invalid_filter(self):
   with self.assertRaises(ValueError):search(self.folder,'invalid',now=self.now)
   with self.assertRaises(ValueError):search(self.folder,'Vše','INVALID',now=self.now)
+
+
+from energie_ai_sim.storage_report import report,trend,DAY
+class StorageDiagnostics(unittest.TestCase):
+ def setUp(self):
+  self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.folder=Path(self.tmp.name)
+  self.s=Storage(self.folder/'comparison.sqlite',min_free=0);self.s.initialize();self.t=1800000000
+ def test_actual_size_compression_and_history(self):
+  self.s.append_event('runtime.jsonl',dict(ts=self.t,event='test',detail='abc'*2000))
+  (self.folder/'backup').mkdir();(self.folder/'backup'/'data_test.zip').write_bytes(b'1234')
+  a=report(self.folder,self.t,sample=True,storage=self.s)
+  self.assertTrue(a['available']);self.assertGreater(a['raw_bytes'],a['packed_bytes']);self.assertEqual(a['saved_bytes'],a['raw_bytes']-a['packed_bytes'])
+  self.assertEqual(a['files']['archives'],4);self.assertEqual(a['counts']['runtime_events'],1)
+  self.assertEqual(len(a['history']),1);self.assertIsNone(a['growth']['bytes_per_day'])
+  self.assertEqual(len(report(self.folder,self.t+1,sample=True,storage=self.s)['history']),1)
+  for day in (1,2):
+   self.s.append_event('runtime.jsonl',dict(ts=self.t+day*DAY,event='day',detail=str(day)*6000))
+   a=report(self.folder,self.t+day*DAY,sample=True,storage=self.s)
+  self.assertEqual(len(a['history']),3);self.assertIsNotNone(a['growth']['bytes_per_day']);self.assertIn('365',a['growth']['projection'])
+ def test_missing_database_no_fake_history(self):
+  with patch('energie_ai_sim.storage_report.active_storage',side_effect=OSError('bad db')):
+   a=report(self.folder,self.t)
+  self.assertFalse(a['available']);self.assertEqual(a['history'],[]);self.assertIsNone(a['growth']['bytes_per_day']);self.assertTrue(a['issues'])
+ def test_declining_payload_not_projected(self):
+  points=[dict(ts=self.t+i*DAY,packed_bytes=300-i*100) for i in range(3)]
+  a=trend(points,self.t+2*DAY);self.assertEqual(a['bytes_per_day'],-100);self.assertEqual(a['projection'],{})
