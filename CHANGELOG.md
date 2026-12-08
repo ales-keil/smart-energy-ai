@@ -1,5 +1,12 @@
 # Historie verzí – Smart Energy AI
 
+## 1.3.7 — 2026-12-08 (stabilizace, blok 07, vývojová větev)
+
+- Učení DC kapacity ze skutečných SOC a výkonu, validace BMS, teplot a reportů, přírůstková AC/DC účinnost z fyzicky potvrzených LIVE úseků, min. 5 kWh v každém směru.
+- Read-only Recorder, nezávislé fyzické vzorky FVE/domu, skutečné pokrytí, DST, archivace zdrojů, denní profily a trend. Samostatné chyby FVE a spotřeby, walk-forward backtest bez budoucích dat.
+- Měřené odchylky AC a SOC, pasivní pětiminutový test, týdenní 95 %, noční fáze, společná adaptivita a opt-in notifikace. SIM bez fyzických příkazů. Naučené hodnoty, zdroje, kvalita a chyby v UI.
+- Funkční commit 37b11b4: storage 48057458801, full 48057458697 (322/286 OK/36 skipped), oba HA Core 48057458857 success. Číslovací commit navíc zobrazuje čerstvost odchylky, doplněny testy skutečně ziskového scénáře a expirace. Kontrolní CI čeká. Nezveřejněno.
+
 ## 1.3.6 — 2026-12-08 (stabilizace, blok 06, vývojová větev)
 
 - Ekonomický solver porovnán se skutečným referenčním 2.6.4; prodej přes půlnoc oceňuje schválené čtvrthodiny, minimum bez předčasného zaokrouhlení, neplatná účinnost/SOC/kapacita neplánují.

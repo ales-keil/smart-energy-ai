@@ -82,12 +82,15 @@ def observe_power(db,s,p,now,action,phase):
  planned=policy.num(w.get('power'),None)
  if actual is None or planned is None or planned<=0:
   notice['quality']='neznámé nebo nepřiřaditelné měření'
+  notice.pop('actual_kw',None);notice.pop('planned_kw',None)
   if not notice.get('active'):notice.pop('since',None)
   return None
  kw,reports=actual;stamp=max(reports);previous=notice.get('reports')
  notice['quality']='skutečné AC měření'
  if previous and not all(a>b for a,b in zip(reports,previous)):
-  if now-notice.get('sample_at',now)>90 and not notice.get('active'):notice.pop('since',None)
+  if now-notice.get('sample_at',now)>90:
+   notice['quality']='čeká na nové reporty'
+   if not notice.get('active'):notice.pop('since',None)
   return None
  if stamp-notice.get('sample_at',stamp)>90 and not notice.get('active'):notice.pop('since',None)
  notice.update(reports=list(reports),sample_at=stamp,actual_kw=round(kw,4),planned_kw=planned)
@@ -101,6 +104,11 @@ def observe_power(db,s,p,now,action,phase):
   notice.pop('since',None)
   if notice.pop('active',False):notice['return_at']=now
  return None
+
+def deviation_view(ctx,now):
+ notice=ctx.get('power_notice',{});stamp=policy.num(notice.get('sample_at'),None)
+ fresh=notice.get('quality')=='skutečné AC měření' and stamp is not None and 0<=now-stamp<=90 and notice.get('actual_kw') is not None
+ return dict(quality='skutečné AC měření' if fresh else 'neaktuální nebo nedostupné',sample_at=stamp,actual_kw=notice.get('actual_kw') if fresh else None,planned_kw=notice.get('planned_kw') if fresh else None,active=bool(notice.get('active')) if fresh else None,last_deviation=copy.deepcopy(notice.get('last_deviation')),return_at=notice.get('return_at'),last_soc_deviation=copy.deepcopy(ctx.get('soc_notice',{}).get('last_deviation')))
 
 def observe(db,s,now,command,hdo=None):
  """Persistent session marker; detect end only after the hardware restore phase.

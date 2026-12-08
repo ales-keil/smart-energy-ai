@@ -232,8 +232,27 @@ class NotificationQuality(unittest.IsolatedAsyncioTestCase):
   class Fake:
    def __init__(self):self.data={};self.events=[];self.phone=[]
    async def persist(self):pass
-   async def event(self,key,**data):self.events.append(key)
+   async def event(self,key,**data):self.events.append(key);return True
    async def notify_phone(self,*args):self.phone.append(args)
   a=Fake();ctx={'power_notice':{'last_deviation':dict(at=1,planned_kw=3,actual_kw=1),'return_at':2}}
   for _ in range(2):await publish_power_notice(a,ctx,dict(notify_odchylka=True,notify_navrat=False))
   self.assertEqual(a.events,['power_deviation','power_return']);self.assertEqual(len(a.phone),1)
+
+
+class FinalLearningChecks(unittest.TestCase):
+ def test_deviation_view_expiry_and_unknown(self):
+  t=epoch(2);ctx={'power_notice':dict(quality='skutečné AC měření',sample_at=t,actual_kw=1,planned_kw=3,active=True)}
+  self.assertEqual(adapt.deviation_view(ctx,t+90)['actual_kw'],1)
+  self.assertIsNone(adapt.deviation_view(ctx,t+91)['actual_kw'])
+  self.assertIsNone(adapt.deviation_view(ctx,t+91)['active'])
+  ctx['power_notice']['quality']='neznámé nebo nepřiřaditelné měření'
+  self.assertIsNone(adapt.deviation_view(ctx,t+1)['actual_kw'])
+ def test_strict_profitable_stock_sale_and_no_negative_price_sale(self):
+  t=epoch(8);raw,opts=fixtures(t);raw[n.SOC]['state']='90'
+  s=own_states(raw,t,opts,dict(DEFAULT,kapacita=10,prodej_kw=2,nt_do99=False,tyden95=False,min_cena=7,ekonomika=policy.MODES[0],spotreba_rezim='Pevná spotřeba',spotreba_kw=.1))
+  h=n.hdo_info(s,t);prices={dt.datetime.fromtimestamp(x,n.TZ).isoformat():16000 for x in range(int(t),int(t+3600),900)}
+  plan=policy.commercial_plan(s,h,prices,{},t)
+  self.assertTrue(any(w['mode']=='sell' for w in plan['windows']))
+  self.assertTrue(plan['economics']['ok'])
+  low=policy.commercial_plan(s,h,dict.fromkeys(prices,-1000),{},t)
+  self.assertFalse(any(w['mode']=='sell' for w in low['windows']))

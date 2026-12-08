@@ -87,7 +87,7 @@ class SimulatedLive(Live):
                     hypothetical_pending=copy.deepcopy(self.pending),
                     hypothetical_registers={k:v[0] for k,v in self.overlay.items()},
                     plan=copy.deepcopy(self.data.get('plan',{})),plan_id=self.data.get('plan_id'),
-                    adaptive_status=self.data.get('adaptive_status'),
+                    adaptive_status=self.data.get('adaptive_status'),deviation=self.deviation_status(),
                     replan_pending=self.data.get('adaptive_runtime',{}).get('manual_request') is not None,
                     replan_result=self.data.get('adaptive_runtime',{}).get('manual_result'),error=self.error)
 

@@ -34,8 +34,12 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None
     if trace is not None:s['__trace__']=trace
     h=ref.hdo_info(s,t);prices=trusted_prices(s,t)
     b,_,_,_,errors=inputs(s,t)
-    if errors or validity(s,t,h,prices) or adapt.hdo_block(s,h) or dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat() not in prices:return None,'Neplatné vstupy adaptivního plánu'
-    if not old.get('windows'):return None,'Bez schváleného plánu'
+    if errors or validity(s,t,h,prices) or adapt.hdo_block(s,h) or dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat() not in prices:
+        adapt.observe_power(ctx,s,old,t,None,'blocked')
+        return None,'Neplatné vstupy adaptivního plánu'
+    if not old.get('windows'):
+        adapt.observe_power(ctx,s,old,t,None,'idle')
+        return None,'Bez schváleného plánu'
     horizon=old.get('horizon_end',0)
     if horizon<=t and not settings['auto_doplnit']:return None,'Schválený horizont skončil; vyžaduje nové schválení'
     signature=input_snapshot(s,t,h,prices,b,horizon)
@@ -171,14 +175,14 @@ async def publish_power_notice(live,ctx,settings):
     d=live.data;notice=ctx.get('power_notice',{});deviation=notice.get('last_deviation')
     if deviation and deviation.get('at')!=d.get('last_notified_power'):
         d['last_notified_power']=deviation['at'];await live.persist()
-        await live.event('power_deviation',deviation=deviation)
-        if settings['notify_odchylka']:
+        audited=await live.event('power_deviation',deviation=deviation)
+        if audited and settings['notify_odchylka']:
             await live.notify_phone('Odchylka výkonu',f"Plán {deviation['planned_kw']:.2f} kW AC, měřeno {deviation['actual_kw']:.2f} kW AC.")
     returned=notice.get('return_at')
     if returned and returned!=d.get('last_notified_power_return'):
         d['last_notified_power_return']=returned;await live.persist()
-        await live.event('power_return',at=returned)
-        if settings['notify_navrat']:await live.notify_phone('Návrat výkonu k plánu','Nové skutečné měření výkonu je opět v toleranci.')
+        audited=await live.event('power_return',at=returned)
+        if audited and settings['notify_navrat']:await live.notify_phone('Návrat výkonu k plánu','Nové skutečné měření výkonu je opět v toleranci.')
 
 async def update(live,raw,t):
     d=live.data;cfg=live.mode_config();settings=live.settings()
@@ -189,7 +193,7 @@ async def update(live,raw,t):
     # Keep regular 5s device checks cheap. Track charge start/end each cycle;
     # expensive calculation only when policy determines a replan is due.
     enabled=ctx.get('manual_request') is not None or settings.get('prepocet_vstupy',True) or settings['prepocet_behem'] or settings['prepocet_po'] or settings['auto_doplnit'] or settings['odchylka_rezim']!=pref.NOTIFY or settings['notify_odchylka'] or settings['notify_navrat']
-    if not enabled:return
+    if not enabled and not (d.get('action') or ctx.get('power_notice')):return
     if t-ctx.get('last_check',-1e20)<30:return
     ctx['last_check']=t
     if ctx.get('manual_request') is not None and not 0<=t-ctx['manual_request']<=3600:
