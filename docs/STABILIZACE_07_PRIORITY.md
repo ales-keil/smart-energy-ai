@@ -1,9 +1,9 @@
 # Úsek 07 — matice priorit a jedno vlastnictví (1.3.3)
 
 ## Rozsah
-Vývojová větev \`stabilization-1.3.x\`. Závazné je \`PLAN_STABILIZACE_1_3_X.md\`.
+Vývojová větev `stabilization-1.3.x`. Závazné je `PLAN_STABILIZACE_1_3_X.md`.
 V tomto úseku se mění pouze deterministický výběr priorit. Fyzické ochrany,
-obnovovací žurnál a měřené omezení 3 kW zůstávají v \`native_runtime.py\`.
+obnovovací žurnál a měřené omezení 3 kW zůstávají v `native_runtime.py`.
 Úsek 08 řeší samostatně detailní testy obousměrného přebírání a readbacku;
 úsek 09 výpadky, časové pojistky a fault injection.
 
@@ -17,7 +17,7 @@ obnovovací žurnál a měřené omezení 3 kW zůstávají v \`native_runtime.p
 | 5 | Baterie AI | Běží, pokud není blokována vyšší prioritou a existuje platný schválený plán. |
 
 Jedno **vlastnictví** znamená jedinou trvalou transakci/snapshot.
-Více názvů v \`owners\` znamená výslovně slučitelné spoluvlastníky
+Více názvů v `owners` znamená výslovně slučitelné spoluvlastníky
 téže transakce, nikoli dvě nezávislé sady fyzických příkazů.
 
 ### Co matice NEDĚLÁ
@@ -30,20 +30,26 @@ téže transakce, nikoli dvě nezávislé sady fyzických příkazů.
 - SIM a LIVE čtou stejnou matici, ale SIM nikdy neprovádí fyzický zápis.
 
 ## Implementace a akceptace
-- \`priority_matrix.py\`: jedna deterministická deklarace pořadí,
+- `priority_matrix.py`: jedna deterministická deklarace pořadí,
   prostředků, kompatibilit a odložených požadavků.
-- \`native_runtime.desired\`: vybírá primární režim a auto přes tuto matici;
+- `native_runtime.desired`: vybírá primární režim a auto přes tuto matici;
   fyzická bezpečnost i původní pořadí zůstávají zachovány.
-- \`mode_coordinator\`: starší referenční simulace používá stejné
+- `mode_coordinator`: starší referenční simulace používá stejné
   pořadí ruční prodej / auto / domácnost; skutečné povely SIM již
   vykonává společný nativní řadič 1.3.2.
-- \`test_priority_133.py\`: všechny booleovské kombinace režimů včetně
+- `test_priority_133.py`: všechny booleovské kombinace režimů včetně
   odmítnutí více režimů auta a regresní rámce pro Deye/Zappi.
 
 ## Rozdíly a omezení porovnání 2.6.4
-Interní \`engine/controller264.py\` a historické YAML 2.6.3 v repozitáři
+Interní `engine/controller264.py` a historické YAML 2.6.3 v repozitáři
 jsou sekundární reference. **Přesný archiv 2.6.4 FINAL OPRAVENO nebyl
 v tomto chatu přímo k dispozici**. Proto nelze poctivě potvrdit
 úplnou paritu priority s posledním nasazeným YAML 2.6.4.
 Tento bod zůstává akceptační výhradou úseku 07 a nesmí být
 označen jako fyzické nebo produkční ověření.
+
+## Výsledky CI (8. 12. 2026)
+- Commit `1474c2d`: cílená sada 44/44 OK včetně hash/syntax kontrol, GitHub Actions 48027205772.
+- Úplná CI: 242 testů (206 OK, 36 skipped), bez selhání, GitHub Actions 48027205720.
+- Izolovaný HA Core smoke: 2026.11.0 a 2026.12.0, oba úspěšně, GitHub Actions 48027205716.
+- Fyzické zařízení Deye/Zappi nebylo těmito CI testy připojeno. Přesná shoda se zdrojovým ZIP 2.6.4 není doložena.
