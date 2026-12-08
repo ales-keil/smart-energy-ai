@@ -1,6 +1,7 @@
 """Targeted regressions for native coexistence, planning, mapping and history."""
 import asyncio,copy,datetime as dt,json,tempfile,unittest,zipfile
 from pathlib import Path
+from contextlib import closing
 from unittest.mock import patch
 import test_native_120 as fixtures
 from test_live_110 import epoch,make_plan
@@ -63,6 +64,49 @@ class Overlap(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(overlap_safe(raw,self.co.t,action))
         raw[n.BP]['state']='-2900'
         self.assertFalse(overlap_start_safe(raw,self.co.t+31,action,mem))
+
+    async def test_cached_register_report_cannot_enable_fast(self):
+        from energie_ai_sim.native_runtime import overlap_readback
+        await self.prepare()
+        raw=self.l.raw();mem=self.l.data['native_memory'];action=self.l.data['action']
+        for k in POWERS:
+            raw[k]['reported']=mem['overlap_prepared_at']
+        self.assertFalse(overlap_readback(raw,self.co.t,POWERS,mem['overlap_prepared_at']))
+        self.assertFalse(overlap_start_safe(raw,self.co.t,action,mem))
+
+    async def test_restore_revalidates_grid_after_audit_before_power_write(self):
+        await self.prepare();await self.until('run')
+        await self.l.command({'command':'stop'})
+        t=self.co.t
+        for key in CHARGING:self.co.s[key].update(state='Disabled',reported=t)
+        self.co.s[ZAPPI].update(state='Stopped',reported=t)
+        self.co.s[WALL].update(state='0',reported=t)
+        self.co.s[PLUG].update(state='EV Connected',reported=t)
+        self.l.data.update(native_disable_since=t-190,native_stop_since=t-190,native_stop_report=t)
+        original=self.l.event
+        async def change_after_audit(kind,**detail):
+            result=await original(kind,**detail)
+            if kind=='command':
+                self.co.s[CHARGING[0]].update(state='Grid',reported=t)
+            return result
+        before=len(self.co.hass.services.calls)
+        with patch.object(self.l,'event',side_effect=change_after_audit):
+            with self.assertRaisesRegex(ValueError,'Závislé registry'):
+                await self.l.send(self.l.raw(),POWERS[0],12000,restoring=True)
+        self.assertEqual(len(self.co.hass.services.calls),before)
+        self.assertIsNone(self.l.pending)
+        self.assertTrue(self.l.data['snapshot'])
+        await self.tick()
+        self.assertEqual(state(self.co.s,CHARGING[0]),'Disabled')
+        self.assertTrue(self.l.data['snapshot'])
+
+    async def test_all_six_grid_reports_required(self):
+        from energie_ai_sim.native_runtime import overlap_readback
+        await self.prepare()
+        raw=self.l.raw();mem=self.l.data['native_memory']
+        raw[CHARGING[-1]]['reported']=mem['overlap_enabled_at']
+        self.assertFalse(overlap_readback(raw,self.co.t,CHARGING,mem['overlap_enabled_at']))
+        self.assertFalse(overlap_start_safe(raw,self.co.t,self.l.data['action'],mem))
 
 class Handoffs(unittest.IsolatedAsyncioTestCase):
     asyncSetUp=fixtures.Native.asyncSetUp
@@ -165,11 +209,11 @@ class Data(unittest.TestCase):
     def test_limited_export_does_not_prune(self):
         with tempfile.TemporaryDirectory() as d:
             j=Journal(d,{});j.local_settings=dict(DEFAULT,export_obdobi='24 hodin')
-            with j.connect() as c:
+            with closing(j.connect()) as c,c:
                 for t in (epoch(2)-100*86400,epoch(2)):c.execute('INSERT INTO samples(ts,data,matched) VALUES(?,?,?)',(t,pack({'ts':t}),None))
             with zipfile.ZipFile(j.export()) as z:
                 csv=z.read('porovnani.csv').decode('utf-8-sig');self.assertEqual(len(csv.splitlines()),2)
-            with j.connect() as c:self.assertEqual(c.execute('SELECT count(*) FROM samples').fetchone()[0],2)
+            with closing(j.connect()) as c:self.assertEqual(c.execute('SELECT count(*) FROM samples').fetchone()[0],2)
     def test_adaptive_no_invalid_hdo(self):
         raw,opts=fixtures.fixtures(epoch(2)) if callable(getattr(fixtures,'fixtures',None)) else (None,None)
         opts['paired']=False;raw[n.NT]['reported']=epoch(2)-181

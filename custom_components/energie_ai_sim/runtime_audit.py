@@ -27,7 +27,7 @@ def redact(value):
 
 
 def is_log_name(name,streams=STREAMS):
-    return any(re.fullmatch(re.escape(stream)+r'(?:\.[0-9]+)?',name) for stream in streams)
+    return any(re.fullmatch(re.escape(stream)+r'(?:\.[0-9]+)?',name) or name in ('db_'+stream,'emergency_'+stream) for stream in streams)
 
 
 def log_paths(folder,streams=STREAMS):
@@ -39,16 +39,26 @@ def append_log(folder,stream,record):
     line=(json.dumps(redact(record),ensure_ascii=False,default=str)+'\n').encode('utf-8')
     with _LOCK:
         folder.mkdir(parents=True,exist_ok=True)
-        path=folder/stream
+        failure=None
+        try:
+            from .storage_runtime import active_storage
+            storage=active_storage(folder)
+            if storage is not None:
+                storage.append_event(stream,json.loads(line));return
+        except (OSError,ValueError,TypeError,KeyError,sqlite3.Error) as exc:failure=exc
+        path=folder/('emergency_'+stream if failure else stream)
         if path.is_symlink():raise OSError('Diagnostický soubor je symbolický odkaz')
-        if path.exists() and path.stat().st_size and path.stat().st_size+len(line)>MAX_BYTES:
-            serial=max([int(p.name.rsplit('.',1)[1]) for p in log_paths(folder,(stream,)) if p.name!=stream],default=0)+1
+        if not failure and path.exists() and path.stat().st_size and path.stat().st_size+len(line)>MAX_BYTES:
+            serial=max([int(p.name.rsplit('.',1)[1]) for p in log_paths(folder,(stream,)) if re.fullmatch(re.escape(stream)+r'\.[0-9]+',p.name)],default=0)+1
             target=folder/(stream+'.'+str(serial))
             while os.path.lexists(target):
                 serial+=1;target=folder/(stream+'.'+str(serial))
             os.rename(path,target)
         fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_APPEND|getattr(os,'O_NOFOLLOW',0),0o600)
-        with os.fdopen(fd,'ab') as out:out.write(line)
+        with os.fdopen(fd,'ab') as out:
+            out.write(line)
+            if failure:out.flush();os.fsync(out.fileno())
+        if failure:raise OSError('SQLite audit unavailable; emergency log saved') from failure
 
 
 @contextmanager
@@ -64,7 +74,7 @@ def log_snapshot(folder,streams=STREAMS):
         yield sources
 
 
-def write_log_archive(z,folder,prefix='',streams=STREAMS):
+def write_log_archive(z,folder,prefix='',streams=STREAMS,include_db=True,storage_snapshot=None):
     # Active handles survive rotation; numbered segments are immutable under EXPORT_LOCK.
     # Limit open descriptors even after months of accumulated diagnostic segments.
     info={}
@@ -83,6 +93,20 @@ def write_log_archive(z,folder,prefix='',streams=STREAMS):
                         if not data:raise OSError('Diagnostický stream se neočekávaně zkrátil: '+name)
                         dst.write(data);h.update(data);left-=len(data)
             info[name]={'size':size,'sha256':h.hexdigest()}
+        if include_db:
+            from .storage_runtime import active_storage
+            storage=storage_snapshot if storage_snapshot is not None else active_storage(folder)
+            if storage is not None:
+                with storage.transaction() as db:
+                    for stream in streams:
+                        name=prefix+'db_'+stream;h=hashlib.sha256();size=0
+                        with z.open(name,'w',force_zip64=True) as dst:
+                            for digest,import_key in db.execute('SELECT payload_hash,import_key FROM runtime_events WHERE stream=? ORDER BY seq',(stream,)):
+                                record=storage.get(db,digest)
+                                if import_key is not None:record=record['record']
+                                line=(json.dumps(redact(record),ensure_ascii=False,allow_nan=False)+'\n').encode('utf-8')
+                                dst.write(line);h.update(line);size+=len(line)
+                        info[name]={'size':size,'sha256':h.hexdigest()}
     return info
 
 
@@ -92,13 +116,25 @@ def export_path(folder,kind='export'):
 
 
 def is_diagnostic_export(name):
-    return bool(re.fullmatch(r'energie_ai_sim_(?:startup_)?export(?:_\d{8}T\d{12}Z_[0-9a-f]{8})?\.zip',name))
+    return bool(re.fullmatch(r'energie_ai_sim_(?:(?:startup_)?export|logs_export)(?:_\d{8}T\d{12}Z_[0-9a-f]{8})?\.zip',name))
 
 
 def clear_diagnostics(folder):
     """Explicit deletion of diagnostic streams and generated exports only."""
     removed=[];size=0;failures=[]
     with EXPORT_LOCK,_LOCK:
+        try:
+            from .storage_runtime import active_storage
+            storage=active_storage(folder)
+            if storage is not None:
+                with storage.transaction(write=True) as db:
+                    db.execute('CREATE TEMP TABLE clear_payloads AS SELECT DISTINCT payload_hash AS digest FROM runtime_events')
+                    count=db.execute('SELECT count(*) FROM runtime_events').fetchone()[0]
+                    db.execute('DELETE FROM runtime_events')
+                    db.execute('DELETE FROM payloads WHERE digest IN (SELECT digest FROM clear_payloads) AND digest NOT IN (SELECT payload_hash FROM config_revisions UNION SELECT old_hash FROM config_changes WHERE old_hash IS NOT NULL UNION SELECT new_hash FROM config_changes WHERE new_hash IS NOT NULL UNION SELECT payload_hash FROM model_revisions UNION SELECT inputs_hash FROM plan_runs WHERE inputs_hash IS NOT NULL UNION SELECT old_hash FROM plan_runs WHERE old_hash IS NOT NULL UNION SELECT result_hash FROM plan_runs WHERE result_hash IS NOT NULL UNION SELECT payload_hash FROM plan_variants WHERE payload_hash IS NOT NULL UNION SELECT manifest_hash FROM migration_state WHERE manifest_hash IS NOT NULL)')
+                    removed.append('SQLite runtime_events ('+str(count)+')')
+        except (OSError,ValueError,TypeError,KeyError,sqlite3.Error) as exc:
+            failures.append({'name':'comparison.sqlite','error':str(exc)})
         for path in sorted(folder.iterdir()) if folder.is_dir() else []:
             if not (is_log_name(path.name) or is_diagnostic_export(path.name)) or path.is_symlink():continue
             try:
@@ -120,6 +156,8 @@ class RuntimeAudit:
         self.self_check = {'status':'ČEKÁ','checked_at':None,'trigger':'startup','blockers':['Čekám na úplný Self-check'],'counts':{}}
         self.last_error = ''
         self._file_failed = False
+        self.db_active = False
+        self.storage_report = {}
 
     def write(self, event, level='INFO', **detail):
         if level == 'DEBUG' and self.level != 'DEBUG':
@@ -153,9 +191,9 @@ class RuntimeAudit:
                           stage=name, status=status, detail=detail, elapsed_s=round(time.time()-self.started, 3))
 
     def public(self):
-        return dict(version=VERSION, boot_id=self.boot_id, started=self.started,
+        return dict(version=VERSION, boot_id=self.boot_id, started=self.started, storage_report=self.storage_report,
                     stages=self.stages.copy(), checks=list(self.checks), self_check=dict(self.self_check), last_error=self.last_error,
-                    log_path=str(self.folder / FILES[0]), log_writable=not self._file_failed)
+                    log_path=str(self.folder / ('comparison.sqlite' if self.db_active else FILES[0])), log_writable=not self._file_failed)
 
 
 def storage_checks(folder):
@@ -182,12 +220,17 @@ def storage_checks(folder):
         except (OSError,ValueError,sqlite3.Error) as exc:add('SQLite','ERROR',str(exc))
     else:add('SQLite','ČEKÁ','Databáze vznikne při prvním měření')
     model=folder/'learned_model.json'
-    if model.exists():
-        try:
+    try:
+        from .storage_runtime import active_storage,load_model
+        storage=active_storage(folder)
+        if storage is not None:
+            value=load_model(storage)
+            add('AI model','OK' if value is not None else 'ČEKÁ','SQLite: kontrolní součet a JSON modelu OK' if value is not None else 'SQLite: dosud bez modelu, počáteční odhad')
+        elif model.exists():
             from .model_store import read_model
-            read_model(model);add('AI model','OK',f'{model.stat().st_size} B, platný JSON objekt')
-        except (OSError,ValueError,TypeError) as exc:add('AI model','ERROR',str(exc))
-    else:add('AI model','ČEKÁ','Dosud neuložený model; počáteční odhad')
+            read_model(model);add('AI model','OK',f'{model.stat().st_size} B, původní JSON před aktivací SQLite')
+        else:add('AI model','ČEKÁ','Dosud neuložený model; počáteční odhad')
+    except (OSError,ValueError,TypeError,KeyError,sqlite3.Error) as exc:add('AI model','ERROR',str(exc))
     for row in result:
         row['blocking']=row['name'] in ('Úložiště','SQLite') and row['status'] in ('ERROR','ČEKÁ')
         row['action']={'Úložiště':'Ověř volné místo a oprávnění adresáře.','SQLite':'Ověř databázi, její schéma a bezpečnou zálohu; nemaž ji.','AI model':'Při chybě zkontroluj vlastní zálohu modelu; nový model může vzniknout až z platných měření.'}[row['name']]
@@ -343,7 +386,7 @@ def emergency_export(folder):
             temporary=Path(tmp.name)
         try:
             with zipfile.ZipFile(temporary,'w',zipfile.ZIP_DEFLATED) as z:
-                write_log_archive(z,folder)
+                write_log_archive(z,folder,include_db=False)
                 z.writestr('info.txt',f'Smart Energy AI {VERSION}: nouzový export bez SQLite. Přiložte i systémový log HA.')
             os.replace(temporary,path)
         finally:temporary.unlink(missing_ok=True)

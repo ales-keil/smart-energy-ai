@@ -1,0 +1,8 @@
+# Úsek 04 — inventura a společné rozhodnutí
+Výchozí stav 1.3.1, commit 2ef52d26457aaf20fd623f744f6fa9663837e3d8. Kontrola zdrojů native_runtime.py, live.py, mode_coordinator.py, journal.py, adaptive_runtime.py, panel.js.
+- SIM: Journal.tick → Coordinator.evaluate → samostatná arbitráž reference + native.desired (bez stavu aktivní transakce). Předchozí auto hystereze, ochrana, povely a souběh se liší od skutečného řadiče.
+- LIVE: Live.tick → native.tick → errors/ownership → adaptive_runtime.update → desired → start_action → prepare/enable/run/restore → Live.send/batch. Poslední revalidace před zápisem, readback, timeout, bezpečnostní žurnál.
+- Plán: calculate a vstupní normalizace jsou sdílené funkce, ale SIM dosud přepočítává kandidáta pravidelně, LIVE drží schválený plán a adaptivně ho mění. Rozliš kandidáta a provozní plán; UI/účetnictví nesmí považovat hypotetický plán za skutečnost.
+- Řešení: jediný explicitní decision_frame(raw,t,opts,cfg,settings,plan,memory,existing), poté tentýž native.tick/Live.send/restore. SIM samostatný efektový adaptér, oddělený virtuální stav registrů a pending; skutečné senzory se nemění, hypotetické potvrzení označeno. Žádné HA service calls ani zápis fyzického recovery souboru z SIM. STOP reálnou obnovu zachová. Model a účetnictví pouze skutečná měření.
+- Přítomnost starého řadiče, chybějící profil, alarm a stale data zobrazit jako blokaci i v SIM. Původní reference pouze pro archivní/offline porovnání, nikoliv zdroj SIM povelů.
+- Úsek 04 přidává deterministický rámec rozhodování do produkčního ticku; úsek 05 jej připojí k SIM, úsek 06 sjednotí plán a adaptivitu a otestuje paritu celé cesty. Neoznačovat samostatnou funkci za důkaz parity všech fází.

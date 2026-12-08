@@ -1,17 +1,19 @@
-# Rozcestník pro nový chat — Smart Energy AI
+# Smart Energy AI — závazný vstup pro každý nový chat a vývojáře
 
-**Tato větev není aktuální vývojový stav.** Vývoj probíhá na `stabilization-1.3.x`. Nepracuj podle lokálních historických plánů na main. Nejdříve načti přímo ze stabilizační větve:
+**Nezačínej pracovat z paměti chatu ani z historického plánu.** GitHub je trvalý zdroj projektových znalostí a důkazů. Aktivní vývoj probíhá na `stabilization-1.3.x`; `main` je vydaný základ a rozcestník. Před jakoukoli změnou ověř skutečnou větev, HEAD, manifest a stav CI.
 
-1. [AGENTS.md — závazná pravidla](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/AGENTS.md)
-2. [PREDANI.md — aktuální stav a další krok](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/PREDANI.md)
-3. [PLAN_STABILIZACE_1_3_X.md — závazný plán 30 úseků a deník](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/PLAN_STABILIZACE_1_3_X.md)
-4. [POSTUP.md — pracovní a testovací postup](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/POSTUP.md)
-5. [ZNALOSTI.md — technické poznatky a otevřené výhrady](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/ZNALOSTI.md)
+## Povinné načtení v tomto pořadí
+1. [PŘEDÁNÍ — aktuální stav a další krok](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/PREDANI.md).
+2. [Závazný plán 00–30 a kumulativní deník](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/PLAN_STABILIZACE_1_3_X.md).
+3. [Pracovní postup a akceptační brány](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/POSTUP.md).
+4. [Technická znalostní báze a registr otevřených zjištění](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/ZNALOSTI.md).
+5. Relevantní zdroje, testy a technická dokumentace odkazované v předání; [Actions](https://github.com/ales-keil/smart-energy-ai/actions), [Releases](https://github.com/ales-keil/smart-energy-ai/releases).
 
-Ověř HEAD vývojové větve, manifest, CI konkrétního SHA a Releases. Veškeré poznatky, požadavky, opravy, výsledky testů a další kroky aktualizuj na stabilizační větvi. Nepokračuj přes neúspěšné testy ani neuzavřenou akceptaci bez výslovného rozhodnutí uživatele. Nepublikuj release, nepřesouvej tag a neslučuj vývoj do main bez autorizace. Tento rozcestník nemění vydanou verzi. Veřejný GitHub neobsahuje soukromé diagnostiky, databáze nebo tajné údaje.
+Po každém požadavku, rozhodnutí, opravě, testu i přerušení zaznamenej na vývojové větvi výsledek, stav a přesný další krok. Pokud uživatel požádá o poznámku bez implementace, aktualizuj jen zadání/znalostní bázi. Při chybě zápisu nebo chybějícím přístupu to výslovně uveď; nepředstírej dokončení. Předání musí stačit k pokračování bez opakovaného vysvětlování uživatelem.
 
-## Historické instrukce
-Následující text je pouze historický kontext; při rozporu platí dokumentace na stabilizační větvi.
+**Nepřeskakuj úseky a nezkracuj akceptaci.** Zelené CI je nutné, ne samo o sobě dostačující. Každý požadavek musí mít doloženou implementaci a test nebo explicitní výhradu. Žádné automatické vydání, změna tagu ani sloučení do main. Soukromá data do veřejného repozitáře nepatří.
+
+## Dosavadní závazná pravidla
 
 1. Začni [PLAN_STABILIZACE_1_3_X.md](PLAN_STABILIZACE_1_3_X.md) — jediný závazný aktuální plán, úseky 00–30, deník a další krok.
 2. Načti [inventuru úložiště](docs/STABILIZACE_00_INVENTURA.md), ověř head větve stabilization-1.3.x, manifest, Actions, Releases a relevantní zdroje.
@@ -26,7 +28,7 @@ Následující text je pouze historický kontext; při rozporu platí dokumentac
 - STOP / SIMULACE / PRODUKCE; fyzické zápisy pouze při splněných bezpečnostních podmínkách a výhradním řízení. Nevynechávat kontrolní mechanismy. SIM bez fyzických povelů.
 - Pracuj pouze na vyžádaném bloku. Zachovej funkční části, žádné samovolné release. Nezvyšuj verzi při čistě dokumentačním commitu.
 - Po každém bloku aktualizuj plán a deník: rozsah, změněné soubory, commit/PR, výsledky skutečně provedených testů, známé chyby a další krok. Udržuj CHANGELOG a technickou dokumentaci v souladu se skutečným chováním.
-- Při změně souborů obsažených v SHA256SUMS.txt aktualizuj kontrolní součty v témže commitu. Pro release musí souhlasit manifest, const, frontend a CHANGELOG. CI na main ověřuje integritu, syntaxi a regresi; může publikovat nový číslovaný prerelease. Bez souhlasu neměň verzi ani nevytvářej nový tag.
+- Při změně souborů obsažených v SHA256SUMS.txt aktualizuj kontrolní součty v témže commitu. Pro release musí souhlasit manifest, const, frontend a CHANGELOG. CI nepublikuje automaticky; ruční publish-sim.yml pouze na přesném main SHA, s výslovným souhlasem a úspěchem offline/Core/Hassfest/load. Bez souhlasu neměň verzi ani nevytvářej nový tag.
 - Veřejný repozitář: žádné soukromé diagnostické exporty, databáze, zálohy, klíče, hesla, tokeny ani nové osobní identifikátory. Diagnostické podklady analyzuj mimo GitHub.
 - Rozliš implementaci, offline/mock test, skutečný HA Core a fyzické ověření Deye/Zappi. Bez doložených výsledků neoznačuj produkční režim za ověřený.
 - Před zahájením dalšího bloku vždy nejprve zkontroluj poslední zápis v deníku a aktuální stav GitHubu.

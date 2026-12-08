@@ -57,7 +57,17 @@ class Recovery(unittest.IsolatedAsyncioTestCase):
    if self.l.data.get('action',{}).get('kind')=='house':break
   self.assertEqual(self.l.data['action']['kind'],'house');self.assertEqual(self.l.data['snapshot'],{LOW:'25'});self.assertEqual(float(state(self.co.s,LOW)),99);self.assertFalse(any(e==LOW and float(v)==25 for e,v,t in self.co.hass.services.calls));await self.stop()
  async def test_house_off_does_not_stop_grid(self):
-  self.setmode('auto_grid','house_nt');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run');await self.l.command({'command':'set_mode_enabled','key':'house_nt','value':False});await self.tick(2)
+  self.setmode('auto_grid','house_nt');self.co.s[PLUG]['state']='EV Connected';await self.arm()
+  # First running action is now the independent household reserve, not FAST.
+  await self.until('run');self.assertEqual(self.l.data['action']['kind'],'house')
+  self.assertEqual(self.l.data['snapshot'],{LOW:'25'})
+  for _ in range(120):
+   await self.tick()
+   if self.l.data['phase']=='run' and self.l.data.get('action',{}).get('kind')=='car':break
+  self.assertEqual(self.l.data['action']['kind'],'car');self.assertEqual(self.l.data['phase'],'run')
+  self.assertEqual(state(self.co.s,ZAPPI),'Fast');self.assertEqual(self.l.data['snapshot'][LOW],'25')
+  self.assertFalse(any(e==LOW and float(v)==25 for e,v,t in self.co.hass.services.calls))
+  await self.l.command({'command':'set_mode_enabled','key':'house_nt','value':False});await self.tick(2)
   self.assertEqual(self.l.data['phase'],'run');self.assertEqual(self.l.data['action']['owners'],['auto_grid']);self.assertEqual(state(self.co.s,ZAPPI),'Fast');self.assertEqual(float(state(self.co.s,LOW)),99);await self.stop()
 
 
@@ -75,6 +85,14 @@ class CarSafety(unittest.TestCase):
   t=epoch(2);s,_=fixtures(t);mem={'car_safe_mode':'auto_nt','car_safe_since':t-35,'car_safe_report':t-35,'last_safe_check':t}
   self.assertTrue(car_start_safe(s,t,mem,'auto_nt'));self.assertFalse(car_start_safe(s,t,mem,'auto_grid'))
   s[n.BP]['reported']=t-100;self.assertFalse(car_start_safe(s,t,mem,'auto_nt'))
+ def test_new_fast_report_must_be_after_start_of_observation(self):
+  t=epoch(2);s,_=fixtures(t)
+  mem={'car_safe_mode':'auto_nt','car_safe_since':t-35,'car_safe_report':t-70,'last_safe_check':t}
+  s[n.BP]['reported']=t-50
+  self.assertFalse(car_start_safe(s,t,mem,'auto_nt'))
+  s[n.BP]['reported']=t-1
+  self.assertTrue(car_start_safe(s,t,mem,'auto_nt'))
+
  def test_nt_disconnect_requires_new_observation(self):
   t=epoch(2);s,_=fixtures(t);cfg=copy.deepcopy(MODES);cfg['enabled']['auto_nt']=True;mem={'auto_nt_target_reached':True}
   h=dict(valid=True,conflict=False,live_fresh=True,nt=True,remaining=60)
@@ -110,3 +128,98 @@ class CarRuntime(unittest.IsolatedAsyncioTestCase):
   self.co.advance(200);await self.tick()
   self.assertGreater(self.l.data['native_stop_since'],first);self.assertEqual(float(state(self.co.s,LOW)),99)
   await self.until('idle');self.assertEqual(float(state(self.co.s,LOW)),25)
+
+class Safety09(unittest.IsolatedAsyncioTestCase):
+ asyncSetUp=fixture.Native.asyncSetUp
+ setmode=fixture.Native.setmode;arm=fixture.Native.arm;tick=fixture.Native.tick;until=fixture.Native.until;stop=fixture.Native.stop
+ async def test_clock_rollback_stops_and_recovers(self):
+  self.setmode('house_nt');await self.arm();await self.until('run')
+  self.co.advance(-30);await self.tick()
+  self.assertEqual(self.l.data['mode'],'STOP');self.assertTrue(self.l.data['snapshot'])
+  await self.until('idle');self.assertEqual(float(state(self.co.s,LOW)),25)
+ async def test_scheduler_gap_stops_and_recovers(self):
+  self.setmode('house_nt');await self.arm();await self.until('run')
+  self.co.advance(301);await self.tick()
+  self.assertEqual(self.l.data['mode'],'STOP');await self.until('idle')
+  self.assertEqual(float(state(self.co.s,LOW)),25)
+ async def test_legacy_unsafe_sale_after_preserves_recovery(self):
+  import json
+  self.setmode('manual_sale');await self.arm();await self.until('run')
+  saved=json.loads(self.l.path.read_text())
+  saved['mode_config']['parameters']['sale_after']=500
+  self.l.path.write_text(json.dumps(saved))
+  self.l=Live(self.co,self.co.journal.folder)
+  self.assertFalse(self.l.corrupt);self.assertEqual(self.l.data['mode'],'STOP')
+  self.assertTrue(self.l.data['snapshot'])
+  self.assertEqual(self.l.mode_config()['parameters']['sale_after'],20)
+  self.assertFalse(self.l.mode_config()['enabled']['manual_sale'])
+  await self.until('idle');self.assertEqual(float(state(self.co.s,EXPORT)),20)
+  self.assertEqual(float(state(self.co.s,LOW)),25)
+ async def test_invalid_sale_after_rejected_before_save(self):
+  with self.assertRaises(ValueError):
+   await self.l.command({'command':'set_mode_parameter','key':'sale_after','value':21})
+  self.assertEqual(self.l.mode_config()['parameters']['sale_after'],20)
+  self.assertFalse(self.co.hass.services.calls)
+
+class FaultRevision09(unittest.IsolatedAsyncioTestCase):
+ asyncSetUp=fixture.Native.asyncSetUp
+ setmode=fixture.Native.setmode;arm=fixture.Native.arm;tick=fixture.Native.tick;until=fixture.Native.until
+ async def test_native_decision_audit_failure_stops_before_snapshot(self):
+  from unittest.mock import patch
+  self.setmode('house_nt');await self.arm()
+  orig=self.l.event
+  async def event(kind,**detail):
+   return False if kind=='native_decision' else await orig(kind,**detail)
+  with patch.object(self.l,'event',side_effect=event):await self.tick()
+  self.assertEqual(self.l.data['mode'],'STOP');self.assertFalse(self.l.data['snapshot']);self.assertFalse(self.co.hass.services.calls)
+ async def test_native_snapshot_audit_failure_keeps_recovery_without_command(self):
+  from unittest.mock import patch
+  self.setmode('house_nt');await self.arm()
+  orig=self.l.event
+  async def event(kind,**detail):
+   return False if kind=='native_snapshot' else await orig(kind,**detail)
+  with patch.object(self.l,'event',side_effect=event):await self.tick()
+  self.assertEqual(self.l.data['mode'],'STOP');self.assertTrue(self.l.data['snapshot']);self.assertFalse(self.co.hass.services.calls)
+  await self.until('idle');self.assertEqual(float(state(self.co.s,LOW)),25)
+ async def test_confirmation_audit_failure_does_not_prevent_restore(self):
+  from unittest.mock import patch
+  self.setmode('house_nt');await self.arm();await self.tick(2)
+  self.assertIsNotNone(self.l.pending)
+  orig=self.l.event
+  async def event(kind,**detail):
+   return False if kind=='confirmed' else await orig(kind,**detail)
+  with patch.object(self.l,'event',side_effect=event):
+   with self.assertRaisesRegex(ValueError,'potvrzení povelu'):await self.tick()
+   self.assertEqual(self.l.data['mode'],'STOP');self.assertTrue(self.l.data['snapshot'])
+   await self.until('idle')
+  self.assertEqual(float(state(self.co.s,LOW)),25)
+ async def test_adaptive_stop_prevents_new_snapshot(self):
+  from unittest.mock import patch
+  self.setmode('house_nt');await self.arm()
+  async def fail(live,raw,t):
+   live.data['mode']='STOP';live.data['phase']='idle'
+  with patch('energie_ai_sim.adaptive_runtime.update',side_effect=fail):await self.tick()
+  self.assertEqual(self.l.data['mode'],'STOP');self.assertFalse(self.l.data['snapshot']);self.assertFalse(self.co.hass.services.calls)
+ async def test_monotonic_scheduler_gap_with_unchanged_wall_clock(self):
+  import time
+  self.setmode('house_nt');await self.arm();await self.until('run')
+  self.l._last_tick_monotonic=time.monotonic()-301
+  await self.tick()
+  self.assertEqual(self.l.data['mode'],'STOP')
+  await self.until('idle');self.assertEqual(float(state(self.co.s,LOW)),25)
+
+ async def test_sale_revalidation_uses_original_intent_timestamp(self):
+  from unittest.mock import patch
+  self.setmode('manual_sale',sale_duration_limit=True,sale_minutes=60);await self.arm()
+  orig=self.l.event
+  first=self.co.t
+  async def event(kind,**detail):
+   result=await orig(kind,**detail)
+   if kind=='native_decision':self.co.advance(.5)
+   return result
+  with patch.object(self.l,'event',side_effect=event):await self.tick()
+  self.assertTrue(self.l.data['snapshot'])
+  self.assertEqual(self.l.data['action']['key'],'sale:'+str(first))
+  self.assertEqual(self.l.data['native_memory']['sale_started'],first)
+  await self.until('run');self.assertGreater(float(state(self.co.s,EXPORT)),20)
+  await self.l.command({'command':'stop'});await self.until('idle')

@@ -1,0 +1,202 @@
+"""Section 13: real browser against calendar/history API contract, no devices."""
+import datetime as dt
+import os
+import unittest
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+from energie_ai_sim.planning_history import calendar_days,TZ
+
+class FullDayCharts(unittest.TestCase):
+ def test_dst_shared_axis_missing_price_and_history(self):
+  t=dt.datetime(2026,10,25,0,tzinfo=TZ).timestamp()
+  prices={dt.datetime.fromtimestamp(t,TZ).isoformat():0,dt.datetime.fromtimestamp(t+1800,TZ).isoformat():-1500,dt.datetime.fromtimestamp(t+90000,TZ).isoformat():4500}
+  days=calendar_days(t,prices,{'calendar_intervals':[dict(start=t,end=t+450,tariff='NT'),dict(start=t+450,end=t+900,tariff='VT')]})
+  history=[dict(date=days[0]['date'],sources={'SIM':dict(stale=True,original={'windows':[dict(start=t,end=t+900,mode='charge',power=2,end_soc=60)]},display_windows=[dict(start=t,end=t+900,mode='sell',power=1,end_soc=55)])},observations=[dict(at=t+30,battery=-1,soc=40),dict(at=t+930,battery=None,soc=None)])]
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+   page=browser.new_page(viewport={'width':1450,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.set_content('<energie-ai-sim-panel-v1310></energie-ai-sim-panel-v1310>')
+   page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+   page.evaluate("""args=>{const el=document.querySelector('energie-ai-sim-panel-v1310');el.d={row:{ts:args.t},calendar_days:args.days,plan_history:args.history};el.live={mode:'SIM'};el.q('#body').innerHTML='<div id="chart"></div><div id="chart-tomorrow"></div>';el.chart(0,'#chart');el.chart(1,'#chart-tomorrow')}""",dict(t=t,days=days,history=history))
+   today=page.locator('#chart');tomorrow=page.locator('#chart-tomorrow')
+   self.assertEqual(today.locator('input').get_attribute('max'),'99');self.assertEqual(tomorrow.locator('input').get_attribute('max'),'95')
+   self.assertEqual(today.locator('svg').get_attribute('data-price-min'),'-1500');self.assertEqual(tomorrow.locator('svg').get_attribute('data-price-min'),'-1500')
+   self.assertEqual(today.locator('svg').get_attribute('data-price-max'),'4500');self.assertEqual(tomorrow.locator('svg').get_attribute('data-price-max'),'4500')
+   self.assertEqual(today.locator('[data-series=price]').get_attribute('d').count('M'),2)
+   self.assertIn('neaktuální',today.inner_text());self.assertEqual(today.locator('[data-measured=battery]').count(),1)
+   self.assertEqual(today.locator('[data-band]').count(),2);self.assertIn('SOC 40 %',today.locator('output').inner_text())
+   self.assertIn('smíšený',today.locator('output').inner_text());self.assertIn('0 Kč/MWh',today.locator('output').inner_text())
+   today.locator('input').fill('1');self.assertIn('Spot: —',today.locator('output').inner_text());self.assertIn('SOC —',today.locator('output').inner_text())
+   page.set_viewport_size({'width':390,'height':844});self.assertTrue(today.locator('svg').is_visible());self.assertFalse(errors,errors);browser.close()
+
+class LayoutBrowser(unittest.TestCase):
+ def test_save_reload_and_critical_stop(self):
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+   page=browser.new_page(viewport={'width':1450,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.set_content('<energie-ai-sim-panel-v1310></energie-ai-sim-panel-v1310>')
+   page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+   page.evaluate("""()=>{window.saved={version:1,profiles:{desktop:{},mobile:{}}};window.rev=3;let el=document.querySelector('energie-ai-sim-panel-v1310');el.live={mode:'STOP',layout:saved,layout_revision:rev};el.h={callApi:async(m,url,body)=>{if(body.expected!==rev)throw Error('conflict');saved=structuredClone(body.layout);return {layout:saved,layout_revision:++rev}}};el.draw=()=>{el.q('#body').innerHTML='<article><h2>Společné ovládání</h2><button id="stop-test">STOP</button></article><article><h2>První</h2></article><article><h2>Druhá</h2></article>';el.applyLayout()};el.draw()}""")
+   page.locator('#layout-edit').click()
+   page.locator('[data-layout-id=prvni] [data-width]').select_option('6')
+   page.locator('[data-layout-id=prvni] [data-move="1"]').click()
+   page.locator('[data-layout-id=druha] [data-visible]').click()
+   page.locator('#layout-save').click();page.get_by_text('Rozložení uloženo.').wait_for()
+   self.assertEqual(page.locator('.layout-grid > article').first.get_attribute('data-layout-id'),'druha')
+   self.assertFalse(page.locator('[data-layout-id=druha]').is_visible());self.assertEqual(page.locator('[data-layout-id=prvni]').get_attribute('data-span'),'6')
+   self.assertTrue(page.locator('#stop-test').is_visible())
+   page.evaluate("()=>{const el=document.querySelector('energie-ai-sim-panel-v1310');el.live={mode:'STOP',layout:structuredClone(saved),layout_revision:rev};el.draw()}")
+   self.assertFalse(page.locator('[data-layout-id=druha]').is_visible())
+   page.locator('#layout-edit').click();page.locator('#layout-reset').click();page.locator('#layout-save').click();page.get_by_text('Rozložení uloženo.').wait_for()
+   self.assertTrue(page.locator('[data-layout-id=druha]').is_visible());self.assertTrue(page.locator('#stop-test').is_visible())
+   page.set_viewport_size({'width':390,'height':844});self.assertTrue(page.locator('[data-layout-id=prvni]').is_visible());self.assertFalse(errors,errors);browser.close()
+
+class LayoutStorage(unittest.TestCase):
+ def test_revision_and_validation(self):
+  import tempfile
+  from energie_ai_sim.journal import Journal
+  from energie_ai_sim.storage_runtime import activate,save_layout,decode_config
+  from energie_ai_sim.live import DEFAULT
+  from energie_ai_sim.mode_coordinator import DEFAULT as MODES
+  with tempfile.TemporaryDirectory() as d:
+   j=Journal(d,{'paired':False});_,_,rev=activate(j,DEFAULT,MODES)
+   # Existing empty layout is migrated to version 1 without physical effects.
+   value={'version':1,'profiles':{'desktop':{'1':[{'id':'plan','span':6,'hidden':True}]},'mobile':{}}}
+   result=save_layout(j,value,rev);self.assertEqual(result['layout'],value)
+   self.assertNotEqual(rev,result['layout_revision'])
+   self.assertEqual(decode_config(j.revisions.current()['config'])[3],value)
+   self.assertEqual(save_layout(j,value,result['layout_revision'])['layout_revision'],result['layout_revision'])
+   with self.assertRaises(ValueError):save_layout(j,value,rev)
+   bad={'version':1,'profiles':{'desktop':{'1':[{'id':'x','span':0,'hidden':True}]},'mobile':{}}}
+   with self.assertRaises(ValueError):save_layout(j,bad,result['layout_revision'])
+   self.assertFalse((j.folder/'live_state.json').exists())
+   activate(j,DEFAULT,MODES);self.assertEqual(j.config_cache['layout'],value)
+
+
+class MappingAndSettings(unittest.TestCase):
+ def test_mapping_live_readback(self):
+  from types import SimpleNamespace
+  from energie_ai_sim.mapping_status import mapping_status
+  now=dt.datetime(2026,12,8,12,tzinfo=TZ).timestamp()
+  def state(v,u,age=0,**attrs):
+   return SimpleNamespace(state=v,attributes={'unit_of_measurement':u,**attrs},last_reported=dt.datetime.fromtimestamp(now-age,TZ))
+  states={'sensor.battery_soc':state('50','%',**{'BMS Charging Current':30,'BMS Voltage':52}),'sensor.grid_meter':state('abc','W'),'sensor.pv':state('400','W',600)}
+  opts={'paired':False,'entities':{'soc':'sensor.battery_soc','grid':'sensor.grid_meter','pv':'sensor.pv'}}
+  report=mapping_status(opts,states.get,now)
+  rows={r['key']:r for g in report['groups'] for r in g['rows']}
+  self.assertEqual(rows['soc']['status'],'OK')
+  self.assertEqual(rows['price']['status'],'ERROR')
+  self.assertEqual(rows['amps']['status'],'ODVOZENO')
+  self.assertEqual(rows['grid']['status'],'WARNING')
+  self.assertEqual(rows['pv']['status'],'WARNING')
+  self.assertEqual(rows['carsoc']['status'],'NEPOUŽITO')
+  self.assertTrue(report['read_only'])
+ def test_slider_exact_number_mapping_and_help(self):
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+   page=browser.new_page(viewport={'width':1450,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.set_content('<energie-ai-sim-panel-v1310></energie-ai-sim-panel-v1310>')
+   page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+   page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v1310');el.page=3;el.live={mode:'STOP',settings:{kapacita:50},settings_schema:{number:{kapacita:[50,1,1000]},select:{},boolean:{}},layout_revision:1};el.health={mapping_status:{checked_at:1,groups:[{label:'Základní zdroje',rows:[{label:'SOC baterie',entity:'sensor.battery_soc',status:'WARNING',required:true,detail:'Stará hodnota'}]}],read_only:true}};el.control=(command,args)=>{window.saved={command,args}};el.livePage()}""")
+   self.assertTrue(page.get_by_text('Konfigurace napojení',exact=True).is_visible())
+   self.assertTrue(page.get_by_text('sensor.battery_soc',exact=True).is_visible())
+   slider=page.locator('[data-slider=kapacita]');number=page.locator('[data-k=kapacita]')
+   slider.fill('60');self.assertEqual(number.input_value(),'60')
+   number.fill('51.25');page.locator('#ai-settings button[type=submit]').click()
+   self.assertEqual(page.evaluate('window.saved.args.settings.kapacita'),51.25)
+   self.assertGreater(page.locator('.card-help').count(),0)
+   self.assertIn('kapacita',page.locator('.field-help').first.inner_text())
+   self.assertFalse(errors,errors);browser.close()
+
+ def test_help_completeness_against_backend_schema(self):
+  import json,re
+  from energie_ai_sim.live import NUM,BOOL,SELECT
+  from energie_ai_sim.mode_coordinator import NUM as MODE_NUM,BOOL as MODE_BOOL
+  text=(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js').read_text(encoding='utf-8')
+  help_map=json.loads(re.search(r'^const parameterHelp=(.*);$',text,re.M).group(1))
+  keys=set(NUM)|set(BOOL)|set(SELECT)|set(MODE_NUM)|set(MODE_BOOL)
+  self.assertEqual(set(help_map),keys)
+  self.assertTrue(all(isinstance(v,str) and len(v)>12 for v in help_map.values()))
+  self.assertEqual(len([v for v in MODE_NUM.values() if v[3]=='epoch']),4)
+
+
+class FinancialBrowser(unittest.TestCase):
+ def test_finance_separates_actual_hypothetical_and_unknown(self):
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+   page=browser.new_page(viewport={'width':1450,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.set_content('<energie-ai-sim-panel-v1310></energie-ai-sim-panel-v1310>')
+   page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+   page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v1310');el.q('#body').innerHTML=el.financialBlocks({actual_days:[{date:'2026-12-08',available:true,hours:1,coverage:50,import_nt_kwh:2,cost:null,known_net:6.5},{date:'2026-12-09',future:true}],trade_today:{cashflow:32,profit:null,unpriced_sell_kwh:17},estimates:[{date:'2026-12-09',source:'SIM',revision:'latest',detail:{available:true,buy_kwh:20,sell_kwh:17,cost:70,revenue:102,net:32,conditional:true,windows:[{start:1796774400,end:1796775300,mode:'charge',power:4,kwh:1,upper:true,amount:-3.5}]}}],gates:[]},{inventory_unknown_dc_kwh:10})}""")
+   self.assertTrue(page.get_by_text('Skutečná bilance přípojky – dnes a zítra',exact=True).is_visible())
+   self.assertTrue(page.get_by_text('2026-12-09 – budoucnost',exact=True).is_visible())
+   self.assertTrue(page.get_by_text('SIM – hypotetický · poslední · aktuální',exact=True).is_visible())
+   self.assertTrue(page.get_by_text('Bez plánu',exact=True).is_visible())
+   self.assertTrue(page.get_by_text('FIFO marže pouze známé části',exact=True).is_visible())
+   self.assertIn('—',page.get_by_text('FIFO marže pouze známé části',exact=True).locator('..').inner_text())
+   page.get_by_text('2026-12-09 · SIM – hypotetický',exact=False).click()
+   self.assertTrue(page.get_by_text('Změna zásoby DC kWh',exact=True).is_visible())
+   page.set_viewport_size({'width':390,'height':844});self.assertTrue(page.get_by_text('Předpokládaný denní výsledek – dnes a zítra',exact=True).is_visible())
+   self.assertFalse(errors,errors);browser.close()
+
+
+class LearningBrowser(unittest.TestCase):
+ def test_model_quality_visible_unknown_and_measured(self):
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+   page=browser.new_page(viewport={'width':1450,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.set_content('<energie-ai-sim-panel-v1310></energie-ai-sim-panel-v1310>')
+   page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+   page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v1310');el.d={presentation:{learning:{capacity:{configured:50,used:49,samples:3,source:'medián DC/SOC'},efficiency:{configured:85,used:81,source:'fyzicky měřené LIVE přírůstky'},forecast:{pv_kw:0,pv_source:'bez historie – konzervativní odhad 0',house_kw:2},backtest:{through:'2026-12-07',days:14,errors:{pv:{n:4,mae:0.5}}}}}};el.q('#body').innerHTML=el.learningBlock()}""")
+   self.assertTrue(page.get_by_text('medián DC/SOC',exact=True).is_visible())
+   self.assertTrue(page.get_by_text('fyzicky měřené LIVE přírůstky',exact=True).is_visible())
+   self.assertTrue(page.get_by_text('Historický backtest bez budoucích dat',exact=True).is_visible())
+   self.assertIn('—',page.get_by_text('AC vstup nabití / DC přírůstek',exact=True).locator('..').inner_text())
+   page.set_viewport_size({'width':390,'height':844});self.assertTrue(page.get_by_text('Učení a předpověď',exact=True).is_visible())
+   self.assertFalse(errors,errors);browser.close()
+
+
+class DiagnosticStorageBrowser(unittest.TestCase):
+ def test_graph_range_layout_and_unknown(self):
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+   page=browser.new_page(viewport={'width':1450,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.set_content('<energie-ai-sim-panel-v1310></energie-ai-sim-panel-v1310>');page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+   page.evaluate("""()=>{let el=document.querySelector('energie-ai-sim-panel-v1310');el.page=2;el.live={mode:'STOP',layout_revision:1};el.health={storage_report:{at:1800000000,files:{db:1048576},history:[{ts:1799000000,db_bytes:100,wal_bytes:50,raw_bytes:120,packed_bytes:90},{ts:1800000000,db_bytes:200,wal_bytes:0,raw_bytes:150,packed_bytes:100}],growth:{bytes_per_day:null},counts:{runtime_events:5}}};el.draw=()=>{el.q('#body').innerHTML=el.storageBlock();el.bindDiagnosticActions();el.applyLayout()};el.draw()}""")
+   self.assertEqual(page.locator('[data-storage-series]').count(),3)
+   self.assertEqual(page.locator('[data-storage-series="DB + WAL"] circle').count(),2)
+   page.locator('#storage-days').select_option('7');self.assertEqual(page.locator('[data-storage-series="DB + WAL"] circle').count(),1)
+   page.locator('#layout-edit').click();self.assertTrue(page.locator('[data-width]').first.is_visible())
+   page.set_viewport_size({'width':390,'height':844});self.assertTrue(page.get_by_text('Úložiště – velikost a růst',exact=True).is_visible())
+   self.assertFalse(errors,errors);browser.close()
+
+
+class RevisionBrowser(unittest.TestCase):
+ def test_selective_preview_and_confirmation(self):
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+   page=browser.new_page(viewport={'width':1450,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.set_content('<energie-ai-sim-panel-v1310></energie-ai-sim-panel-v1310>');page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+   page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v1310');el.page=2;el.live={mode:'STOP'};window.calls=[];el.h={callApi:async(m,url,b)=>{calls.push(b);if(b.command==='revision_history')return {current:2,groups:['battery','economy'],revisions:[{id:1,label:'Původní',created:1,source:'test'}],runs:[]};if(b.command==='revision_preview')return {from_revision:1,expected:2,groups:b.groups,token:'abc',changes:[{group:'battery',field:'setting:kapacita',old_present:true,new_present:true,old:80,new:50}]};if(b.command==='revision_restore')return {revision:3,recalculation:{status:'candidate'}}}};el.draw=()=>{el.q('#body').innerHTML=el.revisionBlock();el.bindRevisions()};el.draw()}""")
+   page.locator('#revision-load').click();page.get_by_text('Původní',exact=True).wait_for()
+   page.locator('#revision-id').fill('1');page.locator('[data-restore-group=battery]').check();page.locator('#revision-preview').click()
+   page.get_by_text('Náhled obnovy revize 1').wait_for()
+   self.assertTrue(page.locator('#revision-restore').is_disabled())
+   page.locator('#revision-recalc').check();page.locator('#revision-confirm').check();page.locator('#revision-restore').click()
+   page.get_by_text('Obnovena revize 3 · přepočet candidate').wait_for()
+   call=page.evaluate('calls.at(-1)');self.assertEqual(call['groups'],['battery']);self.assertEqual(call['expected'],2);self.assertTrue(call['recalculate'])
+   self.assertFalse(errors,errors);browser.close()
+
+
+class DiagnosticLogBrowser(unittest.TestCase):
+ def test_filters_and_independent_zip_without_measurements(self):
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+   page=browser.new_page(viewport={'width':390,'height':844});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.set_content('<energie-ai-sim-panel-v1310></energie-ai-sim-panel-v1310>');page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+   page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v1310');el.page=2;window.calls=[];el.h={callApi:async(m,url,b)=>{calls.push(b);return b.command==='logs_search'?{rows:[{ts:1,source:'db_runtime.jsonl',level:'ERROR',event:'fault',record:'detail'}],period:b.period,matches:1,scanned:1,unknown_time:0,issues:[]}: {partial:true,path:'test.zip',records:1}}};el.draw=()=>{el.q('#body').innerHTML=el.logBrowser();el.bindDiagnosticActions()};el.draw()}""")
+   page.locator('[data-log-filter=period]').select_option('7 dní');page.locator('[data-log-filter=level]').select_option('ERROR');page.locator('[data-log-filter=query]').fill('fault')
+   page.locator('#log-search').click();page.get_by_text('fault',exact=True).wait_for()
+   self.assertEqual(page.evaluate('calls[0].period'),'7 dní');self.assertEqual(page.evaluate('calls[0].level'),'ERROR')
+   page.locator('#log-zip').click();page.get_by_text('Částečný ZIP: test.zip · 1 záznamů').wait_for()
+   self.assertFalse(errors,errors);browser.close()

@@ -32,11 +32,27 @@ class Journal:
         self.local_settings=None
         self.live_action='idle'
         self.live_context={}
+        self.simulation_context={}
         self.live_plan=None
         self.model_path=self.folder/'learned_model.json'
         self.mode_config=copy.deepcopy(MODE_DEFAULT)
         self.mode_coordinator=Coordinator()
-        recover_interrupted(self)
+        self.storage=None
+        self.revisions=None
+        self.config_revision=None
+        self.config_cache=None
+        self.storage_fault=None
+        self.restore_fault=None
+        try:recover_interrupted(self)
+        except Exception as exc:
+            # A broken data-restore marker must not hide an independent physical recovery.
+            self.restore_fault='Nedokončená obnova dat: '+str(exc)
+            self.storage_fault=self.restore_fault
+            LOG.exception('Datový rollback nedokončen; fyzická obnova zůstává dostupná')
+        try:
+            from .storage_runtime import active_storage
+            self.storage=active_storage(self.folder)
+        except (OSError,ValueError,sqlite3.Error) as exc:self.storage_fault=self.restore_fault or str(exc)
     def mode_settings_fallback(self):
         from .live import DEFAULT
         if not self.options.get('paired',True):return {**DEFAULT,**{k:v for k,v in self.options.items() if k in DEFAULT}}
@@ -46,19 +62,48 @@ class Journal:
         if shutil.disk_usage(self.folder).free<512*1024**2:raise OSError('Méně než 512 MiB volného místa')
         from .migration import migrate_database
         from .runtime_audit import RuntimeAudit
-        c=sqlite3.connect(self.path,timeout=10)
+        from .storage_runtime import GUARD,ACTIVE
+        from .storage import Storage,validate_schema
+        active=self.storage is not None or (self.folder/GUARD).exists()
+        # A failed activation/restore must never turn monitoring into legacy initialization.
+        if self.storage_fault or self.restore_fault:
+            raise OSError(self.storage_fault or self.restore_fault)
+        if self.path.is_symlink() or (self.folder/GUARD).is_symlink():
+            self.storage_fault='Neplatná cesta SQLite nebo aktivačního markeru'
+            raise OSError(self.storage_fault)
         try:
+            c=sqlite3.connect(self.path.resolve().as_uri()+'?mode=rw',uri=True,timeout=10) if active else sqlite3.connect(self.path,timeout=10)
+        except (OSError,sqlite3.Error) as exc:
+            if active:self.storage_fault='Aktivní SQLite nelze otevřít: '+str(exc)
+            raise
+        try:
+            if active:
+                validate_schema(c)
+                row=c.execute('SELECT manifest_hash FROM migration_state WHERE name=?',(ACTIVE,)).fetchone()
+                if not row or Storage.get(c,row[0]).get('activation')!='active':
+                    raise ValueError('Aktivní SQLite nemá platný aktivační marker')
+                if self.storage is None:
+                    raise ValueError('Aktivní SQLite není připojena; znovu načti integraci')
             result=migrate_database(c,self.folder)
             if result:
                 (getattr(self,'audit',None) or RuntimeAudit(self.base)).write('database_migration_complete',**result)
             c.execute('PRAGMA journal_mode=WAL')
+            c.execute('PRAGMA foreign_keys=ON')
+            if self.storage is not None:c.execute('PRAGMA synchronous=FULL')
         except Exception as exc:
             c.close()
+            if active:self.storage_fault='Aktivní SQLite: '+str(exc)
             LOG.exception('Migrace SQLite selhala')
             (getattr(self,'audit',None) or RuntimeAudit(self.base)).write('database_migration_error','ERROR',error=str(exc))
             raise
         return c
-    def model(self):
+    def model(self,db=None):
+        if self.storage is not None:
+            from .storage_runtime import load_model
+            try:
+                value=load_model(self.storage,db)
+                return (value,'Vlastní naučený model SQLite') if value is not None else ({},'Vlastní model – výchozí')
+            except (OSError,ValueError,sqlite3.Error,KeyError):return {},'Vlastní model nedostupný – bez přepsání'
         if self.model_path.exists():
             try:
                 from .model_store import read_model
@@ -66,25 +111,84 @@ class Journal:
                 return m,'Vlastní naučený model 1.1'
             except (OSError,ValueError):return {},'Vlastní model nedostupný – bez přepsání'
         return {},'Vlastní model – výchozí'
+    def record_calculation(self,record):
+        """Independent transaction; not called by read-only preview."""
+        from .planning_history import new_id,write_run
+        record=redact(dict(record,calculation_id=record.get('calculation_id') or new_id(),config_revision=record.get('config_revision',self.config_revision),version=VERSION))
+        if self.storage is not None:
+            with self.storage.transaction(write=True) as db:write_run(db,record)
+        else:
+            with closing(self.connect()) as c,c:
+                c.execute('INSERT INTO snapshots VALUES(?,?,?)',(record['calculation_id'],record['now'],pack(record)))
+
+    def finish_calculation(self,ident,status,at,reason,result=None,request_id=None):
+        if self.storage is not None:
+            from .planning_history import finish_run,finish_manual_requests
+            with self.storage.transaction(write=True) as db:
+                finish_run(db,ident,status,at,reason,result)
+                if request_id and status=='accepted':
+                    finish_manual_requests(db,request_id,'completed',at,reason,dict(calculation_id=ident,plan_id=(result or {}).get('plan_id')))
+
+    def finish_manual_request(self,request_id,status,at,reason):
+        if self.storage is not None and request_id:
+            from .planning_history import finish_manual_requests
+            with self.storage.transaction(write=True) as db:finish_manual_requests(db,request_id,status,at,reason)
+
+    def request_candidate(self,raw,t,settings,modes,request_id,status='requested',reason=None):
+        """Persist the explicit click before scheduling any calculation."""
+        with self.lock:
+            self.record_calculation(dict(calculation_id=request_id,request_id=request_id,trigger='manual_candidate_request',now=t,mode=self.runtime_mode,inputs=raw,settings=settings,mode_config=modes,options=self.options,model=self.model()[0],status=status,reason=reason))
+            if status!='requested':return
+            self.candidate_requests=[*getattr(self,'candidate_requests',[]),request_id]
+            self.force=True
+
+    def cancel_candidate(self,request_id,at,reason):
+        with self.lock:
+            self.finish_calculation(request_id,'failed',at,reason)
+            self.candidate_requests=[x for x in getattr(self,'candidate_requests',[]) if x!=request_id]
+
+    def audited_preview_plan(self,raw,t,settings,mode_config):
+        """Explicit UI request; pure preview_plan remains without side effects."""
+        with self.lock:
+            if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
+            from .planning_runtime import candidate
+            model,source=self.model()
+            record=dict(trigger='ui_preview',now=t,mode=self.runtime_mode,inputs=raw,options=self.options,settings=settings,mode_config=mode_config,model=model)
+            trace=[]
+            try:plan,_=candidate(raw,t,self.options,mode_config,settings,model,trace)
+            except Exception as exc:
+                self.record_calculation(dict(record,variants=trace,status='rejected',error=str(exc)));raise
+            self.record_calculation(dict(record,plan=plan,variants=trace,status='candidate',accepted=True))
+            return {'created':t,'source':source,'plan':plan}
+
     def preview_plan(self, raw, t, settings, mode_config):
         """Independent read-only snapshot for UI. Never an activation preview."""
         with self.lock:
             if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
-            s=own_states(copy.deepcopy(raw),t,self.options,copy.deepcopy(settings))
-            if not self.options.get('paired',True):s=inject(s,t,copy.deepcopy(mode_config))
-            b,h,prices,spot,errors=inputs(s,t)
-            prices=trusted_prices(s,t)
-            errors+=validity(s,t,h,prices)
-            if dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat() not in prices:
-                errors.append('Chybí aktuální ověřená čtvrthodinová cena')
-            if errors:raise ValueError(' · '.join(dict.fromkeys(errors)))
+            from .planning_runtime import candidate
             model,source=self.model()
-            plan=calculate(s,t,model,h,prices)
+            plan,_=candidate(raw,t,self.options,mode_config,settings,model)
             return {'created':t,'source':source,'plan':plan}
+
+    def activation_preview(self,raw,t,opts,settings,mode_config):
+        """One shared initial plan, under the same model-read lock."""
+        with self.lock:
+            if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
+            from .planning_runtime import initial_plan
+            model=self.model()[0]
+            record=dict(trigger='activation_preview',now=t,mode=self.runtime_mode,inputs=raw,options=opts,settings=settings,mode_config=mode_config,model=model)
+            trace=[]
+            try:result=initial_plan(raw,t,opts,mode_config,settings,model,trace)
+            except Exception as exc:
+                self.record_calculation(dict(record,variants=trace,error=str(exc),accepted=False));raise
+            self.record_calculation(dict(record,result=result,variants=trace,status='candidate',accepted=True))
+            return result
 
     def tick(self,s,t,events=(),physical=None):
         with self.lock,closing(self.connect()) as c,c:
             if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
+            requests=list(getattr(self,'candidate_requests',[]))
+            calculation_id=None
             raw=copy.deepcopy(s)
             notes=prepare(s,t,self.options)
             s=normalize(s)
@@ -94,20 +198,31 @@ class Journal:
             prices=trusted_prices(planning,t)
             spot=prices.get(dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat())
             if spot is None and not any('čtvrthodinová cena' in e for e in errors):errors.append('Chybí aktuální ověřená čtvrthodinová cena')
-            model,source=self.model()
+            model,source=self.model(c)
             planning_model=copy.deepcopy(model)
             # Observe real inputs in both SIM and LIVE; never learn from a fictitious simulation action.
             if self.runtime_mode!='STOP' and not self.options.get('paused') and 'bez přepsání' not in source:
                 try:
                     from .recorder_learning import update_history
                     update_history(self.base,model,t,self.options)
-                    learning={**(physical or {}),**planning}
+                    # Only physical meter values and local configuration. Extra
+                    # register readings must not resurrect rejected mapped sensors.
+                    learning={**{k:v for k,v in (physical or {}).items() if k.startswith(('number.','select.','switch.'))},**planning}
                     ai_engine.learning(model,learning,t);energy_forecast.update(model,learning,t);ai_engine.capacity_sample(model,learning,t)
                     # Passive charging observations must come from real measured power, never SIM commands.
-                    confirmed=(state(s,n.NT)=='on' and measured(s,n.BP,t) is not None and measured(s,n.BP,t)<-100 and s.get(n.BP,{}).get('attributes',{}).get('unit_of_measurement')=='W')
+                    from .engine.learning_quality import physical as reading
+                    bp=reading(s,n.BP,t,('W',),-100000,-100)
+                    tariff=raw.get(n.NT,{})
+                    confirmed=(tariff.get('state')=='on' and 0<=t-n.number(tariff.get('reported'),-1e20)<=180 and state(s,n.NT)=='on' and bp is not None)
+                    # Real charge observations in SIM are permitted only when
+                    # actual physical reports and registers independently prove the flow.
+                    confirmed=confirmed and energy_charge.physical_grid_charge(learning,t)
                     energy_charge.observe(model,learning,t,confirmed)
                     energy_charge.test_observe(model,learning,t,confirmed)
-                    atomic(self.model_path,model)
+                    if self.storage is not None:
+                        from .storage_runtime import store_model
+                        store_model(self.storage,model,c)
+                    else:atomic(self.model_path,model)
                 except (OSError,ValueError,TypeError,KeyError):LOG.exception('Samostatné učení selhalo; původní 2.x beze změny')
             errors.extend(validity(s,t,h,prices))
             record_events(c,events,self.options.get('paired',True) and not self.options.get('paused'))
@@ -118,24 +233,38 @@ class Journal:
             key=digest([int(t//period),int(t//900),state(s,n.NT),prices,[(max(int(t//900)*900,w['start']) if w['start']>t else 0,w['end']) for w in h.get('windows',[])],round(b['bms_kw'] or 0,2),bool(b['bms_kw']),b['soc'],car.planning_priority({},s,t),
                         {k:state(planning,k) for k in planning if k.startswith(('input_number.','input_select.','input_boolean.','input_datetime.'))}])
             if errors:
+                if self.storage is not None and (requests or ((self.force or key!=self.key) and getattr(self,'last_rejected_key',None)!=key)):
+                    from .planning_history import write_run,new_id
+                    calculation_id=new_id()
+                    write_run(c,redact(dict(calculation_id=calculation_id,request_id=requests[0] if requests else None,related_request_ids=requests,trigger='manual_candidate' if requests else 'candidate_tick',attempted=False,now=t,mode=self.runtime_mode,config_revision=self.config_revision,settings=self.local_settings,mode_config=self.mode_config,options=self.options,states=planning,model=planning_model,previous_plan=self.plan,accepted=False,reason=' · '.join(errors),errors=errors)))
+                    self.last_rejected_key=key
                 self.source='Výpočet pozastaven'
+                # Retain the last candidate for presentation; never authorize it.
                 self.plan={}
                 self.force=True
-            elif self.force or key!=self.key or action(self.plan,t)!=action(self.plan,getattr(self,'last_tick',t)) or t-self.plan.get('created',0)>=period:
+            elif requests or self.force or key!=self.key or action(self.plan,t)!=action(self.plan,getattr(self,'last_tick',t)) or t-self.plan.get('created',0)>=period:
+                from .planning_history import new_id
+                calculation_id=new_id()
+                previous_plan=copy.deepcopy(self.plan)
                 self.soc_at_plan=b['soc']
                 self.source=source
+                trace=[]
                 try:
-                    self.plan=calculate(planning,t,planning_model,h,prices)
+                    self.plan=calculate(planning,t,planning_model,h,prices,trace)
                     if not self.plan.get('windows'):errors.append(self.plan.get('reason') or 'Plán bez oken')
                 except Exception as exc:
                     LOG.exception('Výpočet simulace selhal')
                     self.plan={}
                     errors.append('Chyba výpočtu '+type(exc).__name__)
                 self.key=key
+                self.last_rejected_key=None
                 self.force=True
-                snap=redact(dict(options=self.options,states=planning,model=planning_model,plan=self.plan,now=t,version=VERSION,errors=errors))
+                snap=redact(dict(calculation_id=calculation_id,request_id=requests[0] if requests else None,related_request_ids=requests,trigger='manual_candidate' if requests else 'candidate_tick',attempted=True,variants=trace,mode=self.runtime_mode,config_revision=self.config_revision,settings=self.local_settings,mode_config=self.mode_config,previous_plan=previous_plan,options=self.options,states=planning,model=planning_model,plan=self.plan,now=t,version=VERSION,errors=errors))
                 self.sid=digest(snap)
                 c.execute('INSERT OR IGNORE INTO snapshots VALUES(?,?,?)',(self.sid,t,pack(snap)))
+                if self.storage is not None:
+                    from .planning_history import write_run
+                    write_run(c,dict(snap,accepted=not bool(errors),reason=' · '.join(errors) or 'Kandidát vypočten'))
                 for w in self.plan.get('windows',[]):
                     if n.number(w.get('end_soc')) is not None and w['end']>t:
                         c.execute('INSERT OR IGNORE INTO forecasts VALUES(?,?,?,?,NULL,NULL)',(self.sid+':'+str(w['end']),t,w['end'],w['end_soc']))
@@ -152,20 +281,24 @@ class Journal:
                      reason=p.get('reason'),guard=policy.runtime_block(p,planning,prices,t) if p else '',
                      soc_reported=s.get(n.SOC,{}).get('reported'))
             r['profile_id']=digest([self.options,self.local_settings,self.mode_config])
-            try:
-                sim_raw={**(physical or {}),**raw}
-                sim_states=own_states(sim_raw,t,self.options,self.local_settings or self.mode_settings_fallback())
-                # Legacy comparison remains independent; own mode settings never change the external system.
-                r['automation_sim']=self.mode_coordinator.evaluate(sim_states,t,self.mode_config,p,planning_model,self.runtime_mode if not self.options.get('paused') else 'STOP',raw=sim_raw,opts=self.options,settings=self.local_settings or self.mode_settings_fallback())
-            except Exception as exc:
-                LOG.exception('Vyhodnocení společného SIM řadiče selhalo')
-                r['automation_sim']={'mode':self.runtime_mode,'error':str(exc),'commands':[],'decisions':[],'blocked':[]}
-            
+            # The async shared controller is the sole source of SIM actions.
+            # No second arbitration, hypothetical state or synthetic measurement in Journal.
+            r['automation_sim']=copy.deepcopy(self.simulation_context) if self.runtime_mode=='SIM' else {'mode':self.runtime_mode,'commands':[],'decisions':[],'blocked':[]}
             r['input_quality']={k:{'state':raw.get(k,{}).get('state'),'reported':raw.get(k,{}).get('reported'),'unit':raw.get(k,{}).get('attributes',{}).get('unit_of_measurement')} for k in (n.SOC,n.NT,n.DUR,n.HDO_VALID,n.HDO_SCHEDULE,PRICE,*POWER.values(),MAPPED['plug'],MAPPED['wallstatus'])}
             live=copy.deepcopy(self.live_context)
             approved=self.live_plan
             if approved and approved['id']==live.get('plan_id'):
                 c.execute('INSERT OR IGNORE INTO snapshots VALUES(?,?,?)',(approved['id'],t,pack(dict(approved_live=approved))))
+                if self.runtime_mode=='LIVE' and live.get('mode')=='LIVE' and not self.options.get('paused') and 'bez přepsání' not in source:
+                    from .engine.energy_adaptive import soc_observe
+                    if soc_observe(model,planning,approved.get('plan',{}),t) is not None:
+                        if self.storage is not None:
+                            from .storage_runtime import store_model
+                            store_model(self.storage,model,c)
+                        else:atomic(self.model_path,model)
+                for w in approved.get('plan',{}).get('windows',[]):
+                    if n.number(w.get('end_soc')) is not None and w['end']>t:
+                        c.execute('INSERT OR IGNORE INTO forecasts VALUES(?,?,?,?,NULL,NULL)',(approved['id']+':'+str(w['end']),t,w['end'],w['end_soc']))
             r.update(live_plan_id=live.get('plan_id'),live_run_id=live.get('run_id'),
                      live_phase=live.get('phase'),live_status=live.get('status'),
                      live_error=live.get('error'),live_target=live.get('target'),
@@ -190,7 +323,15 @@ class Journal:
                 if mode=='charge_car':mode='charge'
                 if mode not in ('charge','sell'):mode='idle'
                 # During non-LIVE periods track inventory as unknown cost basis, not trade revenue.
+                previous_eff=copy.deepcopy(energy.get('physical_efficiency',{}))
                 energy_accounts.update(energy,planning,t,mode,cap=ai_engine.cfg(planning,'kapacita',50));put(c,'live_ledger',energy)
+                if mode in ('charge','sell') and self.runtime_mode=='LIVE' and not self.options.get('paused') and 'bez přepsání' not in source:
+                    from .engine.learning_quality import efficiency_update
+                    if efficiency_update(model,previous_eff,energy.get('physical_efficiency',{}),t):
+                        if self.storage is not None:
+                            from .storage_runtime import store_model
+                            store_model(self.storage,model,c)
+                        else:atomic(self.model_path,model)
             except (ValueError,TypeError,KeyError,OverflowError):LOG.exception('Výpočet samostatné bilance selhal')
             r['mode']=self.runtime_mode
             r['site_stats']=site_stats.summary(site,t)
@@ -251,11 +392,42 @@ class Journal:
                     st=readings.get(key,{})
                     registers.append({'label':label,'entity':mapped.get(key,key) if st else None,'value':st.get('state'),'unit':st.get('attributes',{}).get('unit_of_measurement'),'reported':st.get('reported')})
                 limits=energy_charge.estimate(planning,model,t,n.number(state(planning,'input_number.nt_baterie_nabijeni_kw'),0))
-                presentation={'bms':limits,'forecast':copy.deepcopy(model.get('forecast_status',{})),'registers':registers,'history':model.get('history_status')}
+                from .learning_view import summary as learning_summary
+                presentation={'bms':limits,'forecast':copy.deepcopy(model.get('forecast_status',{})),'registers':registers,'history':model.get('history_status'),'learning':learning_summary(model,planning,t,limits)}
             except (ValueError,TypeError,KeyError,AttributeError):
                 LOG.exception('Doplňující údaje přehledu nedostupné')
-            return dict(presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
-                        timeline=timeline.build(s,h,p,t) if p else [],prices=prices,nt=h.get('windows',[]),
+            from .planning_history import calendar_days,own_timeline,day_history
+            from .live import valid_plan
+            calendar=calendar_days(t,prices,h)
+            if p:
+                self.last_candidate=copy.deepcopy(p)
+                if get(c,'last_candidate_id')!=getattr(self,'sid',None):
+                    put(c,'last_candidate_plan',self.last_candidate)
+                    put(c,'last_candidate_id',getattr(self,'sid',None))
+            elif not hasattr(self,'last_candidate'):
+                self.last_candidate=get(c,'last_candidate_plan',{})
+            sim=self.simulation_context if self.runtime_mode=='SIM' else {}
+            sim_plan=sim.get('plan') or {};live_plan=(approved or {}).get('plan') or {}
+            sim_ok=bool(sim.get('hypothetical_mode')=='LIVE' and not sim.get('error') and valid_plan(sim_plan,t))
+            live_ok=bool(live.get('mode')=='LIVE' and not live.get('error') and approved and approved['id']==live.get('plan_id') and valid_plan(live_plan,t))
+            sources={'candidate':{'id':get(c,'last_candidate_id') or (digest(self.last_candidate) if self.last_candidate else None),'plan':self.last_candidate,'available':bool(p)},
+                     'SIM':{'id':sim.get('plan_id'),'plan':sim_plan,'available':sim_ok},
+                     'LIVE':{'id':(approved or {}).get('id'),'plan':live_plan,'available':live_ok}}
+            history=[day_history(c,day,t,sources,r) for day in calendar]
+            from .financial_view import view as finance_view
+            finance=finance_view(calendar,history,sources,site,r['trade_stats'],t)
+            active={'mode':self.runtime_mode,'owners':sim.get('selected',[]) if self.runtime_mode=='SIM' else live.get('owners',[]),'phase':sim.get('phase') if self.runtime_mode=='SIM' else live.get('phase'),'approved':sim_ok or live_ok}
+            timeline_plan=sim_plan if sim_ok else live_plan if live_ok else p
+            if requests:
+                if self.storage is not None:
+                    from .planning_history import finish_run
+                    for request in requests:
+                        finish_run(c,request,'completed' if p and not errors else 'rejected',t,'Kandidát vypočten' if p and not errors else ' · '.join(errors),dict(calculation_id=calculation_id,plan_id=r.get('plan_id')))
+                # Remove pending clicks only after durable commit.
+                c.commit()
+                self.candidate_requests=[x for x in getattr(self,'candidate_requests',[]) if x not in requests]
+            return dict(calendar_days=calendar,plan_history=history,financial=finance,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
+                        timeline=own_timeline(self.mode_config,h,timeline_plan,t,active) if not self.options.get('paired',True) else timeline.build(s,h,p,t) if p else [],prices=prices,nt=h.get('windows',[]),
                         recent=[{k:x.get(k) for k in ('ts','soc','battery','grid','sim','legacy','match','status','execution','phase')} for x in recent[:60]],
                         series=[[x['ts'],x['soc']] for x in reversed(recent[::6])])
     def delivered(self,ids):
@@ -301,7 +473,18 @@ class Journal:
                         w.writerows(c.execute('SELECT *,round(actual-soc,3) FROM reference_soc WHERE until>=? ORDER BY until',(since,)))
                     z.writestr('site_ledger.json',encode(get(c,'site_ledger',{})))
                     z.writestr('live_ledger.json',encode(get(c,'live_ledger',{})))
-                    for name in ('learned_model.json','live_state.json'):
+                    if self.storage is not None:
+                        from .storage_runtime import load_model
+                        from .storage import Storage
+                        model=load_model(self.storage,c)
+                        if model is not None:z.writestr('learned_model.json',encode(redact(model)))
+                        from .planning_history import read_runs
+                        with z.open('plan_runs.jsonl','w',force_zip64=True) as f:
+                            for record in read_runs(c):f.write(encode(record)+b'\n')
+                        with z.open('config_revisions.jsonl','w',force_zip64=True) as f:
+                            for ident,parent,created,source,digest in c.execute('SELECT id,parent_id,created,source,payload_hash FROM config_revisions ORDER BY id'):
+                                f.write(encode(redact(dict(id=ident,parent_id=parent,created=created,source=source,config=Storage.get(c,digest))))+b'\n')
+                    for name in (('live_state.json',) if self.storage is not None else ('learned_model.json','live_state.json')):
                         f=self.folder/name
                         if f.is_file() and not f.is_symlink():
                             try:z.writestr(name,encode(redact(json.loads(f.read_text(encoding='utf-8')))))

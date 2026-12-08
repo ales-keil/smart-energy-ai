@@ -1,5 +1,70 @@
 # Historie verzí – Smart Energy AI
 
+## 1.3.10 — 2026-12-08 (stabilizace, blok 10, technicky přijatý nevydaný kandidát)
+
+- 2026-12-08 — finální funkční commit 3aca2d3e30d6352578f416a9e50635eaf9558346, úplná CI 48081570944 success (354 celkem, 318 OK, 36 skipped, 0 chyb, bez SQLite ResourceWarning). Storage 48081570520 132/132, Core 48081570393 oba success, load 48081570506 success, Hassfest 48081570382 success, veřejný katalog 8/10 (failure pouze licence/topics; rozhodnutí vlastníka zachováno). Všechny technické brány kandidáta pro SIM splněny; 30/30 implementováno a technicky přijato s výhradami. Fyzické LIVE, skutečný Marketplace UI, soukromé regresní podklady a výhrady v dokladu 30 zůstávají. Žádné vydání ani merge; samostatný souhlas a kontrola přesného main SHA před SIM release. Tento následný commit mění pouze dokumentaci a její SHA256, jeho vlastní CI ještě není doložena.
+
+- Audit 28: ochrana před ztrátou/nahrazením aktivní SQLite, kompatibilní limit 64 MiB kanonického modelu, uzavírání spojení, konsolidace referenční matice.
+- Validace 29: reálná syntetická storage zátěž 135,3 MiB SQLite, 32 000 logů, 64+64 revizí, 1000 plánů, konzistentní backup při 50 souběžných zápisech; plná CI bez SQLite ResourceWarning. Oba skutečné HA Core, Hassfest; katalog 8/10 (license/topics).
+- Finální kontrola 30: částečná diagnostika při poškozeném zlib payloadu, sjednocení verze a pouze ruční vydání s povinnou technickou akceptací. 29 d827c81: storage 48080195850 (131/131), full 48080196375 (353/317 OK/36 skipped/0 chyb, bez SQLite ResourceWarning), oba skutečné HA Core 48080195868, load 48080195858 success; Hassfest success v 48080196108, katalog failure pouze license/topics. Opakovaná zátěž: DB 141922304 B, raw 135641856 B, packed 78947294 B, 32000 logů, 64+64 revizí, 1000 plánů, 50 souběžných zápisů, backup 18.472 s, export 24.135 s, extract 2.56 s, integrity 1.345 s, filtered 0.009 s, bounded 3.001 s/4433 řádků, report 0.106 s, 50 zápisů 0.040 s, restart 0.007 s. Úsek technicky přijat s fyzickými a katalogovými výhradami. Finální funkční SHA 3aca2d3e30d6352578f416a9e50635eaf9558346: storage 48081570520 success (132/132, test_damaged_compressed_log_still_exports_valid_evidence OK, SHA256 OK); Core 48081570393 oba success (2026.11.0/2026.12.0, skutečný v1.3.0 -> 1.3.10, 117 entit, 41 importovaných událostí, ověřená záloha, model/mapování/historie zachovány, restart bez duplicit); load 48081570506 success (141922304 B DB, 32000 -> 32050 logů, 64+64 revizí, 1000 plánů, raw 135641856 B, packed 78947294 B, backup 14.248 s, ZIP logů 15.393 s, extract 1.853 s, integrity 1.057 s, filtered 0.008 s, bounded 3.001 s/7146 řádků, report 0.105 s, writer 0.045 s, restart 0.008 s); Hassfest success v 48081570382, katalog 8/10 (failure pouze license/topics), plná CI 48081570944 success (354 celkem, 318 OK, 36 skipped, 0 chyb, bez SQLite ResourceWarning). 30/30 implementováno a technicky přijato s výhradami. Žádné vydání ani merge. Fyzický LIVE a skutečný Marketplace UI upgrade neověřeny; release nevytvořen.
+
+
+## 1.3.9 — 2026-12-08 (stabilizace, blok 09, vývojová větev)
+
+- Konzistentní online SQLite backup, ID revize modelu a konfigurace, audit ze stejného WAL snapshotu; SHA256 všech položek ZIP, prostorová rezerva a samostatná ověřená modelová záloha.
+- Aktivní restore a rollback vrací konfiguraci a model novými revizemi, zachovává novější měření a historii, archivuje FIFO evidenci při nepozorované mezeře, nepřehrává fyzický journal. Ověření checkpointu/auditu před odstraněním markeru, vadný marker neblokuje přístup k nezávislé fyzické recovery.
+- Skutečný publikovaný v1.3.0 -> aktuální kód na obou HA Core 2026.11.0/2026.12.0, 117 entit, zachování vlastních dat a ověřené zálohy, opakovaný restart bez reimportu; nové fault testy. Funkční commit b1483de: storage 48073696301 (128/128), full 48073696016 (351/315 OK/36 skipped), Core 48073696378 oba success. Číslovací commit 3515b8e: storage 48074845254, full 48074845204, oba skutečné Core 48074845623 success včetně přímého upgrade na 1.3.9. Žádný release. Fyzické zařízení a skutečný Marketplace UI upgrade neověřeny.
+
+
+## 1.3.8 — 2026-12-08 (stabilizace, blok 08, vývojová větev)
+
+- Samostatný ZIP logů 24 h/7/30 dní/vše, filtry, nouzový částečný export, kontrolní součty; ruční mazání pouze diagnostiky. Úplný diagnostický ZIP zachován.
+- Skutečné velikosti DB, WAL, SHM, archivů, exportů a modelu, volné místo, komprese a počty, kontrola integrity, denní historie a graf 7/30/365; odhad růstu až z dostatku měření.
+- Historie revizí a přepočtů, jména, diff, výběr skupin, náhled a CAS potvrzení, STOP-only restore bez obnovy fyzické transakce. Změněné mapování zvlášť přes nativní HA reload; přepočet pouze nezávazný kandidát.
+- Funkční commit a47f35c: storage 48065064672, full 48065064459 (336/300 OK/36 skipped), oba HA Core 48065064492 success. Číslovací commit navíc kontroluje skutečný SQLite model, omezuje i nevyhovující řádky při hledání a testuje restore přes řadič a mobilní log UI. Kontrolní CI čeká. Nezveřejněno.
+
+## 1.3.7 — 2026-12-08 (stabilizace, blok 07, vývojová větev)
+
+- Učení DC kapacity ze skutečných SOC a výkonu, validace BMS, teplot a reportů, přírůstková AC/DC účinnost z fyzicky potvrzených LIVE úseků, min. 5 kWh v každém směru.
+- Read-only Recorder, nezávislé fyzické vzorky FVE/domu, skutečné pokrytí, DST, archivace zdrojů, denní profily a trend. Samostatné chyby FVE a spotřeby, walk-forward backtest bez budoucích dat.
+- Měřené odchylky AC a SOC, pasivní pětiminutový test, týdenní 95 %, noční fáze, společná adaptivita a opt-in notifikace. SIM bez fyzických příkazů. Naučené hodnoty, zdroje, kvalita a chyby v UI.
+- Funkční commit 37b11b4: storage 48057458801, full 48057458697 (322/286 OK/36 skipped), oba HA Core 48057458857 success. Číslovací commit navíc zobrazuje čerstvost odchylky, doplněny testy skutečně ziskového scénáře a expirace. Kontrolní CI čeká. Nezveřejněno.
+
+## 1.3.6 — 2026-12-08 (stabilizace, blok 06, vývojová větev)
+
+- Ekonomický solver porovnán se skutečným referenčním 2.6.4; prodej přes půlnoc oceňuje schválené čtvrthodiny, minimum bez předčasného zaokrouhlení, neplatná účinnost/SOC/kapacita neplánují.
+- Skutečné AC/DC účetnictví: uchování všech dnů, nové reporty, FIFO bez slučování rozdílných nákladů, mezery po kalendářních dnech, oddělené neoceněné toky a známé náklady bez alokace. Nejde o fakturační odečet.
+- Denní a celkové finance, známé subtotály vs neznámé ceny, odhady původního/posledního plánu podle zdroje, kalendářní cashflow vs obchodní podmínka a FIFO marže. Dnes/zítra explicitní i bez plánu. Žádné zpětné účtování historických toků novými sazbami, ani import YAML.
+- Funkční commit 599e708: storage 48050448339, plná CI 48050448282 (299/263 OK/36 skipped), oba HA Core 48050448259 success. Číslovací commit s drobnou prezentační úpravou čeká na CI. Nezveřejněno.
+
+## 1.3.5 — 2026-12-08 (stabilizace, blok 05, vývojová větev)
+
+- Celodenní grafy dnes/zítra z kalendářní historie, společné ceny Kč/MWh, oddělené měření a plány. Sanitizovaná inventura původního UI.
+- Nastavitelné rozložení 4 pohledů, samostatné PC/mobil profily, změna šířky, pořadí, viditelnost a reset, uložení do revizí SQLite. STOP a kritické kontroly nelze skrýt. Profil společný pro administrátory instalace, nikoli uživatelské účty.
+- Nastavení: posuvník a přesný vstup, nápověda, trvalá karta Konfigurace napojení s read-only validací živých zdrojů a odkazem na HA OptionsFlow. Nemění bezpečnostní meze.
+- Funkční commit 508c251: storage 48046755552, plná CI 48046755583 (281/245 OK/36 skipped), oba HA Core 48046755788 success. Číslovací commit a test úplnosti čekají na CI. Nezveřejněno.
+
+## 1.3.4 — 2026-12-08 (stabilizace, blok 04, vývojová větev)
+
+- Kalendářní plán dnes/zítra, bezpečná extenze, vlastní časová osa a denní historie; audit přepočtů, deduplikace a replay. Úseky 10–12 technicky přijaty, finální CI 48036200765/48036200605/48036200642 success. Číslo sjednoceno následně s blokem 05; samostatný release nebyl vydán.
+
+## 1.3.3 — 2026-12-08 (stabilizace, blok 03, vývojová větev)
+
+- Revidované priority a bezpečné vlastnictví Deye/Zappi, ochrana souběhu a recovery, fault audit/watchdog a konzervativní limity. Dodaný přesný archiv 2.6.4 porovnán, záměrné rozdíly doloženy. Finální CI e6283cc 48040443149/48040443257/48040443309 success; zdrojová výhrada uzavřena c6b5f43. Samostatný release nebyl vydán.
+
+## 1.3.2 — 2026-12-08 (stabilizace, blok 02, vývojová větev)
+
+- Společný deterministický rámec rozhodování, nativní stavový automat, bezpečnostní brány a obnova pro SIM a LIVE; SIM efektový adaptér bez HA services a bez fyzického recovery souboru. Hypotetické registry pouze na oddělené kopii, skutečné měření a čas reportu se nemění.
+- Stejný počáteční plán, adaptivní přepočet a ruční požadavek s bezpečným odložením. Kandidát z měření je odlišen od aktivního plánu. SIM zobrazuje i blokace výhradního vlastnictví; při konkurenci zůstává nezávazný kandidát, ne hypotetický povel.
+- Testy parity sedmi režimů, bez fyzických zápisů ze SIM; shoda při totožných vstupních datech/stavu, nikoli garance shodného fyzického účinku. Funkční commit a9635dd prošel cílenými testy, kompletní CI (233 testů, 197 OK, 36 přeskočeno) a HA Core 2026.11.0 / 2026.12.0. Číslování 1.3.2 vyžaduje kontrolní rerun; nepublikováno.
+
+## 1.3.1 — 2026-12-08 (stabilizace, blok 01, vývojová větev)
+
+- Jedna SQLite databáze s komprimovanými deduplikovanými payloady, revizemi konfigurace a modelu, automatický záznam změn mapování HA a parametrů. Fyzický recovery checkpoint zůstává samostatný.
+- Jednorázový převod vlastních dat 1.3.0, ověřená záloha, transakční marker a ochrana před tichým vytvořením ztracené databáze. Žádný import YAML 2.6.4.
+- Databázové logy s nouzovou souborovou cestou, export a explicitní mazání; úplná obnova provozních tabulek ponechá nové revize a audit. Rozhraní pro selektivní obnovu revizí je zatím interní, UI v úseku 24.
+- Funkční commit 7fa1797 prošel 25 cílenými testy, kompletní CI (223 testů, 187 OK, 36 přeskočeno) a HA Core 2026.11.0 / 2026.12.0. Číslování 1.3.1 vyžaduje kontrolní rerun; nepublikováno.
+
 ## 1.3.0 — 2026-12-07 (blok 11/11, testovací kandidát)
 
 - Ochrana vadného pending bez recovery snapshotu, zachování originálního žurnálu, STOP při chybě auditu před novým fyzickým povelem; obnovovací cesta zachována.

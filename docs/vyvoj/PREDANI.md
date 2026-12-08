@@ -1,0 +1,68 @@
+# Předání vývoje — čti jako první
+
+Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
+
+## Aktuální stav
+- Repo `ales-keil/smart-energy-ai`, větev `stabilization-1.3.x`. Ověř aktuální HEAD.
+- Poslední ověřený funkční commit `3aca2d3e30d6352578f416a9e50635eaf9558346`; finální technické brány úspěšné, podrobnosti níže.
+- Vývojový manifest 1.3.10. Finální funkční SHA 3aca2d3e30d6352578f416a9e50635eaf9558346: storage 48081570520 success (132/132, test_damaged_compressed_log_still_exports_valid_evidence OK, SHA256 OK); Core 48081570393 oba success (2026.11.0/2026.12.0, skutečný v1.3.0 -> 1.3.10, 117 entit, 41 importovaných událostí, ověřená záloha, model/mapování/historie zachovány, restart bez duplicit); load 48081570506 success (141922304 B DB, 32000 -> 32050 logů, 64+64 revizí, 1000 plánů, raw 135641856 B, packed 78947294 B, backup 14.248 s, ZIP logů 15.393 s, extract 1.853 s, integrity 1.057 s, filtered 0.008 s, bounded 3.001 s/7146 řádků, report 0.105 s, writer 0.045 s, restart 0.008 s); Hassfest success v 48081570382, katalog 8/10 (failure pouze license/topics), plná CI 48081570944 success (354 celkem, 318 OK, 36 skipped, 0 chyb, bez SQLite ResourceWarning). 30/30 implementováno a technicky přijato s výhradami. Žádné vydání ani merge.
+- 30/30 implementováno (100 %), 30/30 technicky přijato s výhradami (100 %), 00 mimo jmenovatel. Žádné fyzické ani fakturační ověření.
+
+| Blok | Úseky | Implementováno | Akceptace |
+|---|---|---:|---|
+| 1.3.1 Databáze | 01–03 | 3/3 | uzavřeno |
+| 1.3.2 SIM/LIVE | 04–06 | 3/3 | uzavřeno |
+| 1.3.3 Bezpečnost | 07–09 | 3/3 | uzavřeno |
+| 1.3.4 Plánování | 10–12 | 3/3 | uzavřeno |
+| 1.3.5 UI | 13–15 | 3/3 | uzavřeno |
+| 1.3.6 Ekonomika | 16–18 | 3/3 | uzavřeno, 7e350be CI success |
+| 1.3.7 AI/učení | 19–21 | 3/3 | uzavřeno, 124fccb CI success |
+| 1.3.8 Diagnostika | 22–24 | 3/3 | funkční i číslovací CI success |
+| 1.3.9 Zálohy | 25–27 | 3/3 | uzavřeno, funkční i číslovací CI success |
+| 1.3.10 Audit | 28–30 | 3/3 | 28–30 technicky přijato s výhradami |
+
+## Přesný další krok
+1. Plán 00–30 dokončen po technické stránce, blok 10 přijat s výhradami. Ověřit aktuální dokumentační HEAD a jeho CI před další prací.
+2. Pouze po samostatném souhlasu připravit SIM release 1.3.10, ověřit přesný main SHA a technické brány. Skutečný Marketplace upgrade a provozní akceptace podle [29](../STABILIZACE_29_VALIDATION.md); před LIVE bez výjimky potvrdit fyzické bezpečnostní podmínky.
+3. Žádný release/merge bez explicitního souhlasu.
+
+## Rozpracované výhrady
+Fyzický Deye/Zappi, fakturační přesnost, skutečná telefonní notifikace, dlouhodobá kalibrace předpovědi a přímý Marketplace upgrade 1.3.0 neověřeny. Bilance je odhad ze vzorků AC/DC, nikoli fakturační čítač. Staré již smazané dny a sloučené FIFO loty nejsou obnovitelné z dostupné evidence; žádný zpětný Recorder backfill novými sazbami. Učení účinnosti vyžaduje fyzicky potvrzené LIVE úseky, předpověď nepoužívá počasí. Historické modelové hodnoty bez nové evidence výslovně označeny. Růst modelu/profilů a SQLite revizí kvůli zachování historie prověřit v auditu 28; nepromazávat automaticky. Testováno jednotlivě všech 29 voleb sedmi skupin strategií (viz test, nikoli všechny kombinace). Doklady [19](../STABILIZACE_19_LEARNING.md), [20](../STABILIZACE_20_FORECAST.md), [21](../STABILIZACE_21_ADAPTIVE.md); ostatní výhrady v ZNALOSTI a starších dokladech. Historie revizí a CI v hlavním plánu.
+
+Diagnostika: [22](../STABILIZACE_22_LOGS.md), [23](../STABILIZACE_23_STORAGE.md), [24](../STABILIZACE_24_REVISIONS.md). Dlouhodobý růst a reálný výkon hledání/exportů dosud neměřen; odhad se tvoří jen ze skutečných snímků. Změněné mapování se obnovuje zvlášť přes HA config entry a reload; nelze je atomicky spojit s jinými skupinami. Reálný mapping reload a fyzický hardware neověřeny. Interaktivní log hledání je omezené; kompletní staré neprůhledné záznamy v plném ZIPu.
+
+## Aktualizace předání
+Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a CI, blokery a další krok; staré záznamy ponech v kumulativním deníku plánu. Dokumentace nemá vydávat verzi. Nepřidávej vymyšlené výsledky ani soukromé podklady.
+
+- 25 první commit 49f548a: CI 48069471538 (119/119), 48069471431 (342/306 OK/36 skipped), 48069471427 oba Core success. Následná revize doplňuje samostatný modelový export (zámky, validace před publikací), zámek rotace při odhadu velikosti a testy zámků/timeoutu; ověř novou CI.
+
+- Úsek 25: [doklad](../STABILIZACE_25_BACKUP.md), revize 68b25e9, 48070219260 success, 48070219243 success, 48070219281 success (344 celkem / 308 OK / 36 skipped / 0 failed). WAL copy timeout 120 s, rezerva 512 MiB je odhad, nikoli rezervace. Fyzické ověření, velkoobjemová zátěž a pád restore zůstávají otevřené. Lokální klon nebyl dostupný, testy přes GitHub Actions.
+
+- 26 implementace: obnovuje konfiguraci/model atomicky a zachová kumulativní historii, validuje zálohu proti SQLite, chrání fyzický journal, kontroluje checkpoint/audit před odstraněním markeru; testy rollback/restart a model. Ověřit aktuální CI a případně opravit před 27; 25 dokumentační CI success. 26 dosud nepřijato.
+
+- 26 doplňující revize: vadný rollback marker už nezablokuje konstrukci fyzického řadiče; STOP + maintenance_fault, snapshot zachován, aktivace zakázána. FIFO evidence zachována, neznámý interval oddělí aktivní nákladový základ. Testy skutečného rollback přes Live audit a marker. Čeká CI.
+
+- 26 doklad [STABILIZACE_26_RESTORE](../STABILIZACE_26_RESTORE.md), cd2a94b 126/126 a 349/313 OK/36 skipped, oba Core success. 27 [STABILIZACE_27_UPGRADE](../STABILIZACE_27_UPGRADE.md) implementace čeká nové CI; testuje skutečný tag v1.3.0, nikoli pouze přepis schématu. Přímé Marketplace UI, fyzický hardware neověřeny.
+
+- Blok 09 funkčně přijat b1483de, storage 128/128, full 351/315 OK/36 skipped, oba Core 2026.11.0/12.0 se skutečným startem v1.3.0 a přímým upgrade, 117 entit, jediný import 41 záznamů v každém běhu a ověřený původní archiv. Sjednoceno 1.3.9, ověř číslovací CI. Neověřeno skutečné Marketplace UI/download, fyzická zařízení, výkon velké DB a náhrada zničené DB. ResourceWarning SQLite auditovat v 28. Žádný release.
+
+- Blok 09 definitivně technicky uzavřen: 3515b8e, 48074845254/48074845204/48074845623 success, 128 cílených, 315/351 OK, 36 skipped, skutečný source upgrade na 1.3.9 na obou Core. 27/30 (90 %). Čistě dokumentační HEAD bez změny funkce; další 28 na pokyn uživatele. Výhrady viz 26/27 a O05; vydání stále 1.3.0.
+
+- 28 [audit](../STABILIZACE_28_AUDIT.md): konsolidovaná referenční matice, nový přístup k soukromému ZIP nedostupný. Opraven chybějící closing v testu, zabráněno znovuvytvoření aktivní DB a nesoulad limitu modelu. Ověřit HEAD a CI; 29 nezačínat před akceptací. Výhrady zaznamenány; žádný release.
+
+- 28 [audit](../STABILIZACE_28_AUDIT.md) 947f2f0 všechny CI success; 130 cílených, 317/353 OK, 36 skipped. 29 [validace](../STABILIZACE_29_VALIDATION.md) přidává load benchmark a metadata CI, opravuje poslední známá neuzavřená testovací spojení a kontroluje ResourceWarning. Ověřit CI a skutečné metriky, fyzické scénáře neprovedeny. 30 zatím nezačato.
+
+- 2026-12-08 — 29 f621cd1: cílená CI 48079004241, oba Core 48079004660 a load 48079004770 success; Hassfest success v 48079004349, katalog failure výhradně license/topics (2/10, dřívější rozhodnutí vlastníka neměnit). Load: 141922304 B DB, 135641856 B raw, 78947294 B packed, 32000 logů, 64 config/model revizí, 1000 plánů, 50 souběžných zápisů, backup 18.314 s (163292328 B), log ZIP 23.961 s (76852306 B), extract 2.552 s, integrity 1.324 s, filtered search 0.009 s, bounded 3.001 s/4454 řádků, report 0.104 s, 50 zápisů 0.042 s, restart 0.006 s. Full 48079004689 failure: 353 testů, 316 OK / 36 skipped / 1 error NameError closing v test_dev4.test_limited_export_does_not_prune. Import doplněn a dotčený test přidán do cílené sady; původní aserce nezměněny. 29 stále čeká opakovanou CI, 30 nepřijato, žádný release.
+
+
+- 29 d827c81: storage 48080195850 (131/131), full 48080196375 (353/317 OK/36 skipped/0 chyb, bez SQLite ResourceWarning), oba skutečné HA Core 48080195868, load 48080195858 success; Hassfest success v 48080196108, katalog failure pouze license/topics. Opakovaná zátěž: DB 141922304 B, raw 135641856 B, packed 78947294 B, 32000 logů, 64+64 revizí, 1000 plánů, 50 souběžných zápisů, backup 18.472 s, export 24.135 s, extract 2.56 s, integrity 1.345 s, filtered 0.009 s, bounded 3.001 s/4433 řádků, report 0.106 s, 50 zápisů 0.040 s, restart 0.007 s. Úsek technicky přijat s fyzickými a katalogovými výhradami.
+- 30: verze 1.3.10 sjednocena manifest/const/frontend/testy/CHANGELOG. Poškozený zlib payload převeden na ValueError; regresní test částečného log exportu zachová dobrý záznam i vadná data. Odstraněny automatické publikační cesty; ruční workflow vyžaduje main SHA, verzi, výslovný souhlas a offline/Core/Hassfest/load. Finální CI tohoto commitu ještě ověřit, žádný merge/release/tag.
+
+
+- 2026-12-08 — Finální funkční SHA 3aca2d3e30d6352578f416a9e50635eaf9558346: storage 48081570520 success (132/132, test_damaged_compressed_log_still_exports_valid_evidence OK, SHA256 OK); Core 48081570393 oba success (2026.11.0/2026.12.0, skutečný v1.3.0 -> 1.3.10, 117 entit, 41 importovaných událostí, ověřená záloha, model/mapování/historie zachovány, restart bez duplicit); load 48081570506 success (141922304 B DB, 32000 -> 32050 logů, 64+64 revizí, 1000 plánů, raw 135641856 B, packed 78947294 B, backup 14.248 s, ZIP logů 15.393 s, extract 1.853 s, integrity 1.057 s, filtered 0.008 s, bounded 3.001 s/7146 řádků, report 0.105 s, writer 0.045 s, restart 0.008 s); Hassfest success v 48081570382, katalog 8/10 (failure pouze license/topics), plná CI 48081570944 success (354 celkem, 318 OK, 36 skipped, 0 chyb, bez SQLite ResourceWarning). 30/30 implementováno a technicky přijato s výhradami. Žádné vydání ani merge.
+
+
+- 2026-12-08 — finální funkční commit 3aca2d3e30d6352578f416a9e50635eaf9558346, úplná CI 48081570944 success (354 celkem, 318 OK, 36 skipped, 0 chyb, bez SQLite ResourceWarning). Storage 48081570520 132/132, Core 48081570393 oba success, load 48081570506 success, Hassfest 48081570382 success, veřejný katalog 8/10 (failure pouze licence/topics; rozhodnutí vlastníka zachováno). Všechny technické brány kandidáta pro SIM splněny; 30/30 implementováno a technicky přijato s výhradami. Fyzické LIVE, skutečný Marketplace UI, soukromé regresní podklady a výhrady v dokladu 30 zůstávají. Žádné vydání ani merge; samostatný souhlas a kontrola přesného main SHA před SIM release. Tento následný commit mění pouze dokumentaci a její SHA256, jeho vlastní CI ještě není doložena.
+
+
+- 2026-12-08 — vlastník výslovně schválil merge a vydání 1.3.10 pro SIM („vydej“). e605a4f: storage 48083052538, full 48083052352, Core 48083052259, load 48083052567 a Hassfest 48083052279 success; katalog failure pouze license/topics. Vlastník uvádí dosavadní funkčnost Deye a známou prodlevu Zappi, nikoli novou měřenou akceptaci 1.3.10 LIVE. PR #13: main obsahuje pouze starší dokumentační rozcestník 1c0d4a7 nad merge base; jeho záměr a odkazy zachovány v novější dokumentaci. Konflikt řešen převzetím ověřeného stabilizačního stromu s aktualizací předání, bez funkční změny; oba rodiče zachováni. Po merge ověřit přesný main SHA a ručně spustit publish-sim.yml s version=1.3.10 a confirm_sim_only=true. Vydání je prerelease, v1.3.0 se nemění. Konečný stav ověřit v Releases; do té doby nevydáno.

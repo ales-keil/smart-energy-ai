@@ -1,7 +1,7 @@
 name: CI and test release
 on:
   push:
-    branches: [main]
+    branches: [main, stabilization-1.3.x]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -37,32 +37,9 @@ jobs:
           assert ('## '+version+' —') in pathlib.Path('CHANGELOG.md').read_text()
           PY
       - name: Run offline and browser regressions
-        run: python -m unittest -v
-  publish-candidate:
-    needs: test
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Publish an immutable numbered prerelease
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
         run: |
-          set -euo pipefail
-          version=$(python3 -c 'import json; print(json.load(open("custom_components/energie_ai_sim/manifest.json"))["version"])')
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-(rc|dev)\.[0-9]+$ ]]; then
-            echo 'Stable releases require separate real-HA acceptance and manual approval.'; exit 0
+          set -o pipefail
+          python -W always::ResourceWarning -m unittest -v 2>&1 | tee "$RUNNER_TEMP/sea-tests.log"
+          if grep -F 'ResourceWarning: unclosed database' "$RUNNER_TEMP/sea-tests.log"; then
+            echo 'Unclosed SQLite connection detected'; exit 1
           fi
-          tag="v$version"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Release $tag already exists; never move its tag."; exit 0
-          fi
-          if git show-ref --verify --quiet "refs/tags/$tag" && [[ "$(git rev-list -n 1 "$tag")" != "$GITHUB_SHA" ]]; then
-            echo 'Existing tag points to another commit; refusing publication.'; exit 1
-          fi
-          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false --title "Smart Energy AI $version" --notes 'Testovací vydání pro SIM. Offline a prohlížečové testy; skutečný HA, Deye a Zappi vyžadují provozní ověření. Viz CHANGELOG.md, AUDIT.md a TESTY.txt.'

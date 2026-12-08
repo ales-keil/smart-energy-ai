@@ -1,0 +1,131 @@
+# Technické poznatky a otevřené výhrady
+
+Živá znalostní báze. Aktualizovat při každém důležitém zjištění a rozhodnutí. Závazné požadavky jsou v [plánu](../../PLAN_STABILIZACE_1_3_X.md), aktuální postup v [PREDANI](PREDANI.md). Zde jsou ověřitelné důvody a odkazy, nikoli náhrada zdrojového kódu.
+
+## Architektura a neměnné zásady
+- Nativní HA Marketplace přes GitHub; ne HACS, ne ruční instalace. 2.6.4 je funkční předloha, ne runtime závislost. Převod pouze vlastních dat 1.3.0, s ověřenou zálohou.
+- STOP / SIM / PRODUKCE (LIVE): společný řadič a plánování, pouze rozdílné efektové adaptéry. SIM bez fyzických služeb a bez syntetického SOC pro učení/účtování. STOP nikdy neblokuje bezpečnou obnovu.
+- Deye/Zappi: jeden vlastník, nový readback, čerstvé senzory, BMS, HDO, časové pojistky, STOP/FAST, bezpečný souběh baterie s autem nejvýše 3 kW a zachování původního Low SOC. Nezaměňovat nastavený limit s fyzickým měřením.
+- Jedna SQLite `comparison.sqlite`, content-addressed payloads, revize konfigurace/modelu, plan_runs/plan_variants, kumulativní historie. Atomický samostatný fyzický recovery journal zachovat.
+- Celé dny Europe/Prague včetně DST 23/25 h. Neznámé hodnoty null, nula jen při skutečné nule. Kandidát, schválený plán, prognóza a naměřená skutečnost musí zůstat oddělené.
+
+## Mapa kódu (ověřit proti aktuálním zdrojům)
+| Oblast | Soubory a technická dokumentace |
+|---|---|
+| SQLite, revize, upgrade | storage.py, revisions.py, storage_runtime.py, migration.py, journal.py; [inventura 00](../STABILIZACE_00_INVENTURA.md) |
+| Společný řadič | native_runtime.py, live.py, simulation_runtime.py, planning_runtime.py; [úsek 04](../STABILIZACE_04_RIDIC.md) |
+| Priority | priority_matrix.py, mode_coordinator.py; [úsek 07](../STABILIZACE_07_PRIORITY.md) |
+| Plánování a audit | planning_history.py, adaptive_runtime.py, compare.py, journal.py, engine/energy_plan_policy.py, engine/nt_baterie.py; [10–12](../STABILIZACE_10_12_PLANNING.md) |
+| UI / mapování | frontend/panel.js, config_flow.py, __init__.py, adapter.py, device_profile.py; [ENTITY](../../ENTITY.md) |
+| Diagnostika / zálohy | runtime_audit.py, journal.py, model_store.py, data_backup.py; [DIAGNOSTIKA](../../DIAGNOSTIKA.md) |
+
+Python soubory výše relativně k custom_components/energie_ai_sim. Testy v kořeni repozitáře, přesné příkazy v .github/workflows. Není dovoleno odvozovat runtime chování jen z této tabulky.
+
+## Důležité poznatky z oprav
+| ID | Zjištění | Oprava a důkaz |
+|---|---|---|
+| K01 | Náhodné ID ručního přepočtu narušilo SIM/LIVE parity. | d40e02f a následná revize: deterministické ID ve společné logice, unikátní ID auditu mimo rozhodování. |
+| K02 | Zápis do DB uvnitř čistého náhledu porušil no-write kontrakt (CI 48030710872). | 81f849d obnovil čistý preview_plan; d6200de oddělil explicitní audited_preview_plan. Původní testy test_stage5_120.Preview zachovány, poslední regrese success. |
+| K03 | Audit původně nepoužíval připravené tabulky bloku 01. | 81f849d a 799d02f: plan_runs/plan_variants, reference a komprimované payloady; rollback a replay testy test_planning_134.py. |
+| K04 | Při přepočtu se ztrácely předchozí intervaly grafu. | 228452f: plan_history po dnech, původní/latest/elapsed a skutečné slotové vzorky; nové agregace vznikají od nasazení, původní snapshots/forecasts zůstávají. |
+| K05 | Pokračování bez plné akceptace vedlo k opakování práce. | Blok 04 přepracován po úsecích 10, 11, 12; povinný postup POSTUP.md. Zelené CI neuzavírá nedoložené požadavky. |
+
+## Otevřený registr (nezaměnit se seznamem potvrzených defektů)
+| ID | Stav / dopad | Další krok |
+|---|---|---|
+| O01 | Výhrada 07: přesný referenční ZIP 2.6.4 FINAL OPRAVENO nebyl dostupný. | Porovnat se zdrojem, nikoli pouze controller264 nebo 2.6.3; výsledek zaznamenat. |
+| O02 | 08–09 po revizi technicky přijaty, všechny CI success. Blok 03 formálně otevřen pouze přes O01. | Akceptace 08–09 doložena dokumentací a finální CI e6283cc; fyzické zkoušky viz O03. |
+| O03 | Fyzický Deye/Zappi neověřen; mock a izolovaný HA smoke nejsou provozní zkouška. | Kontrolovaná fyzická akceptace s uživatelem, žádný automatický start LIVE. |
+| O04 | Přímý upgrade skutečné instalace 1.3.0 přes Marketplace neověřen. | Úsek 27/29 dle plánu; záloha, přímá aktualizace a rollback. |
+| O05 | Upozornění ResourceWarning neuzavřených SQLite spojení v dřívějším CI 07. | Při auditu úložiště zjistit reprodukci a skutečný stav; neoznačovat za opravené bez důkazu. |
+| O06 | 1.3.3/1.3.4 dosud nepřečíslované kvůli výhradě 03. | Verzi sjednotit až po akceptaci; nepovažovat za release. |
+| O07 | Nové API pro celodenní grafy není dosud kompletně napojené do UI. | Úsek 13, inventura 2.6.4, grafy a parita dat. |
+
+## Závazné uživatelské požadavky pro následující UI
+Převzít obsah původních pohledů 2.6.4, nikoli nutně rozložení. PC i mobil; dnes a zítra celé dny, stejné cenové měřítko Kč/MWh; podrobná nápověda u každé karty, resize/reorder/hide, uložené rozložení, trvalá karta Konfigurace napojení a skutečná validace mapování, slider plus přesný číselný vstup. STOP a kritické chyby neskrývat. Podrobné podmínky výhradně z plánu 13–15. Zatím žádná nová implementace.
+
+## Jak přidat poznatek
+Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživatele), dopad, rozhodnutí, ověřovací důkaz, další krok. Po vyřešení výhradu označit uzavřenou s odkazem; nemaž historii. Citlivé podklady ponechat mimo veřejný GitHub, zapsat pouze bezpečný souhrn.
+
+- 2026-12-08 K06: house_nt z idle dříve čekala na car guard, nyní bezpečně přebírá Low SOC pouze při STOP/no_grid a bez cizího snapshotu. Viz úsek 07; nové testy čekají CI. O01 trvá.
+
+- K07: fáze run sama neurčuje vlastníka; test při více požadavcích musí čekat na konkrétní kind/owners i phase a ověřit skutečné povely. CI 48038542827 zachyceno, nový test zachovává původní aserce.
+
+- K08: poslední readback musí platit i při obnově, ne pouze při FAST. Nová brána závislých zápisů nepřekáží safe STOP/disable, kontroluje stav znovu bezprostředně před povely a před ukončením snapshotu. Viz STABILIZACE_08_OVERLAP.md, testy čekají CI.
+
+- K09: samotná oprava live_state.json neřeší starý autoritativní config SQLite. Nová safety_sale_after_upgrade revize opravuje pouze dříve legální rozsah >20 W, ruční prodej deaktivuje, STOP, zachovává historii. K10: audit failure před rozhodnutím/snapshotem/confirm musí zastavit nové povely, nikdy neblokuje safe recovery. Watchdog doplněn monotonic a revalidace po adaptivitě. Viz STABILIZACE_09_SAFETY.md, čeká CI.
+
+- K11: testy s fixním časem mohou přehlédnout rozdílný klíč ručního prodeje po asynchronním auditu; revalidace používá původní čas záměru, timer commit až po přijetí. Přidán test posunu času.
+
+- 2026-12-08: K06–K11 ověřeny v závěrečné CI e6283cc (64/64 cílených, 240 OK, 36 skipped, oba HA Core success). O02 technicky uzavřeno, O01/O03/O04/O06/O07 nadále otevřené. Žádné skutečné zařízení připojeno.
+
+- 2026-12-08 — O01 aktualizována: referenční archiv dodán, CRC a 88/88 SHA256 OK; zbývá úplné porovnání 07. [REFERENCE_264](REFERENCE_264.md) obsahuje ověřené poznatky, identifikaci archivu a inventuru UI. Zachovat vylepšené ochrany (3 kW skutečná DC mez místo 3,3 kW tolerance, čerstvý readback, export 0–20 W, společný řadič). Původní záznamy o nedostupnosti jsou historické.
+
+- O01 uzavřena 2026-12-08 po porovnání skutečného ZIPu (4), viz STABILIZACE_07_PRIORITY.md. O02 technicky uzavřeno, O06 již není blokováno O01; verzi je nutné sjednotit v kontrolovaném commitu. K12: starý ruční plán mohl být vyňat z ai_block, nový house-only má konzervativně přednost před samostatným nabitím; záměrná odchylka, bez oslabení recovery. Archiv nezveřejňovat s konkrétními identifikátory a replay daty.
+
+- K13: 13 grafy musí číst autoritativní calendar_days/plan_history, ne odvozovat ceny nebo skutečnost z posledního plánu. Společný cenový rozsah obou dnů, DST, mezery, 0 Kč/MWh je skutečná nula. Oddělené body měřeného výkonu a SOC. Viz STABILIZACE_13_UI.md a test_ui_135.py. Čeká CI.
+
+- K14: layout nesmí skrýt STOP, kritické chyby ani měnit runtime. Trvalý formát 1, dva profily, CAS existující config revize; uložení pouze skupiny layout. Layout společný pro instalaci. Viz STABILIZACE_14_LAYOUT.md. Čeká CI.
+
+- K15: čísla posuvníkem i přesně, ukládání a validace backendem; mapování je read-only diagnostika aktuálních entit, změny výhradně v nativní konfiguraci. Stav OK není autorizace LIVE. Viz STABILIZACE_15_SETTINGS.md.
+
+- K16: blok 05 funkčně uzavřen 508c251 (281/245 OK/36 skipped, všechny CI success); verze 1.3.5 sjednocena až po akceptaci 03–05. Číslovací CI ověř dle HEAD. Přesná kompletnost nápovědy backendu testována automaticky; referenční inventura zůstává sanitizovaná.
+
+- K17: oba zdroje (2.6.4 a 1.3.5) dělily výnos přes půlnoc průměrnou cenou celého okna; nově ocenění schválených epoch čtvrthodin, gate bez zaokrouhlení, neplatná účinnost neplánuje. AC okna nekrátit účinností podruhé. Viz STABILIZACE_16_ECONOMICS.md; čeká CI.
+
+- K18: ledger dříve mazal starší dny, opakovaný poll počítal energii a FIFO komprese změnila pořadí. 17 uchovává historii, vyžaduje nové reporty, zachovává loty, rozděluje mezery podle dne, odděluje neoceněné toky a nealokované náklady. Staré chybějící detaily nedopočítávat. Čeká CI.
+
+- K19: finanční kalendářní tok a obchodní den mají jinou alokaci nákupů; UI je odděluje. Neznámé částky null, známé subtotály samostatně, žádný součet přípojky a obchodu. Nový denní finanční detail pouze ze stejného ID plánu, ne z aktuální ceny. Viz STABILIZACE_18_FINANCE_UI.md. Čeká CI.
+
+- K20: blok 06 funkčně uzavřen 599e708, všechny CI success, 299/263 OK/36 skipped. 1.3.6 číslovací CI ověř dle HEAD. Reference 2.6.4 energie_bilance_site.py měla Recorder backfill; neprovádět automatický přepočet staré historie aktuálním tarifem. Přesná fakturační bilance není garantována, chybějící historická data zůstávají neznámá. Dále 19 až na pokyn uživatele.
+
+- K21: fyzické AC/DC přírůstky dříve nebyly přímo využity pro model účinnosti; 19 nová měřená evidence, min 5 kWh oběma směry, reset bez reimportu, čerstvé jednotky/teploty/SOC. Žádné hypotetické potvrzení pro učení. CI čeká.
+
+- K22: forecast polling nesmí navyšovat pokrytí; epoch evidence odděluje podzimní fold, zdroje při změně mapování archivovat. Recorder nesmí extrapolovat wallbox přes nový report/platnost. Chyby obou veličin a walk-forward z minulých dnů, bez aktuálního trendu v backtestu. CI čeká.
+
+- K23: odchylku výkonu neodvozovat z neporovnatelných AC/DC nebo starého reportu. 21 skutečný AC tok a debounce, návrat jen novým reportem, SOC na/po konci okna. Pasivní 5min test z fyzických registrů, nový trigger jednou, strategie zachovány. Learning UI uvádí zdroj a kvalitu. CI čeká.
+
+- K24: blok 07 funkčně uzavřen 37b11b4, všechny CI success, 322/286 OK/36 skipped. 1.3.7 číslovací CI ověř dle HEAD. Přehled skutečné odchylky expiruje po 90 s, neznámé nevydává jako aktuální. Notifikace vyžaduje audit. Dlouhodobá fyzická přesnost a růst modelu otevřeny; další 22 až na pokyn uživatele.
+
+- K25: samostatný ZIP logů má čas od aktuálního okamžiku, ne posledního měření; unknown čas zvlášť, partial při DB chybě. Úplný ZIP zachován. Vyhledávání omezené; export bez mazání. CI čeká.
+
+- K26: storage_stats tabulka dříve neplněna; denní skutečné snímky, bez backfillu, komprese unikátních payloadů, odhad růstu packed od 3 bodů/2 dnů, odlišit WAL a celkový disk. CI čeká.
+
+- K27: revize obnovovat pouze ve STOP s CAS a tokenem náhledu, žádné oživení transakce. HA mapování samostatný reload, nelze atomicky s dalšími skupinami. Nezávazný přepočet v STOP; historie výpočtů zachována. CI čeká.
+
+- K28 (blok 08): zipfile nepovoluje dva souběžné write handly; unknown_time se ukládá do samostatného dočasného streamu. Redakce auditu nesmí skrýt CAS otisk vracený z preview; ostatní redakce zachována. a47f35c všechny CI success. Mapping restore zvlášť přes HA reload. Self-check musí kontrolovat autoritativní SQLite model, nikoli odložený legacy JSON. Limity skenu se vztahují i na nevyhovující řádky. Finální CI 1.3.8 ověř dle HEAD. Dlouhodobý růst a výkon měřit, ne extrapolovat bez dostatku vzorků.
+
+- K29 (25, čeká CI): kopie aktivní DB musí používat jeden čtecí WAL snapshot; model, config a DB audit odvozovat z této kopie, ne z měnící se živé DB. Externí soubory a recovery audit mají vlastní okamžik zachycení, nikdy nepřehrávat. Konzervativní odhad prostoru a 512 MiB rezerva nejsou garantovaná rezervace. Limit kopie 120 s, velké DB a reálná zátěž zatím neověřeny. Při chybě nepublikovat neověřený ZIP ani měnit ukazatel poslední zálohy. Změny restore patří až do 26.
+
+- K30 (25): samostatná záloha modelu musí používat stejný exportní zámek, zachytit autoritativní model a validovat obě připravené kopie před publikací; neplatná aktivní DB nesmí způsobit zálohu prázdného nebo legacy modelu. Po validaci staging je archiv a latest publikován samostatnými atomickými kroky, nikoli jednou cross-file transakcí. Při chybě druhého rename může zůstat nový platný archiv a staré latest. Náprava po pádu během restore je úsek 26. CI revize čeká.
+
+- 25 revize 68b25e9: 48070219260 success, 48070219243 success, 48070219281 success (344 celkem / 308 OK / 36 skipped / 0 failed); 121/121 cílených, [akceptační matice](../STABILIZACE_25_BACKUP.md). K29–K30 technicky ověřeny. Žádný fyzický provoz ani benchmark velké DB. Otevřený rollback/restore v 26 a Marketplace upgrade v 27.
+
+- K31 (26): staré DELETE + INSERT původních tabulek vracelo finanční i měřicí historii do minulosti. Aktivní DB nově zachovává kumulativní data a vrací pouze konfiguraci/model novými revizemi. Starý ZIP nepřepisuje nové účty; automatické slučování cizí historie zakázáno. K32: Live.persist může chybu zachytit a přejít do STOP bez výjimky, potvrzení restore musí kontrolovat storage_fault a režim, audit i marker. Rollback nikdy nevrací starý fyzický povel. CI čeká.
+
+- K33 (26): korekce K32 — persist při selhání normálně vyhazuje OSError po uložení STOP. Explicitní kontrola fault/režimu a audit je další ochrana, ne náhrada výjimky. Vadný restore marker při fyzickém snapshotu nesmí skrýt fyzický řadič; fail closed pro nové povely, pokračování skutečné recovery podle vlastních bezpečnostních podmínek. Po restore přes nepozorovaný čas nelze přenést starý FIFO cost basis jako skutečnost; loty se uchovají v restore_inventory_history, nový aktivní základ je neznámý. CI čeká.
+
+- K34: 26 cd2a94b technicky přijato, všechny CI success, 126/126 cílených, 349/313 OK/36 skipped. ResourceWarning SQLite zůstává O05/28. Úsek 27 nově bootuje skutečný tag v1.3.0 před direct upgradem, staré smoke schema tests zůstávají. Guard je pomocná ochrana po transakčním ACTIVE markeru, jeho selhání nesmí způsobit reimport. Nedokončená kompenzace blokuje aktivaci. Výsledky 27 čekají.
+
+- K35: blok 09 funkčně přijat b1483de, všechny CI success 48073696301/48073696016/48073696378. 128 cílených, 315/351 OK, 36 skipped. Oba skutečné Core bootují přesně v1.3.0 tag a poté aktuální zdroj, zachovávají vlastní data a 117 entit; 41 importovaných logů a jediná konverzní záloha na každém Core, po restartu stejné ID revize/manifestu. O04 aktualizovat: skutečný izolovaný direct source upgrade ověřen, Marketplace UI a produkční instalace ne. O05 stále ResourceWarning, 28 audit. Číslovací CI 1.3.9 ověř podle HEAD; bez release.
+
+- K36: 1.3.9 závěrečná číslovací CI 3515b8e všechny success (48074845254/48074845204/48074845623). Přímý izolovaný upgrade z skutečného v1.3.0 na přesnou 1.3.9 na obou Core, záloha a idempotence potvrzeny. 27/30 přijato. O04 Marketplace UI a O05 ResourceWarning stále otevřené; žádné release. Další 28 až na pokyn.
+
+- K37 (28): Journal.connect musí při existujícím guardu/aktivní DB používat mode=rw a ověřit schema/ACTIVE před migrací; ztráta či nahrazení souboru nesmí vytvořit nová data. O05 konkrétní closing v test_storage_131 opraven, výsledky CI nutno zkontrolovat. Aktivní model max kanonicky 64 MiB, záloha musí přijmout stejný rozsah, fyzický JSON má vlastní omezení. Nové úplné referenční porovnání nelze bez soukromého ZIP, matice používá dříve doložené dílčí zdroje, žádný nový legacy replay. 29 zátěž a další akceptace až po CI.
+
+- K38 (29): 28 947f2f0 všechny CI success, cílená 130/130, plná 353/317 OK/36 skipped. Cílená bez SQLite varování, v plné zbývající dvě test_dev4 implicitní with connect; closing doplněno i do smoke, CI brána kontroluje SQLite ResourceWarning. 36 skipped vyžaduje ENERGIE_HANDOFF nebo skutečný incident export, nikoli úspěch. Nová load zkouška měří skutečné hodnoty, žádná simulace výsledků; O05 zavřít až po výsledku. Hassfest i katalog na vývojové větvi, nepřidávat licenci/topics bez rozhodnutí. Výsledky 29 čekají, bez release.
+
+- 2026-12-08 — 29 f621cd1: cílená CI 48079004241, oba Core 48079004660 a load 48079004770 success; Hassfest success v 48079004349, katalog failure výhradně license/topics (2/10, dřívější rozhodnutí vlastníka neměnit). Load: 141922304 B DB, 135641856 B raw, 78947294 B packed, 32000 logů, 64 config/model revizí, 1000 plánů, 50 souběžných zápisů, backup 18.314 s (163292328 B), log ZIP 23.961 s (76852306 B), extract 2.552 s, integrity 1.324 s, filtered search 0.009 s, bounded 3.001 s/4454 řádků, report 0.104 s, 50 zápisů 0.042 s, restart 0.006 s. Full 48079004689 failure: 353 testů, 316 OK / 36 skipped / 1 error NameError closing v test_dev4.test_limited_export_does_not_prune. Import doplněn a dotčený test přidán do cílené sady; původní aserce nezměněny. 29 stále čeká opakovanou CI, 30 nepřijato, žádný release.
+
+
+- K39: 29 d827c81: storage 48080195850 (131/131), full 48080196375 (353/317 OK/36 skipped/0 chyb, bez SQLite ResourceWarning), oba skutečné HA Core 48080195868, load 48080195858 success; Hassfest success v 48080196108, katalog failure pouze license/topics. Opakovaná zátěž: DB 141922304 B, raw 135641856 B, packed 78947294 B, 32000 logů, 64+64 revizí, 1000 plánů, 50 souběžných zápisů, backup 18.472 s, export 24.135 s, extract 2.56 s, integrity 1.345 s, filtered 0.009 s, bounded 3.001 s/4433 řádků, report 0.106 s, 50 zápisů 0.040 s, restart 0.007 s. Úsek technicky přijat s fyzickými a katalogovými výhradami. O05 uzavřen pro testované scénáře, nikoli důkaz absence úniků za všech okolností.
+- K40: 30: verze 1.3.10 sjednocena manifest/const/frontend/testy/CHANGELOG. Poškozený zlib payload převeden na ValueError; regresní test částečného log exportu zachová dobrý záznam i vadná data. Odstraněny automatické publikační cesty; ruční workflow vyžaduje main SHA, verzi, výslovný souhlas a offline/Core/Hassfest/load. Finální CI tohoto commitu ještě ověřit, žádný merge/release/tag. O01, O03, O04 a ostatní fyzické výhrady trvají; nový úplný ZIP diff nebyl proveden.
+
+
+- 2026-12-08 — Finální funkční SHA 3aca2d3e30d6352578f416a9e50635eaf9558346: storage 48081570520 success (132/132, test_damaged_compressed_log_still_exports_valid_evidence OK, SHA256 OK); Core 48081570393 oba success (2026.11.0/2026.12.0, skutečný v1.3.0 -> 1.3.10, 117 entit, 41 importovaných událostí, ověřená záloha, model/mapování/historie zachovány, restart bez duplicit); load 48081570506 success (141922304 B DB, 32000 -> 32050 logů, 64+64 revizí, 1000 plánů, raw 135641856 B, packed 78947294 B, backup 14.248 s, ZIP logů 15.393 s, extract 1.853 s, integrity 1.057 s, filtered 0.008 s, bounded 3.001 s/7146 řádků, report 0.105 s, writer 0.045 s, restart 0.008 s); Hassfest success v 48081570382, katalog 8/10 (failure pouze license/topics), plná CI 48081570944 success (354 celkem, 318 OK, 36 skipped, 0 chyb, bez SQLite ResourceWarning). 30/30 implementováno a technicky přijato s výhradami. Žádné vydání ani merge.
+
+
+- K41: 2026-12-08 — finální funkční commit 3aca2d3e30d6352578f416a9e50635eaf9558346, úplná CI 48081570944 success (354 celkem, 318 OK, 36 skipped, 0 chyb, bez SQLite ResourceWarning). Storage 48081570520 132/132, Core 48081570393 oba success, load 48081570506 success, Hassfest 48081570382 success, veřejný katalog 8/10 (failure pouze licence/topics; rozhodnutí vlastníka zachováno). Všechny technické brány kandidáta pro SIM splněny; 30/30 implementováno a technicky přijato s výhradami. Fyzické LIVE, skutečný Marketplace UI, soukromé regresní podklady a výhrady v dokladu 30 zůstávají. Žádné vydání ani merge; samostatný souhlas a kontrola přesného main SHA před SIM release. Tento následný commit mění pouze dokumentaci a její SHA256, jeho vlastní CI ještě není doložena.
+
+
+- 2026-12-08 — vlastník výslovně schválil merge a vydání 1.3.10 pro SIM („vydej“). e605a4f: storage 48083052538, full 48083052352, Core 48083052259, load 48083052567 a Hassfest 48083052279 success; katalog failure pouze license/topics. Vlastník uvádí dosavadní funkčnost Deye a známou prodlevu Zappi, nikoli novou měřenou akceptaci 1.3.10 LIVE. PR #13: main obsahuje pouze starší dokumentační rozcestník 1c0d4a7 nad merge base; jeho záměr a odkazy zachovány v novější dokumentaci. Konflikt řešen převzetím ověřeného stabilizačního stromu s aktualizací předání, bez funkční změny; oba rodiče zachováni. Po merge ověřit přesný main SHA a ručně spustit publish-sim.yml s version=1.3.10 a confirm_sim_only=true. Vydání je prerelease, v1.3.0 se nemění. Konečný stav ověřit v Releases; do té doby nevydáno.

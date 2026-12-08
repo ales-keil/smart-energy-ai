@@ -69,8 +69,24 @@ def aggregate(cycles,limit,period):
   for d,v in sales.items():
    r=row(d if period=='day' else 'horizon');r['revenue']+=v['revenue'];r['sell_kwh']+=v['kwh']
  for r in groups.values():
-  r['net']=round(r['revenue']-r['cost'],4);r['ok']=bool(r['sell_kwh']>0 and r['net']+1e-8>=limit)
+  net=r['revenue']-r['cost'];r['net']=round(net,4);r['ok']=bool(r['sell_kwh']>0 and net+1e-8>=limit)
  return sorted(groups.values(),key=lambda r:r['day']),all(c['sell_kwh']>0 for c in cycles) and all(r['ok'] for r in groups.values())
+
+def sale_values(w,approved):
+ """AC export valued by actual approved quarter, including local midnight/DST.
+ Historic caller without approved prices retains its explicitly estimated average.
+ """
+ t=w['start'];days={};total=0.
+ while t<w['end']:
+  day=day_key(t);q=int(t//900)*900
+  midnight=dt.datetime.combine(dt.date.fromisoformat(day)+dt.timedelta(days=1),dt.time(),TZ).timestamp()
+  end=min(midnight,q+900,w['end'])
+  price=num(w.get('avg'),None) if approved is None else num(approved.get(str(q)),None)
+  if price is None:raise ValueError('Chybí schválená cena prodejního intervalu')
+  if approved is not None:price/=1000
+  energy=(end-t)/3600*w['power'];revenue=energy*price
+  row=days.setdefault(day,dict(kwh=0.,revenue=0.));row['kwh']+=energy;row['revenue']+=revenue;total+=revenue;t=end
+ return total,days
 
 def economics(plan,s):
  """Conservative full requested AC charge and export. Reserve-only charging
@@ -97,15 +113,13 @@ def economics(plan,s):
   current['end']=w['end']
   if mode=='charge':current['buy_kwh']+=kwh;current['cost']+=kwh*buy
   else:
-   current.setdefault('first_sale',w['start']);current['sell_kwh']+=kwh;current['revenue']+=kwh*w['avg']
-   # Use the same approved weighted average as the window total, split at midnight.
-   t=w['start']
-   while t<w['end']:
-    day=day_key(t);midnight=dt.datetime.combine(dt.date.fromisoformat(day)+dt.timedelta(days=1),dt.time(),TZ).timestamp()
-    end=min(midnight,w['end']);part=(end-t)/3600*w['power'];r=current['sale_days'].setdefault(day,dict(kwh=0.,revenue=0.));r['kwh']+=part;r['revenue']+=part*w['avg'];t=end
+   revenue,days=sale_values(w,plan.get('approved_prices'))
+   current.setdefault('first_sale',w['start']);current['sell_kwh']+=kwh;current['revenue']+=revenue
+   for day,v in days.items():
+    r=current['sale_days'].setdefault(day,dict(kwh=0.,revenue=0.));r['kwh']+=v['kwh'];r['revenue']+=v['revenue']
  close()
  groups,ok=aggregate(cycles,limit,scope(s))
- return dict(enabled=strict(s),strategy=state(s,ECON,OPT),minimum=limit,scope=scope(s),groups=groups,cycles=cycles,ok=ok,reserve_cost=round(reserve,2),net=round(sum(c['net'] for c in cycles),2),buy_price=buy)
+ return dict(enabled=strict(s),strategy=state(s,ECON,OPT),minimum=limit,scope=scope(s),groups=groups,cycles=cycles,ok=ok,reserve_cost=round(reserve,2),net=round(sum(c['revenue']-c['cost'] for c in cycles),2),buy_price=buy,price_basis='approved_quarters' if plan.get('approved_prices') is not None else 'window_average_estimate')
 
 def empty(now,reason):return dict(windows=[],created=now,horizon_end=now,target=99,reason=reason)
 
@@ -236,6 +250,7 @@ def commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
    q=dict(s,**{pref.SALE:{'state':mode},'__compute_deadline__':deadline})
    try:r=commercial_plan(q,hdo,prices,model,now,allow_sale=allow_sale)
    except TimeoutError:
+    if s.get('__trace__') is not None:s['__trace__'].append(dict(variant='strategie prodeje '+mode,status='incomplete',reason='Časový limit výpočtu'))
     if not candidates:raise
     break
    candidates.append((mode,r))
@@ -246,57 +261,62 @@ def commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
   best['reason']+='; AI preference: '+bestmode+' (nejvyšší obchodní peněžní tok z dokončených variant)' 
   return best
  from . import ai_engine
+ def optimize_variant(label,*args,**kwargs):
+  try:return ai_engine.optimize(*args,**kwargs)
+  except TimeoutError:
+   if s.get('__trace__') is not None:s['__trace__'].append(dict(variant=label,status='incomplete',reason='Časový limit výpočtu'))
+   raise
  def annotate(p):
   windows=p.get('windows',[])
   for i,w in enumerate(windows):
    w['reserve_charge']=bool(w.get('reserve_candidate') and w['mode']=='charge' and not any(x['mode']=='sell' for x in windows[i+1:]))
-  p['economics']=economics(p,s)
   p['approved_prices']={str(int(dt.datetime.fromisoformat(k).timestamp())):v for k,v in prices.items()}
+  p['economics']=economics(p,s)
   return p
  candidates=[];trace=[]
  def consider(label,p):
   p=annotate(p);e=p['economics']
   trace.append(dict(variant=label,accepted=e['ok'],net=e['net'],reserve_cost=e['reserve_cost'],cycles=e['cycles'],groups=e['groups'],windows=p.get('windows',[]),reason=p.get('reason','')))
-  if s.get('__trace__') is not None:s['__trace__'].append(dict(trace[-1],score=p.get('objective_score'),preferences=p.get('preferences')))
+  if s.get('__trace__') is not None:s['__trace__'].append(dict(trace[-1],status='accepted' if e['ok'] else 'rejected',reason=p.get('reason','') if e['ok'] else 'Nesplněna ekonomická podmínka; '+p.get('reason',''),score=p.get('objective_score'),preferences=p.get('preferences')))
   if e['ok']:candidates.append((label,p))
   return p
  if not strict(s):
   new_mode=state(s,ECON,OPT)==MAX_NT
-  q=annotate(ai_engine.optimize(s,hdo,prices,model,now,allow_sale=allow_sale,max_nt=new_mode or pref.state(s,pref.CHARGE)==pref.SMART,cash_only=pref.state(s,pref.CHARGE) in (pref.NEEDED,pref.MAX_SALE)))
+  q=annotate(optimize_variant(MAX_NT if new_mode else OPT,s,hdo,prices,model,now,allow_sale=allow_sale,max_nt=new_mode or pref.state(s,pref.CHARGE)==pref.SMART,cash_only=pref.state(s,pref.CHARGE) in (pref.NEEDED,pref.MAX_SALE)))
   if s.get('__trace__') is not None:s['__trace__'].append(dict(variant=MAX_NT if new_mode else OPT,accepted=True,net=q['economics']['net'],windows=q.get('windows',[]),score=q.get('objective_score'),reason=q.get('reason'),preferences=q.get('preferences')))
   if s.get('__diagnostic__'):q['diagnostic_variants']=[dict(variant=MAX_NT if new_mode else 'optimalizace včetně hodnoty zásoby',accepted=True,net=q['economics']['net'],cycles=q['economics']['cycles'],groups=q['economics']['groups'],windows=q.get('windows',[]))]
   return q
  # Search all available quarters using the full configured charge limit; sales
  # must be consecutive pairs (30 min). No arbitrary lower power alternatives.
  # Cash objective excludes terminal inventory credit and house-saving rewards.
- primary=consider('maximum peněžního toku',ai_engine.optimize(s,hdo,prices,model,now,cash_only=True,include_boost=False,allow_sale=allow_sale))
+ primary=consider('maximum peněžního toku',optimize_variant('maximum peněžního toku',s,hdo,prices,model,now,cash_only=True,include_boost=False,allow_sale=allow_sale))
  # A cash-optimal aggregate can fail the daily minimum. Try alternative
  # trajectories by varying the opportunity cost of purchases, not the kW.
  if not primary['economics']['ok']:
   for bias in (.25,.75,1.5):
-   consider('alternativa nákupu +'+str(bias)+' Kč/kWh',ai_engine.optimize(s,hdo,prices,model,now,cash_only=True,include_boost=False,charge_bias=bias,allow_sale=allow_sale))
+   consider('alternativa nákupu +'+str(bias)+' Kč/kWh',optimize_variant('alternativa nákupu +'+str(bias)+' Kč/kWh',s,hdo,prices,model,now,cash_only=True,include_boost=False,charge_bias=bias,allow_sale=allow_sale))
   bad_days={r['day'] for r in primary['economics']['groups'] if not r['ok']}
   failed=[(c['start'],c['end']) for c in primary['economics']['cycles'] if not c['sell_kwh'] or day_key(c.get('first_sale',c['start'])) in bad_days or 'horizon' in bad_days]
   for day in sorted(bad_days-{'horizon'}):
-   consider('bez prodeje v nevyhovujícím dni '+day,ai_engine.optimize(s,hdo,prices,model,now,cash_only=True,include_boost=False,blocked_sale_days=(day,),allow_sale=allow_sale))
+   consider('bez prodeje v nevyhovujícím dni '+day,optimize_variant('bez prodeje v nevyhovujícím dni '+day,s,hdo,prices,model,now,cash_only=True,include_boost=False,blocked_sale_days=(day,),allow_sale=allow_sale))
   for spans in ([w] for w in failed[:6]):
-   consider('vynechání nevýnosného úseku '+str(spans[0][0]),ai_engine.optimize(s,hdo,prices,model,now,cash_only=True,include_boost=False,blocked_trade=spans,allow_sale=allow_sale))
-  if len(failed)>1:consider('vynechání nevýnosných úseků',ai_engine.optimize(s,hdo,prices,model,now,cash_only=True,include_boost=False,blocked_trade=failed,allow_sale=allow_sale))
-  consider('prodej pouze dostupné zásoby',ai_engine.optimize(s,hdo,prices,model,now,cash_only=True,include_boost=False,allow_charge=False,allow_sale=allow_sale))
+   consider('vynechání nevýnosného úseku '+str(spans[0][0]),optimize_variant('vynechání nevýnosného úseku '+str(spans[0][0]),s,hdo,prices,model,now,cash_only=True,include_boost=False,blocked_trade=spans,allow_sale=allow_sale))
+  if len(failed)>1:consider('vynechání nevýnosných úseků',optimize_variant('vynechání nevýnosných úseků',s,hdo,prices,model,now,cash_only=True,include_boost=False,blocked_trade=failed,allow_sale=allow_sale))
+  consider('prodej pouze dostupné zásoby',optimize_variant('prodej pouze dostupné zásoby',s,hdo,prices,model,now,cash_only=True,include_boost=False,allow_charge=False,allow_sale=allow_sale))
  if not candidates or not any(p['economics']['cycles'] for _,p in candidates):
-  consider('bez obchodování',ai_engine.optimize(s,hdo,prices,model,now,cash_only=True,include_boost=False,allow_charge=False,allow_sale=False))
+  consider('bez obchodování',optimize_variant('bez obchodování',s,hdo,prices,model,now,cash_only=True,include_boost=False,allow_charge=False,allow_sale=False))
  label,best=max(candidates,key=lambda v:(v[1]['economics']['net'], -sum(c['buy_kwh'] for c in v[1]['economics']['cycles'])))
  if state(s,'input_boolean.nt_baterie_nt_do99')=='on' and best.get('windows'):
-  boosted=consider('oddělené dobíjení rezervy po obchodování',ai_engine.optimize(s,hdo,prices,model,now,best,cash_only=True,allow_charge=False,allow_sale=allow_sale))
+  boosted=consider('oddělené dobíjení rezervy po obchodování',optimize_variant('oddělené dobíjení rezervy po obchodování',s,hdo,prices,model,now,best,cash_only=True,allow_charge=False,allow_sale=allow_sale))
   # User-enabled reserve charging may reduce the cash maximum, but must
   # not make the approved aggregate fail. All charge before a later sale
   # remains commercial (not free reserve). Preserve the selected sale slots.
   if boosted['economics']['ok'] and boosted.get('boost_nt'):best=boosted;label='dobíjení NT + schválené prodeje'
   elif boosted is not best and not boosted['economics']['ok']:
-   flexible=consider('dobíjení NT + nová optimalizace prodejních oken',ai_engine.optimize(s,hdo,prices,model,now,best,cash_only=True,allow_charge=True,allow_sale=allow_sale,flex_boost=True))
+   flexible=consider('dobíjení NT + nová optimalizace prodejních oken',optimize_variant('dobíjení NT + nová optimalizace prodejních oken',s,hdo,prices,model,now,best,cash_only=True,allow_charge=True,allow_sale=allow_sale,flex_boost=True))
    alternatives=[flexible] if flexible['economics']['ok'] and flexible.get('boost_nt') else []
    for day in sorted({g['day'] for g in flexible['economics']['groups'] if not g['ok']}-{'horizon'}):
-    q=consider('dobíjení NT bez prodeje v nevyhovujícím dni '+day,ai_engine.optimize(s,hdo,prices,model,now,best,cash_only=True,allow_charge=True,allow_sale=allow_sale,flex_boost=True,blocked_sale_days=(day,)))
+    q=consider('dobíjení NT bez prodeje v nevyhovujícím dni '+day,optimize_variant('dobíjení NT bez prodeje v nevyhovujícím dni '+day,s,hdo,prices,model,now,best,cash_only=True,allow_charge=True,allow_sale=allow_sale,flex_boost=True,blocked_sale_days=(day,)))
     if q['economics']['ok'] and q.get('boost_nt'):alternatives.append(q)
    if alternatives:best=max(alternatives,key=lambda p:p['economics']['net']);label='dobíjení NT + nová optimalizace prodejních oken'
    else:
@@ -309,8 +329,9 @@ def commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
  if not best['economics']['cycles']:best['reason']+='; obchod splňující ekonomickou podmínku nenalezen'
  # Diagnostics are stored only in the on-demand report, not in every event.
  if s.get('__diagnostic__'):
-  reference=annotate(ai_engine.optimize(s,hdo,prices,model,now,include_boost=False,allow_sale=allow_sale))
+  reference=annotate(optimize_variant('srovnávací model',s,hdo,prices,model,now,include_boost=False,allow_sale=allow_sale))
   trace.append(dict(variant='srovnávací model včetně úspory domu a hodnoty zásoby (není kandidát pro výběr)',accepted=reference['economics']['ok'],comparison_only=True,net=reference['economics']['net'],cycles=reference['economics']['cycles'],groups=reference['economics']['groups'],windows=reference.get('windows',[])))
+  if s.get('__trace__') is not None:s['__trace__'].append(dict(trace[-1],status='comparison'))
   best['diagnostic_variants']=trace
  return best
 
@@ -353,7 +374,7 @@ def extend_plan(old,s,hdo,prices,model,now):
   live=energy_charge.read(s,now)
   if live['bms_kw'] is not None:model['last_bms_kw']=live['bms_kw'];model['last_bms_at']=now
  q=commercial_plan(projected,future_hdo,future_prices,model,start)
- if q.get('horizon_end',0)<=end or not q.get('windows'):return None
+ if q.get('horizon_end',0)!=next_midnight or not q.get('windows'):return None
  # Previously approved reserve purchases must not turn into free trading stock
  # on extension. Charge their entire conservative AC cost to the first new sale.
  last_sale=max((w['end'] for w in old.get('windows',[]) if w['mode']=='sell'),default=0)
@@ -367,7 +388,7 @@ def extend_plan(old,s,hdo,prices,model,now):
    e=copy.deepcopy(q['economics']);first=None
   else:
    first['cost']+=reserve;first['prior_reserve_cost']=round(reserve,4);first['prior_reserve_windows']=reserve_windows;first['net']=round(first['net']-reserve,4);first['ok']=first['net']+1e-8>=minimum(s);e['net']=round(e['net']-reserve,2);e['groups'],e['ok']=aggregate(e['cycles'],minimum(s),scope(s))
- if not q.get('windows') or q.get('horizon_end',0)<=end:return None
+ if not q.get('windows') or q.get('horizon_end',0)!=next_midnight:return None
  # Keep the current local day and any older cycle that is still in progress.
  day_start=dt.datetime.combine(dt.datetime.fromtimestamp(now,TZ).date(),dt.time(),TZ).timestamp()
  cutoff=min([day_start]+[c['start'] for c in old_e.get('cycles',[]) if c['end']>now])

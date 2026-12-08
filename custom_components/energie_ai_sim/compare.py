@@ -51,10 +51,15 @@ def inputs(s,t):
     if not 0<n.number(state(s,'input_number.nt_baterie_ucinnost_cyklu'),0)<=100:errors.append('Neplatná účinnost cyklu')
     if n.number(state(s,'input_number.nt_baterie_kapacita'),0)<=0:errors.append('Neplatná kapacita baterie')
     return b,h,prices,spot,errors
-def calculate(s,t,model,h,prices):
-    data=dict(s,__diagnostic__=True,__compute_deadline__=time.monotonic()+35)
+def calculate(s,t,model,h,prices,trace=None):
+    data=dict(s,__diagnostic__=True,__trace__=trace if trace is not None else [],__compute_deadline__=time.monotonic()+35)
     data['binary_sensor.energie_auto_rezerva']={'state':'on' if car.planning_priority({},s,t) else 'off'}
-    return policy.commercial_plan(data,h,prices,copy.deepcopy(model),t)
+    result=policy.commercial_plan(data,h,prices,copy.deepcopy(model),t)
+    # Detailed solver evidence is returned through trace, not embedded in
+    # every executable plan, checkpoint and measurement sample.
+    from .planning_history import calendar_days
+    result['calendar_days']=calendar_days(t,prices,h)
+    return result
 def actual(bp,grid):
     if bp is None:return 'Bez měření'
     if bp < -0.1:return 'Baterie se nabíjí'

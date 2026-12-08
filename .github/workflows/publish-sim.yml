@@ -1,7 +1,5 @@
 name: Publish numbered SIM candidate
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       version:
@@ -21,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.confirm_sim_only)
+    if: github.ref == 'refs/heads/main' && inputs.confirm_sim_only
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     permissions:
@@ -34,7 +32,7 @@ jobs:
       - name: Require technical validation on this exact main commit
         env:
           GH_TOKEN: ${{ github.token }}
-          REQUESTED_VERSION: ${{ github.event_name == 'push' && '1.3.0' || inputs.version }}
+          REQUESTED_VERSION: ${{ inputs.version }}
         shell: bash
         run: |
           set -euo pipefail
@@ -52,7 +50,7 @@ jobs:
           for attempt in $(seq 1 60); do
             test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
             ready=true
-            for workflow in ci-release.yml real-ha-smoke.yml marketplace-validation.yml; do
+            for workflow in ci-release.yml real-ha-smoke.yml marketplace-validation.yml final-audit.yml; do
               runs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" -f head_sha="$GITHUB_SHA" -f branch=main -f event=push -F per_page=20)
               id=$(jq -r '.workflow_runs | sort_by(.created_at) | last | .id // empty' <<<"$runs")
               if [[ -z "$id" ]]; then ready=false; continue; fi
@@ -63,6 +61,8 @@ jobs:
                   names='["smoke (2026.11.0)","smoke (2026.12.0)"]' ;;
                 marketplace-validation.yml)
                   names='["hassfest"]' ;;
+                final-audit.yml)
+                  names='["storage-load"]' ;;
               esac
               jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100")
               result=$(jq -r --argjson names "$names" '[.jobs[] | select(.name as $n | $names | index($n))] as $j | if any($j[]; .status=="completed" and .conclusion!="success") then "failure" elif ($j|length)==($names|length) and all($j[]; .status=="completed" and .conclusion=="success") then "success" else "pending" end' <<<"$jobs")

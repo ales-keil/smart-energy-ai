@@ -7,6 +7,7 @@ from .automation_modes import sale, battery, car
 from .automation_modes.common import CAR, LOW, EXPORT, ZAPPI, PLUG, Decision, nt_ok, value, within, make
 from .engine import energy_charge as charge, controller264 as ref, energy_plan_policy as policy
 from .mode_coordinator import inject, intents
+from . import priority_matrix
 from .compare import POWER, state, measured, inputs, n, digest
 
 OVERLAP_W=3000
@@ -71,16 +72,32 @@ def reset_car_guard(mem):
     for key in ('car_safe_since','car_safe_report','last_safe_check','car_safe_mode'):mem.pop(key,None)
 
 
+def invalidate_observation(mem):
+    reset_car_guard(mem)
+    for k in ('overlap_since','overlap_report','overlap_last_check'):
+        mem.pop(k,None)
+
+
+async def stop_fault(live,reason):
+    """Stop authorizing new work; retain every physical recovery resource."""
+    d=live.data
+    d['mode']='STOP';d['phase']='restore' if d.get('snapshot') else 'idle'
+    invalidate_observation(d.setdefault('native_memory',{}))
+    live.status='STOP – '+reason
+    await live.persist()
+
+
 def car_start_safe(raw,t,mem,mode):
     """Independent last-moment gate for a new non-overlap FAST write."""
     since=mem.get('car_safe_since');report=mem.get('car_safe_report')
     return (mem.get('car_safe_mode')==mode and since is not None and report is not None
             and 30<=t-since and 0<=t-mem.get('last_safe_check',-1e20)<=30
-            and stopped(raw,t) and no_grid(raw,t) and 0<=t-raw[n.BP]['reported']<=90 and raw[n.BP]['reported']>report)
+            and stopped(raw,t) and no_grid(raw,t) and 0<=t-raw[n.BP]['reported']<=90 and raw[n.BP]['reported']>max(report,since))
 
 def no_grid(raw,t):
     from .live import CHARGING, fresh
-    return all(fresh(raw,k,t,300) and state(raw,k)=='Disabled' for k in CHARGING) and within(measured(raw,n.BP,t),-100,100000)
+    return (all(fresh(raw,k,t,300) and state(raw,k)=='Disabled' for k in CHARGING)
+            and fresh(raw,n.BP,t,90) and within(measured(raw,n.BP,t),-100,100000))
 
 def overlap_safe(raw,t,action):
     """All six limits and a fresh measured battery flow, never a register-only approval."""
@@ -98,11 +115,24 @@ def overlap_registers(raw,t,action):
         and equal(state(raw,k),action['values'][k]) for k in POWERS)
 
 
+def overlap_readback(raw,t,keys,after):
+    """Require a new device report, not a cached matching state."""
+    from .live import fresh
+    return (ref.number(after) is not None and 0<=t-after
+            and all(fresh(raw,k,t,300) and
+                    ref.number(raw[k].get('reported'),-1)>after for k in keys))
+
+
 def overlap_start_safe(raw,t,action,mem):
+    from .live import POWERS, CHARGING
+    prepared=mem.get('overlap_prepared_at')
+    enabled=mem.get('overlap_enabled_at')
+    if not overlap_readback(raw,t,POWERS,prepared) or not overlap_readback(raw,t,CHARGING,enabled):
+        return False
     since=mem.get('overlap_since');report=mem.get('overlap_report')
     return (since is not None and report is not None and t-since>=OVERLAP_STABLE_S
         and 0<=t-mem.get('overlap_last_check',-1e20)<=30 and stopped(raw,t)
-        and overlap_safe(raw,t,action) and raw[n.BP]['reported']>report)
+        and overlap_safe(raw,t,action) and raw[n.BP]['reported']>max(report,since))
 
 
 def house_action(h,t):
@@ -178,24 +208,32 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None):
     # Hysteresis follows an existing owned action, not an unexecuted proposal.
     mem['previous_car']=next((k for k in (existing or {}).get('owners',[]) if k.startswith('auto_')),None) if state(raw,ZAPPI)=='Fast' else None
     dec=intents(s,t,h,cfg,mem);sd=dec['manual_sale'];hd=dec['house_nt']
-    cd=next((dec[k] for k in ('auto_grid','auto_fve','auto_nt') if dec[k].requested),None)
     p=cfg['parameters']
+    manual=cfg['enabled']['manual_charge'] and p['charge_from']<=t<p['charge_to']
+    priority=priority_matrix.resolve({
+        **{k:dec[k].requested for k in ('manual_sale','auto_grid','auto_fve','auto_nt','house_nt')},
+        'manual_charge':manual,
+        'battery_ai':bool(cfg['enabled']['battery_ai'] and plan.get('windows')),
+    })
+    cd=dec[priority['car']] if priority['car'] else None
     # A new owner never takes an actuator while another owner has an open snapshot.
-    if sd.requested:
+    if priority['primary']=='manual_sale':
         reset_car_guard(mem)
         if not stopped(raw,t):return None,'Prodej čeká na fyzický STOP Zappi'
         if not no_grid(raw,t):return None,'Prodej čeká na ukončení nabíjení baterie'
         return sale.manual_sale(s,raw,t,cfg,mem,sd,existing)
-    manual=cfg['enabled']['manual_charge'] and p['charge_from']<=t<p['charge_to']
     # Car gets priority; compatible charge may run at <=3 kW after physical confirmation.
+    def wait_car(reason):
+        # Preserve an existing reserve or safely establish it while the car
+        # waits. Never take over a foreign/running charger or another snapshot.
+        if hd.requested and (existing or {}).get('kind')=='house':
+            return house_action(h,t),reason
+        if hd.requested and existing is None and stopped(raw,t) and no_grid(raw,t):
+            return house_action(h,t),reason+'; mezitím ochrana domácnosti NT'
+        return None,reason
     if cd and raw.get(CAR,{}).get('attributes',{}).get('unit_of_measurement')!='%':
         reset_car_guard(mem)
-        if hd.requested:return house_action(h,t),'SOC auta nemá jednotku %; ochrana domácnosti má zůstat'
-        return None,'SOC vozidla nemá ověřenou jednotku %'
-    def wait_car(reason):
-        # Never release the house's Low SOC protection merely while waiting to start a car.
-        if hd.requested and existing and existing.get('kind')=='house':return house_action(h,t),reason
-        return None,reason
+        return wait_car('SOC vozidla nemá ověřenou jednotku %')
     if cd:
         co=combined(raw,s,t,cd,hd,cfg,settings,plan,mem,existing)
         if co:return co,'Souběh auta a baterie – limit 3 kW'
@@ -211,7 +249,7 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None):
             if mem.get('car_safe_mode')!=cd.mode or 'car_safe_since' not in mem or t-mem.get('last_safe_check',t)>30 or t<mem['car_safe_since']:
                 mem['car_safe_since']=t;mem['car_safe_report']=report;mem['car_safe_mode']=cd.mode
             mem['last_safe_check']=t
-            if t-mem['car_safe_since']<30 or report<=mem['car_safe_report']:return wait_car('Čekám na 30 s nových fyzických měření před FAST')
+            if t-mem['car_safe_since']<30 or report<=max(mem['car_safe_report'],mem['car_safe_since']):return wait_car('Čekám na 30 s nových fyzických měření před FAST')
         # Keep last safe observation current during preparation, never during an unknown FAST transition.
         if existing and existing.get('kind')=='car' and stopped(raw,t):
             if mem.get('car_safe_mode')!=cd.mode or t-mem.get('last_safe_check',-1e20)>30 or t<mem.get('car_safe_since',t):
@@ -230,19 +268,34 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None):
         out['low_before']=(existing or {}).get('low_before',state(raw,LOW))
         return out,'Auto '+cd.mode
     reset_car_guard(mem);mem.pop('previous_car',None)
-    if hd.requested:
+    if priority['primary']=='house_nt':
         if not stopped(raw,t):return None,'Domácnost čeká na STOP Zappi mimo vlastnictví'
         return house_action(h,t),'Domácnost NT'
-    if manual:
+    if priority['primary']=='manual_charge':
         if not stopped(raw,t):return None,'Ruční nabití čeká na STOP Zappi'
         return battery.manual_charge(s,raw,t,cfg)
-    if cfg['enabled']['battery_ai'] and plan.get('windows'):
+    if priority['primary']=='battery_ai':
         if not stopped(raw,t):return None,'Baterie AI čeká na STOP Zappi'
         a,why=action_for(plan,s,raw,t,settings)
         if a:return make(a['mode'],['battery_ai'],a['values'],a['end'],'ai:'+a['key'],a['target'],a['kw']),why
         return None,why
     car_mode=next((k for k in ('auto_nt','auto_fve','auto_grid') if cfg['enabled'][k]),None)
     return None,dec[car_mode].reason if car_mode else 'Čekám podle nastavení'
+
+def decision_frame(raw,t,opts,cfg,settings,plan,memory,existing=None):
+    """Deterministic decision on explicit inputs, no transport or caller mutation.
+
+    The same frame is used by both execution adapters, including a last-moment
+    revalidation. It deliberately does not pretend measurements or ownership.
+    """
+    mem=copy.deepcopy(memory)
+    errs=errors(raw,t,opts,cfg)
+    if errs:
+        invalidate_observation(mem)
+        return dict(action=None,reason='; '.join(errs),blockers=errs,memory=mem)
+    action,reason=desired(raw,t,opts,cfg,settings,plan,mem,copy.deepcopy(existing))
+    return dict(action=action,reason=reason,blockers=[],memory=mem)
+
 
 async def tick(live):
     """Only Live.send is allowed to perform a service call."""
@@ -251,21 +304,33 @@ async def tick(live):
     if d.get('snapshot') and (d['mode']!='LIVE' or d['phase']=='restore'):
         await live.restore(raw);return
     if not live.owns_device(raw):
-        d['mode']='STOP';d['phase']='restore' if d.get('snapshot') else 'idle';live.status='KRITICKÉ: ztraceno výhradní vlastnictví';await live.persist();return
+        await stop_fault(live,'KRITICKÉ: ztraceno výhradní vlastnictví');return
     e=errors(raw,t,opts,cfg)
     if e:
+        invalidate_observation(d.setdefault('native_memory',{}))
         live.status='; '.join(e)
-        if d.get('snapshot'):d['mode']='STOP';d['phase']='restore';await live.persist()
+        if d.get('snapshot'):await stop_fault(live,live.status)
         return
     from .adaptive_runtime import update
     await update(live,raw,t)
+    # A rejected adaptive transaction or failed storage write can set STOP.
+    # Do not create a new native snapshot after the shared mode has changed.
+    if d['mode']!='LIVE' or d['phase']=='restore':return
+    if live.health_errors():
+        await stop_fault(live,'Self-check po přepočtu: '+'; '.join(live.health_errors()));return
     raw=live.raw();t=time.time()
     mem=d.setdefault('native_memory',{});old=d.get('action') if d.get('snapshot') else None
     if old and LOW in d['snapshot']:old.setdefault('low_before',d['snapshot'][LOW])
-    action,why=desired(raw,t,opts,cfg,live.settings(),d.get('plan',{}),mem,old);live.status=why
+    frame=decision_frame(raw,t,opts,cfg,live.settings(),d.get('plan',{}),mem,old)
+    mem.clear();mem.update(frame['memory']);action=frame['action'];why=frame['reason'];live.status=why
+    if frame['blockers']:
+        if old:d['mode']='STOP';d['phase']='restore';await live.persist()
+        return
     audit={'owners':(action or {}).get('owners',[]),'kind':(action or {}).get('kind'),'reason':why,'key':(action or {}).get('key')}
     if audit!=getattr(live,'_native_decision',None):
-        live._native_decision=audit;await live.event('native_decision',decision=audit,parameters=cfg['parameters'])
+        if not await live.event('native_decision',decision=audit,parameters=cfg['parameters']):
+            await stop_fault(live,'audit rozhodnutí nedostupný');return
+        live._native_decision=audit
     if old:
         # Atomic handoff: the household keeps its ORIGINAL Low SOC backup, not 99 %.
         if old['kind']=='house' and action and action['kind'] in ('car','charge_car') and action['values'].get(LOW)==99 and d['phase']=='run' and not live.pending and equal(state(raw,LOW),99):
@@ -283,15 +348,23 @@ async def tick(live):
             d['mode']='STOP';d['phase']='restore';live.status='Příprava nepotvrzena';await live.persist();return
         enable={k:v for k,v in old['values'].items() if k in CHARGING or k in (EXPORT,ZAPPI)};prepare={k:v for k,v in old['values'].items() if k not in enable}
         if d['phase']=='prepare':
-            if await live.batch(raw,prepare):d['phase']='enable';await live.persist()
+            if await live.batch(raw,prepare):
+                if old['kind']=='charge_car':mem['overlap_prepared_at']=t
+                d['phase']='enable';await live.persist()
         elif d['phase']=='enable':
             if any(not equal(state(raw,k),v) for k,v in prepare.items()):d['mode']='STOP';d['phase']='restore';await live.persist();return
             if old['kind']=='charge_car':
                 # Enable only the capped battery first. FAST remains impossible until
                 # all limits and 30 seconds of fresh physical power are confirmed.
+                from .live import POWERS
+                if not overlap_readback(raw,t,POWERS,mem.get('overlap_prepared_at')):return
+                if not overlap_registers(raw,t,old):return
                 if not await live.batch(raw,{k:v for k,v in enable.items() if k!=ZAPPI}):return
                 raw=live.raw();t=time.time();mem.setdefault('overlap_attempt',t)
-                if not overlap_safe(raw,t,old):
+                mem.setdefault('overlap_enabled_at',t)
+                if (not overlap_safe(raw,t,old) or
+                    not overlap_readback(raw,t,CHARGING,mem['overlap_enabled_at']) or
+                    raw[n.BP]['reported']<=mem['overlap_enabled_at']):
                     for key in ('overlap_since','overlap_report','overlap_last_check'):mem.pop(key,None)
                     if t-mem['overlap_attempt']>=90:
                         mem['pause_combined_until']=t+OVERLAP_RETRY_S;d['phase']='restore';await live.persist();await live.event('overlap_prepare_timeout',action=old)
@@ -300,7 +373,7 @@ async def tick(live):
                 if 'overlap_since' not in mem or not 0<=t-mem.get('overlap_last_check',-1e20)<=30 or t<mem['overlap_since']:
                     mem['overlap_since']=t;mem['overlap_report']=report;mem['overlap_last_check']=t;await live.persist();return
                 mem['overlap_last_check']=t
-                if t-mem['overlap_since']<OVERLAP_STABLE_S or report<=mem['overlap_report']:return
+                if t-mem['overlap_since']<OVERLAP_STABLE_S or report<=max(mem['overlap_report'],mem['overlap_since']):return
                 if not await live.batch(raw,{ZAPPI:'Fast'}):return
                 d['phase']='run';d['flow_deadline']=t+300;d['car_flow_since']=t;d['car_flow_deadline']=t+300;await live.persist();await live.event('native_running',action=old);return
             if await live.batch(raw,enable):
@@ -355,9 +428,27 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
             live.status='2.6.4: '+reference.get('status','Bez požadavku');return
         if action['kind']=='sell' and reference.get('command')!='sale_start':
             live.status='2.6.4: '+reference.get('status','Bez požadavku');return
-        await live.event('reference_decision',reference=reference)
-    for k in ('overlap_since','overlap_report','overlap_attempt','overlap_last_check'):mem.pop(k,None)
-    if 'manual_sale' in action.get('owners',[]):mem.setdefault('sale_started',t)
+        if not await live.event('reference_decision',reference=reference):
+            await stop_fault(live,'audit referenčního rozhodnutí nedostupný');return
+    # Executor/IO may take time. Revalidate without replacing the originally
+    # approved intent or taking a snapshot from changed register values.
+    check=live.raw();now=time.time()
+    existing=d.get('action') if d.get('snapshot') else None
+    review_mem=copy.deepcopy(mem)
+    # Sale action identity uses the first proposal's timestamp. The review
+    # must not silently start a second timer, nor commit the timer on failure.
+    sale_start=review_mem.get('sale_started',t)
+    if 'manual_sale' in action.get('owners',[]):review_mem['sale_started']=sale_start
+    frame=decision_frame(check,now,opts,cfg,live.settings(),d.get('plan',{}),review_mem,existing)
+    candidate=frame['action']
+    if (d['mode']!='LIVE' or live.health_errors() or not live.owns_device(check) or
+        frame['blockers'] or not candidate or candidate['key']!=action['key'] or
+        restrictive_change(action,candidate) or candidate['end']+5<action['end'] or
+        baseline(check,now) or any(state(check,k)!=state(raw,k) or not control_ok(check,k,v,now) for k,v in action['values'].items())):
+        live.status='Vstupy se změnily před uložením transakce';return
+    raw=check;t=now
+    for k in ('overlap_since','overlap_report','overlap_attempt','overlap_last_check','overlap_prepared_at','overlap_enabled_at'):mem.pop(k,None)
+    if 'manual_sale' in action.get('owners',[]):mem.setdefault('sale_started',sale_start)
     for key in ('car_flow_since','car_flow_deadline','car_flow_confirmed'):d.pop(key,None)
     previous=copy.deepcopy(d)
     snap={k:state(raw,k) for k in action['values']};snap.update(retain or {})
@@ -365,8 +456,11 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
     d.update(snapshot=snap,action=action,phase='prepare',started=t)
     try:await live.persist()
     except Exception:
-        live.data=previous;raise
-    await live.event('native_snapshot',snapshot=d['snapshot'],action=action,retained_house=bool(retain))
+        live.data=previous
+        live.data['mode']='STOP';live.data['phase']='restore' if previous.get('snapshot') else 'idle'
+        raise
+    if not await live.event('native_snapshot',snapshot=d['snapshot'],action=action,retained_house=bool(retain)):
+        await stop_fault(live,'audit uložené transakce nedostupný')
 
 def house_handoff(live,raw,snap,t):
     """Keep the same durable Low SOC backup while the house still owns protection.
@@ -401,10 +495,36 @@ async def confirmed_car_stop(live,raw,t):
     return True
 
 
+def restore_dependencies(raw,t,d,entity):
+    """Last-moment guard for dependent restoration, never for safe STOP/disable.
+    New reads must still confirm safe hardware state immediately before writes.
+    """
+    from .live import CHARGING, WALL, fresh
+    kind=(d.get('action') or {}).get('kind')
+    if entity in CHARGING or entity==ZAPPI:return True
+    if kind in ('charge','charge_car'):
+        if (not overlap_readback(raw,t,CHARGING,d.get('native_disable_since'))
+            or any(state(raw,k)!='Disabled' for k in CHARGING)):return False
+    if kind in ('car','charge_car'):
+        since=d.get('native_stop_since');last=d.get('native_stop_report')
+        if since is None or last is None or t-since<180 or not 0<=t-last<=30:return False
+        if not stopped(raw,t) or any(raw.get(k,{}).get('reported',0)<=since for k in (ZAPPI,WALL,PLUG)):return False
+    if kind=='sell' and entity==LOW:
+        if not fresh(raw,EXPORT,t,300) or not within(value(raw,EXPORT,t,300),0,20):return False
+    return True
+
+
+def restored_values_match(raw,t,d,values):
+    from .live import equal
+    # LOW is a representative dependent resource even when not owned.
+    if not restore_dependencies(raw,t,d,LOW):return False
+    return all(control_ok(raw,k,v,t) and equal(state(raw,k),v) for k,v in values.items())
+
+
 async def restore_values(live,raw,snap):
     """Restore only the owned resources, STOP/disable before restoring dependent values."""
     from .live import CHARGING, TIMES, POWERS, SOCS, TOU, GRID, WALL, equal, fresh
-    d=live.data;action=d.get('action') or {};kind=action.get('kind');t=time.time()
+    d=live.data;action=d.get('action') or {};kind=action.get('kind');t=time.time();safe={}
     expected={'charge':set(CHARGING+TIMES+POWERS+SOCS+[TOU,GRID]),'sell':{LOW,EXPORT},'house':{LOW}}.get(kind)
     if kind=='charge_car':expected=set(CHARGING+TIMES+POWERS+SOCS+[TOU,GRID,ZAPPI])|({LOW} if LOW in action.get('values',{}) else set())
     if kind=='car':expected={ZAPPI,LOW} if LOW in action.get('values',{}) else {ZAPPI}
@@ -426,19 +546,31 @@ async def restore_values(live,raw,snap):
     elif kind=='sell':
         if not 0<=ref.number(snap[EXPORT],-1)<=20:raise ValueError('Neplatný původní export')
         export=snap[EXPORT]
-        if action.get('owners')==['manual_sale'] and d['mode']=='LIVE' and not live.error:export=live.mode_config()['parameters']['sale_after']
+        if action.get('owners')==['manual_sale'] and d['mode']=='LIVE' and not live.error:
+            try:requested=live.mode_config()['parameters']['sale_after']
+            except (ValueError,TypeError,KeyError):requested=None
+            if 0<=ref.number(requested,-1)<=20:export=requested
+            else:
+                d['mode']='STOP'
+                await live.event('restore_retry',reason='Neplatný limit po prodeji; obnovuji původní bezpečnou hodnotu')
         if not 0<=ref.number(export,-1)<=20:raise ValueError('Neplatný bezpečný export po prodeji')
-        if not await live.restore_batch(raw,{EXPORT:export}):return False
+        safe={EXPORT:export}
+        if not await live.restore_batch(raw,safe):return False
         vals={LOW:snap[LOW]}
     elif kind=='car':
         if snap[ZAPPI]!='Stopped':raise ValueError('Neplatný původní stav Zappi')
-        if not await live.restore_batch(raw,{ZAPPI:'Stopped'}):
+        safe={ZAPPI:'Stopped'}
+        if not await live.restore_batch(raw,safe):
             d.pop('native_stop_since',None);d.pop('native_stop_report',None);return False
         if not await confirmed_car_stop(live,raw,t):return False
         vals={LOW:snap[LOW]} if LOW in snap else {}
     else:vals=snap
     handoff=house_handoff(live,raw,snap,t) if kind in ('car','charge_car') else None
     if handoff:
-        if not await live.restore_batch(raw,{k:v for k,v in vals.items() if k!=LOW}):return False
-        return house_handoff(live,live.raw(),snap,time.time()) or False
-    return await live.restore_batch(raw,vals)
+        retained={k:v for k,v in vals.items() if k!=LOW}
+        if not await live.restore_batch(raw,retained):return False
+        check=live.raw();now=time.time()
+        if not restored_values_match(check,now,d,{**safe,**retained,LOW:99}):return False
+        return house_handoff(live,check,snap,now) or False
+    if not await live.restore_batch(raw,vals):return False
+    return restored_values_match(live.raw(),time.time(),d,{**safe,**vals})

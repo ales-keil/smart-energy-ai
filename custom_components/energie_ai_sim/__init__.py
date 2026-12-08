@@ -24,8 +24,8 @@ from homeassistant.components import persistent_notification
 DOMAIN='energie_ai_sim'
 CONFIG_SCHEMA=cv.config_entry_only_config_schema(DOMAIN)
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v130'
-COMPONENT='energie-ai-sim-panel-v130'
+URL='/energie_ai_sim_assets_v1310'
+COMPONENT='energie-ai-sim-panel-v1310'
 LOG=logging.getLogger(__name__)
 PLATFORMS=['sensor','button','number','select','switch','datetime']
 SELF_CHECK_INTERVAL=300  # independent full check every five minutes
@@ -160,6 +160,8 @@ class Monitor(DataUpdateCoordinator):
 
     def production_blockers(self):
         blockers=[*self._health_blockers,*summarize_checks(self._source_checks)['blockers']]
+        if self.journal.revisions is None or self.journal.storage_fault:
+            blockers.append(self.journal.storage_fault or 'Nové SQLite úložiště čeká na bezpečnou aktivaci')
         if self.health_checked_monotonic is not None and time.monotonic()-self.health_checked_monotonic>2*SELF_CHECK_INTERVAL:
             blockers.append('Úplný Self-check je zastaralý')
         return list(dict.fromkeys(blockers))
@@ -194,6 +196,11 @@ class Monitor(DataUpdateCoordinator):
             await self.audit.record(self.hass,'self_check_start',trigger=trigger)
             try:self._storage_checks=await self.hass.async_add_executor_job(storage_checks,self.audit.folder)
             except Exception as exc:self._storage_checks=[dict(name='Úložiště',status='ERROR',detail=str(exc),action='Ověř disk a SQLite.',blocking=True)]
+            try:
+                from .storage_report import report
+                # Measurement/history is advisory and never delays device writes under the gate.
+                self.audit.storage_report=await self.hass.async_add_executor_job(lambda:report(self.audit.folder,sample=True))
+            except Exception as exc:self.audit.storage_report={'available':False,'issues':[str(exc)]}
             try:self._runtime_checks=runtime_checks(self,time.time(),plain)
             except Exception as exc:
                 LOG.exception('Úplný Self-check selhal')
@@ -330,6 +337,12 @@ class HealthView(HomeAssistantView):
         result['setup_error']=store.get('setup_error')
         result['measurement_error']=getattr(co,'_update_error',None)
         result['config_missing']=[CONFIG_LABELS[k] for k in (getattr(co,'_missing_config',None) or [])]
+        if co is not None and getattr(co,'journal',None) is not None:
+            try:
+                from .mapping_status import mapping_status
+                result['mapping_status']=mapping_status(co.journal.options,self.hass.states.get,time.time(),self.hass.services.has_service)
+            except Exception as exc:
+                result['mapping_status']={'error':str(exc)}
         return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
 
 class ControlView(HomeAssistantView):
@@ -356,6 +369,21 @@ class ControlView(HomeAssistantView):
         if not request['hass_user'].is_admin:raise web.HTTPForbidden()
         try:body=await request.json()
         except (ValueError,TypeError):return web.json_response({'error':'Neplatný JSON'},status=400)
+        if isinstance(body,dict) and body.get('command') in ('logs_search','logs_export'):
+            audit=self.hass.data.get(DOMAIN,{}).get('audit')
+            if audit is None:return web.json_response({'error':'Diagnostika není inicializována'},status=503)
+            from .diagnostic_logs import search,export_logs
+            try:
+                if body['command']=='logs_search':
+                    result=await self.hass.async_add_executor_job(search,audit.folder,body.get('period','24 hodin'),body.get('level',''),body.get('stream',''),body.get('query',''))
+                else:
+                    result=await self.hass.async_add_executor_job(export_logs,audit.folder,body.get('period','24 hodin'))
+                    await audit.record(self.hass,'logs_export_complete',period=result['period'],partial=result['partial'],records=result['records'])
+                return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
+            except ValueError as exc:return web.json_response({'error':str(exc)},status=400)
+            except Exception as exc:
+                LOG.exception('Čtení/export logů selhal')
+                return web.json_response({'error':str(exc)},status=500)
         if isinstance(body,dict) and body.get('command')=='diagnostics_clear':
             if body.get('confirm')!='diagnostics_clear':return web.json_response({'error':'Vyžadováno výslovné potvrzení mazání diagnostiky'},status=400)
             audit=self.hass.data.get(DOMAIN,{}).get('audit')
@@ -385,6 +413,9 @@ class ControlView(HomeAssistantView):
                 try:checks=await self.hass.async_add_executor_job(storage_checks,audit.folder)
                 except Exception as exc:checks=[dict(name='Úložiště',status='ERROR',detail=str(exc))]
                 checks.append(dict(name='Inicializace',status='ERROR',detail=store.get('setup_error') or 'Integrace není inicializována',blocking=True,action='Ověř HA log, konfiguraci a nouzový export.'))
+                from .storage_report import report
+                try:audit.storage_report=await self.hass.async_add_executor_job(report,audit.folder)
+                except Exception as exc:audit.storage_report={'available':False,'issues':[str(exc)]}
                 audit.checks=checks
                 audit.self_check=dict(summarize_checks(checks),checked_at=time.time(),trigger='manual_partial',interval_s=SELF_CHECK_INTERVAL)
                 await audit.record(self.hass,'self_check_complete','ERROR',trigger='manual_partial',checks=checks)
@@ -413,23 +444,61 @@ class ControlView(HomeAssistantView):
                 result=await co.full_check('manual')
                 result['measurement_error']=co._update_error
                 result['config_missing']=[CONFIG_LABELS[k] for k in (co._missing_config or [])]
+                try:
+                    from .mapping_status import mapping_status
+                    result['mapping_status']=mapping_status(co.journal.options,self.hass.states.get,time.time(),self.hass.services.has_service)
+                except Exception as exc:
+                    result['mapping_status']={'error':str(exc)}
+                return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
+            if cmd in ('revision_history','revision_detail','revision_label','revision_preview','revision_restore','plan_run_detail'):
+                from . import revision_runtime as revisions
+                if cmd=='revision_history':
+                    result=await self.hass.async_add_executor_job(revisions.history,co.journal,body.get('before'),body.get('run_before'),body.get('mode',''),body.get('status',''))
+                elif cmd=='revision_detail':
+                    result=await self.hass.async_add_executor_job(revisions.revision_detail,co.journal,body.get('revision'))
+                elif cmd=='plan_run_detail':
+                    result=await self.hass.async_add_executor_job(revisions.detail,co.journal,body.get('run_id'))
+                elif cmd=='revision_label':
+                    async with co.live.gate:
+                        if co.closed or co.live.closing or co.live.backup_busy:raise ValueError('Probíhá jiná operace')
+                        result=await self.hass.async_add_executor_job(revisions.label,co.journal,body.get('revision'),body.get('label'))
+                        await co.audit.record(self.hass,'revision_label',revision=result['id'],label=result['label'])
+                elif cmd=='revision_preview':
+                    result=await self.hass.async_add_executor_job(revisions.preview,co.journal,body.get('revision'),body.get('groups'),body.get('expected'))
+                else:
+                    result=await revisions.apply(co.live,body)
+                return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
+            if cmd=='layout_save':
+                from .storage_runtime import save_layout
+                async with co.live.gate:
+                    if co.closed or co.live.closing or co.live.backup_busy:raise ValueError('Úložiště je právě zaneprázdněno')
+                    result=await self.hass.async_add_executor_job(save_layout,co.journal,body.get('layout'),body.get('expected'))
                 return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
             if cmd=='simulation_preview':
                 async with co.live.gate:
                     if co.closed or co.live.closing:raise ValueError('Integrace se ukončuje')
-                    raw=co.collect();settings=co.live.settings();cfg=co.live.mode_config()
-                result=await self.hass.async_add_executor_job(co.journal.preview_plan,raw,time.time(),settings,cfg)
+                    raw=co.collect(extra=True);settings=co.live.settings();cfg=co.live.mode_config()
+                result=await self.hass.async_add_executor_job(co.journal.audited_preview_plan,raw,time.time(),settings,cfg)
                 await co.audit.record(self.hass,'simulation_preview_complete',windows=len(result['plan'].get('windows',[])))
                 return web.json_response(plain(result),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
             if cmd=='simulation_recalculate':
                 async with co.live.gate:
-                    if co.live.closing or co.live.data['mode']!='SIM' or co.live.data.get('snapshot'):
-                        raise ValueError('Ruční přepočet SIM pouze v simulaci bez obnovy')
-                    co.journal.force=True
+                    from .simulation_runtime import request_recalculation
+                    from .planning_history import new_id
+                    request_id=new_id();requested_at=time.time()
+                    raw=co.collect(extra=True);settings=co.live.settings();cfg=co.live.mode_config()
+                    if co.live.closing or co.live.data['mode']!='SIM' or co.live.data.get('snapshot') or co.live.pending or co.live.corrupt or co.live.error:
+                        reason='Ruční přepočet SIM pouze v simulaci bez obnovy a chyby'
+                        await self.hass.async_add_executor_job(co.journal.request_candidate,raw,requested_at,settings,cfg,request_id,'rejected',reason)
+                        raise ValueError(reason)
+                    await self.hass.async_add_executor_job(co.journal.request_candidate,raw,requested_at,settings,cfg,request_id)
+                    try:queued=await request_recalculation(co.live,requested_at,request_id)
+                    except Exception as exc:
+                        await self.hass.async_add_executor_job(co.journal.cancel_candidate,request_id,time.time(),str(exc));raise
                 await co.async_refresh()
                 if not co.last_update_success or not co.data:raise ValueError('Přepočet simulace selhal; viz diagnostika')
-                await co.audit.record(self.hass,'simulation_recalculate_complete',plan_id=co.data['row'].get('plan_id'),status=co.data['row'].get('status'))
-                return web.json_response(plain(dict(co.data,live=co.live.public())),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
+                await co.audit.record(self.hass,'simulation_recalculate_complete',request_id=request_id,plan_id=co.data['row'].get('plan_id'),status=co.data['row'].get('status'),adaptive_queued=queued)
+                return web.json_response(plain(dict(co.data,live=co.live.public(),replan_pending=queued)),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
             if cmd in ('preview','arm') and not co.live.native_profile():
                 raise ValueError('Párový režim je ukončen. Dokonči případnou obnovu a znovu načti integraci.')
             result=await co.live.command(body)
@@ -533,6 +602,26 @@ async def async_setup_entry(hass,entry):
     except (ValueError,TypeError,KeyError):
         LOG.exception('Uložené nastavení řadiče není platné; logování zůstává DEBUG')
         await audit.stage(hass,'Nastavení řadiče','ERROR',traceback.format_exc())
+    # Do not let a storage upgrade overwrite an unresolved physical journal.
+    if not co.live.corrupt and not co.live.data.get('snapshot') and not co.live.pending and not co.live.data.get('native_cancelled_writes') and co.live.data.get('phase')!='restore' and not journal.restore_fault:
+        try:
+            from .storage_runtime import activate
+            settings,modes,revision=await hass.async_add_executor_job(activate,journal,co.live.settings(),co.live.mode_config())
+            co.live.data.update(settings=settings,mode_config=modes,config_revision=revision)
+            if getattr(journal,'safety_migration',False):
+                co.live.data.update(mode='STOP',phase='idle')
+                co.live.status='STOP – historický limit po prodeji opraven na 20 W'
+                journal.runtime_mode='STOP'
+                await audit.record(hass,'safety_sale_after_upgrade','WARNING',revision=revision)
+            journal.local_settings=settings;journal.mode_config=modes
+            audit.level=settings.get('logovani','DEBUG');audit.db_active=True
+            await audit.stage(hass,'SQLite revize','OK','Aktivní revize '+str(revision))
+        except Exception as exc:
+            journal.storage_fault='Aktivace SQLite: '+str(exc)
+            await audit.stage(hass,'SQLite revize','ERROR',journal.storage_fault)
+    else:
+        journal.storage_fault=journal.restore_fault or 'Nejdříve dokončete obnovu zařízení a znovu načtěte integraci'
+        await audit.stage(hass,'SQLite revize','WARNING',journal.storage_fault)
     await co.live.start()
     await audit.stage(hass,'Běh řadiče','ERROR' if co.live.error else 'OK',co.live.error or ('Obnova čeká' if co.live.data.get('snapshot') else 'Úloha spuštěna'))
     async def shutdown(event):

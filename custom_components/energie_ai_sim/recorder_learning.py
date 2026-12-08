@@ -3,7 +3,7 @@ Never writes to Recorder or guesses car consumption. No history is required for 
 """
 import bisect, json, math, sqlite3, time
 from contextlib import closing
-from .engine.energy_forecast import record
+from .engine.energy_forecast import record,source_change
 
 
 def update_history(base, model, now, options):
@@ -15,9 +15,7 @@ def update_history(base, model, now, options):
     car_key=next((k for k,v in MAPPED.items() if v=='sensor.myenergi_wallbox1_power_charging'),None)
     mapped['car']=entities.get(car_key) if options.get('wallbox') else None
     mapped['aggregate_house']=not options.get('wallbox',False)
-    if model.get('mapped_history_sources')!=mapped:
-        model.pop('mapped_history_cursor',None);model.pop('mapped_history_checked',None)
-        model['mapped_history_sources']=mapped
+    source_change(model,mapped)
     if 0<=now-model.get('mapped_history_checked',0)<86400:return
     model['mapped_history_checked']=now
     if not path.is_file() or not (mapped['pv'] or mapped['house']):
@@ -47,18 +45,20 @@ def update_history(base, model, now, options):
                 rows=read(mapped[kind]);buckets={}
                 for (a,value),(b,_) in zip(rows,rows[1:]):
                     if value is None or not 0<b-a<=180:continue
-                    if kind=='house' and not mapped['aggregate_house']:
-                        i=bisect.bisect_right(ct,a)-1
-                        # Without physical wallbox measurement cannot separate house/EV.
-                        if i<0 or a-ct[i]>180 or car[i][1] is None:continue
-                        value=max(0,value-car[i][1])
                     cursor=a
                     while cursor<b:
-                        slot=int(cursor//1800);end=min(b,(slot+1)*1800)
-                        row=buckets.setdefault(slot,[0.,0.]);row[0]+=value*(end-cursor);row[1]+=end-cursor;cursor=end
+                        slot=int(cursor//1800);end=min(b,(slot+1)*1800);demand=value
+                        if kind=='house' and not mapped['aggregate_house']:
+                            i=bisect.bisect_right(ct,cursor)-1
+                            next_report=ct[i+1] if i+1<len(ct) else b
+                            end=min(end,next_report)
+                            if i<0 or cursor>=ct[i]+180 or car[i][1] is None or car[i][1]>value:
+                                cursor=end;continue
+                            end=min(end,ct[i]+180);demand=value-car[i][1]
+                        row=buckets.setdefault(slot,[0.,0.]);row[0]+=demand*(end-cursor);row[1]+=end-cursor;cursor=end
                 for slot,(total,seconds) in sorted(buckets.items()):
                     if seconds>=600 and (slot+1)*1800<=now:
-                        record(model,kind,slot*1800,total/seconds/1000);count+=1
+                        record(model,kind,slot*1800,total/seconds/1000,seconds,'recorder');count+=1
             model['mapped_history_cursor']=now
             model['history_status']=f'Recorder: {count} namapovaných půlhodinových úseků (W/kW), dům: '+('celkové UPS' if mapped['aggregate_house'] else 'bez měřeného auta')
     except (sqlite3.Error,OSError,ValueError,TypeError) as exc:

@@ -5,12 +5,13 @@ import copy, datetime as dt, json, math
 from .automation_modes.common import *
 from .automation_modes import car, house, sale, battery
 from .engine import energy_coordination
+from . import priority_matrix
 
 # Reference range/units; conservative defaults are local, disabled on initial install.
 NUM={
  'auto_nt_target':(80,1,100,'%'), 'auto_nt_hysteresis':(5,1,30,'%'), 'auto_nt_stop':(5,1,60,'min'), 'auto_nt_restart':(20,1,180,'min'),
  'auto_fve_target':(80,1,100,'%'), 'auto_fve_min':(50,0,99,'%'), 'auto_fve_hysteresis':(10,1,100,'%'), 'auto_grid_target':(80,1,100,'%'),
- 'sale_low_soc':(20,0,100,'%'), 'sale_power':(4600,0,24000,'W'), 'sale_after':(20,0,24000,'W'), 'sale_min_soc':(20,0,100,'%'), 'sale_min_price':(7000,-100000,100000,'Kč/MWh'), 'sale_minutes':(60,1,1440,'min'),
+ 'sale_low_soc':(20,0,100,'%'), 'sale_power':(4600,0,24000,'W'), 'sale_after':(20,0,20,'W'), 'sale_min_soc':(20,0,100,'%'), 'sale_min_price':(7000,-100000,100000,'Kč/MWh'), 'sale_minutes':(60,1,1440,'min'),
  'sale_from':(0,0,4102444800,'epoch'), 'sale_to':(0,0,4102444800,'epoch'), 'charge_from':(0,0,4102444800,'epoch'), 'charge_to':(0,0,4102444800,'epoch'), 'charge_target':(99,10,100,'%'), 'charge_kw':(3,.5,15,'kW')}
 BOOL=('sale_soc_limit','sale_price_limit','sale_duration_limit','sale_window')
 NAMES={'auto_nt_target':'Cílové SOC auta','auto_nt_hysteresis':'Hystereze auta','auto_nt_stop':'Vypnout před koncem NT','auto_nt_restart':'Minimum pro restart','auto_fve_target':'Cílové SOC auta','auto_fve_min':'Minimální SOC Deye','auto_fve_hysteresis':'Hystereze Deye','auto_grid_target':'Cílové SOC auta','sale_low_soc':'Low SOC při prodeji','sale_power':'Výkon prodeje','sale_after':'Výkon po ukončení','sale_min_soc':'Konečné SOC','sale_min_price':'Minimální cena','sale_minutes':'Délka prodeje','sale_from':'Začátek prodeje','sale_to':'Konec prodeje','charge_from':'Začátek nabíjení','charge_to':'Konec nabíjení','charge_target':'Cílové SOC baterie','charge_kw':'Nabíjecí výkon','sale_soc_limit':'Použít limit SOC','sale_price_limit':'Použít cenový limit','sale_duration_limit':'Použít délku','sale_window':'Použít časové okno'}
@@ -89,16 +90,16 @@ class Coordinator:
             for e,v in d.commands.items():
                 if e in commands and commands[e][0]!=v:raise ValueError('Konflikt '+e)
                 commands[e]=(v,d.mode)
-        if dec['manual_sale'].requested:
+        priority=priority_matrix.resolve({k:dec[k].requested for k in ('manual_sale','auto_grid','auto_fve','auto_nt','house_nt')})
+        if priority['primary']=='manual_sale':
             take(dec['manual_sale']);m.setdefault('sale_started',t)
         else:
-            for k in ('auto_grid','auto_fve','auto_nt'):
-                if dec[k].requested:
-                    guard=energy_coordination.prepare(m.setdefault('coordination',{}),s,t,{'auto_grid':'Grid','auto_fve':'FVE','auto_nt':'NT'}[k])
-                    if guard.get('allowed'):
-                        take(dec[k]);m['previous_car']=k
-                    else:blocked.append({'mode':k,'reason':guard['reason']})
-                    break
+            k=priority['car']
+            if k:
+                guard=energy_coordination.prepare(m.setdefault('coordination',{}),s,t,{'auto_grid':'Grid','auto_fve':'FVE','auto_nt':'NT'}[k])
+                if guard.get('allowed'):
+                    take(dec[k]);m['previous_car']=k
+                else:blocked.append({'mode':k,'reason':guard['reason']})
             if not any(k.startswith('auto_') for k in chosen):m.pop('previous_car',None)
             if dec['house_nt'].requested:take(dec['house_nt'])
         auto_pending=any(dec[k].requested for k in ('auto_nt','auto_fve','auto_grid'))

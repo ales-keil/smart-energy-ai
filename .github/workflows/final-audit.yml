@@ -1,0 +1,23 @@
+name: Final storage load acceptance
+on:
+  push:
+    branches: [main, stabilization-1.3.x]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  storage-load:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: sha256sum --strict -c SHA256SUMS.txt
+      - name: Synthetic load, concurrent writer, integrity and restart
+        run: |
+          set -o pipefail
+          python -W always::ResourceWarning tools/storage_load.py 2>&1 | tee "$RUNNER_TEMP/sea-load.log"
+          grep -F 'SEA_LOAD_RESULT ' "$RUNNER_TEMP/sea-load.log"
+          if grep -F 'ResourceWarning: unclosed database' "$RUNNER_TEMP/sea-load.log"; then exit 1; fi
