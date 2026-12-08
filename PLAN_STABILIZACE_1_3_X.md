@@ -98,6 +98,8 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 
 - [ ] [Maximální prodej: upozornění a potvrzení nad 4,6 kW](docs/vyvoj/ROZVOJ_MAX_PRODEJ.md) — samostatný požadavek vlastníka, čeká na implementaci.
 
+- [ ] [Strategie a rozbalovací nastavení: stupňové posuvníky LOW/MED/HIGH/EXTRA HIGH](docs/vyvoj/ROZVOJ_STRATEGIE_UI.md) — požadavek vlastníka, čeká na mapování a implementaci.
+
 ## Deník
 - 2026-12-08 — 00: ověřen release v1.3.0 (draft=false, prerelease=false), commit tagu ba81d2fe3e5c54a2506aab90b275247cc54b7a68, výchozí main 7d183054ec165b6f10cb0c713c8969dc6b47a747. Prohlédnuty zdroje storage, migration, log, recovery, backup a startup. Dokumentační změna, žádný nový runtime test. Podrobnosti docs/STABILIZACE_00_INVENTURA.md. Další 01.
 
@@ -267,3 +269,6 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 
 
 - 2026-12-08 — nový požadavek vlastníka: Maximální prodej (manual_sale), při požadovaném exportu nad 4,6 kW/4600 W upozornit a vyžádat potvrzení před překročením. Bez souhlasu nepovolit vyšší výkon; návrh individuálního časově omezeného schválení, backendová kontrola, audit a zachování všech stávajících ochran. Výklad celkového exportu, rozsah platnosti souhlasu a omezení vs. neprovedení prodeje při odmítnutí k potvrzení před implementací. Viz ROZVOJ_MAX_PRODEJ.md. Pouze dokumentace, bez implementace a vydání.
+
+
+- 2026-12-08 — vlastník požaduje rozbalovací strategie a všechna rozbalovací provozní nastavení převést na stupňové posuvníky s viditelnou hodnotou, zjednodušit ve stylu LOW/MED/HIGH/EXTRA HIGH. Inventura skutečného SELECT schématu a návrh v ROZVOJ_STRATEGIE_UI.md; čtyři stupně tam, kde dávají smysl, významové popisy jinde. Sloučení pěti existujících voleb a přesná mapa chování, rozsah nestupnicových výběrů k odsouhlasení, zachovat stávající hodnoty a funkce. Pouze dokumentace, bez implementace a vydání.

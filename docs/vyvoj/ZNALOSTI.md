@@ -153,3 +153,6 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 
 
 - 2026-12-08 — nový požadavek vlastníka: Maximální prodej (manual_sale), při požadovaném exportu nad 4,6 kW/4600 W upozornit a vyžádat potvrzení před překročením. Bez souhlasu nepovolit vyšší výkon; návrh individuálního časově omezeného schválení, backendová kontrola, audit a zachování všech stávajících ochran. Výklad celkového exportu, rozsah platnosti souhlasu a omezení vs. neprovedení prodeje při odmítnutí k potvrzení před implementací. Viz ROZVOJ_MAX_PRODEJ.md. Pouze dokumentace, bez implementace a vydání.
+
+
+- 2026-12-08 — vlastník požaduje rozbalovací strategie a všechna rozbalovací provozní nastavení převést na stupňové posuvníky s viditelnou hodnotou, zjednodušit ve stylu LOW/MED/HIGH/EXTRA HIGH. Inventura skutečného SELECT schématu a návrh v ROZVOJ_STRATEGIE_UI.md; čtyři stupně tam, kde dávají smysl, významové popisy jinde. Sloučení pěti existujících voleb a přesná mapa chování, rozsah nestupnicových výběrů k odsouhlasení, zachovat stávající hodnoty a funkce. Pouze dokumentace, bez implementace a vydání.
