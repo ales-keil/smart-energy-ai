@@ -150,6 +150,9 @@ async def request_manual(live,t,request_id=None):
         try:await live.persist()
         except Exception:
             live.data['adaptive_runtime']=previous
+            try:
+                await live.hass.async_add_executor_job(live.co.journal.finish_manual_request,ident,'failed',t,'Požadavek nelze uložit')
+            except Exception:pass
             raise
         await live.event('live_recalculate_requested',request_id=ctx['manual_request_id'],deferred=bool(live.data.get('snapshot')))
     live.data['adaptive_status']='Ruční přepočet čeká na bezpečný okamžik'
@@ -160,6 +163,8 @@ async def update(live,raw,t):
     d=live.data;cfg=live.mode_config();settings=live.settings()
     if not cfg['enabled']['battery_ai'] or d['mode']!='LIVE':return
     old=d.get('plan',{});prior_context=copy.deepcopy(d.get('adaptive_runtime',{}));ctx=copy.deepcopy(prior_context)
+    request_id=prior_context.get('manual_request_id') if prior_context.get('manual_request') is not None else None
+    prior_status=d.get('adaptive_status')
     # Keep regular 5s device checks cheap. Track charge start/end each cycle;
     # expensive calculation only when policy determines a replan is due.
     enabled=ctx.get('manual_request') is not None or settings.get('prepocet_vstupy',True) or settings['prepocet_behem'] or settings['prepocet_po'] or settings['auto_doplnit'] or settings['odchylka_rezim']!=pref.NOTIFY or settings['notify_odchylka'] or settings['notify_navrat']
@@ -203,8 +208,8 @@ async def update(live,raw,t):
             elif a.get('completed_at') and 'po nabíjení' in why:a['pending_after']=a['completed_at']
             if 'last_success' in prior:a['last_success']=prior['last_success']
             else:a.pop('last_success',None)
-    if q or trace or prior_context.get('manual_request') is not None or any(ctx.get(k)!=prior_context.get(k) for k in ('last_inputs_attempt','last_extend_attempt','last_conditional_attempt','last_manual_attempt','adaptive')):
-        record=dict(event='plan_calculation',trigger='adaptive',now=t,at=t,mode='SIM' if getattr(live,'hypothetical',False) else 'LIVE',calculation_id=calculation_id,request_id=prior_context.get('manual_request_id'),config_revision=getattr(live.co.journal,'config_revision',None),settings=settings,mode_config=cfg,inputs=raw,options=live.co.journal.options,model=model[0] if model else None,previous_plan=old,replay_context=replay_context,active_action=active,controller_phase=phase,result=q,proposed_result=proposed,post_inputs=post_inputs,variants=trace,reason=d['adaptive_status'],status='proposed' if q else 'deferred' if prior_context.get('manual_request') is not None and ctx.get('manual_request') is not None else 'rejected',accepted=False)
+    if q or trace or (why!=prior_status and why.startswith(('Přepočet odmítnut','Neplatné vstupy'))) or prior_context.get('manual_request') is not None or any(ctx.get(k)!=prior_context.get(k) for k in ('last_inputs_attempt','last_extend_attempt','last_conditional_attempt','last_manual_attempt','adaptive')):
+        record=dict(event='plan_calculation',trigger='adaptive',now=t,at=t,mode='SIM' if getattr(live,'hypothetical',False) else 'LIVE',calculation_id=calculation_id,request_id=request_id,config_revision=getattr(live.co.journal,'config_revision',None),settings=settings,mode_config=cfg,inputs=raw,options=live.co.journal.options,model=model[0] if model else None,previous_plan=old,replay_context=replay_context,active_action=active,controller_phase=phase,result=q,proposed_result=proposed,post_inputs=post_inputs,variants=trace,reason=d['adaptive_status'],status='proposed' if q else 'deferred' if prior_context.get('manual_request') is not None and ctx.get('manual_request') is not None else 'rejected',accepted=False)
         audited=await live.event('plan_calculation',**{k:v for k,v in record.items() if k not in ('event','mode')})
         if audited and getattr(live.co.journal,'storage',None) is not None:
             try:await live.hass.async_add_executor_job(live.co.journal.record_calculation,record)
@@ -216,10 +221,12 @@ async def update(live,raw,t):
         try:
             await live.persist()
             if getattr(live.co.journal,'storage',None) is not None:
-                await live.hass.async_add_executor_job(live.co.journal.finish_calculation,calculation_id,'accepted',time.time(),why,dict(plan_id=d['plan_id'],plan=q))
+                await live.hass.async_add_executor_job(live.co.journal.finish_calculation,calculation_id,'accepted',time.time(),why,dict(plan_id=d['plan_id'],plan=q),request_id if ctx.get('manual_request') is None else None)
         except Exception:
             d.update(plan=old,plan_id=previous,done=previous_done,adaptive_runtime=prior_context,adaptive_status='Nový plán nelze uložit nebo potvrdit audit; původní plán zachován',mode='STOP',phase='restore' if d.get('snapshot') else 'idle')
             try:await live.persist()
+            except Exception:pass
+            try:await live.hass.async_add_executor_job(live.co.journal.finish_calculation,calculation_id,'failed',time.time(),'Uložení nebo potvrzení přijetí selhalo')
             except Exception:pass
             raise
         await live.event('adaptive_plan',calculation_id=calculation_id,previous_plan_id=previous,plan=q,reason=why)
@@ -231,6 +238,9 @@ async def update(live,raw,t):
                 await live.notify_phone('Změna plánu',policy.plan_message(q,old,t,why))
     else:
         await live.persist()
+        if request_id and d.get('adaptive_runtime',{}).get('manual_request') is None:
+            try:await live.hass.async_add_executor_job(live.co.journal.finish_manual_request,request_id,'cancelled',t,d.get('adaptive_runtime',{}).get('manual_result','Požadavek ukončen'))
+            except Exception:await live.event('manual_recalculate_finalize_error',request_id=request_id)
         if ctx.get('manual_request') is not None and ctx.get('last_manual_attempt')==t:
             await live.event('live_recalculate_deferred',reason=why)
     deviation=ctx.get('soc_notice',{}).get('last_deviation')

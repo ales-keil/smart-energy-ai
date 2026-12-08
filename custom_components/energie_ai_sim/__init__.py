@@ -425,13 +425,18 @@ class ControlView(HomeAssistantView):
                 return web.json_response(plain(result),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
             if cmd=='simulation_recalculate':
                 async with co.live.gate:
-                    if co.live.closing or co.live.data['mode']!='SIM' or co.live.data.get('snapshot'):
-                        raise ValueError('Ruční přepočet SIM pouze v simulaci bez obnovy')
                     from .simulation_runtime import request_recalculation
                     from .planning_history import new_id
                     request_id=new_id();requested_at=time.time()
-                    await self.hass.async_add_executor_job(co.journal.request_candidate,co.collect(extra=True),requested_at,co.live.settings(),co.live.mode_config(),request_id)
-                    queued=await request_recalculation(co.live,requested_at,request_id)
+                    raw=co.collect(extra=True);settings=co.live.settings();cfg=co.live.mode_config()
+                    if co.live.closing or co.live.data['mode']!='SIM' or co.live.data.get('snapshot') or co.live.pending or co.live.corrupt or co.live.error:
+                        reason='Ruční přepočet SIM pouze v simulaci bez obnovy a chyby'
+                        await self.hass.async_add_executor_job(co.journal.request_candidate,raw,requested_at,settings,cfg,request_id,'rejected',reason)
+                        raise ValueError(reason)
+                    await self.hass.async_add_executor_job(co.journal.request_candidate,raw,requested_at,settings,cfg,request_id)
+                    try:queued=await request_recalculation(co.live,requested_at,request_id)
+                    except Exception as exc:
+                        await self.hass.async_add_executor_job(co.journal.cancel_candidate,request_id,time.time(),str(exc));raise
                 await co.async_refresh()
                 if not co.last_update_success or not co.data:raise ValueError('Přepočet simulace selhal; viz diagnostika')
                 await co.audit.record(self.hass,'simulation_recalculate_complete',request_id=request_id,plan_id=co.data['row'].get('plan_id'),status=co.data['row'].get('status'),adaptive_queued=queued)

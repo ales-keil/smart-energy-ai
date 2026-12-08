@@ -94,17 +94,31 @@ class Journal:
             with closing(self.connect()) as c,c:
                 c.execute('INSERT INTO snapshots VALUES(?,?,?)',(record['calculation_id'],record['now'],pack(record)))
 
-    def finish_calculation(self,ident,status,at,reason,result=None):
+    def finish_calculation(self,ident,status,at,reason,result=None,request_id=None):
         if self.storage is not None:
-            from .planning_history import finish_run
-            with self.storage.transaction(write=True) as db:finish_run(db,ident,status,at,reason,result)
+            from .planning_history import finish_run,finish_manual_requests
+            with self.storage.transaction(write=True) as db:
+                finish_run(db,ident,status,at,reason,result)
+                if request_id and status=='accepted':
+                    finish_manual_requests(db,request_id,'completed',at,reason,dict(calculation_id=ident,plan_id=(result or {}).get('plan_id')))
 
-    def request_candidate(self,raw,t,settings,modes,request_id):
+    def finish_manual_request(self,request_id,status,at,reason):
+        if self.storage is not None and request_id:
+            from .planning_history import finish_manual_requests
+            with self.storage.transaction(write=True) as db:finish_manual_requests(db,request_id,status,at,reason)
+
+    def request_candidate(self,raw,t,settings,modes,request_id,status='requested',reason=None):
         """Persist the explicit click before scheduling any calculation."""
         with self.lock:
-            self.record_calculation(dict(calculation_id=request_id,request_id=request_id,trigger='manual_candidate_request',now=t,mode=self.runtime_mode,inputs=raw,settings=settings,mode_config=modes,options=self.options,model=self.model()[0],status='requested'))
+            self.record_calculation(dict(calculation_id=request_id,request_id=request_id,trigger='manual_candidate_request',now=t,mode=self.runtime_mode,inputs=raw,settings=settings,mode_config=modes,options=self.options,model=self.model()[0],status=status,reason=reason))
+            if status!='requested':return
             self.candidate_requests=[*getattr(self,'candidate_requests',[]),request_id]
             self.force=True
+
+    def cancel_candidate(self,request_id,at,reason):
+        with self.lock:
+            self.finish_calculation(request_id,'failed',at,reason)
+            self.candidate_requests=[x for x in getattr(self,'candidate_requests',[]) if x!=request_id]
 
     def audited_preview_plan(self,raw,t,settings,mode_config):
         """Explicit UI request; pure preview_plan remains without side effects."""

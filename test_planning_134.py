@@ -166,3 +166,35 @@ class AuditLifecycle(unittest.TestCase):
     row=next(read_runs(db));self.assertEqual(row['status'],'accepted');self.assertEqual(row['completed'],2);self.assertEqual(row['stored_result'],{'plan_id':'p'})
    with self.assertRaises(ValueError):
     with s.transaction(write=True) as db:finish_run(db,'run','accepted',3,'duplicate')
+
+class AdaptiveAudit(unittest.IsolatedAsyncioTestCase):
+ async def test_real_request_completion_and_stop_cancellation(self):
+  import tempfile
+  from unittest.mock import patch
+  from test_shared_controller_132 import setup_frame
+  from test_live_110 import FakeCo,make_plan
+  from energie_ai_sim.live import Live,DEFAULT
+  from energie_ai_sim.storage_runtime import activate
+  from energie_ai_sim.adaptive_runtime import request_manual,update
+  from energie_ai_sim.planning_history import read_runs
+  raw,t,opts,cfg=setup_frame('battery_ai')
+  with tempfile.TemporaryDirectory() as d:
+   co=FakeCo(d,t);co.s=raw;co.journal.options=opts
+   settings,modes,_=activate(co.journal,DEFAULT,cfg)
+   l=Live(co,co.journal.folder);old=make_plan('charge',t,t+3600)
+   l.data.update(mode='LIVE',native=True,settings=settings,mode_config=modes,plan=old,plan_id='old')
+   def proposal(raw,now,opts,cfg,settings,old,ctx,*args):
+    ctx.pop('manual_request');return copy.deepcopy(old),'manual'
+   with patch('energie_ai_sim.adaptive_runtime.time.time',return_value=t),patch('energie_ai_sim.adaptive_runtime.propose',side_effect=proposal),patch('energie_ai_sim.native_runtime.errors',return_value=[]):
+    await request_manual(l,t,'first')
+    await update(l,copy.deepcopy(raw),t)
+    await request_manual(l,t+1,'second')
+    await l.command({'command':'stop'})
+   with co.journal.storage.transaction() as db:runs=list(read_runs(db))
+   first=next(x for x in runs if x['trigger']=='manual_request' and x['request_id']=='first')
+   second=next(x for x in runs if x['trigger']=='manual_request' and x['request_id']=='second')
+   calculation=next(x for x in runs if x['trigger']=='adaptive')
+   self.assertEqual(first['status'],'completed');self.assertEqual(second['status'],'cancelled')
+   self.assertTrue(calculation['adopted']);self.assertEqual(calculation['request_id'],'first')
+   self.assertEqual(first['stored_result']['calculation_id'],calculation['run_id'])
+   self.assertFalse(co.hass.services.calls)

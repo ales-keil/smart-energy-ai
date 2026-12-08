@@ -191,11 +191,17 @@ def finish_run(db,ident,status,at,reason,result=None):
     cursor=db.execute("UPDATE plan_runs SET status=?,completed=?,reason=?,result_hash=coalesce(?,result_hash) WHERE id=? AND status IN ('requested','proposed','deferred')",(status,at,reason,result_hash,ident))
     if cursor.rowcount!=1:raise ValueError('Missing or finalized calculation')
 
+def finish_manual_requests(db,request_id,status,at,reason,result=None):
+    if not request_id:return
+    rows=db.execute("SELECT id FROM plan_runs WHERE trigger='manual_request' AND request_id=? AND status IN ('requested','deferred')",(request_id,)).fetchall()
+    for ident, in rows:finish_run(db,ident,status,at,reason,result)
+
 def read_runs(db):
     from .storage import Storage
     for ident,request,revision,model,status,reason,payload,result_hash,completed in db.execute('SELECT id,request_id,revision_id,model_id,status,reason,inputs_hash,result_hash,completed FROM plan_runs ORDER BY created,id'):
         record=Storage.get(db,payload)
         record.update(run_id=ident,request_id=request,revision_id=revision,model_id=model,status=status,reason=reason,completed=completed)
+        record['adopted']=status=='accepted' and record.get('trigger')=='adaptive'
         if result_hash is not None:record['stored_result']=Storage.get(db,result_hash)
         record['stored_variants']=[Storage.get(db,x[0]) for x in db.execute('SELECT payload_hash FROM plan_variants WHERE run_id=? ORDER BY ordinal',(ident,))]
         yield record

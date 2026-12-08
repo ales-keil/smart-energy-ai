@@ -390,8 +390,15 @@ class Live:
     if cmd=='stop_all_modes':
      cfg=self.mode_config();cfg['enabled']={k:False for k in cfg['enabled']};self.data['mode_config']=cfg
     self.generation+=1;self.preview=None
-    self.data.get('adaptive_runtime',{}).pop('manual_request',None)
+    cancelled=[]
+    for controller in (self,self.simulator):
+     if controller is not None:
+      ctx=controller.data.get('adaptive_runtime',{})
+      if ctx.pop('manual_request',None) is not None and ctx.get('manual_request_id'):cancelled.append(ctx['manual_request_id'])
     self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle';self.status='STOP – obnova' if self.data.get('snapshot') else 'STOP – bez zápisu';await self.persist();await self.event('stop')
+    for ident in set(cancelled):
+     try:await self.hass.async_add_executor_job(self.co.journal.finish_manual_request,ident,'cancelled',time.time(),'CENTRÁLNÍ STOP')
+     except Exception:await self.event('manual_recalculate_finalize_error',request_id=ident)
    elif cmd=='ack_error':
     if self.corrupt or self.data.get('snapshot') or self.data['mode']=='LIVE':raise ValueError('Nejdříve ověřte a dokončete obnovu')
     self.error='';self.status='STOP – vyžaduje nové schválení';self.data['mode']='STOP';await self.persist()
