@@ -95,6 +95,38 @@ def estimate(s,model,now,requested,soc=None):
  r.update(requested_kw=requested,available_kw=round(max(0,limit),3),source=source,last_soc95=last95,weekly_due=enabled(s,WEEK) and (last95 is None or now-last95>=7*86400))
  return r
 
+def register_power(raw,entities,ceiling_kw,now):
+ """Maximum legal setpoint per program, never round upward. Return actual
+ maximum written power (all programs may have different register steps)."""
+ ceiling=number(ceiling_kw)
+ if ceiling is None or ceiling<.1:return None
+ rows={}
+ for key in entities:
+  a=raw.get(key,{}).get('attributes',{})
+  lo=number(a.get('min'));hi=number(a.get('max'));step=number(a.get('step'))
+  if not fresh(raw,key,now) or None in (lo,hi,step) or not 0<=lo<=hi or step<=0:return None
+  top=min(hi,ceiling*1000)
+  if top<lo:return None
+  value=lo+math.floor((top-lo)/step+1e-10)*step
+  if value>top+1e-7 or value<100:return None
+  rows[key]=value
+ return (rows,max(rows.values())/1000) if rows else None
+
+def device_ceiling(raw,entities,requested,now):
+ """Common hardware ceiling for all six programs; no guessed register range."""
+ maxima=[]
+ for key in entities:
+  a=raw.get(key,{}).get('attributes',{})
+  v=number(a.get('max'))
+  if v is None or v<0 or not fresh(raw,key,now):return None
+  maxima.append(v/1000)
+ return min([requested]+maxima)
+
+def charge_cost_power(window):
+ """Conservative approved AC upper bound for newly planned charges.
+ Legacy approved windows keep their original power semantics."""
+ return max(0,number(window.get('charge_command_ceiling_kw',window.get('power')),0))
+
 def time_layout(start,end,now):
  """Six sorted minute boundaries, only one non-wrapping daily Grid interval.
  Reject DST transition day, too short window and ambiguous midnight crossover.

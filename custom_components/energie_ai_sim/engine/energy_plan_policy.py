@@ -93,6 +93,7 @@ def economics(plan,s):
  is separate; all other purchases must have a subsequent sale. Daily scope
  is the default, with cross-midnight acquisition assigned to first sale day.
  """
+ from .energy_charge import charge_cost_power
  cycles=[];current=None;reserve=0;limit=minimum(s);buy=num(state(s,'input_number.nt_baterie_nakup_cena'),3.5)
  def close():
   nonlocal current
@@ -106,7 +107,7 @@ def economics(plan,s):
   mode=w['mode']
   if w.get('manual'):close();continue
   if mode not in ('charge','sell'):continue
-  kwh=max(0,w['end']-w['start'])/3600*max(0,w['power'])
+  kwh=max(0,w['end']-w['start'])/3600*(charge_cost_power(w) if mode=='charge' else max(0,w['power']))
   if w.get('reserve_charge') and mode=='charge':close();reserve+=kwh*buy;continue
   if mode=='charge' and current and current['sell_kwh']>0:close()
   if current is None:current=dict(start=w['start'],end=w['end'],buy_kwh=0.,sell_kwh=0.,cost=0.,revenue=0.,sale_days={})
@@ -404,6 +405,7 @@ def extend_plan(old,s,hdo,prices,model,now):
  Forecast starts at previous end SOC, or live SOC if the horizon has expired.
  """
  from . import ai_engine
+ from .energy_charge import charge_cost_power
  import copy
  end=old.get('horizon_end') or old.get('created') or 0
  if not end:return None
@@ -441,7 +443,7 @@ def extend_plan(old,s,hdo,prices,model,now):
  # Previously approved reserve purchases must not turn into free trading stock
  # on extension. Charge their entire conservative AC cost to the first new sale.
  last_sale=max((w['end'] for w in old.get('windows',[]) if w['mode']=='sell'),default=0)
- reserve_windows=[dict(start=w['start'],end=w['end'],cost=(w['end']-w['start'])/3600*w['power']*old_e['buy_price']) for w in old.get('windows',[]) if w.get('reserve_charge') and w['end']>last_sale]
+ reserve_windows=[dict(start=w['start'],end=w['end'],cost=(w['end']-w['start'])/3600*charge_cost_power(w)*old_e['buy_price']) for w in old.get('windows',[]) if w.get('reserve_charge') and w['end']>last_sale]
  reserve=sum(w['cost'] for w in reserve_windows)
  e=copy.deepcopy(q['economics']);first=e['cycles'][0] if e['cycles'] else None
  if strict(s) and reserve and first:
@@ -473,7 +475,7 @@ def extend_plan(old,s,hdo,prices,model,now):
  cycles=old_cycles+e['cycles'];used=reserve if first and first.get('prior_reserve_cost') else 0
  # Only kept windows contribute to reserve cost; avoid counting an already
  # attributed reserve twice after another extension.
- old_reserve=sum((w['end']-w['start'])/3600*w['power']*old_e['buy_price'] for w in previous if w.get('reserve_charge'))
+ old_reserve=sum((w['end']-w['start'])/3600*charge_cost_power(w)*old_e['buy_price'] for w in previous if w.get('reserve_charge'))
  kept={(w['start'],w['end']) for w in previous if w.get('reserve_charge')}
  old_used=sum(v['cost'] for c in old_cycles for v in c.get('prior_reserve_windows',[]) if (v['start'],v['end']) in kept)
  used=sum(v['cost'] for v in first.get('prior_reserve_windows',[]) if (v['start'],v['end']) in kept) if first else 0

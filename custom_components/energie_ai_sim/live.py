@@ -149,6 +149,9 @@ def valid_plan(plan,t):
   a,b,p=n.number(w.get('start')),n.number(w.get('end')),n.number(w.get('power'))
   if None in (a,b,p) or a<last-0.01 or a>=b or p<0 or w.get('mode') not in ('hold','charge','sell'):return False
   if w['mode']=='charge' and not 0<=n.number(w.get('end_soc'),-1)<=99:return False
+  if w['mode']=='charge' and 'charge_command_ceiling_kw' in w:
+   ceiling=n.number(w['charge_command_ceiling_kw']);
+   if ceiling is None or not p<=ceiling<=15 or ceiling<=0:return False
   last=b
  return last>t
 
@@ -175,14 +178,23 @@ def action_for(plan,s,raw,t,settings):
  if block:return None,block
  if mode=='charge':
   if not h['nt'] or h['remaining'] is None or h['remaining']<=settings['pred_koncem_nt']:return None,'Čekám na potvrzený NT'
-  target=min(99,math.ceil(n.number(w.get('end_soc'),-1)));power=min(settings['nabijeni_kw'],n.number(w.get('power'),0),b['bms_kw'])
+  target=min(99,math.ceil(n.number(w.get('end_soc'),-1)))
+  # Old approved windows stay locked to their original power; newly generated
+  # ones explicitly approve a conservative cost ceiling independent of estimate.
+  ceiling=n.number(w.get('charge_command_ceiling_kw',w.get('power')),0)
+  if w.get('charge_command_ceiling_kw') is not None and not 0<ceiling<=15:return None,'Neplatný schválený nabíjecí strop'
+  power=min(settings['nabijeni_kw'],ceiling,b['bms_kw'])
+  device=charge.device_ceiling(raw,POWERS,power,t)
+  registers=charge.register_power(raw,POWERS,device,t)
+  if registers is None:return None,'Neplatný rozsah nebo krok nabíjecích registrů'
+  power_values,power=registers
   if target<=b['soc'] or target<n.number(state(raw,LOW),100) or power<.1:return None,'Cíl dosažen / BMS nepovoluje výkon'
   # The device-side timer ends independently of HA; never extend beyond approved end.
   scheduled_end=next((x['end'] for x in h['windows'] if x['start']<=t<x['end']),t)
   end=min(w['end'],min(h['current_end'] or t,scheduled_end,h['expiry'])-settings['pred_koncem_nt']*60)
   layout=charge.time_layout(w['start'],end,t)
   if layout is None or end-t<180:return None,'Nelze vytvořit bezpečné časové okno'
-  vals={**{e:state(raw,e) for e in SOCS},**{e:math.floor(power*1000/max(1,n.number(raw[e]['attributes'].get('step'),1)))*max(1,n.number(raw[e]['attributes'].get('step'),1)) for e in POWERS},TOU:'Week',GRID:'on'}
+  vals={**{e:state(raw,e) for e in SOCS},**power_values,TOU:'Week',GRID:'on'}
   for i,(clock,ch) in enumerate(layout,1):
    vals[prog(i,'time')]=clock;vals[prog(i,'charging')]=ch
    if ch=='Grid':vals[prog(i,'soc')]=target

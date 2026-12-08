@@ -119,6 +119,11 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  # In the cash optimiser, model self-use down to the physical 20% baseline.
  house_floor=math.ceil(((20-minimum)*cap/100)/step) if cash_only else 0
  kw=cfg(s,'nabijeni_kw',3);sell=cfg(s,'prodej_kw',4.8)
+ # The configured ceiling is independent of historical forecast derating.
+ command_ceiling=kw
+ program_keys=[f'number.deye_stridac_program_{i}_power' for i in range(1,7)]
+ device=energy_charge.device_ceiling(s,program_keys,kw,now)
+ if device is not None:command_ceiling=device;kw=device
  power_scenario=s.get('__sale_power_scenario__')
  from .sale_duration import projected_power, pair_price
  if (s.get('binary_sensor.energie_auto_rezerva',{}).get('state')=='on' if 'binary_sensor.energie_auto_rezerva' in s else s.get('input_boolean.nabijeni_auta_nizky_tarif',{}).get('state')=='on' or val(s,'sensor.myenergi_wallbox1_power_charging',0)>100):kw=min(kw,3)
@@ -345,7 +350,9 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
    a,b=x['charge_start'],x['charge_end'];emit('hold',x['start'],a,e);emit('charge',a,b,ne);emit('hold',b,x['end'],ne)
   else:emit(action,x['start'],x['end'],ne)
   e,mode=ne,nm
- for w in windows:w['avg']=round(w.pop('price_sum')/w.pop('hours'),4)
+ for w in windows:
+  w['avg']=round(w.pop('price_sum')/w.pop('hours'),4)
+  if w['mode']=='charge':w['charge_command_ceiling_kw']=max(w['power'],command_ceiling)
  target=next((w['end_soc'] for w in windows if w['mode']=='charge'),99)
  result=dict(windows=windows,target=min(99,math.ceil(max(minimum,target))),capacity_kwh=cap,sale_floor=minimum,night_target_soc=night_target,night_priority=any(x['night_priority'] for x in slots),reason='Plán podle cen, NT, rezervy a spotřeby; přednost nočnímu NT při výhodném denním prodeji',horizon_end=horizon,replan_after_manual=bool(manual),manual_reservations=manual,created=now,confidence='historie' if model.get('load') else 'výchozí odhad',charge_kw=kw,charge_availability=charge_info,sell_kw=sell,pv_forecast_kwh=round(sum(x['pv']*x['h'] for x in slots),2),forecast=energy_forecast.predict(model,s,now,now),efficiency_cycle=round(eta*eta*100,2),boost_nt=bool(boost))
  if cash_only:result['house_forecast_floor_soc']=20
@@ -353,6 +360,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  if manual:result['reason']+='; po ručním režimu je plán podmíněný skutečným SOC'
  if boost:result['reason']+='; dobíjení NT bez prodeje až na 99 %'
  from .economic_projection import path_resources
+ result['charge_availability']['command_ceiling_kw']=command_ceiling
  result['resource_estimates']=path_resources(slots,choices,initial,step,eta,minimum,cap,house_floor,hdo,buy,vt,sell)
  if experiment:result['analysis_only']=True
  result['objective_score']=round(score,4);result['preferences']=dict(charge=charge_strategy,sale=sale_strategy,reserve=pref.state(s,pref.RESERVE),load=pref.state(s,pref.LOAD));result['weekly95']=dict(due=weekly,last_reached=charge_info['last_soc95'],planned=any(w.get('end_soc',0)>=95 and w['mode']=='charge' for w in windows),target=95,eligible_nt_hours=round(sum(slots[i]['charge_h'] for i in weekly_slots),3) if weekly else None)

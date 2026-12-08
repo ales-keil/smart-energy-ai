@@ -63,6 +63,7 @@ def path_resources(slots,choices,initial,step,eta,minimum,cap,house_floor,hdo,bu
 
 def evaluate(plan,sale_values):
     """Cash cost includes *all* grid charging, including reserve, only once."""
+    from .energy_charge import charge_cost_power
     r=dict(plan.get('resource_estimates',{}));e=plan.get('economics',{})
     ws=plan.get('windows',[]);buy=e.get('buy_price')
     valid=bool(ws) and finite(buy) and r.get('complete') is True
@@ -72,7 +73,7 @@ def evaluate(plan,sale_values):
         if w.get('mode') not in ('charge','sell'):last=None;continue
         kwh=(w['end']-w['start'])*w['power']/3600
         if w['mode']=='charge':
-            if finite(buy):cost+=kwh*buy
+            if finite(buy):cost+=(w['end']-w['start'])/3600*charge_cost_power(w)*buy
             last=None;continue
         if not last or last['end']!=w['start']:blocks+=1;changes+=1
         elif abs(last['power']-w['power'])>1e-9:changes+=1

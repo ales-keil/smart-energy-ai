@@ -178,12 +178,11 @@ def combined(raw,s,t,cd,hd,cfg,settings,plan,mem,existing):
         if a:a=dict(a,kind=a['mode'],owners=['battery_ai'],key='ai:'+a['key'])
     else:return None
     if not a or a.get('kind')!='charge':return None
+    from .engine.energy_charge import register_power
     vals=dict(a['values']);power=min(OVERLAP_W/1000,a['kw'])
-    for k in POWERS:
-        attrs=raw[k]['attributes'];step=ref.number(attrs.get('step'),1);lo=ref.number(attrs.get('min'),0)
-        if step<=0 or lo>power*1000:return None
-        vals[k]=lo+math.floor((power*1000-lo)/step)*step
-        if vals[k]<=0 or vals[k]>OVERLAP_W:return None
+    registers=register_power(raw,POWERS,power,t)
+    if registers is None:return None
+    power_values,power=registers;vals.update(power_values)
     vals.update(cd.commands);owners=[*a['owners'],cd.mode]
     h=ref.hdo_info(s,t);end=a['end']
     if cd.mode=='auto_nt':
