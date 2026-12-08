@@ -140,9 +140,13 @@ class Journal:
                         {k:state(planning,k) for k in planning if k.startswith(('input_number.','input_select.','input_boolean.','input_datetime.'))}])
             if errors:
                 self.source='Výpočet pozastaven'
+                # Retain the last candidate for presentation; never authorize it.
                 self.plan={}
                 self.force=True
             elif self.force or key!=self.key or action(self.plan,t)!=action(self.plan,getattr(self,'last_tick',t)) or t-self.plan.get('created',0)>=period:
+                from .planning_history import new_id
+                calculation_id=new_id()
+                previous_plan=copy.deepcopy(self.plan)
                 self.soc_at_plan=b['soc']
                 self.source=source
                 try:
@@ -154,7 +158,7 @@ class Journal:
                     errors.append('Chyba výpočtu '+type(exc).__name__)
                 self.key=key
                 self.force=True
-                snap=redact(dict(options=self.options,states=planning,model=planning_model,plan=self.plan,now=t,version=VERSION,errors=errors))
+                snap=redact(dict(calculation_id=calculation_id,trigger='candidate_tick',mode=self.runtime_mode,config_revision=self.config_revision,settings=self.local_settings,mode_config=self.mode_config,previous_plan=previous_plan,options=self.options,states=planning,model=planning_model,plan=self.plan,now=t,version=VERSION,errors=errors))
                 self.sid=digest(snap)
                 c.execute('INSERT OR IGNORE INTO snapshots VALUES(?,?,?)',(self.sid,t,pack(snap)))
                 for w in self.plan.get('windows',[]):
@@ -269,8 +273,11 @@ class Journal:
                 presentation={'bms':limits,'forecast':copy.deepcopy(model.get('forecast_status',{})),'registers':registers,'history':model.get('history_status')}
             except (ValueError,TypeError,KeyError,AttributeError):
                 LOG.exception('Doplňující údaje přehledu nedostupné')
-            return dict(presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
-                        timeline=timeline.build(s,h,p,t) if p else [],prices=prices,nt=h.get('windows',[]),
+            from .planning_history import calendar_days,own_timeline
+            calendar=calendar_days(t,prices)
+            if p:self.last_candidate=copy.deepcopy(p)
+            return dict(calendar_days=calendar,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
+                        timeline=own_timeline(self.mode_config,h,p,t) if not self.options.get('paired',True) else timeline.build(s,h,p,t) if p else [],prices=prices,nt=h.get('windows',[]),
                         recent=[{k:x.get(k) for k in ('ts','soc','battery','grid','sim','legacy','match','status','execution','phase')} for x in recent[:60]],
                         series=[[x['ts'],x['soc']] for x in reversed(recent[::6])])
     def delivered(self,ids):

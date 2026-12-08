@@ -52,9 +52,11 @@ def inputs(s,t):
     if n.number(state(s,'input_number.nt_baterie_kapacita'),0)<=0:errors.append('Neplatná kapacita baterie')
     return b,h,prices,spot,errors
 def calculate(s,t,model,h,prices):
-    data=dict(s,__diagnostic__=True,__compute_deadline__=time.monotonic()+35)
+    data=dict(s,__diagnostic__=True,__trace__=[],__compute_deadline__=time.monotonic()+35)
     data['binary_sensor.energie_auto_rezerva']={'state':'on' if car.planning_priority({},s,t) else 'off'}
-    return policy.commercial_plan(data,h,prices,copy.deepcopy(model),t)
+    result=policy.commercial_plan(data,h,prices,copy.deepcopy(model),t)
+    result['evaluated_variants']=data['__trace__']
+    return result
 def actual(bp,grid):
     if bp is None:return 'Bez měření'
     if bp < -0.1:return 'Baterie se nabíjí'

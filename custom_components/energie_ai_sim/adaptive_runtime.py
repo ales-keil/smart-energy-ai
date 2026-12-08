@@ -131,15 +131,16 @@ async def request_manual(live,t):
         raise ValueError('Ruční přepočet vyžaduje aktivní samostatný řadič s povolenou baterií AI')
     if not valid_plan(live.data.get('plan',{}),t):
         raise ValueError('Neplatný horizont; vyžaduje nový plán')
+    from .planning_history import new_id
     ctx=live.data.setdefault('adaptive_runtime',{});previous=copy.deepcopy(ctx)
     if ctx.get('manual_request') is None:
-        ctx['manual_request']=t;ctx['manual_result']='Požadavek přijat'
+        ctx['manual_request']=t;ctx['manual_result']='Požadavek přijat';ctx['manual_request_id']=new_id()
         ctx.pop('last_manual_attempt',None);ctx.pop('last_check',None)
         try:await live.persist()
         except Exception:
             live.data['adaptive_runtime']=previous
             raise
-        await live.event('live_recalculate_requested',deferred=bool(live.data.get('snapshot')))
+        await live.event('live_recalculate_requested',request_id=ctx['manual_request_id'],deferred=bool(live.data.get('snapshot')))
     live.data['adaptive_status']='Ruční přepočet čeká na bezpečný okamžik'
     return True
 
@@ -156,6 +157,8 @@ async def update(live,raw,t):
     ctx['last_check']=t
     if ctx.get('manual_request') is not None and not 0<=t-ctx['manual_request']<=3600:
         ctx.pop('manual_request',None);ctx['manual_result']='Požadavek vypršel'
+    from .planning_history import new_id
+    calculation_id=new_id();model=None
     try:
         model=await live.hass.async_add_executor_job(live.co.journal.model)
         q,why=await live.hass.async_add_executor_job(propose,raw,t,live.co.journal.options,cfg,settings,old,ctx,model[0],d.get('action') if d.get('snapshot') else None,d['phase'])
@@ -185,6 +188,10 @@ async def update(live,raw,t):
             elif a.get('completed_at') and 'po nabíjení' in why:a['pending_after']=a['completed_at']
             if 'last_success' in prior:a['last_success']=prior['last_success']
             else:a.pop('last_success',None)
+    if q or prior_context.get('manual_request') is not None or any(ctx.get(k)!=prior_context.get(k) for k in ('last_inputs_attempt','last_extend_attempt','last_conditional_attempt','last_manual_attempt','adaptive')):
+        audited=await live.event('plan_calculation',calculation_id=calculation_id,request_id=prior_context.get('manual_request_id'),config_revision=getattr(live.co.journal,'config_revision',None),settings=settings,mode_config=cfg,inputs=raw,model=model[0] if model else None,previous_plan=old,result=q,reason=d['adaptive_status'],accepted=bool(q))
+        if q and not audited:
+            q=None;d['adaptive_status']='Přepočet odmítnut: audit nedostupný';d['adaptive_runtime']=prior_context
     if q:
         previous=d['plan_id'];previous_done=copy.deepcopy(d.get('done',[]));d['plan']=q;d['plan_id']=digest([q,settings,cfg]);d['done']=[k for k in d.get('done',[]) if isinstance(k,str)]
         try:await live.persist()

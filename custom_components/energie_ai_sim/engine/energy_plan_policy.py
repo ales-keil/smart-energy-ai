@@ -353,7 +353,7 @@ def extend_plan(old,s,hdo,prices,model,now):
   live=energy_charge.read(s,now)
   if live['bms_kw'] is not None:model['last_bms_kw']=live['bms_kw'];model['last_bms_at']=now
  q=commercial_plan(projected,future_hdo,future_prices,model,start)
- if q.get('horizon_end',0)<=end or not q.get('windows'):return None
+ if q.get('horizon_end',0)!=next_midnight or not q.get('windows'):return None
  # Previously approved reserve purchases must not turn into free trading stock
  # on extension. Charge their entire conservative AC cost to the first new sale.
  last_sale=max((w['end'] for w in old.get('windows',[]) if w['mode']=='sell'),default=0)
@@ -367,7 +367,7 @@ def extend_plan(old,s,hdo,prices,model,now):
    e=copy.deepcopy(q['economics']);first=None
   else:
    first['cost']+=reserve;first['prior_reserve_cost']=round(reserve,4);first['prior_reserve_windows']=reserve_windows;first['net']=round(first['net']-reserve,4);first['ok']=first['net']+1e-8>=minimum(s);e['net']=round(e['net']-reserve,2);e['groups'],e['ok']=aggregate(e['cycles'],minimum(s),scope(s))
- if not q.get('windows') or q.get('horizon_end',0)<=end:return None
+ if not q.get('windows') or q.get('horizon_end',0)!=next_midnight:return None
  # Keep the current local day and any older cycle that is still in progress.
  day_start=dt.datetime.combine(dt.datetime.fromtimestamp(now,TZ).date(),dt.time(),TZ).timestamp()
  cutoff=min([day_start]+[c['start'] for c in old_e.get('cycles',[]) if c['end']>now])

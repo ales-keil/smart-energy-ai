@@ -22,6 +22,8 @@ def candidate(raw,t,opts,cfg,settings,model):
         errors.append('Chybí aktuální ověřená čtvrthodinová cena')
     if errors:raise ValueError(' · '.join(dict.fromkeys(errors)))
     plan=calculate(s,t,model,h,prices)
+    from .planning_history import calendar_days
+    plan['calendar_days']=calendar_days(t,prices)
     return plan,b['soc']
 
 def initial_plan(raw,t,opts,cfg,settings,model):
