@@ -33,3 +33,5 @@ Fyzický Deye/Zappi, fakturační přesnost, skutečná telefonní notifikace, d
 Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a CI, blokery a další krok; staré záznamy ponech v kumulativním deníku plánu. Dokumentace nemá vydávat verzi. Nepřidávej vymyšlené výsledky ani soukromé podklady.
 
 1.3.7 závěrečná CI success. 22 implementace logů [doklad](../STABILIZACE_22_LOGS.md), ověř CI HEAD; poté 23 úložiště. Manifest 1.3.7; bez release.
+
+- 2026-12-08 — 22 první CI 48062800216 selhala (108 testů, 3 chyby): zipfile nepovoluje současné zapisovací handly. Oprava: oddělený dočasný stream pro unknown_time, po uzavření logs přidán do ZIPu, bez změny testů. Další CI nutná; 23 zatím nezahájen.

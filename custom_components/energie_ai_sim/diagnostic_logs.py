@@ -1,5 +1,5 @@
 """Private, read-only log browser and separate period ZIP, independent of HA runtime."""
-import collections, hashlib, heapq, json, math, os, sqlite3, tempfile, time, zipfile
+import hashlib, heapq, json, math, os, sqlite3, tempfile, time, zipfile, shutil
 from pathlib import Path
 from .runtime_audit import EXPORT_LOCK, log_snapshot, redact, export_path, STREAMS
 from .storage_runtime import active_storage
@@ -114,12 +114,15 @@ def export_logs(folder,period='24 hodin',now=None):
         with tempfile.NamedTemporaryFile(dir=folder,delete=False) as tmp:temporary=Path(tmp.name)
         try:
             with zipfile.ZipFile(temporary,'w',zipfile.ZIP_DEFLATED,compresslevel=3) as z:
-                with z.open('logs.jsonl','w',force_zip64=True) as known,z.open('unknown_time.jsonl','w',force_zip64=True) as un:
-                    hashes=[hashlib.sha256(),hashlib.sha256()];sizes=[0,0]
-                    for row in rows(folder,lo,hi,issues):
-                        data=encoded(row);i=int(row['ts'] is None)
-                        (un if i else known).write(data);hashes[i].update(data);sizes[i]+=len(data)
-                        count+=1;unknown+=i
+                with tempfile.TemporaryFile(dir=folder) as un:
+                    with z.open('logs.jsonl','w',force_zip64=True) as known:
+                        hashes=[hashlib.sha256(),hashlib.sha256()];sizes=[0,0]
+                        for row in rows(folder,lo,hi,issues):
+                            data=encoded(row);i=int(row['ts'] is None)
+                            (un if i else known).write(data);hashes[i].update(data);sizes[i]+=len(data)
+                            count+=1;unknown+=i
+                    un.seek(0)
+                    with z.open('unknown_time.jsonl','w',force_zip64=True) as dst:shutil.copyfileobj(un,dst,1024*1024)
                 for i,name in enumerate(('logs.jsonl','unknown_time.jsonl')):checks[name]=dict(sha256=hashes[i].hexdigest(),bytes=sizes[i])
                 manifest=dict(period=period,since=lo,until=hi,records=count,unknown_time=unknown,partial=bool(issues),issues=issues,files=checks,
                     note='UTC epoch; známé časy v rozsahu, neznámé časy zvlášť. Pořadí zdrojů, nikoli globální čas. Opaque legacy bytes pouze v úplném exportu. Soukromá data; nic se nemaže.')
