@@ -207,14 +207,17 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None):
         if not no_grid(raw,t):return None,'Prodej čeká na ukončení nabíjení baterie'
         return sale.manual_sale(s,raw,t,cfg,mem,sd,existing)
     # Car gets priority; compatible charge may run at <=3 kW after physical confirmation.
+    def wait_car(reason):
+        # Preserve an existing reserve or safely establish it while the car
+        # waits. Never take over a foreign/running charger or another snapshot.
+        if hd.requested and (existing or {}).get('kind')=='house':
+            return house_action(h,t),reason
+        if hd.requested and existing is None and stopped(raw,t) and no_grid(raw,t):
+            return house_action(h,t),reason+'; mezitím ochrana domácnosti NT'
+        return None,reason
     if cd and raw.get(CAR,{}).get('attributes',{}).get('unit_of_measurement')!='%':
         reset_car_guard(mem)
-        if hd.requested:return house_action(h,t),'SOC auta nemá jednotku %; ochrana domácnosti má zůstat'
-        return None,'SOC vozidla nemá ověřenou jednotku %'
-    def wait_car(reason):
-        # Never release the house's Low SOC protection merely while waiting to start a car.
-        if hd.requested and existing and existing.get('kind')=='house':return house_action(h,t),reason
-        return None,reason
+        return wait_car('SOC vozidla nemá ověřenou jednotku %')
     if cd:
         co=combined(raw,s,t,cd,hd,cfg,settings,plan,mem,existing)
         if co:return co,'Souběh auta a baterie – limit 3 kW'

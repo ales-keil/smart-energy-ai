@@ -53,3 +53,8 @@ označen jako fyzické nebo produkční ověření.
 - Úplná CI: 242 testů (206 OK, 36 skipped), bez selhání, GitHub Actions 48027205720.
 - Izolovaný HA Core smoke: 2026.11.0 a 2026.12.0, oba úspěšně, GitHub Actions 48027205716.
 - Fyzické zařízení Deye/Zappi nebylo těmito CI testy připojeno. Přesná shoda se zdrojovým ZIP 2.6.4 není doložena.
+
+## Revize úseku 07 (2026-12-08)
+- Ověřen skutečný native.desired, společná matice, jednotlivé režimy, starší interní controller264 a energy_coordination. Přesný ZIP opět nenalezen v Project/Library ani v dostupných souborech. Historické zdroje nenahrazují přesnou paritu.
+- Zjištěno: při čekání auta na bezpečný start se ochrana domácnosti nepovolila z idle, ač je samostatně požadována. Nyní lze bezpečně zřídit house snapshot při potvrzeném STOP/no_grid; existující house snapshot se zachovává, cizí FAST/Grid ani jiná transakce se nepřebírá. Přednost prodeje beze změny. Změněno očekávání příslušného testu z žádné akce na house (záměrná změna funkce, nikoli odstranění testu).
+- Přidány přímé testy výhradního prodeje se všemi dalšími požadavky a nepřevzetí cizího FAST/Grid. Čeká CI. 07 zdrojová výhrada trvá.

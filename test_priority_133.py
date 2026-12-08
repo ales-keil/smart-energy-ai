@@ -93,7 +93,8 @@ class NativePriorityTests(unittest.TestCase):
         from energie_ai_sim.live import PLUG
         raw[PLUG]["state"] = "EV Connected"
         first = decision_frame(raw, t, opts, cfg, DEFAULT, {}, {})
-        self.assertIsNone(first["action"])
+        # An independently requested household reserve need not wait for FAST.
+        self.assertEqual(first["action"]["owners"], ["house_nt"])
         second_raw = copy.deepcopy(raw)
         for row in second_raw.values():
             row["reported"] = t + 30
@@ -105,6 +106,29 @@ class NativePriorityTests(unittest.TestCase):
         self.assertEqual(second["action"]["owners"], ["auto_nt", "house_nt"])
         from energie_ai_sim.live import LOW
         self.assertEqual(second["action"]["values"][LOW], 99)
+
+    def test_waiting_car_never_takes_over_unowned_fast_or_grid(self):
+        from energie_ai_sim.live import PLUG, ZAPPI, CHARGING, n
+        raw,t,opts,cfg=setup_frame("auto_nt")
+        cfg["enabled"]["house_nt"]=True
+        raw[PLUG]["state"]="EV Connected"
+        raw[ZAPPI]["state"]="Fast"
+        self.assertIsNone(decision_frame(raw,t,opts,cfg,DEFAULT,{}, {})["action"])
+        raw[ZAPPI]["state"]="Stopped"
+        raw[CHARGING[0]]["state"]="Grid"
+        self.assertIsNone(decision_frame(raw,t,opts,cfg,DEFAULT,{}, {})["action"])
+        raw[CHARGING[0]]["state"]="Disabled"
+        raw[n.BP]["state"]="-1000"
+        self.assertIsNone(decision_frame(raw,t,opts,cfg,DEFAULT,{}, {})["action"])
+
+    def test_manual_sale_exclusive_even_with_car_and_manual_charge(self):
+        from energie_ai_sim.live import PLUG, EXPORT, LOW
+        raw,t,opts,cfg=setup_frame("manual_sale",charge_from=1730000000,charge_to=4102444800)
+        cfg["enabled"].update(auto_nt=True,house_nt=True,manual_charge=True,battery_ai=True)
+        raw[PLUG]["state"]="EV Connected"
+        result=decision_frame(raw,t,opts,cfg,DEFAULT,{}, {})
+        self.assertEqual(result["action"]["owners"], ["manual_sale"])
+        self.assertEqual(set(result["action"]["values"]),{LOW,EXPORT})
 
     def test_known_competing_controller_blocks_all_priorities(self):
         raw, t, opts, cfg = setup_frame("house_nt")
