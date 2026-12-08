@@ -147,3 +147,6 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 
 
 - 2026-12-08 — vlastník požaduje všechny provozní hodnoty TUV nastavitelné z UI; příkon elektrického ohřevu B1 cca 2 kW (výchozí editovatelných 2000 W), B2 především jako tepelné úložiště přebytků FVE s dynamickým plánováním B1 a čerpadla. Minimum B1 výchozí 43 °C, večerní cíl výchozí 55 °C, oba editovatelné v bezpečném rozsahu; žádný nový nezávislý elektrický ohřev B2, zachováno individuální schválení kritického NT a ochrany. Parametry, přepočet a akceptace v ROZVOJ_TUV.md §3d. Pouze dokumentace, bez implementace a vydání.
+
+
+- 2026-12-08 — vlastník požaduje zachovat kompletní nastavitelné parametry TUV a přidat samostatné adaptivní AI řízení, které se učí a samo optimalizuje ohřev B1 a přenos do B2. Návrh v ROZVOJ_TUV.md §3e: ruční parametry vs. AI, oddělení uživatelských limitů od naučených odhadů, učení z reálného provozu, automatické přepočty, konzervativní fallback, audit/model v existujícím úložišti, karta učení. Zachovat minimum B1, večerní cíl, ochrany, FVE-only a individuální schválení kritického NT; AI nesmí sama změnit konfiguraci ani schválit NT. Pouze dokumentace, bez implementace a vydání.
