@@ -92,6 +92,19 @@ def midnight(day):
     return dt.datetime.combine(day, dt.time(), TZ).timestamp()
 
 
+def day_parts(start,end):
+    """Split real elapsed seconds at Prague calendar midnights (23/25 h days)."""
+    while start<end:
+        day=local_day(start)
+        until=min(end,midnight(day+dt.timedelta(days=1)))
+        yield day.isoformat(),until-start
+        start=until
+
+def record_gap(ledger,start,end):
+    for day,seconds in day_parts(start,end):
+        row=upgrade_row(ledger.setdefault('days',{}).setdefault(day,blank()))
+        row['gap_seconds']+=seconds
+
 def sample(raw):
     t = num(raw['time'])
     if t is None or t < 0:
@@ -105,7 +118,7 @@ def sample(raw):
     # A stable HDO entity may not report a new state each minute. A valid
     # time-stamped schedule independently confirms its tariff. If a stale
     # binary sensor contradicts the schedule, do not invent a tariff.
-    conflict=tariff in ('on','off') and expected is not None and tariff!=expected and fresh(t,raw.get('tariff_reported'),180)
+    conflict=tariff in ('on','off') and expected is not None and tariff!=expected
     if tariff not in ('on','off'):
         tariff=expected
     elif expected is not None and expected!=tariff:
@@ -127,11 +140,11 @@ def sample(raw):
     exact=price_points(raw.get('sell_attrs'),t) if fresh(t,raw.get('sell_reported'),86400) else {}
     if sell is not None:exact.setdefault(str(int(t//900)),sell)
     sell=exact.get(str(int(t//900)))
-    return dict(t=t,w=w,tariff=tariff,tariff_changed=num(raw.get('tariff_changed')),rate=rate,sell=sell,prices=exact,nt=nt,vt=vt,schedule=schedule,tariff_conflict=conflict)
+    return dict(t=t,w=w,report=num(raw.get('grid_reported')),tariff=tariff,tariff_changed=num(raw.get('tariff_changed')),rate=rate,sell=sell,prices=exact,nt=nt,vt=vt,schedule=schedule,tariff_conflict=conflict)
 
 
 def blank():
-    return dict(seconds=0.0, import_kwh=0.0, export_kwh=0.0,
+    return dict(seconds=0.0, gap_seconds=0.0, import_kwh=0.0, export_kwh=0.0,
                 unpriced_import_kwh=0.0, unpriced_export_kwh=0.0,
                 cost=0.0, revenue=0.0,import_nt_kwh=0.,import_vt_kwh=0.,import_unknown_tariff_kwh=0.)
 
@@ -153,14 +166,16 @@ def update(ledger, raw):
     t = x['t']
     if old and t <= old['t']:
         return  # duplicate/out-of-order sample
+    # A poll is not a new physical meter report.
+    if old and old['w'] is not None and x['w'] is not None and old.get('report') is not None and x['report']<=old['report']:
+        return
     ledger['sample'] = x
     days = ledger.setdefault('days', {})
-    cutoff = (local_day(t)-dt.timedelta(days=60)).isoformat()
-    for key in list(days):
-        if key < cutoff:
-            del days[key]
-    if not old or t-old['t'] > MAX_GAP or old['w'] is None or x['w'] is None:
-        return  # uncovered time is visible in coverage, never extrapolated
+    # Retain ALL closed days; the rolling 7/30/60 view is a filter, not deletion.
+    if not old:return
+    if t-old['t'] > MAX_GAP or old['w'] is None or x['w'] is None or old.get('report') is None or x['report']-old['report']>MAX_GAP:
+        record_gap(ledger,old['t'],t)
+        return
     a, b = old['t'], t
     changed = x['tariff_changed']
     known_switch = (old['tariff'] is not None and x['tariff'] is not None and
@@ -228,6 +243,7 @@ def summary(ledger, t):
         span = midnight(today)-midnight(lo)
         out[str(n)] = dict(days=len(rows), hours=round(s['seconds']/3600, 2),
                            coverage=round(min(100, 100*s['seconds']/span), 2),
+                           gap_hours=round(sum(r.get('gap_seconds',0) for key,r in ledger.get('days',{}).items() if lo.isoformat()<=key<today.isoformat())/3600,2),
                            import_kwh=round(s['import_kwh'], 3), export_kwh=round(s['export_kwh'], 3),
                            import_nt_kwh=round(s['import_nt_kwh'],3),import_vt_kwh=round(s['import_vt_kwh'],3),import_unknown_tariff_kwh=round(s['import_unknown_tariff_kwh'],3),
                            unpriced_import_kwh=round(s['unpriced_import_kwh'], 4),
@@ -236,5 +252,5 @@ def summary(ledger, t):
                            balance=round(s['revenue']-s['cost'], 2),
                            incomplete_price=s['unpriced_import_kwh']>1e-8 or s['unpriced_export_kwh']>1e-8,
                            incomplete_time=s['seconds'] < span-1)
-    return dict(updated=t, through=(today-dt.timedelta(days=1)).isoformat(), periods=out, history=ledger.get('history','Čekám na načtení historie'))
+    return dict(updated=t,measurement_basis='sampled_AC_power_estimate', through=(today-dt.timedelta(days=1)).isoformat(), periods=out, history=ledger.get('history','Čekám na načtení historie'))
 

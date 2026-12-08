@@ -59,3 +59,87 @@ class PlannedEconomics(unittest.TestCase):
   values={str(int(t+i*900)):1000*(i+1) for i in range(8)}
   revenue,days=p.sale_values(window('sell',t,t+7200,4),values)
   self.assertEqual(revenue,36);self.assertEqual(sum(v['kwh'] for v in days.values()),8)
+
+
+from energie_ai_sim.engine import energy_accounts as acc,site_stats
+from energie_ai_sim.compare import POWER,PRICE
+
+class ActualAccounting(unittest.TestCase):
+ def raw(self,t,w=3600,tariff='on',**extra):
+  return dict(time=t,grid_w=w,grid_unit='W',grid_reported=t,tariff=tariff,tariff_reported=t,nt=3.5,vt=6,sell=10000,sell_unit='Kč/MWh',sell_reported=t,**extra)
+ def trade(self,t,bp,grid,soc=40,price=10000):
+  s,_=fixtures(t);s[n.BP]['state']=str(bp);s[POWER['grid']]['state']=str(grid);s[n.SOC]['state']=str(soc)
+  s[PRICE]['state']=str(price);s['input_number.energie_bilance_cena_vt']={'state':'6','reported':t}
+  return s
+ def test_site_duplicates_gaps_retention_and_signed_flow(self):
+  t=epoch(8);l={'days':{'2025-01-01':dict(site_stats.blank(),seconds=10)}}
+  first=self.raw(t,3600,'off');site_stats.update(l,first)
+  duplicate=dict(first,time=t+30,tariff_reported=t+30)
+  site_stats.update(l,duplicate)
+  site_stats.update(l,self.raw(t+60,-3600,'off'))
+  row=l['days'][site_stats.local_day(t).isoformat()]
+  self.assertAlmostEqual(row['import_kwh'],.015);self.assertAlmostEqual(row['export_kwh'],.015)
+  self.assertAlmostEqual(row['cost'],.09);self.assertAlmostEqual(row['revenue'],.15)
+  self.assertEqual(row['seconds'],60);self.assertIn('2025-01-01',l['days'])
+  site_stats.update(l,self.raw(t+300));self.assertEqual(row['gap_seconds'],240)
+  self.assertEqual(row['seconds'],60)
+ def test_site_tariff_transition_price_and_dst_coverage(self):
+  t=epoch(8);l={}
+  site_stats.update(l,self.raw(t,3600,'on'))
+  site_stats.update(l,self.raw(t+60,3600,'off',tariff_changed=t+30))
+  row=next(iter(l['days'].values()))
+  self.assertAlmostEqual(row['import_nt_kwh'],.03);self.assertAlmostEqual(row['import_vt_kwh'],.03)
+  self.assertAlmostEqual(row['cost'],.285)
+  for day,hours in ((dt.date(2026,3,29),23),(dt.date(2026,10,25),25)):
+   start=site_stats.midnight(day);end=site_stats.midnight(day+dt.timedelta(days=1))
+   self.assertEqual(list(site_stats.day_parts(start,end)),[(day.isoformat(),hours*3600)])
+   rows={day.isoformat():dict(site_stats.blank(),seconds=hours*3600)}
+   out=site_stats.summary({'days':rows},end)['periods']['7']
+   self.assertEqual(out['hours'],hours)
+   span=site_stats.midnight(day+dt.timedelta(days=1))-site_stats.midnight(day-dt.timedelta(days=6))
+   self.assertAlmostEqual(out['coverage'],round(100*hours*3600/span,2))
+ def test_fifo_unknown_and_distinct_lots(self):
+  l={}
+  acc.add(l,2,None);acc.add(l,3,9);acc.add(l,1,6)
+  x=acc.take(l,4);self.assertEqual(x,dict(dc=4,known=2,cost=6))
+  self.assertEqual(acc.take(l,2),dict(dc=2,known=2,cost=9))
+  l={}
+  for i in range(600):acc.add(l,1,float(i+1))
+  self.assertEqual(len(l['lots']),600);self.assertEqual(acc.take(l,1)['cost'],1)
+ def test_trade_ac_dc_fifo_no_duplicate_and_no_double_wallbox(self):
+  t=epoch(2);l={'schema':2,'inventory_initialized':True,'lots':[]}
+  a=self.trade(t,-900,1700);acc.update(l,a,t,'charge')
+  acc.update(l,a,t+30,'charge')
+  acc.update(l,self.trade(t+60,-900,1700),t+60,'charge')
+  row=next(iter(l['days'].values()))
+  self.assertAlmostEqual(row['buy_kwh'],1/60);self.assertAlmostEqual(l['lots'][0]['dc'],.9/60)
+  self.assertAlmostEqual(row['cost'],3.5/60)
+  self.assertEqual(row['observed_seconds'],60)
+  acc.update(l,self.trade(t+60,-900,1700),t+65,'idle')
+  acc.update(l,self.trade(t+90,-900,1700),t+90,'charge')
+  self.assertAlmostEqual(row['buy_kwh'],1/60)
+  self.assertGreater(l['inventory_unknown_dc_kwh'],0)
+ def test_export_without_price_is_not_house_cost(self):
+  t=epoch(8);l={'schema':2,'inventory_initialized':True,'lots':[dict(dc=1,cost=4)]}
+  for at in (t,t+60):
+   s=self.trade(at,2000,-1000);s[PRICE]['reported']=t-900
+   acc.update(l,s,at,'sell')
+  row=next(iter(l['days'].values()))
+  self.assertAlmostEqual(row['unvalued_export_kwh'],1/60)
+  self.assertEqual(row['house_cost'],0);self.assertGreater(row['unallocated_cost'],0)
+  self.assertIsNone(acc.summary(l,t+60)['dnes_profit'])
+ def test_fifo_export_negative_price_and_partial_cost(self):
+  t=epoch(8);l={'schema':2,'inventory_initialized':True,'lots':[dict(dc=0.01,cost=None),dict(dc=1,cost=4)]}
+  for at in (t,t+60):acc.update(l,self.trade(at,2000,-1000,price=-1000),at,'sell')
+  row=next(iter(l['days'].values()))
+  self.assertAlmostEqual(row['sell_kwh'],1/60)
+  self.assertAlmostEqual(row['revenue'],-1/60)
+  self.assertGreater(row['unpriced_sell_kwh'],0);self.assertGreater(row['cogs'],0)
+  self.assertLess(acc.summary(l,t+60)['dnes_profit'],0)
+ def test_gap_across_midnight_no_fabricated_cash(self):
+  midnight=epoch(0)+86400;l={}
+  acc.update(l,self.trade(midnight-30,0,700),midnight-30,'idle')
+  acc.update(l,self.trade(midnight+120,0,700),midnight+120,'idle')
+  self.assertEqual(l['days']['2026-12-07']['gap_seconds'],30)
+  self.assertEqual(l['days']['2026-12-08']['gap_seconds'],120)
+  self.assertIsNone(acc.summary(l,midnight+120)['dnes_cashflow'])

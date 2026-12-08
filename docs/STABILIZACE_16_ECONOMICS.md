@@ -5,3 +5,5 @@ Referenční ZIP (4) znovu otevřen lokálně, SHA-256 4e4ef96d880f1c6ccd4278f24
 - Odhalená chyba 2.6.4 i 1.3.5: rozdělení průměrného výnosu prodejního okna přes půlnoc zkresluje denní minimum. Nově přesná schválená čtvrthodina v Kč/MWh (i nula/záporná, DST), ne zaokrouhlený avg; chybějící schválená cena odmítnuta. Historický přímý výpočet bez mapy označen window_average_estimate. Rozhodnutí denního minima před zaokrouhlením. Neplatná kapacita/SOC/účinnost nevytvoří plán.
 - Golden testy 20 kWh AC za 3,5, 17 kWh AC prodej za 6 = 32 Kč plánovaný cash, nikoli FIFO; 7 Kč oddělená rezerva. Další testy den vs horizont, záporná cena, DST, neprodané nákupy, ochrana SOC a neplatná účinnost. Solver, live bezpečnost a skutečná evidence jsou různé vrstvy.
 - Výhrada: globální optimum není garantováno (časově omezené varianty); fyzická účinnost, zisk a přesná parita všech výstupů 2.6.4 nejsou prokázány. CI čeká, 17 nezahajovat před výsledky.
+
+CI úseku 16: commit ab7e3cb, storage 48048481002, full 48048481100, oba Core 48048481045 — success. Technicky uzavřen; výhrady fyzického ověření zůstávají.
