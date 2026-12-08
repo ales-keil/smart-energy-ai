@@ -1,0 +1,48 @@
+# Technické poznatky a otevřené výhrady
+
+Živá znalostní báze. Aktualizovat při každém důležitém zjištění a rozhodnutí. Závazné požadavky jsou v [plánu](../../PLAN_STABILIZACE_1_3_X.md), aktuální postup v [PREDANI](PREDANI.md). Zde jsou ověřitelné důvody a odkazy, nikoli náhrada zdrojového kódu.
+
+## Architektura a neměnné zásady
+- Nativní HA Marketplace přes GitHub; ne HACS, ne ruční instalace. 2.6.4 je funkční předloha, ne runtime závislost. Převod pouze vlastních dat 1.3.0, s ověřenou zálohou.
+- STOP / SIM / PRODUKCE (LIVE): společný řadič a plánování, pouze rozdílné efektové adaptéry. SIM bez fyzických služeb a bez syntetického SOC pro učení/účtování. STOP nikdy neblokuje bezpečnou obnovu.
+- Deye/Zappi: jeden vlastník, nový readback, čerstvé senzory, BMS, HDO, časové pojistky, STOP/FAST, bezpečný souběh baterie s autem nejvýše 3 kW a zachování původního Low SOC. Nezaměňovat nastavený limit s fyzickým měřením.
+- Jedna SQLite `comparison.sqlite`, content-addressed payloads, revize konfigurace/modelu, plan_runs/plan_variants, kumulativní historie. Atomický samostatný fyzický recovery journal zachovat.
+- Celé dny Europe/Prague včetně DST 23/25 h. Neznámé hodnoty null, nula jen při skutečné nule. Kandidát, schválený plán, prognóza a naměřená skutečnost musí zůstat oddělené.
+
+## Mapa kódu (ověřit proti aktuálním zdrojům)
+| Oblast | Soubory a technická dokumentace |
+|---|---|
+| SQLite, revize, upgrade | storage.py, revisions.py, storage_runtime.py, migration.py, journal.py; [inventura 00](../STABILIZACE_00_INVENTURA.md) |
+| Společný řadič | native_runtime.py, live.py, simulation_runtime.py, planning_runtime.py; [úsek 04](../STABILIZACE_04_RIDIC.md) |
+| Priority | priority_matrix.py, mode_coordinator.py; [úsek 07](../STABILIZACE_07_PRIORITY.md) |
+| Plánování a audit | planning_history.py, adaptive_runtime.py, compare.py, journal.py, engine/energy_plan_policy.py, engine/nt_baterie.py; [10–12](../STABILIZACE_10_12_PLANNING.md) |
+| UI / mapování | frontend/panel.js, config_flow.py, __init__.py, adapter.py, device_profile.py; [ENTITY](../../ENTITY.md) |
+| Diagnostika / zálohy | runtime_audit.py, journal.py, model_store.py, data_backup.py; [DIAGNOSTIKA](../../DIAGNOSTIKA.md) |
+
+Python soubory výše relativně k custom_components/energie_ai_sim. Testy v kořeni repozitáře, přesné příkazy v .github/workflows. Není dovoleno odvozovat runtime chování jen z této tabulky.
+
+## Důležité poznatky z oprav
+| ID | Zjištění | Oprava a důkaz |
+|---|---|---|
+| K01 | Náhodné ID ručního přepočtu narušilo SIM/LIVE parity. | d40e02f a následná revize: deterministické ID ve společné logice, unikátní ID auditu mimo rozhodování. |
+| K02 | Zápis do DB uvnitř čistého náhledu porušil no-write kontrakt (CI 48030710872). | 81f849d obnovil čistý preview_plan; d6200de oddělil explicitní audited_preview_plan. Původní testy test_stage5_120.Preview zachovány, poslední regrese success. |
+| K03 | Audit původně nepoužíval připravené tabulky bloku 01. | 81f849d a 799d02f: plan_runs/plan_variants, reference a komprimované payloady; rollback a replay testy test_planning_134.py. |
+| K04 | Při přepočtu se ztrácely předchozí intervaly grafu. | 228452f: plan_history po dnech, původní/latest/elapsed a skutečné slotové vzorky; nové agregace vznikají od nasazení, původní snapshots/forecasts zůstávají. |
+| K05 | Pokračování bez plné akceptace vedlo k opakování práce. | Blok 04 přepracován po úsecích 10, 11, 12; povinný postup POSTUP.md. Zelené CI neuzavírá nedoložené požadavky. |
+
+## Otevřený registr (nezaměnit se seznamem potvrzených defektů)
+| ID | Stav / dopad | Další krok |
+|---|---|---|
+| O01 | Výhrada 07: přesný referenční ZIP 2.6.4 FINAL OPRAVENO nebyl dostupný. | Porovnat se zdrojem, nikoli pouze controller264 nebo 2.6.3; výsledek zaznamenat. |
+| O02 | 08–09 implementovány a CI zelené, blok 03 formálně otevřený. | Prověřit celou akceptaci bezpečnosti, obě pořadí startu, chyby a recovery; uzavřít po O01. |
+| O03 | Fyzický Deye/Zappi neověřen; mock a izolovaný HA smoke nejsou provozní zkouška. | Kontrolovaná fyzická akceptace s uživatelem, žádný automatický start LIVE. |
+| O04 | Přímý upgrade skutečné instalace 1.3.0 přes Marketplace neověřen. | Úsek 27/29 dle plánu; záloha, přímá aktualizace a rollback. |
+| O05 | Upozornění ResourceWarning neuzavřených SQLite spojení v dřívějším CI 07. | Při auditu úložiště zjistit reprodukci a skutečný stav; neoznačovat za opravené bez důkazu. |
+| O06 | 1.3.3/1.3.4 dosud nepřečíslované kvůli výhradě 03. | Verzi sjednotit až po akceptaci; nepovažovat za release. |
+| O07 | Nové API pro celodenní grafy není dosud kompletně napojené do UI. | Úsek 13, inventura 2.6.4, grafy a parita dat. |
+
+## Závazné uživatelské požadavky pro následující UI
+Převzít obsah původních pohledů 2.6.4, nikoli nutně rozložení. PC i mobil; dnes a zítra celé dny, stejné cenové měřítko Kč/MWh; podrobná nápověda u každé karty, resize/reorder/hide, uložené rozložení, trvalá karta Konfigurace napojení a skutečná validace mapování, slider plus přesný číselný vstup. STOP a kritické chyby neskrývat. Podrobné podmínky výhradně z plánu 13–15. Zatím žádná nová implementace.
+
+## Jak přidat poznatek
+Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživatele), dopad, rozhodnutí, ověřovací důkaz, další krok. Po vyřešení výhradu označit uzavřenou s odkazem; nemaž historii. Citlivé podklady ponechat mimo veřejný GitHub, zapsat pouze bezpečný souhrn.

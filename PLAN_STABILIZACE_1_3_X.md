@@ -1,6 +1,9 @@
 # Smart Energy AI — závazný stabilizační plán 1.3.x
 Aktualizace: 2026-12-08. Plán 00 + 30 pracovních úseků / 10 bloků. Výchozí vydání v1.3.0 (standardní release, bez RC), commit ba81d2fe3e5c54a2506aab90b275247cc54b7a68. Repo ales-keil/smart-energy-ai. Vývojová větev stabilization-1.3.x; main je rozcestník a vydaný základ. Tag neměnit. Tento plán nahrazuje PLAN_11_BLOKU.md jako zadání; starší plán je historický.
 
+## Vstup pro nový chat
+Povinně načti [PREDANI](docs/vyvoj/PREDANI.md), [POSTUP](docs/vyvoj/POSTUP.md) a [ZNALOSTI](docs/vyvoj/ZNALOSTI.md) vedle tohoto plánu a AGENTS.md. Plán je autoritou pro rozsah; předání je krátký živý stav, znalostní báze uchovává důvody a poznatky. Aktualizovat společně při každém úseku a před koncem relace.
+
 ## Stav a pokračování
 - [x] 00: zadání, rozdělení, předávací dokumentace a inventura dat (viz docs/STABILIZACE_00_INVENTURA.md).
 - [x] 01: izolovaná storage vrstva, CI 48015346287, 9/9 testů OK, kontrolní součty a syntaxe OK.
@@ -126,3 +129,5 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 - 2026-12-08 — b8dc2f6 CI 48035473419 (58/58), 48035473471 (262 celkem, 226 OK, 36 skipped), 48035473379 oba Core success. Závěrečná revize 12: auditní solver trace oddělen od vykonatelného plánu; explicitní incomplete timeout a důvod ekonomického odmítnutí; deduplikované přímé FK modelu, předchozího plánu a variant, čtení staršího formátu; restart uzavírá nepotvrzené requested/proposed bez automatického provedení. Testy a docs/STABILIZACE_10_12_PLANNING.md. CI čeká, bez release.
 
 - 2026-12-08 — závěr přepracování bloku 04: 81f849d (oprava read-only preview), f68a901 (10), 228452f (11), d6200de, b8dc2f6, 799d02f (12). Všechny finální CI 48036200765/48036200605/48036200642 success, 61/61 cílených, 229 OK / 36 skipped / 0 failed z 265; HA Core 2026.11.0 a 2026.12.0 OK. Akceptace 10–12 na úrovni vývoje; žádná fyzická zkouška, žádná úplná shoda se zdrojovým ZIPem 2.6.4. Nové denní agregace vznikají od nasazení, původní uložené snapshots/forecasts zůstávají. Další krok dle uživatele: formální výhrada bloku 03, následně 13. Bez vydání a bez přečíslování před vyřešením 03.
+
+- 2026-12-08 — na požadavek uživatele zaveden povinný GitHub handoff: AGENTS/README rozcestník, docs/vyvoj/PREDANI.md, POSTUP.md, ZNALOSTI.md. Předchozí dokumentační commit 6600b53 všechny tři CI success (48036562313/48036562396/48036562248). Žádná implementace bloku 05 ani změna verze; další krok a výhrady v PREDANI. Záznam změn požadavků, chyb, výsledků a rozhodnutí povinný i při přerušení.

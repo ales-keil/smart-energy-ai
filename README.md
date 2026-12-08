@@ -15,7 +15,8 @@ Předchozí stabilizační základ 1.1.2 je dostupný v commitu `8114ee3d6fe1074
 
 Nejde o ověřenou bezobslužnou náhradu původního řadiče. LIVE vyžaduje konkrétní profil Deye, zámek a dozor. HA Core a fyzická zařízení nebyly v offline prostředí k dispozici. Podrobnosti viz instalační návod.
 
-- [Aktuální plán a deník 11 bloků](PLAN_11_BLOKU.md) · [Pokyny pro další vývoj](AGENTS.md)
+- **Aktivní vývoj 1.3.x:** [Předání a další krok](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/PREDANI.md) · [Závazný plán 30 úseků](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/PLAN_STABILIZACE_1_3_X.md) · [Pravidla vývoje](AGENTS.md)
+- [Historický plán původních 11 bloků](PLAN_11_BLOKU.md)
 - [Instalace, aktualizace, návrat](CTI_NEJDRIVE.md)
 - [Architektura a funkce](DOKUMENTACE.md)
 - [Povinné a volitelné entity](ENTITY.md)

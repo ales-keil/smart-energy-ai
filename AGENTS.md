@@ -1,4 +1,19 @@
-# Smart Energy AI — předání stabilizačního vývoje 1.3.x
+# Smart Energy AI — závazný vstup pro každý nový chat a vývojáře
+
+**Nezačínej pracovat z paměti chatu ani z historického plánu.** GitHub je trvalý zdroj projektových znalostí a důkazů. Aktivní vývoj probíhá na `stabilization-1.3.x`; `main` je vydaný základ a rozcestník. Před jakoukoli změnou ověř skutečnou větev, HEAD, manifest a stav CI.
+
+## Povinné načtení v tomto pořadí
+1. [PŘEDÁNÍ — aktuální stav a další krok](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/PREDANI.md).
+2. [Závazný plán 00–30 a kumulativní deník](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/PLAN_STABILIZACE_1_3_X.md).
+3. [Pracovní postup a akceptační brány](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/POSTUP.md).
+4. [Technická znalostní báze a registr otevřených zjištění](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/ZNALOSTI.md).
+5. Relevantní zdroje, testy a technická dokumentace odkazované v předání; [Actions](https://github.com/ales-keil/smart-energy-ai/actions), [Releases](https://github.com/ales-keil/smart-energy-ai/releases).
+
+Po každém požadavku, rozhodnutí, opravě, testu i přerušení zaznamenej na vývojové větvi výsledek, stav a přesný další krok. Pokud uživatel požádá o poznámku bez implementace, aktualizuj jen zadání/znalostní bázi. Při chybě zápisu nebo chybějícím přístupu to výslovně uveď; nepředstírej dokončení. Předání musí stačit k pokračování bez opakovaného vysvětlování uživatelem.
+
+**Nepřeskakuj úseky a nezkracuj akceptaci.** Zelené CI je nutné, ne samo o sobě dostačující. Každý požadavek musí mít doloženou implementaci a test nebo explicitní výhradu. Žádné automatické vydání, změna tagu ani sloučení do main. Soukromá data do veřejného repozitáře nepatří.
+
+## Dosavadní závazná pravidla
 
 1. Začni [PLAN_STABILIZACE_1_3_X.md](PLAN_STABILIZACE_1_3_X.md) — jediný závazný aktuální plán, úseky 00–30, deník a další krok.
 2. Načti [inventuru úložiště](docs/STABILIZACE_00_INVENTURA.md), ověř head větve stabilization-1.3.x, manifest, Actions, Releases a relevantní zdroje.
