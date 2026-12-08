@@ -94,7 +94,7 @@ Povinně načti [PREDANI](docs/vyvoj/PREDANI.md), [POSTUP](docs/vyvoj/POSTUP.md)
 Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs AI/kompromis, procento splnění a kalibrovaná pravděpodobnost, učení uživatelských preferencí a úrovně samostatnosti LOW/MED/HIGH. Nepřidávat v těchto úsecích.
 
 ## Další rozvoj po 1.3.10 — požadavky vlastníka
-- [ ] [TUV: dva bojlery, vytěžování FVE a cirkulace](docs/vyvoj/ROZVOJ_TUV.md) — návrh TUV-01 až TUV-04, prioritní letní ohřev alespoň jednoho bojleru na 55 °C k večeru, minimum 43 °C, výhradně FVE s kritickým NT pouze po upozornění a schválení, čeká na upřesnění a samostatný pokyn k implementaci. Nejde o rozšíření již dokončeného plánu 00–30.
+- [ ] [TUV: dva bojlery, vytěžování FVE a cirkulace](docs/vyvoj/ROZVOJ_TUV.md) — návrh TUV-01 až TUV-04, prioritní letní ohřev alespoň jednoho bojleru na 55 °C k večeru, minimum B1 43 °C, B2 nahřívaný cirkulačním přenosem z B1, výhradně FVE s kritickým NT B1 pouze po upozornění a schválení, čeká na upřesnění a samostatný pokyn k implementaci. Nejde o rozšíření již dokončeného plánu 00–30.
 
 ## Deník
 - 2026-12-08 — 00: ověřen release v1.3.0 (draft=false, prerelease=false), commit tagu ba81d2fe3e5c54a2506aab90b275247cc54b7a68, výchozí main 7d183054ec165b6f10cb0c713c8969dc6b47a747. Prohlédnuty zdroje storage, migration, log, recovery, backup a startup. Dokumentační změna, žádný nový runtime test. Podrobnosti docs/STABILIZACE_00_INVENTURA.md. Další 01.
@@ -253,3 +253,6 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 
 
 - 2026-12-08 — závazné zpřesnění TUV vlastníkem: ohřev běžně výhradně z FVE, nejnižší povolená teplota 43 °C, večer alespoň jeden bojler 55 °C. Jediná výjimka ze sítě je velmi kritický stav, pouze v NT, nejprve upozornit a vyžádat individuální schválení. Bez schválení žádný NT dohřev; VT/spot mimo NT a cílené vybíjení baterie nepovoleny. Priorita TUV může spotřebovat plánovanou rezervu FVE pro domácnost. Návrh kritické logiky a schvalování v ROZVOJ_TUV.md §3b; výklad minima podle zapojení, hystereze a přesný cíl nouzového ohřevu dosud k potvrzení. Pouze dokumentace, bez implementace a vydání.
+
+
+- 2026-12-08 — vlastník upřesnil hydrauliku TUV: 43 °C je minimum výhradně B1, B2 se nahřívá přenosem tepla z B1 spuštěním cirkulačního čerpadla (Sonoff). B2 není v tomto režimu nezávislý elektrický ohřev. Kritický NT pouze pro B1 po upozornění a individuálním schválení; nízká teplota B2 sama není důvodem. Zachovat večerní cíl 55 °C alespoň jednoho zásobníku; návrh přenosu podle rozdílu teplot, ochrana minima B1 s tepelnou rezervou, potvrzený běh/STOP, parametry a hydraulika k upřesnění. ROZVOJ_TUV.md §3c nahrazuje předchozí předpoklad dvou nezávislých ohřevů. Pouze dokumentace, bez implementace a vydání.
