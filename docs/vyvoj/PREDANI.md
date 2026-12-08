@@ -40,3 +40,5 @@ Revize 07: d0c6f49 cílená CI OK, úplná CI 48038542827 failed; opravný test 
 Revize 07 d0e833c všechny CI success, 231 OK/36 skipped; zdrojová výhrada trvá. Úsek 08 revidován (readback i při recovery), čeká CI nového HEAD. Po úspěchu přejít na revizi 09; 05 stále nezahájen.
 
 Revize 08 dc87cb9 všechny CI success 48039517384/48039517369/48039517333. Úsek 09 revidován: audit fault, STOP a monotonic, historická SQLite revize sale_after. Ověřit nový HEAD, všechny CI, poté zapsat výsledky a aktualizovat akceptaci 08–09; 07 zdrojová výhrada trvá.
+
+09: db27482 cílená CI OK; doplněna oprava identity ručního prodeje při plynoucím čase. Ověřit poslední SHA; 07 ZIP výhrada trvá.

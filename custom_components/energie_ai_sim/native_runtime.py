@@ -434,7 +434,12 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
     # approved intent or taking a snapshot from changed register values.
     check=live.raw();now=time.time()
     existing=d.get('action') if d.get('snapshot') else None
-    frame=decision_frame(check,now,opts,cfg,live.settings(),d.get('plan',{}),mem,existing)
+    review_mem=copy.deepcopy(mem)
+    # Sale action identity uses the first proposal's timestamp. The review
+    # must not silently start a second timer, nor commit the timer on failure.
+    sale_start=review_mem.get('sale_started',t)
+    if 'manual_sale' in action.get('owners',[]):review_mem['sale_started']=sale_start
+    frame=decision_frame(check,now,opts,cfg,live.settings(),d.get('plan',{}),review_mem,existing)
     candidate=frame['action']
     if (d['mode']!='LIVE' or live.health_errors() or not live.owns_device(check) or
         frame['blockers'] or not candidate or candidate['key']!=action['key'] or
@@ -443,7 +448,7 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
         live.status='Vstupy se změnily před uložením transakce';return
     raw=check;t=now
     for k in ('overlap_since','overlap_report','overlap_attempt','overlap_last_check','overlap_prepared_at','overlap_enabled_at'):mem.pop(k,None)
-    if 'manual_sale' in action.get('owners',[]):mem.setdefault('sale_started',t)
+    if 'manual_sale' in action.get('owners',[]):mem.setdefault('sale_started',sale_start)
     for key in ('car_flow_since','car_flow_deadline','car_flow_confirmed'):d.pop(key,None)
     previous=copy.deepcopy(d)
     snap={k:state(raw,k) for k in action['values']};snap.update(retain or {})

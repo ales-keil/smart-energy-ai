@@ -207,3 +207,19 @@ class FaultRevision09(unittest.IsolatedAsyncioTestCase):
   await self.tick()
   self.assertEqual(self.l.data['mode'],'STOP')
   await self.until('idle');self.assertEqual(float(state(self.co.s,LOW)),25)
+
+ async def test_sale_revalidation_uses_original_intent_timestamp(self):
+  from unittest.mock import patch
+  self.setmode('manual_sale',sale_duration_limit=True,sale_minutes=60);await self.arm()
+  orig=self.l.event
+  first=self.co.t
+  async def event(kind,**detail):
+   result=await orig(kind,**detail)
+   if kind=='native_decision':self.co.advance(.5)
+   return result
+  with patch.object(self.l,'event',side_effect=event):await self.tick()
+  self.assertTrue(self.l.data['snapshot'])
+  self.assertEqual(self.l.data['action']['key'],'sale:'+str(first))
+  self.assertEqual(self.l.data['native_memory']['sale_started'],first)
+  await self.until('run');self.assertGreater(float(state(self.co.s,EXPORT)),20)
+  await self.l.command({'command':'stop'});await self.until('idle')

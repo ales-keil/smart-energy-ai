@@ -54,3 +54,5 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 - K08: poslední readback musí platit i při obnově, ne pouze při FAST. Nová brána závislých zápisů nepřekáží safe STOP/disable, kontroluje stav znovu bezprostředně před povely a před ukončením snapshotu. Viz STABILIZACE_08_OVERLAP.md, testy čekají CI.
 
 - K09: samotná oprava live_state.json neřeší starý autoritativní config SQLite. Nová safety_sale_after_upgrade revize opravuje pouze dříve legální rozsah >20 W, ruční prodej deaktivuje, STOP, zachovává historii. K10: audit failure před rozhodnutím/snapshotem/confirm musí zastavit nové povely, nikdy neblokuje safe recovery. Watchdog doplněn monotonic a revalidace po adaptivitě. Viz STABILIZACE_09_SAFETY.md, čeká CI.
+
+- K11: testy s fixním časem mohou přehlédnout rozdílný klíč ručního prodeje po asynchronním auditu; revalidace používá původní čas záměru, timer commit až po přijetí. Přidán test posunu času.
