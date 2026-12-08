@@ -68,3 +68,5 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 - K14: layout nesmí skrýt STOP, kritické chyby ani měnit runtime. Trvalý formát 1, dva profily, CAS existující config revize; uložení pouze skupiny layout. Layout společný pro instalaci. Viz STABILIZACE_14_LAYOUT.md. Čeká CI.
 
 - K15: čísla posuvníkem i přesně, ukládání a validace backendem; mapování je read-only diagnostika aktuálních entit, změny výhradně v nativní konfiguraci. Stav OK není autorizace LIVE. Viz STABILIZACE_15_SETTINGS.md.
+
+- K16: blok 05 funkčně uzavřen 508c251 (281/245 OK/36 skipped, všechny CI success); verze 1.3.5 sjednocena až po akceptaci 03–05. Číslovací CI ověř dle HEAD. Přesná kompletnost nápovědy backendu testována automaticky; referenční inventura zůstává sanitizovaná.

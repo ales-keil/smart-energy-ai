@@ -1,5 +1,20 @@
 # Historie verzí – Smart Energy AI
 
+## 1.3.5 — 2026-12-08 (stabilizace, blok 05, vývojová větev)
+
+- Celodenní grafy dnes/zítra z kalendářní historie, společné ceny Kč/MWh, oddělené měření a plány. Sanitizovaná inventura původního UI.
+- Nastavitelné rozložení 4 pohledů, samostatné PC/mobil profily, změna šířky, pořadí, viditelnost a reset, uložení do revizí SQLite. STOP a kritické kontroly nelze skrýt. Profil společný pro administrátory instalace, nikoli uživatelské účty.
+- Nastavení: posuvník a přesný vstup, nápověda, trvalá karta Konfigurace napojení s read-only validací živých zdrojů a odkazem na HA OptionsFlow. Nemění bezpečnostní meze.
+- Funkční commit 508c251: storage 48046755552, plná CI 48046755583 (281/245 OK/36 skipped), oba HA Core 48046755788 success. Číslovací commit a test úplnosti čekají na CI. Nezveřejněno.
+
+## 1.3.4 — 2026-12-08 (stabilizace, blok 04, vývojová větev)
+
+- Kalendářní plán dnes/zítra, bezpečná extenze, vlastní časová osa a denní historie; audit přepočtů, deduplikace a replay. Úseky 10–12 technicky přijaty, finální CI 48036200765/48036200605/48036200642 success. Číslo sjednoceno následně s blokem 05; samostatný release nebyl vydán.
+
+## 1.3.3 — 2026-12-08 (stabilizace, blok 03, vývojová větev)
+
+- Revidované priority a bezpečné vlastnictví Deye/Zappi, ochrana souběhu a recovery, fault audit/watchdog a konzervativní limity. Dodaný přesný archiv 2.6.4 porovnán, záměrné rozdíly doloženy. Finální CI e6283cc 48040443149/48040443257/48040443309 success; zdrojová výhrada uzavřena c6b5f43. Samostatný release nebyl vydán.
+
 ## 1.3.2 — 2026-12-08 (stabilizace, blok 02, vývojová větev)
 
 - Společný deterministický rámec rozhodování, nativní stavový automat, bezpečnostní brány a obnova pro SIM a LIVE; SIM efektový adaptér bez HA services a bez fyzického recovery souboru. Hypotetické registry pouze na oddělené kopii, skutečné měření a čas reportu se nemění.

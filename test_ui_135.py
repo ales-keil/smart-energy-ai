@@ -15,9 +15,9 @@ class FullDayCharts(unittest.TestCase):
   with sync_playwright() as pw:
    browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
    page=browser.new_page(viewport={'width':1450,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-   page.set_content('<energie-ai-sim-panel-v132></energie-ai-sim-panel-v132>')
+   page.set_content('<energie-ai-sim-panel-v135></energie-ai-sim-panel-v135>')
    page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
-   page.evaluate("""args=>{const el=document.querySelector('energie-ai-sim-panel-v132');el.d={row:{ts:args.t},calendar_days:args.days,plan_history:args.history};el.live={mode:'SIM'};el.q('#body').innerHTML='<div id="chart"></div><div id="chart-tomorrow"></div>';el.chart(0,'#chart');el.chart(1,'#chart-tomorrow')}""",dict(t=t,days=days,history=history))
+   page.evaluate("""args=>{const el=document.querySelector('energie-ai-sim-panel-v135');el.d={row:{ts:args.t},calendar_days:args.days,plan_history:args.history};el.live={mode:'SIM'};el.q('#body').innerHTML='<div id="chart"></div><div id="chart-tomorrow"></div>';el.chart(0,'#chart');el.chart(1,'#chart-tomorrow')}""",dict(t=t,days=days,history=history))
    today=page.locator('#chart');tomorrow=page.locator('#chart-tomorrow')
    self.assertEqual(today.locator('input').get_attribute('max'),'99');self.assertEqual(tomorrow.locator('input').get_attribute('max'),'95')
    self.assertEqual(today.locator('svg').get_attribute('data-price-min'),'-1500');self.assertEqual(tomorrow.locator('svg').get_attribute('data-price-min'),'-1500')
@@ -34,9 +34,9 @@ class LayoutBrowser(unittest.TestCase):
   with sync_playwright() as pw:
    browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
    page=browser.new_page(viewport={'width':1450,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-   page.set_content('<energie-ai-sim-panel-v132></energie-ai-sim-panel-v132>')
+   page.set_content('<energie-ai-sim-panel-v135></energie-ai-sim-panel-v135>')
    page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
-   page.evaluate("""()=>{window.saved={version:1,profiles:{desktop:{},mobile:{}}};window.rev=3;let el=document.querySelector('energie-ai-sim-panel-v132');el.live={mode:'STOP',layout:saved,layout_revision:rev};el.h={callApi:async(m,url,body)=>{if(body.expected!==rev)throw Error('conflict');saved=structuredClone(body.layout);return {layout:saved,layout_revision:++rev}}};el.draw=()=>{el.q('#body').innerHTML='<article><h2>Společné ovládání</h2><button id="stop-test">STOP</button></article><article><h2>První</h2></article><article><h2>Druhá</h2></article>';el.applyLayout()};el.draw()}""")
+   page.evaluate("""()=>{window.saved={version:1,profiles:{desktop:{},mobile:{}}};window.rev=3;let el=document.querySelector('energie-ai-sim-panel-v135');el.live={mode:'STOP',layout:saved,layout_revision:rev};el.h={callApi:async(m,url,body)=>{if(body.expected!==rev)throw Error('conflict');saved=structuredClone(body.layout);return {layout:saved,layout_revision:++rev}}};el.draw=()=>{el.q('#body').innerHTML='<article><h2>Společné ovládání</h2><button id="stop-test">STOP</button></article><article><h2>První</h2></article><article><h2>Druhá</h2></article>';el.applyLayout()};el.draw()}""")
    page.locator('#layout-edit').click()
    page.locator('[data-layout-id=prvni] [data-width]').select_option('6')
    page.locator('[data-layout-id=prvni] [data-move="1"]').click()
@@ -45,7 +45,7 @@ class LayoutBrowser(unittest.TestCase):
    self.assertEqual(page.locator('.layout-grid > article').first.get_attribute('data-layout-id'),'druha')
    self.assertFalse(page.locator('[data-layout-id=druha]').is_visible());self.assertEqual(page.locator('[data-layout-id=prvni]').get_attribute('data-span'),'6')
    self.assertTrue(page.locator('#stop-test').is_visible())
-   page.evaluate("()=>{const el=document.querySelector('energie-ai-sim-panel-v132');el.live={mode:'STOP',layout:structuredClone(saved),layout_revision:rev};el.draw()}")
+   page.evaluate("()=>{const el=document.querySelector('energie-ai-sim-panel-v135');el.live={mode:'STOP',layout:structuredClone(saved),layout_revision:rev};el.draw()}")
    self.assertFalse(page.locator('[data-layout-id=druha]').is_visible())
    page.locator('#layout-edit').click();page.locator('#layout-reset').click();page.locator('#layout-save').click();page.get_by_text('Rozložení uloženo.').wait_for()
    self.assertTrue(page.locator('[data-layout-id=druha]').is_visible());self.assertTrue(page.locator('#stop-test').is_visible())
@@ -95,9 +95,9 @@ class MappingAndSettings(unittest.TestCase):
   with sync_playwright() as pw:
    browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
    page=browser.new_page(viewport={'width':1450,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-   page.set_content('<energie-ai-sim-panel-v132></energie-ai-sim-panel-v132>')
+   page.set_content('<energie-ai-sim-panel-v135></energie-ai-sim-panel-v135>')
    page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
-   page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v132');el.page=3;el.live={mode:'STOP',settings:{kapacita:50},settings_schema:{number:{kapacita:[50,1,1000]},select:{},boolean:{}},layout_revision:1};el.health={mapping_status:{checked_at:1,groups:[{label:'Základní zdroje',rows:[{label:'SOC baterie',entity:'sensor.battery_soc',status:'WARNING',required:true,detail:'Stará hodnota'}]}],read_only:true}};el.control=(command,args)=>{window.saved={command,args}};el.livePage()}""")
+   page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v135');el.page=3;el.live={mode:'STOP',settings:{kapacita:50},settings_schema:{number:{kapacita:[50,1,1000]},select:{},boolean:{}},layout_revision:1};el.health={mapping_status:{checked_at:1,groups:[{label:'Základní zdroje',rows:[{label:'SOC baterie',entity:'sensor.battery_soc',status:'WARNING',required:true,detail:'Stará hodnota'}]}],read_only:true}};el.control=(command,args)=>{window.saved={command,args}};el.livePage()}""")
    self.assertTrue(page.get_by_text('Konfigurace napojení',exact=True).is_visible())
    self.assertTrue(page.get_by_text('sensor.battery_soc',exact=True).is_visible())
    slider=page.locator('[data-slider=kapacita]');number=page.locator('[data-k=kapacita]')
@@ -107,3 +107,14 @@ class MappingAndSettings(unittest.TestCase):
    self.assertGreater(page.locator('.card-help').count(),0)
    self.assertIn('kapacita',page.locator('.field-help').first.inner_text())
    self.assertFalse(errors,errors);browser.close()
+
+ def test_help_completeness_against_backend_schema(self):
+  import json,re
+  from energie_ai_sim.live import NUM,BOOL,SELECT
+  from energie_ai_sim.mode_coordinator import NUM as MODE_NUM,BOOL as MODE_BOOL
+  text=(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js').read_text(encoding='utf-8')
+  help_map=json.loads(re.search(r'^const parameterHelp=(.*);$',text,re.M).group(1))
+  keys=set(NUM)|set(BOOL)|set(SELECT)|set(MODE_NUM)|set(MODE_BOOL)
+  self.assertEqual(set(help_map),keys)
+  self.assertTrue(all(isinstance(v,str) and len(v)>12 for v in help_map.values()))
+  self.assertEqual(len([v for v in MODE_NUM.values() if v[3]=='epoch']),4)
