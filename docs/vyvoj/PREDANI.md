@@ -23,7 +23,7 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 | 1.3.10 Audit | 28–30 | 3/3 | 28–30 technicky přijato s výhradami |
 
 ## Další rozvoj — nové zadání vlastníka
-- [TUV: dva bojlery, vytěžování FVE a cirkulace](ROZVOJ_TUV.md). Evidováno 2026-12-08; prioritní letní ohřev alespoň jednoho bojleru na 55 °C k večeru i na úkor plánované rezervy domácnosti (§3a); před realizací upřesnit TUV-01, žádná automatická implementace. Původní odložené požadavky zůstávají v plánu.
+- [TUV: dva bojlery, vytěžování FVE a cirkulace](ROZVOJ_TUV.md). Evidováno 2026-12-08; prioritní letní ohřev alespoň jednoho bojleru na 55 °C k večeru i na úkor plánované rezervy domácnosti (§3a), minimum 43 °C, výhradně FVE, mimořádný NT jen po upozornění a individuálním schválení (§3b); před realizací upřesnit TUV-01, žádná automatická implementace. Původní odložené požadavky zůstávají v plánu.
 
 ## Přesný další krok
 1. Plán 00–30 dokončen po technické stránce, blok 10 přijat s výhradami. Ověřit aktuální dokumentační HEAD a jeho CI před další prací.
@@ -79,3 +79,6 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 
 
 - 2026-12-08 — doplnění vlastníka k TUV: v letním režimu volitelný prioritní ohřev s cílem nejméně 55 °C alespoň v jednom bojleru k večeru. TUV má při zapnuté prioritě přednost před plánovaným nabíjením baterie/auta a prodejem i za cenu nulové plánované energetické rezervy domácnosti; fyzické bezpečnostní limity a STOP zůstávají. Přesná večerní hodina, výběr bojleru a povolení dohřevu z baterie/sítě budou upřesněny. Závazný požadavek a návrh algoritmu/akceptace v ROZVOJ_TUV.md §3a; pouze dokumentace, bez implementace a vydání.
+
+
+- 2026-12-08 — závazné zpřesnění TUV vlastníkem: ohřev běžně výhradně z FVE, nejnižší povolená teplota 43 °C, večer alespoň jeden bojler 55 °C. Jediná výjimka ze sítě je velmi kritický stav, pouze v NT, nejprve upozornit a vyžádat individuální schválení. Bez schválení žádný NT dohřev; VT/spot mimo NT a cílené vybíjení baterie nepovoleny. Priorita TUV může spotřebovat plánovanou rezervu FVE pro domácnost. Návrh kritické logiky a schvalování v ROZVOJ_TUV.md §3b; výklad minima podle zapojení, hystereze a přesný cíl nouzového ohřevu dosud k potvrzení. Pouze dokumentace, bez implementace a vydání.

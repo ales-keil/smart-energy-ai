@@ -138,3 +138,6 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 
 
 - 2026-12-08 — doplnění vlastníka k TUV: v letním režimu volitelný prioritní ohřev s cílem nejméně 55 °C alespoň v jednom bojleru k večeru. TUV má při zapnuté prioritě přednost před plánovaným nabíjením baterie/auta a prodejem i za cenu nulové plánované energetické rezervy domácnosti; fyzické bezpečnostní limity a STOP zůstávají. Přesná večerní hodina, výběr bojleru a povolení dohřevu z baterie/sítě budou upřesněny. Závazný požadavek a návrh algoritmu/akceptace v ROZVOJ_TUV.md §3a; pouze dokumentace, bez implementace a vydání.
+
+
+- 2026-12-08 — závazné zpřesnění TUV vlastníkem: ohřev běžně výhradně z FVE, nejnižší povolená teplota 43 °C, večer alespoň jeden bojler 55 °C. Jediná výjimka ze sítě je velmi kritický stav, pouze v NT, nejprve upozornit a vyžádat individuální schválení. Bez schválení žádný NT dohřev; VT/spot mimo NT a cílené vybíjení baterie nepovoleny. Priorita TUV může spotřebovat plánovanou rezervu FVE pro domácnost. Návrh kritické logiky a schvalování v ROZVOJ_TUV.md §3b; výklad minima podle zapojení, hystereze a přesný cíl nouzového ohřevu dosud k potvrzení. Pouze dokumentace, bez implementace a vydání.
