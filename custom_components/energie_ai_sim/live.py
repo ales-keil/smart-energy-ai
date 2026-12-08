@@ -201,7 +201,18 @@ class Live:
    try:
     old=json.loads(self.path.read_text());
     if not isinstance(old,dict) or old.get('mode') not in ('SIM','STOP','LIVE') or not isinstance(old.get('snapshot'),dict):raise ValueError('invalid journal')
-    clean_modes(old.get('mode_config',MODE_DEFAULT))
+    # Upgrade only the formerly accepted unsafe post-sale limit. Never lose
+    # a valid physical recovery snapshot because of this schema tightening.
+    saved_modes=old.get('mode_config',MODE_DEFAULT)
+    prior_after=(saved_modes.get('parameters',{}) or {}).get('sale_after',20)
+    if type(prior_after) in (int,float) and math.isfinite(prior_after) and 20<prior_after<=24000:
+     saved_modes=copy.deepcopy(saved_modes)
+     saved_modes['parameters']['sale_after']=20
+     saved_modes['enabled']['manual_sale']=False
+     old['mode_config']=saved_modes
+     old['mode']='STOP'
+     logging.getLogger(__name__).warning('Unsafe historical sale_after reset to 20 W; manual sale disabled, STOP required')
+    clean_modes(saved_modes)
     pending=old.get('pending')
     if pending is not None and (not isinstance(pending,dict) or not {'entity','value','at'}<=pending.keys() or not isinstance(pending['entity'],str) or pending['entity'] not in old['snapshot'] or n.number(pending['at']) is None):raise ValueError('pending without valid recovery snapshot')
     if old.get('phase') not in ('idle','prepare','enable','run','restore','charge','sell','wait','cooldown',None):raise ValueError('unknown journal phase')
@@ -677,6 +688,15 @@ class Live:
     return
    if self.simulator is not None:
     self.simulator=None;self.co.journal.simulation_context={}
+  # A wall-clock rollback or prolonged scheduler gap invalidates the
+  # approved timing context. Restoration remains available in STOP.
+  now=time.time();last=getattr(self,'_last_tick_time',None);self._last_tick_time=now
+  if self.data['mode']=='LIVE' and last is not None and (now<last or now-last>300):
+   self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle'
+   self.preview=None;self.generation+=1
+   self.status='STOP – skok času nebo výpadek cyklu řadiče'
+   await self.persist();await self.event('clock_guard_stop',reason=self.status,previous=last,current=now)
+   return
   if self.data['mode']=='LIVE' and self.health_errors():
    self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle'
    self.status='STOP – Self-check: '+'; '.join(self.health_errors());self.preview=None;self.generation+=1

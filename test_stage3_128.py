@@ -110,3 +110,35 @@ class CarRuntime(unittest.IsolatedAsyncioTestCase):
   self.co.advance(200);await self.tick()
   self.assertGreater(self.l.data['native_stop_since'],first);self.assertEqual(float(state(self.co.s,LOW)),99)
   await self.until('idle');self.assertEqual(float(state(self.co.s,LOW)),25)
+
+class Safety09(unittest.IsolatedAsyncioTestCase):
+ asyncSetUp=fixture.Native.asyncSetUp
+ setmode=fixture.Native.setmode;arm=fixture.Native.arm;tick=fixture.Native.tick;until=fixture.Native.until;stop=fixture.Native.stop
+ async def test_clock_rollback_stops_and_recovers(self):
+  self.setmode('house_nt');await self.arm();await self.until('run')
+  self.co.advance(-30);await self.tick()
+  self.assertEqual(self.l.data['mode'],'STOP');self.assertTrue(self.l.data['snapshot'])
+  await self.until('idle');self.assertEqual(float(state(self.co.s,LOW)),25)
+ async def test_scheduler_gap_stops_and_recovers(self):
+  self.setmode('house_nt');await self.arm();await self.until('run')
+  self.co.advance(301);await self.tick()
+  self.assertEqual(self.l.data['mode'],'STOP');await self.until('idle')
+  self.assertEqual(float(state(self.co.s,LOW)),25)
+ async def test_legacy_unsafe_sale_after_preserves_recovery(self):
+  import json
+  self.setmode('manual_sale');await self.arm();await self.until('run')
+  saved=json.loads(self.l.path.read_text())
+  saved['mode_config']['parameters']['sale_after']=500
+  self.l.path.write_text(json.dumps(saved))
+  self.l=Live(self.co,self.co.journal.folder)
+  self.assertFalse(self.l.corrupt);self.assertEqual(self.l.data['mode'],'STOP')
+  self.assertTrue(self.l.data['snapshot'])
+  self.assertEqual(self.l.mode_config()['parameters']['sale_after'],20)
+  self.assertFalse(self.l.mode_config()['enabled']['manual_sale'])
+  await self.until('idle');self.assertEqual(float(state(self.co.s,EXPORT)),20)
+  self.assertEqual(float(state(self.co.s,LOW)),25)
+ async def test_invalid_sale_after_rejected_before_save(self):
+  with self.assertRaises(ValueError):
+   await self.l.command({'command':'set_mode_parameter','key':'sale_after','value':21})
+  self.assertEqual(self.l.mode_config()['parameters']['sale_after'],20)
+  self.assertFalse(self.co.hass.services.calls)

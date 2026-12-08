@@ -471,7 +471,13 @@ async def restore_values(live,raw,snap):
     elif kind=='sell':
         if not 0<=ref.number(snap[EXPORT],-1)<=20:raise ValueError('Neplatný původní export')
         export=snap[EXPORT]
-        if action.get('owners')==['manual_sale'] and d['mode']=='LIVE' and not live.error:export=live.mode_config()['parameters']['sale_after']
+        if action.get('owners')==['manual_sale'] and d['mode']=='LIVE' and not live.error:
+            try:requested=live.mode_config()['parameters']['sale_after']
+            except (ValueError,TypeError,KeyError):requested=None
+            if 0<=ref.number(requested,-1)<=20:export=requested
+            else:
+                d['mode']='STOP'
+                await live.event('restore_retry',reason='Neplatný limit po prodeji; obnovuji původní bezpečnou hodnotu')
         if not 0<=ref.number(export,-1)<=20:raise ValueError('Neplatný bezpečný export po prodeji')
         if not await live.restore_batch(raw,{EXPORT:export}):return False
         vals={LOW:snap[LOW]}
