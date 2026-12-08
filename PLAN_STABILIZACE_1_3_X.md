@@ -4,8 +4,9 @@ Aktualizace: 2026-12-08. Plán 00 + 30 pracovních úseků / 10 bloků. Výchoz�
 ## Stav a pokračování
 - [x] 00: zadání, rozdělení, předávací dokumentace a inventura dat (viz docs/STABILIZACE_00_INVENTURA.md).
 - [x] 01: izolovaná storage vrstva, CI 48015346287, 9/9 testů OK, kontrolní součty a syntaxe OK.
-- [ ] 02: API revizí implementováno; čeká cílené CI. Další 03 až po ověření.
-- 03–30 čekají. Stav vydané verze nezměněn, žádné nové release.
+- [x] 02: samostatné API revizí, CI 48017602349, 15/15 kumulativních testů OK. Napojení skutečných nastavení a mapování zbývá v 03.
+- [ ] 03: jednorázový import vlastních dat implementován jako staged, čeká test. Runtime aktivace, revize z HA, DB model/log routing, export a ochrana kumulativních dat při obnově ještě nejsou dokončeny.
+- 04–30 čekají. Stav vydané verze nezměněn, žádné nové release.
 - Při zahájení dalšího chatu načíst tento plán, AGENTS.md, deník níže, inventuru, aktuální head vývojové větve, manifest, relevantní zdroje, Actions a Releases. Pokud nejsou dostupné, netvrdit, že byly přečteny. Ověřit referenční ZIP 2.6.4 FINAL OPRAVENO, nikoli odhad podle názvu souboru; chybí-li, označit srovnání jako neověřené.
 - Po každém úseku aktualizovat deník i stav; uvést commit/PR, soubory, testy skutečně provedené, výsledky, blokery, další krok. Udržovat checksum manifest a dokumentaci. Číslované verze 1.3.1–1.3.10 pouze na dokončení bloku, bez RC přípon; žádná automatická publikace ani změna tagu bez výslovného souhlasu. Průběžné commity na stabilization-1.3.x, PR a sloučení do main až po kontrole a autorizaci vydání. Při potřebě upravit rozcestník main pouze dokumentační commit.
 
@@ -70,3 +71,5 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 - 2026-12-08 — 01 implementace: storage.py, test_storage_131.py, workflow stabilization-storage.yml, SHA256SUMS. Samostatné SQLite schéma 1, WAL, transakce, komprimované payloady s SHA-256, FK, event append/import dedup, statistiky a kontrola integrity. Zachován starý user_version a tabulky; bez automatické aktivace. Testy zatím čekají na Actions, žádná změna runtime/release.
 
 - 2026-12-08 — 01 ověřeno na commitu 30e4aaacefdb9eed512552c4211c7c2c1f5ca45e: GitHub Actions 48015346287, job 147302959104, 9/9 úspěšných testů. 02: revisions.py a test_revisions_131.py; transakční CAS revize, diff, pojmenování, validovaný selektivní návrat bez změny nevybraných skupin, oddělený runtime. Čeká CI; napojení HA v 03, bez vydání.
+
+- 2026-12-08 — 02 ověřeno 9790bfe39568225ccc30ef230ddab6de8ef60ce2, Actions 48017602349, job 147310383730: 15/15 OK. 03 staged import: storage_upgrade.py a test_storage_upgrade_131.py; ověřený ZIP před importem, SQLite online backup, zachování původních souborů, transakční import logů/modelu/revize, marker, retry, odmítnutí aktivní obnovy, bez fyzických příkazů. Neaktivovat, dokud nejsou zapojeny skutečné konfigurace, model, DB logy, export a bezpečná obnova DB bez ztráty kumulativního auditu. CI čeká.
