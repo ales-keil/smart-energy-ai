@@ -125,3 +125,6 @@ Prioritně prověřit a zlepšit využití nejvýnosnějších prodejních inter
 
 
 - Schválené pokročilé nastavení: třípolohový posuvník Optimalizace délky prodeje (30 min / AI / 15 min). Význam a podmínky v [ROZVOJ_CENOVE_SPICKY.md](ROZVOJ_CENOVE_SPICKY.md), oddíl Schválený bod 3. Zachovat stávající 30min režim při aktualizaci, kratší fyzický prodej až po ověření.
+
+
+- Další rozvoj: [Simulace plánování a výběr variant pro učení AI](ROZVOJ_SIMULACE_VARIANT.md), dostupná přímo v plánovači; nezatěžovat základní nastavení dalšími technickými ovladači.

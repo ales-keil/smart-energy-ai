@@ -35,6 +35,8 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 
 - [Maximální využití cenových špiček](ROZVOJ_CENOVE_SPICKY.md) — statická zjištění a návrh, bez prokázaného ušlého zisku; před implementací replay.
 
+- [Simulace plánování a učení z výběru variant](ROZVOJ_SIMULACE_VARIANT.md) — nové zadání, návrh SIMVAR-01–04; bez implementace.
+
 ## Přesný další krok
 1. Plán 00–30 dokončen po technické stránce, blok 10 přijat s výhradami. Ověřit aktuální dokumentační HEAD a jeho CI před další prací.
 2. Pouze po samostatném souhlasu připravit SIM release 1.3.10, ověřit přesný main SHA a technické brány. Skutečný Marketplace upgrade a provozní akceptace podle [29](../STABILIZACE_29_VALIDATION.md); před LIVE bez výjimky potvrdit fyzické bezpečnostní podmínky.
@@ -134,3 +136,6 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 
 
 - 2026-12-08 — vlastník schválil bod 3: zařadit do pokročilého nastavení posuvník Optimalizace délky prodeje (30 min / AI / 15 min). Adaptivní výběr porovnává krátké a dlouhé bloky, preferuje méně zbytečných změn; 15min samostatný export až po ověření, sousední vhodné bloky spojovat. Zachovat dosavadní 30min režim při upgradu. ROZVOJ_CENOVE_SPICKY.md a ROZVOJ_AUDIT_NASTAVENI.md; schválené zadání, nikoli implementace nebo release.
+
+
+- 2026-12-08 — vlastník žádá simulaci plánování v samostatném okně se stávajícími grafy, nastavitelný počet různých variant a výběr jako podklad učení AI. ROZVOJ_SIMULACE_VARIANT.md: opětovné využití stávajícího plánovače/preview/plan_runs/plan_variants/calendar_days, návrh 2–10 variant (5), stejný snapshot a porovnání, explicitně oddělit prohlížení/uložení preference/použití plánu, učení preferencí oddělené od fyzických měření, zachovat ochrany a aktivní plán. SIMVAR-01–04. Navazuje na odložené preference, ruční editace grafu zatím mimo nové zadání. Pouze dokumentace.

@@ -183,3 +183,6 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 
 
 - 2026-12-08 — vlastník schválil bod 3: zařadit do pokročilého nastavení posuvník Optimalizace délky prodeje (30 min / AI / 15 min). Adaptivní výběr porovnává krátké a dlouhé bloky, preferuje méně zbytečných změn; 15min samostatný export až po ověření, sousední vhodné bloky spojovat. Zachovat dosavadní 30min režim při upgradu. ROZVOJ_CENOVE_SPICKY.md a ROZVOJ_AUDIT_NASTAVENI.md; schválené zadání, nikoli implementace nebo release.
+
+
+- 2026-12-08 — vlastník žádá simulaci plánování v samostatném okně se stávajícími grafy, nastavitelný počet různých variant a výběr jako podklad učení AI. ROZVOJ_SIMULACE_VARIANT.md: opětovné využití stávajícího plánovače/preview/plan_runs/plan_variants/calendar_days, návrh 2–10 variant (5), stejný snapshot a porovnání, explicitně oddělit prohlížení/uložení preference/použití plánu, učení preferencí oddělené od fyzických měření, zachovat ochrany a aktivní plán. SIMVAR-01–04. Navazuje na odložené preference, ruční editace grafu zatím mimo nové zadání. Pouze dokumentace.
