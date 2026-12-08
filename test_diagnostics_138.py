@@ -119,3 +119,43 @@ class RevisionDiagnostics(unittest.TestCase):
   self.assertTrue(all(x['mode']=='SIM' for x in revisions.history(j,mode='SIM')['runs']))
   self.assertIn('"test": 52',revisions.detail(j,'run-52')['detail'])
   self.assertEqual(revisions.revision_detail(j,self.second)['parent_id'],self.first)
+
+
+class FinalDiagnosticChecks(unittest.TestCase):
+ def test_search_budget_counts_nonmatching_file_rows(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d);now=1800000000
+   (root/'runtime.jsonl').write_text(''.join(json.dumps(dict(ts=now-1,level='INFO',event='ignored'))+'\n' for _ in range(10001)))
+   result=search(root,'Vše','ERROR',now=now)
+   self.assertTrue(result['scan_incomplete']);self.assertEqual(result['scanned'],10000);self.assertEqual(result['rows'],[])
+ def test_authoritative_sqlite_model_not_old_json(self):
+  from energie_ai_sim.storage_runtime import store_model
+  from energie_ai_sim.runtime_audit import storage_checks
+  with tempfile.TemporaryDirectory() as d:
+   j=Journal(d,{'paired':False});activate(j,DEFAULT,MODES)
+   store_model(j.storage,{'capacity_kwh':49})
+   j.model_path.write_text('broken old model')
+   row=next(x for x in storage_checks(j.folder) if x['name']=='AI model')
+   self.assertEqual(row['status'],'OK');self.assertIn('SQLite',row['detail'])
+   with j.storage.transaction(write=True) as db:
+    db.execute('UPDATE payloads SET data=zeroblob(packed_size) WHERE digest=(SELECT payload_hash FROM model_revisions ORDER BY id DESC LIMIT 1)')
+   row=next(x for x in storage_checks(j.folder) if x['name']=='AI model')
+   self.assertEqual(row['status'],'ERROR')
+
+class RestoreController(unittest.IsolatedAsyncioTestCase):
+ async def test_restore_stop_and_candidate_no_transport(self):
+  from test_live_110 import FakeCo,epoch
+  from energie_ai_sim.live import Live
+  with tempfile.TemporaryDirectory() as d:
+   co=FakeCo(d,epoch(2));j=co.journal;_,_,first=activate(j,DEFAULT,MODES)
+   config=encode_config(dict(DEFAULT,kapacita=80),MODES,j.options)
+   second=j.revisions.save(config,expected=first,source='test')
+   j.config_cache=config;j.config_revision=second
+   live=Live(co,j.folder);live.data.update(mode='STOP',settings=dict(DEFAULT,kapacita=80),mode_config=MODES)
+   p=revisions.preview(j,first,['battery'],second);body=dict(revision=first,groups=['battery'],expected=second,token=p['token'],confirm='revision_restore',recalculate=True)
+   with patch.object(j,'audited_preview_plan',return_value={'plan':{'windows':[]}}) as compute:
+    result=await revisions.apply(live,body)
+    self.assertTrue(compute.called)
+   self.assertEqual(live.data['mode'],'STOP');self.assertEqual(live.settings()['kapacita'],DEFAULT['kapacita'])
+   self.assertEqual(result['recalculation']['status'],'candidate');self.assertEqual(co.hass.services.calls,[])
+   self.assertEqual(j.revisions.current()['id'],result['revision'])

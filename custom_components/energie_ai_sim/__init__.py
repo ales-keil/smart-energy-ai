@@ -24,8 +24,8 @@ from homeassistant.components import persistent_notification
 DOMAIN='energie_ai_sim'
 CONFIG_SCHEMA=cv.config_entry_only_config_schema(DOMAIN)
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v137'
-COMPONENT='energie-ai-sim-panel-v137'
+URL='/energie_ai_sim_assets_v138'
+COMPONENT='energie-ai-sim-panel-v138'
 LOG=logging.getLogger(__name__)
 PLATFORMS=['sensor','button','number','select','switch','datetime']
 SELF_CHECK_INTERVAL=300  # independent full check every five minutes

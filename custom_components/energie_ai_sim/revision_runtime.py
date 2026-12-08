@@ -160,11 +160,14 @@ async def apply(live,body):
             j.storage_fault='Obnova revize: '+str(exc);live.error=j.storage_fault
             raise
         live.data=result.pop('data');live.preview=None;live.generation+=1;live.simulator=None
+        # Native entity listeners must also see a restored configuration when no measurement is available.
         live.status='STOP – konfigurace obnovena, vyžaduje nové schválení'
         audit=getattr(live.co,'audit',None)
         if audit is not None:audit.level=live.settings().get('logovani','DEBUG')
         await live.event('revision_restored',from_revision=body['revision'],revision=result['revision'],groups=p['groups'],changed=result['changed'])
         await live.publish_transition()
+        notify=getattr(live.co,'async_update_listeners',None)
+        if callable(notify):notify()
         if body.get('recalculate'):
             try:
                 candidate_plan=await live.hass.async_add_executor_job(j.audited_preview_plan,live.raw(),time.time(),live.settings(),live.mode_config())

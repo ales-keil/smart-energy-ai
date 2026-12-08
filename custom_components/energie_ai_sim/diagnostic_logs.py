@@ -28,10 +28,15 @@ def normalize(record,source,position,ts=None):
     return dict(ts=stamp(ts if ts is not None else record.get('ts')),source=source,position=position,
                 level=str(record.get('level','INFO')).upper(),event=str(record.get('event','unknown')),record=record)
 
-def rows(folder,lo,hi,issues,*,level='',stream=''):
+def rows(folder,lo,hi,issues,*,level='',stream='',budget=None):
     """DB snapshot first; files may contain archived imported duplicates.
     Suppress only exact imported bytes at same path/offset, never guessed duplicates.
     """
+    def take():
+        if budget is None:return True
+        if budget['scanned']>=10000 or time.monotonic()>budget['deadline']:
+            budget['limited']=True;return False
+        budget['scanned']+=1;return True
     storage=None
     try:storage=active_storage(folder)
     except (OSError,ValueError,TypeError,KeyError,sqlite3.Error) as exc:issues.append('SQLite: '+type(exc).__name__+': '+str(exc))
@@ -47,6 +52,7 @@ def rows(folder,lo,hi,issues,*,level='',stream=''):
                 if level:sql+=' AND upper(level)=?';args.append(level)
                 if stream:sql+=' AND stream=?';args.append(stream)
                 for seq,ts,src,digest,import_key in db.execute(sql+' ORDER BY ts DESC,seq DESC',args):
+                    if not take():return
                     try:
                         payload=storage.get(db,digest)
                         yield normalize(payload['record'] if import_key else payload,'db_'+src,seq,ts)
@@ -58,6 +64,7 @@ def rows(folder,lo,hi,issues,*,level='',stream=''):
                 if stream and stream not in name:continue
                 remaining=size
                 while remaining>0:
+                    if not take():return
                     offset=src.tell();raw=src.readline(min(remaining,MAX_LINE))
                     if not raw:
                         issues.append(name+': neočekávaný konec');break
@@ -87,22 +94,20 @@ def search(folder,period='24 hodin',level='',stream='',query='',now=None):
     if level not in ('',*LEVELS) or stream not in ('',*STREAMS) or not isinstance(query,str) or len(query)>200:
         raise ValueError('Neplatný filtr logů')
     now=time.time() if now is None else now;lo,hi=bounds(period,now)
-    issues=[];top=[];scanned=0;matches=0;truncated=False;unknown=0;deadline=time.monotonic()+3
+    issues=[];top=[];matches=0;unknown=0;budget=dict(scanned=0,limited=False,deadline=time.monotonic()+3)
     with EXPORT_LOCK:
-        iterator=rows(folder,lo,hi,issues,level=level,stream=stream)
+        iterator=rows(folder,lo,hi,issues,level=level,stream=stream,budget=budget)
         try:
             for row in iterator:
-                scanned+=1
                 text=encoded(row).decode('utf-8')
                 if not query or query.casefold() in text.casefold():
                     matches+=1;unknown+=row['ts'] is None
                     record=dict(row,record=text[:12000],detail_truncated=len(text)>12000)
-                    item=(row['ts'] or 0,scanned,record)
+                    item=(row['ts'] or 0,budget['scanned'],record)
                     if len(top)<200:heapq.heappush(top,item)
                     elif item[:2]>top[0][:2]:heapq.heapreplace(top,item)
-                if scanned>=10000 or time.monotonic()>deadline:
-                    truncated=True;break
         finally:iterator.close()
+    scanned=budget['scanned'];truncated=budget['limited']
     return dict(rows=[x[2] for x in sorted(top,reverse=True)],scanned=scanned,matches=matches,unknown_time=unknown,
                 limited=truncated or matches>200,scan_incomplete=truncated,issues=issues[:100],partial=bool(issues),since=lo,until=hi,period=period)
 

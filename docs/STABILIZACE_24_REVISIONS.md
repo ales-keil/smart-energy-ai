@@ -6,3 +6,5 @@
 - Testy RevisionDiagnostics a RevisionBrowser: výběr skupin, zastaralý token, zákaz aktivního checkpointu, jména, diff, stránkování, detail, potvrzení. CI čeká. Teprve poté 1.3.8; bez release.
 
 - 2026-12-08 — 24 první cílená CI 48064824358 selhala (114 testů, 1 chyba): redakce tokenu náhledu skryla CAS otisk. Oprava výhradně v návratové hodnotě preview, obecná redakce auditu zachována. Test nezměněn; čeká opakování CI.
+
+- Opravený a47f35c: CI 48065064672/48065064459/48065064492 success, 336/300 OK/36 skipped. Funkční akceptace 24. Číslovací follow-up 1.3.8 doplňuje test restore přes Live řadič (bez fyzických služeb), SQLite model self-check, scan budget a mobilní log UI; ověř CI nového HEAD. Bez release.

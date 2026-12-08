@@ -92,3 +92,5 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 - K26: storage_stats tabulka dříve neplněna; denní skutečné snímky, bez backfillu, komprese unikátních payloadů, odhad růstu packed od 3 bodů/2 dnů, odlišit WAL a celkový disk. CI čeká.
 
 - K27: revize obnovovat pouze ve STOP s CAS a tokenem náhledu, žádné oživení transakce. HA mapování samostatný reload, nelze atomicky s dalšími skupinami. Nezávazný přepočet v STOP; historie výpočtů zachována. CI čeká.
+
+- K28 (blok 08): zipfile nepovoluje dva souběžné write handly; unknown_time se ukládá do samostatného dočasného streamu. Redakce auditu nesmí skrýt CAS otisk vracený z preview; ostatní redakce zachována. a47f35c všechny CI success. Mapping restore zvlášť přes HA reload. Self-check musí kontrolovat autoritativní SQLite model, nikoli odložený legacy JSON. Limity skenu se vztahují i na nevyhovující řádky. Finální CI 1.3.8 ověř dle HEAD. Dlouhodobý růst a výkon měřit, ne extrapolovat bez dostatku vzorků.

@@ -1,5 +1,12 @@
 # Historie verzí – Smart Energy AI
 
+## 1.3.8 — 2026-12-08 (stabilizace, blok 08, vývojová větev)
+
+- Samostatný ZIP logů 24 h/7/30 dní/vše, filtry, nouzový částečný export, kontrolní součty; ruční mazání pouze diagnostiky. Úplný diagnostický ZIP zachován.
+- Skutečné velikosti DB, WAL, SHM, archivů, exportů a modelu, volné místo, komprese a počty, kontrola integrity, denní historie a graf 7/30/365; odhad růstu až z dostatku měření.
+- Historie revizí a přepočtů, jména, diff, výběr skupin, náhled a CAS potvrzení, STOP-only restore bez obnovy fyzické transakce. Změněné mapování zvlášť přes nativní HA reload; přepočet pouze nezávazný kandidát.
+- Funkční commit a47f35c: storage 48065064672, full 48065064459 (336/300 OK/36 skipped), oba HA Core 48065064492 success. Číslovací commit navíc kontroluje skutečný SQLite model, omezuje i nevyhovující řádky při hledání a testuje restore přes řadič a mobilní log UI. Kontrolní CI čeká. Nezveřejněno.
+
 ## 1.3.7 — 2026-12-08 (stabilizace, blok 07, vývojová větev)
 
 - Učení DC kapacity ze skutečných SOC a výkonu, validace BMS, teplot a reportů, přírůstková AC/DC účinnost z fyzicky potvrzených LIVE úseků, min. 5 kWh v každém směru.

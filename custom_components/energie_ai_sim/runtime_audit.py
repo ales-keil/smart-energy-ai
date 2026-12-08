@@ -220,12 +220,17 @@ def storage_checks(folder):
         except (OSError,ValueError,sqlite3.Error) as exc:add('SQLite','ERROR',str(exc))
     else:add('SQLite','ČEKÁ','Databáze vznikne při prvním měření')
     model=folder/'learned_model.json'
-    if model.exists():
-        try:
+    try:
+        from .storage_runtime import active_storage,load_model
+        storage=active_storage(folder)
+        if storage is not None:
+            value=load_model(storage)
+            add('AI model','OK' if value is not None else 'ČEKÁ','SQLite: kontrolní součet a JSON modelu OK' if value is not None else 'SQLite: dosud bez modelu, počáteční odhad')
+        elif model.exists():
             from .model_store import read_model
-            read_model(model);add('AI model','OK',f'{model.stat().st_size} B, platný JSON objekt')
-        except (OSError,ValueError,TypeError) as exc:add('AI model','ERROR',str(exc))
-    else:add('AI model','ČEKÁ','Dosud neuložený model; počáteční odhad')
+            read_model(model);add('AI model','OK',f'{model.stat().st_size} B, původní JSON před aktivací SQLite')
+        else:add('AI model','ČEKÁ','Dosud neuložený model; počáteční odhad')
+    except (OSError,ValueError,TypeError,KeyError,sqlite3.Error) as exc:add('AI model','ERROR',str(exc))
     for row in result:
         row['blocking']=row['name'] in ('Úložiště','SQLite') and row['status'] in ('ERROR','ČEKÁ')
         row['action']={'Úložiště':'Ověř volné místo a oprávnění adresáře.','SQLite':'Ověř databázi, její schéma a bezpečnou zálohu; nemaž ji.','AI model':'Při chybě zkontroluj vlastní zálohu modelu; nový model může vzniknout až z platných měření.'}[row['name']]
