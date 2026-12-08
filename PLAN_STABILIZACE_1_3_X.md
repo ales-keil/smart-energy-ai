@@ -86,3 +86,5 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 - 2026-12-08 — 1.3.1 číslovací commit 2ef52d26457aaf20fd623f744f6fa9663837e3d8 všechny tři CI OK. 04: docs/STABILIZACE_04_RIDIC.md, native_runtime.py, test_shared_controller_132.py. Explicitní deterministické rozhodnutí s kopií paměti, skutečný native.tick jej používá; nové testy replay, alarm, ownership a car guard. Čeká CI; 05 nezačínat bez ověření.
 
 - 2026-12-08 — 04 ověřeno 602b790a516adc93e0e038ca6e9e2c9e54419a8e, všechny 3 CI OK. 05: simulation_runtime.py, Live.deliver, Live.tick, Journal už neprovádí samostatnou SIM arbitráž, panel zobrazuje společné rozhodnutí. Oddělený hypotetický stav, pouze registry, skutečné report timestamp a senzory, bez HA services/physical checkpoint; STOP ruší pouze hypotetickou transakci. Shoda house povelů a nulové fyzické zápisy testovány v CI po commitu. Inicializace a ruční přepočet plánu ještě dopracovat v 06.
+
+- 2026-12-08 — 868c044: storage CI 48023280397 33 testů, jedna chyba v testu parity (produkční fixture měla default battery_ai, SIM house_nt). Opraven vstupní cfg testu, opakované CI čeká.

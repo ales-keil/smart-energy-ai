@@ -89,6 +89,7 @@ class SharedEffectTests(unittest.IsolatedAsyncioTestCase):
         self.co.hass.services=Service(self.co)
         physical=Live(self.co,self.co.journal.folder)
         cfg=self.parent.mode_config()
+        physical.data['mode_config']=copy.deepcopy(cfg)
         plan={'windows':[],'created':self.co.t,'reason':'house'}
         await physical.command({'command':'preview'})
         await physical.command({'command':'arm','id':physical.preview['id'],'confirm':'OSTRY PROVOZ','ack_exclusive':True,'ack_sale_risk':True})
