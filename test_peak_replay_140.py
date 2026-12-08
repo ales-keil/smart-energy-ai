@@ -19,7 +19,13 @@ class PeakReplay140(unittest.TestCase):
   self.assertEqual({x['economy'] for x in r['variants']},set(policy.MODES))
   self.assertTrue({pref.LEGACY,pref.CONT,pref.PEAK,pref.MIX,pref.AI}<={x['strategy'] for x in r['variants']})
   self.assertTrue(r['baseline']['complete'],r['baseline'])
-  self.assertTrue(r['baseline']['planned_export_kwh']>0)
+  self.assertEqual(r['baseline']['planned_export_kwh'],0) # observed low-stock baseline
+  low=r
+  raw[n.SOC]['state']='95';s=own_states(raw,t,o,dict(settings,kapacita=50,rezerva_dum=False));s[pref.SALE]={'state':pref.LEGACY}
+  r=analyze_snapshot(s,t,{},h,prices)
+  self.assertTrue(r['baseline']['complete'],r['baseline'])
+  self.assertGreater(r['baseline']['planned_export_kwh'],0,r['baseline'])
+  print('PEAK_REPLAY_LOW_STOCK '+json.dumps([{k:x.get(k) for k in ('economy','strategy','complete','planned_export_kwh','trade_cashflow_kc','terminal_soc','unselected_high_price_count')} for x in low['variants']],ensure_ascii=False))
   self.assertTrue(any(x['start']==t+900 and x['reason']=='no_eligible_30min_pair' for x in r['baseline']['unselected_high_price_slots']))
   print('PEAK_REPLAY_SYNTHETIC '+json.dumps([{k:x.get(k) for k in ('economy','strategy','complete','planned_export_kwh','trade_cashflow_kc','terminal_soc','unselected_high_price_count')} for x in r['variants']],ensure_ascii=False))
  def test_price_pair_and_missing_prices(self):
@@ -39,5 +45,7 @@ class PeakReplay140(unittest.TestCase):
   self.assertEqual(r['first_observed_flow_delay_s'],30)
   self.assertEqual(r['covered_flow_s'],30)
   self.assertAlmostEqual(r['site_export_kwh_estimate'],.0333)
+  self.assertTrue(r['observed_nonflow_before_start'])
+  self.assertFalse(observed_sales('approved',p,[row(30),row(60),row(90,grid=0)])['windows'][0]['observed_nonflow_before_start'])
  def test_unsupported_snapshot(self):
   with self.assertRaises(ValueError):analyze_record({'trigger':'adaptive'})

@@ -97,7 +97,7 @@ def analyze_snapshot(states,now,model,hdo,prices,stored=None,stored_trace=()):
         comparable=(baseline['complete'] and r['complete'] and
                     r.get('horizon_end')==baseline.get('horizon_end') and
                     r.get('trade_cashflow_kc') is not None and baseline.get('trade_cashflow_kc') is not None and
-                    r.get('economic_ok') is not False)
+                    r.get('economic_ok') is not False and baseline.get('economic_ok') is not False)
         r['delta_trade_cashflow_kc']=round(r['trade_cashflow_kc']-baseline['trade_cashflow_kc'],4) if comparable else None
     assert before==digest([states,now,model,hdo,prices]),'replay mutated input'
     return dict(as_of=now,input_digest=before,kind='model_only',baseline=baseline,variants=results,
@@ -136,7 +136,7 @@ def observed_sales(plan_id,plan,rows):
                 None in (g,bp,ga,ba) or not 0<=ga<=180 or not 0<=ba<=180):
                 previous=None;continue
             flow=r.get('live_phase')=='run' and r.get('live_action')=='sell' and g<-.1 and bp>.1
-            if not flow:seen_idle=True
+            if not flow and first is None:seen_idle=True
             if flow and first is None:first=t
             if previous and flow and previous[3] and 0<t-previous[0]<=90 and t-ga>previous[2]:
                 d=t-previous[0];coverage+=d;energy+=d*(-g-previous[1])/7200
