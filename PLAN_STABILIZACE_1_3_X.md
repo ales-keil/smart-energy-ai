@@ -313,3 +313,6 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 
 
 - 2026-12-08 — vlastník upřesnil SIMVAR: přímo stávající ruční Přepočítat plán otevře dialog, zadat počet plánů, vygenerovat, vybrat jeden a uložit jej. Žádné samostatné tlačítko simulace. Společný dialog SIM/LIVE, pouze náhled a automatické přepočty zachovat. Uložit přesně vybraný kandidát, žádná tichá náhrada; ochrany, aktualita a audit. Návrh 1–10 (5) včetně jednoduchého jednoho plánu, volitelné učení při uložení. Aktualizováno ROZVOJ_SIMULACE_VARIANT.md a související plán. Pouze dokumentace.
+
+
+- 2026-12-08 — vlastník schválil první vizuální návrh simulačního okna (posuvník počtu, stávající grafy, výběrové karty s výsledkem v Kč, bloky a průtokem); žádá Uložit, Přegenerovat a automatické učení. ROZVOJ_SIMULACE_VARIANT.md upřesněn: přegenerování bez změny aktivního plánu, audit sad, skutečně odlišné přípustné alternativy, uložení přesně vybrané varianty a automatický feedback po úspěšném uložení, žádný povinný checkbox v dialogu. Pouhé prohlížení/zrušení/přegenerování není učení. Návrh globálního vypnutí/resetu zachován. Pouze dokumentace.

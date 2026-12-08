@@ -131,3 +131,6 @@ Prioritně prověřit a zlepšit využití nejvýnosnějších prodejních inter
 
 
 - Upřesnění vlastníka: simulaci variant otevírat existujícím ručním „Přepočítat plán“, zadat počet, generovat, vybrat a uložit konkrétní plán. Žádné samostatné tlačítko simulace; automatické přepočty zachovat. Viz ROZVOJ_SIMULACE_VARIANT.md.
+
+
+- Vlastník schválil vizuální podobu simulačního dialogu s grafy a kartami variant. Doplnit Přegenerovat plány, Uložit vybraný plán a automatické učení z úspěšného uložení, bez povinného checkboxu při každém výběru. Viz ROZVOJ_SIMULACE_VARIANT.md.
