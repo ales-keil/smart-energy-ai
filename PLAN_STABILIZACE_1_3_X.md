@@ -275,3 +275,6 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 
 
 - 2026-12-08 — vlastník požaduje denní doplnění plánu jako jediný posuvník Vypnuto / konkrétní čas HH:MM místo minut dne. ROZVOJ_STRATEGIE_UI.md doplněn o převod existujících auto_doplnit a auto_doplnit_minuta (výchozí 870 = 14:30), návrh přesného časového vstupu, zachování uloženého času/stavu, revizí a nezměněného plánovače. Pouze dokumentace, bez implementace a vydání.
+
+
+- 2026-12-08 — vlastník žádá uživatelsky přívětivější toleranci odchylky. Návrh v ROZVOJ_STRATEGIE_UI.md: citlivost LOW/MED/HIGH/EXTRA HIGH (navržené 15/10/5/2 p. b., výchozí 5 zachovat), přesný vlastní práh 1–50, názorný příklad plán vs skutečnost, samostatný třípolohový způsob reakce a telefonní upozornění. Ověřeno: MAJOR a REPLAN stejný SOC práh, odlišnost zejména výkon; bez změny algoritmu a konfigurace. Návrh k odsouhlasení, pouze dokumentace.
