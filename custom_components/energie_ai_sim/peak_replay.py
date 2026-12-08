@@ -25,7 +25,7 @@ def quarters(prices):
             continue
     return result
 
-def summarize(plan,prices,now,minimum,trace=()):
+def summarize(plan,prices,now,minimum,trace=(),*,single_quarter=False):
     """Projected AC sales only; pair prices are opportunities, not feasibility."""
     q=quarters(prices); end=number(plan.get('horizon_end'))
     windows=plan.get('windows',[])
@@ -56,7 +56,7 @@ def summarize(plan,prices,now,minimum,trace=()):
                             for x in d.get('slots',[]) if x.get('start')==t
                             for r in x.get('sale_reasons',[])})
             missed.append(dict(start=t,price_kwh=q[t],best_adjacent_pair=best,
-                               reason='no_eligible_30min_pair' if best is None or best<minimum else 'not_selected_feasibility_unproven',
+                               reason='no_eligible_30min_pair' if not single_quarter and (best is None or best<minimum) else 'not_selected_feasibility_unproven',
                                variant_local_reasons=reasons))
     econ=plan.get('economics',{})
     incomplete=plan.get('sale_comparison_complete') is False

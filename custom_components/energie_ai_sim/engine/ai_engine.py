@@ -119,6 +119,8 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  # In the cash optimiser, model self-use down to the physical 20% baseline.
  house_floor=math.ceil(((20-minimum)*cap/100)/step) if cash_only else 0
  kw=cfg(s,'nabijeni_kw',3);sell=cfg(s,'prodej_kw',4.8)
+ power_scenario=s.get('__sale_power_scenario__')
+ from .sale_duration import projected_power, pair_price
  if (s.get('binary_sensor.energie_auto_rezerva',{}).get('state')=='on' if 'binary_sensor.energie_auto_rezerva' in s else s.get('input_boolean.nabijeni_auta_nizky_tarif',{}).get('state')=='on' or val(s,'sensor.myenergi_wallbox1_power_charging',0)>100):kw=min(kw,3)
  # Configured power stays the actuator ceiling; a separate optional BMS
  # and learned characteristic estimate is used for scheduling.
@@ -157,12 +159,14 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
   spans=[(max(w['start'],t,now),min(w['end']-margin,t+900)) for w in nt_windows]
   a,b=max(spans,key=lambda ab:ab[1]-ab[0],default=(0,0))
   charge_h=max(0,b-a)/3600 if reservation is None else 0
-  slots.append(dict(t=t,day=dt.datetime.fromtimestamp(t,TZ).date().isoformat(),start=max(t,now),end=t+900,h=seconds/3600,load=load,surplus=surplus,pv=solar,nt=charge_h>0,charge_start=a,charge_end=b,charge_h=charge_h,price=points[t],manual=reservation,trade_blocked=any(a<t+900 and b>max(t,now) for a,b in blocked_trade)))
+  sale_kw=projected_power(power_scenario,prediction['house_kw'],sell) if power_scenario else sell
+  slots.append(dict(sale_kw=sale_kw,t=t,day=dt.datetime.fromtimestamp(t,TZ).date().isoformat(),start=max(t,now),end=t+900,h=seconds/3600,load=load,surplus=surplus,pv=solar,nt=charge_h>0,charge_start=a,charge_end=b,charge_h=charge_h,price=points[t],manual=reservation,trade_blocked=any(a<t+900 and b>max(t,now) for a,b in blocked_trade)))
  if not slots:return dict(windows=[],reason='Čekám na souvislá aktuální cenová data',target=99,created=now)
  horizon=slots[-1]['end']
  power_by_band={k:energy_charge.estimate(s,model,now,requested_kw,k)['available_kw'] for k in range(0,100,10)} if pref.dynamic(s) or pref.state(s,pref.CHARGE)==pref.MAX_SALE else {}
  n=len(slots);memo={};choices={};starts={}
  short=s.get('__sale_length_experiment__') is True
+ experiment=short or bool(power_scenario)
  # New mode values retained energy at avoided VT cost, never counts it as cash revenue.
  terminal_value=max(buy/eta,vt*eta)+.001 if max_nt or charge_strategy==pref.MAX_NT else 0 if charge_strategy==pref.NEEDED else buy/eta
  cutoff=s.get('__active_timer_end__')
@@ -282,13 +286,15 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
     if charge_strategy==pref.MAX_SALE and not cash_only and x['future_sale']:bonus+=gain*step*.05
     opts.append(('charge',base_e+gain,1 if h>=.249 else 4,-(slot_kw*ch*(buy+charge_bias) if cash_only else min(slot_kw*ch,(top-base_e)*step/eta)*buy)+bonus))
   # Begin only when >=30min remains and the next pair's mean meets user minimum.
-  begin=i+1<n and not slots[i+1]['manual'] and not slots[i+1]['trade_blocked'] and x['h']>=.249999 and slots[i+1]['h']>=.249999 and (x['price']+slots[i+1]['price'])/2>=threshold
+  sale_kw=x['sale_kw']
+  mean=pair_price(x,slots[i+1]) if i+1<n else None
+  begin=i+1<n and not slots[i+1]['manual'] and not slots[i+1]['trade_blocked'] and x['h']>=.249999 and slots[i+1]['h']>=.249999 and mean is not None and mean>=threshold
   single=short and x['h']>=.249999 and x['price']>=threshold
   allowed=mode!=4 and (mode==3 or begin or single)
-  if allow_sale and allowed and not x['manual'] and not x['trade_blocked'] and x['day'] not in blocked_sale_days:
-   need=math.ceil((sell+load)*h/eta/step)
+  if allow_sale and allowed and (not power_scenario or sale_kw>=.1) and not x['manual'] and not x['trade_blocked'] and x['day'] not in blocked_sale_days:
+   need=math.ceil((sale_kw+load)*h/eta/step)
    if need<=e:
-    reward=sell*h*x['price']+(0 if cash_only else load*h*avoided) - (0.25 if sale_strategy==pref.CONT and mode not in (2,3) else 0.08 if sale_strategy==pref.MIX and mode not in (2,3) else 0) + (0.02*sell*h*max(0,x['price']-threshold) if sale_strategy==pref.PEAK else 0)
+    reward=sale_kw*h*x['price']+(0 if cash_only else load*h*avoided) - (0.25 if sale_strategy==pref.CONT and mode not in (2,3) else 0.08 if sale_strategy==pref.MIX and mode not in (2,3) else 0) + (0.02*sale_kw*h*max(0,x['price']-threshold) if sale_strategy==pref.PEAK else 0)
     if mode==3 or begin:opts.append(('sell',e-need,2 if mode==3 else 3,reward))
     if single and mode!=3:opts.append(('sell',e-need,2,reward))
   if _baseline is not None:
@@ -305,10 +311,12 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
    if x['early_checkpoint']:score-=max(0,night_goal-ne)*step*(.02 if cash_only else readiness_value)
    if i==weekly_end:score-=max(0,weekly_goal-ne)*step*100
    if x['boost_end']:score-=max(0,top-ne)*step*1000
-   switches=int(action=='sell' and mode not in (2,3))+starts.get((i+1,ne,nm),0)
-   if score>best[0] or short and abs(score-best[0])<=1e-9 and switches<best_starts:
+   switches=int(action=='sell' and mode not in (2,3))+starts.get((i+1,ne,nm),0) if experiment else 0
+   if score>best[0] or experiment and abs(score-best[0])<=1e-9 and switches<best_starts:
     best=(score,(action,ne,nm));best_starts=switches
-  memo[key]=best[0];choices[key]=best[1];starts[key]=best_starts;return best[0]
+  memo[key]=best[0];choices[key]=best[1]
+  if experiment:starts[key]=best_starts
+  return best[0]
  score=solve(0,initial,0)
  # Diagnostic-only path reconstruction. The optimiser's options, scores and result are untouched.
  if s.get('__trace__') is not None and s.get('input_select.nt_baterie_logovani',{}).get('state','DEBUG')=='DEBUG':
@@ -328,7 +336,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
    if b<=a:return
    h=(b-a)/3600;end_soc=round(minimum+(energy*step)/cap*100,1)
    reserve=bool(kind=='charge' and (x['boost'] or x['weekly']))
-   planned_power=power_by_band.get(int(max(0,min(99,minimum+e*step/cap*100))//10)*10,kw) if kind=='charge' else sell if kind=='sell' else 0
+   planned_power=power_by_band.get(int(max(0,min(99,minimum+e*step/cap*100))//10)*10,kw) if kind=='charge' else x['sale_kw'] if kind=='sell' else 0
    stage=('první' if x['night_early'] else 'dobití') if kind=='charge' and two and x['night_priority'] else ''
    if windows and windows[-1].get('reserve_candidate',False)==reserve and windows[-1]['mode']==kind and windows[-1].get('weekly_charge',False)==bool(kind=='charge' and x['weekly']) and windows[-1]['power']==planned_power and windows[-1].get('night_stage','')==stage and windows[-1]['end']==a and windows[-1].get('manual','')==label and windows[-1].get('conditional',False)==conditional:
     w=windows[-1];w['end']=b;w['price_sum']+=x['price']*h;w['hours']+=h;w['end_soc']=end_soc
@@ -344,7 +352,9 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  if max_nt:result['reason']='Maximální využití NT a výhodného prodeje; zbývající zásoba má hodnotu úspory VT';result['strategy']='max_nt';result['vt_value']=vt
  if manual:result['reason']+='; po ručním režimu je plán podmíněný skutečným SOC'
  if boost:result['reason']+='; dobíjení NT bez prodeje až na 99 %'
- if short:result['analysis_only']=True
+ from .economic_projection import path_resources
+ result['resource_estimates']=path_resources(slots,choices,initial,step,eta,minimum,cap,house_floor,hdo,buy,vt,sell)
+ if experiment:result['analysis_only']=True
  result['objective_score']=round(score,4);result['preferences']=dict(charge=charge_strategy,sale=sale_strategy,reserve=pref.state(s,pref.RESERVE),load=pref.state(s,pref.LOAD));result['weekly95']=dict(due=weekly,last_reached=charge_info['last_soc95'],planned=any(w.get('end_soc',0)>=95 and w['mode']=='charge' for w in windows),target=95,eligible_nt_hours=round(sum(slots[i]['charge_h'] for i in weekly_slots),3) if weekly else None)
  result['nt_notes']=[]
  for w in sorted(nt_windows,key=lambda w:w['start']):
