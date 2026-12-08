@@ -219,6 +219,8 @@ class Journal:
                     # Only physical meter values and local configuration. Extra
                     # register readings must not resurrect rejected mapped sensors.
                     learning={**{k:v for k,v in (physical or {}).items() if k.startswith(('number.','select.','switch.'))},**planning}
+                    from .engine import price_statistics
+                    price_statistics.observe(model,prices,t)
                     ai_engine.learning(model,learning,t);energy_forecast.update(model,learning,t);ai_engine.capacity_sample(model,learning,t)
                     # Passive charging observations must come from real measured power, never SIM commands.
                     from .engine.learning_quality import physical as reading
@@ -406,7 +408,8 @@ class Journal:
                 limits=energy_charge.estimate(planning,model,t,n.number(state(planning,'input_number.nt_baterie_nabijeni_kw'),0))
                 from .learning_view import summary as learning_summary
                 from .engine.adaptive_policy import evidence_context
-                presentation={'bms':limits,'forecast':copy.deepcopy(model.get('forecast_status',{})),'registers':registers,'history':model.get('history_status'),'learning':learning_summary(model,planning,t,limits,evidence_key=evidence_context(self.options,self.local_settings))}
+                from .engine import price_statistics
+                presentation={'price_statistics':price_statistics.summary(model,t,n.number(state(planning,'input_number.nt_baterie_min_cena'),7)),'bms':limits,'forecast':copy.deepcopy(model.get('forecast_status',{})),'registers':registers,'history':model.get('history_status'),'learning':learning_summary(model,planning,t,limits,evidence_key=evidence_context(self.options,self.local_settings))}
             except (ValueError,TypeError,KeyError,AttributeError):
                 LOG.exception('Doplňující údaje přehledu nedostupné')
             from .planning_history import calendar_days,own_timeline,day_history
@@ -439,7 +442,7 @@ class Journal:
                 # Remove pending clicks only after durable commit.
                 c.commit()
                 self.candidate_requests=[x for x in getattr(self,'candidate_requests',[]) if x not in requests]
-            return dict(economic_projection=p.get('economic_projection'),peak_summary=p.get('peak_summary'),sale_comparison=p.get('sale_comparison'),sale_comparison_complete=p.get('sale_comparison_complete'),sale_duration_comparison=p.get('sale_duration_comparison'),calendar_days=calendar,plan_history=history,financial=finance,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
+            return dict(night_readiness=p.get('night_readiness'),economic_projection=p.get('economic_projection'),peak_summary=p.get('peak_summary'),sale_comparison=p.get('sale_comparison'),sale_comparison_complete=p.get('sale_comparison_complete'),sale_duration_comparison=p.get('sale_duration_comparison'),calendar_days=calendar,plan_history=history,financial=finance,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
                         timeline=own_timeline(self.mode_config,h,timeline_plan,t,active) if not self.options.get('paired',True) else timeline.build(s,h,p,t) if p else [],prices=prices,nt=h.get('windows',[]),
                         recent=[{k:x.get(k) for k in ('ts','soc','battery','grid','sim','legacy','match','status','execution','phase')} for x in recent[:60]],
                         series=[[x['ts'],x['soc']] for x in reversed(recent[::6])])

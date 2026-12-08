@@ -466,7 +466,7 @@ def extend_plan(old,s,hdo,prices,model,now):
  result.pop('sale_duration_comparison',None)
  # Prior purchase costs and retained windows alter the combined horizon.
  # Never label a segment estimate as the combined value.
- for field in ('economic_projection','resource_estimates','peak_summary','sale_comparison','sale_comparison_complete'):result.pop(field,None)
+ for field in ('economic_projection','resource_estimates','peak_summary','sale_comparison','sale_comparison_complete','night_readiness'):result.pop(field,None)
  if q.get('sale_duration_comparison'):result['sale_duration_comparison']=copy.deepcopy(q['sale_duration_comparison'])
  result['reason']=old.get('reason','')+'; doplněn další den' if not old.get('extended_at') else old.get('reason','')
  result['nt_notes']=[w for w in old.get('nt_notes',[]) if w['end']>cutoff and w['start']<end]+[w for w in q.get('nt_notes',[]) if w['end']>start]

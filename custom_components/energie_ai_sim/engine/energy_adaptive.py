@@ -205,9 +205,10 @@ def strict_carry(candidate,old,s,now):
  # A forecast cost can be lower than the configured requested power when BMS
  # is limiting. Use the actual configured ceiling for the elapsed acquisition.
  # This may reject a feasible strict replan; it cannot inflate projected profit.
+ from .energy_charge import charge_cost_power
  cap=policy.num(policy.state(s,'input_number.nt_baterie_nabijeni_kw'),12)
- cost=sum(max(w.get('power',0),cap)*(w['end']-w['start'])/3600*prior['buy_price'] for w in past if w['mode']=='charge' and not w.get('manual') and not w.get('reserve_charge'))
- cost+=sum(max(w.get('power',0),cap)*(w['end']-w['start'])/3600*prior['buy_price'] for w in past if w['mode']=='charge' and not w.get('manual') and w.get('reserve_charge'))
+ cost=sum(max(charge_cost_power(w),cap)*(w['end']-w['start'])/3600*prior['buy_price'] for w in past if w['mode']=='charge' and not w.get('manual') and not w.get('reserve_charge'))
+ cost+=sum(max(charge_cost_power(w),cap)*(w['end']-w['start'])/3600*prior['buy_price'] for w in past if w['mode']=='charge' and not w.get('manual') and w.get('reserve_charge'))
  if cost<=1e-8:return True
  if not e.get('cycles'):return False
  cycles=copy.deepcopy(e['cycles']);cycles[0]['cost']+=cost;cycles[0]['net']-=cost;cycles[0]['prior_adaptive_cost']=round(cost,4)
