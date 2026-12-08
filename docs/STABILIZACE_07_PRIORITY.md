@@ -60,3 +60,5 @@ označen jako fyzické nebo produkční ověření.
 - Přidány přímé testy výhradního prodeje se všemi dalšími požadavky a nepřevzetí cizího FAST/Grid. Čeká CI. 07 zdrojová výhrada trvá.
 
 - CI 48038542827 neprošlo: test_house_off_does_not_stop_grid čekal pouze na fázi run, která nově nejprve znamená house. Test rozšířen: nejprve explicitně ověřit house a originální snapshot, poté počkat na car/run a skutečný FAST, zkontrolovat zachování snapshotu, teprve poté vypnout house. Původní závěrečné aserce zachovány. Opakované CI čeká.
+
+- Opravný commit d0e833c: 48038989047/48038989087/48038989036 success, 267 testů celkem, 231 OK, 36 skipped. Závěrečná kumulativní CI e6283cc rovněž success. Přesný ZIP stále chybí, 07 NEUZAVŘEN.

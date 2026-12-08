@@ -34,7 +34,7 @@ Python soubory výše relativně k custom_components/energie_ai_sim. Testy v ko�
 | ID | Stav / dopad | Další krok |
 |---|---|---|
 | O01 | Výhrada 07: přesný referenční ZIP 2.6.4 FINAL OPRAVENO nebyl dostupný. | Porovnat se zdrojem, nikoli pouze controller264 nebo 2.6.3; výsledek zaznamenat. |
-| O02 | 08–09 implementovány a CI zelené, blok 03 formálně otevřený. | Prověřit celou akceptaci bezpečnosti, obě pořadí startu, chyby a recovery; uzavřít po O01. |
+| O02 | 08–09 po revizi technicky přijaty, všechny CI success. Blok 03 formálně otevřen pouze přes O01. | Akceptace 08–09 doložena dokumentací a finální CI e6283cc; fyzické zkoušky viz O03. |
 | O03 | Fyzický Deye/Zappi neověřen; mock a izolovaný HA smoke nejsou provozní zkouška. | Kontrolovaná fyzická akceptace s uživatelem, žádný automatický start LIVE. |
 | O04 | Přímý upgrade skutečné instalace 1.3.0 přes Marketplace neověřen. | Úsek 27/29 dle plánu; záloha, přímá aktualizace a rollback. |
 | O05 | Upozornění ResourceWarning neuzavřených SQLite spojení v dřívějším CI 07. | Při auditu úložiště zjistit reprodukci a skutečný stav; neoznačovat za opravené bez důkazu. |
@@ -56,3 +56,5 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 - K09: samotná oprava live_state.json neřeší starý autoritativní config SQLite. Nová safety_sale_after_upgrade revize opravuje pouze dříve legální rozsah >20 W, ruční prodej deaktivuje, STOP, zachovává historii. K10: audit failure před rozhodnutím/snapshotem/confirm musí zastavit nové povely, nikdy neblokuje safe recovery. Watchdog doplněn monotonic a revalidace po adaptivitě. Viz STABILIZACE_09_SAFETY.md, čeká CI.
 
 - K11: testy s fixním časem mohou přehlédnout rozdílný klíč ručního prodeje po asynchronním auditu; revalidace používá původní čas záměru, timer commit až po přijetí. Přidán test posunu času.
+
+- 2026-12-08: K06–K11 ověřeny v závěrečné CI e6283cc (64/64 cílených, 240 OK, 36 skipped, oba HA Core success). O02 technicky uzavřeno, O01/O03/O04/O06/O07 nadále otevřené. Žádné skutečné zařízení připojeno.

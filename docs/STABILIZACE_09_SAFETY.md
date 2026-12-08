@@ -4,3 +4,6 @@ Revize: rozhodnutí a snapshot musí mít úspěšný audit před pokračování
 Nové testy: fault native_decision, native_snapshot, confirmed, STOP během adaptivity, monotonic gap, skutečná SQLite revize včetně idempotence a odmítnutí návratu. Existující alarm/BMS/stale/clock/ownership/pending recovery testy zachovány. CI čeká. Fyzické zařízení neověřeno.
 
 Dodatečná statická kontrola předchozího commitu našla rozdíl skutečného a fixního času při nové revalidaci ručního prodeje. Použit dočasný kontext s původním sale_started, timer se uloží až při přijetí snapshotu. Test posunu o 0,5 s po native_decision, prodej do run a obnova. Opakované CI čeká.
+
+## Akceptace technické revize
+Commit e6283cc: CI 48040443149 64/64, 48040443257 276 celkem/240 OK/36 skipped/0 failed, 48040443309 HA Core 2026.11.0 a 2026.12.0 success. Testy test_stage3_128.FaultRevision09/Safety09/Recovery, test_storage_runtime_131.UnsafeHistoricalRevision, původní regresní a browser testy zachovány. Úsek technicky přijat, bez fyzické zkoušky. Blok 03 má nadále výhradu 07, nepřečíslovat ani nevydávat.
