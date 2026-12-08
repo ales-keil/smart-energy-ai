@@ -11,7 +11,7 @@ Předchozí stabilizační základ 1.1.2 je dostupný v commitu `8114ee3d6fe1074
 1. Zálohujte HA; před aktualizací ukončete LIVE přes STOP a ověřte obnovu Deye.
 2. Nastavení → Marketplace → Přidat z odkazu: `https://github.com/ales-keil/smart-energy-ai` (u nainstalované integrace použijte aktualizaci).
 3. Nainstalujte / aktualizujte Smart Energy AI a restartujte HA. Při první instalaci přidejte integraci přes Nastavení → Zařízení a služby. Při aktualizaci ji neodebírejte.
-4. Zkontrolujte verzi 1.3.0 a SIM. Na čistém HA se vlastní entity a panel vytvářejí automaticky. Namapujte skutečné externí zdroje, pokud jsou dostupné; při chybějících zdrojích pokračuje diagnostika. Nepotřebujete 2.6.4, HACS ani YAML. Pokud 2.6.4 již běží, ponechte ji beze změny a nepovolujte souběžné produkční řízení.
+4. Zkontrolujte nainstalovanou verzi a režim SIM. Pro kandidáta 1.3.10 povolte zobrazení prerelease v Marketplace, je-li vyžadováno. Na čistém HA se vlastní entity a panel vytvářejí automaticky. Namapujte skutečné externí zdroje, pokud jsou dostupné; při chybějících zdrojích pokračuje diagnostika. Nepotřebujete 2.6.4, HACS ani YAML. Pokud 2.6.4 již běží, ponechte ji beze změny a nepovolujte souběžné produkční řízení.
 
 Nejde o ověřenou bezobslužnou náhradu původního řadiče. LIVE vyžaduje konkrétní profil Deye, zámek a dozor. Skutečné izolované HA Core 2026.11.0/2026.12.0 ověřeny v CI; fyzická zařízení a Marketplace UI neověřeny. Podrobnosti viz instalační návod.
 
