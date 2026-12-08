@@ -1,7 +1,7 @@
 """Atomic, local AI model maintenance. Never restores actuator state or financial history."""
 from pathlib import Path
 from datetime import datetime, timezone
-import json, hashlib
+import json, hashlib, shutil
 from .live import atomic
 
 MAX_BYTES=16*1024*1024
@@ -36,7 +36,15 @@ def maintenance(journal,action):
         else:current=read_model(model_path) if model_path.exists() else {}
         stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
         if action=='backup':
-            record=envelope(current);atomic(directory/('ai_model_'+stamp+'.json'),record);atomic(latest,record);return str(latest)
+            record=envelope(current)
+            required=2*len(encoded(record))+4096
+            if shutil.disk_usage(directory).free < 512*1024**2+required:raise OSError('Nedostatek místa pro zálohu modelu')
+            archived=directory/('ai_model_'+stamp+'.json')
+            atomic(archived,record)
+            validate(read_model(archived))
+            atomic(latest,record)
+            validate(read_model(latest))
+            return str(latest)
         if action=='restore':
             if not latest.is_file():raise ValueError('Záloha AI neexistuje')
             restored=validate(read_model(latest))

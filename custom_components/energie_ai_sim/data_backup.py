@@ -2,17 +2,19 @@
 Backup is read-only and available in any mode; only capture holds journal.lock.
 Restore requires inactive physical control. A pre-restore archive enables rollback.
 """
-import copy,hashlib,json,os,shutil,sqlite3,tempfile,uuid,zipfile
+import copy,hashlib,json,os,shutil,sqlite3,tempfile,time,uuid,zipfile
 from contextlib import closing
 from datetime import datetime,timezone
 from pathlib import Path
 from .live import atomic
 from .model_store import read_model
-from .runtime_audit import write_log_archive, is_log_name, EXPORT_LOCK
+from .runtime_audit import write_log_archive, is_log_name, log_paths, EXPORT_LOCK
 
 SCHEMA=1
 DATA={'comparison.sqlite','learned_model.json','live_events.jsonl','live_events.jsonl.1'}
 MAX_TOTAL=20*1024**3
+RESERVE=512*1024**2
+COPY_TIMEOUT=120
 
 def names(folder):
     return sorted(p.name for p in folder.iterdir() if p.is_file() and not p.is_symlink() and (p.name in DATA or (p.name.startswith('archive_') and p.suffix=='.zip')))
@@ -31,13 +33,52 @@ def fsync_dir(path):
     fd=os.open(path,os.O_RDONLY)
     try:os.fsync(fd)
     finally:os.close(fd)
+def check_space(folder,required=0):
+    if shutil.disk_usage(folder).free < RESERVE+required:
+        raise OSError('Nedostatek místa pro bezpečnou zálohu (rezerva 512 MiB)')
+
+def copy_database(journal,target,active):
+    """WAL read transaction pins one committed view while other writers continue."""
+    if active and (journal.path.is_symlink() or not journal.path.is_file()):
+        raise ValueError('Aktivní SQLite není dostupná')
+    source=sqlite3.connect(journal.path.resolve().as_uri()+'?mode=ro',uri=True,timeout=2) if active else journal.connect()
+    with closing(source) as src:
+        src.execute('BEGIN')
+        src.execute('SELECT count(*) FROM sqlite_master').fetchone()
+        pages=src.execute('PRAGMA page_count').fetchone()[0]
+        page_size=src.execute('PRAGMA page_size').fetchone()[0]
+        check_space(target.parent,2*pages*page_size)
+        deadline=time.monotonic()+COPY_TIMEOUT
+        def progress(status,remaining,total):
+            if time.monotonic()>deadline:raise TimeoutError('SQLite snapshot překročil časový limit')
+            check_space(target.parent,remaining*page_size)
+        with closing(sqlite3.connect(target)) as dst:
+            src.backup(dst,pages=128,progress=progress,sleep=.05)
+    return target
+
+def pack_space(folder,sources,active):
+    # Conservative disk estimate; source files can grow, so this is not a reservation.
+    size=sum(p.stat().st_size for p in sources.values())
+    size+=sum(p.stat().st_size for p in log_paths(folder))
+    if active:
+        from .storage import Storage
+        with Storage(sources['comparison.sqlite'],min_free=0).transaction() as db:
+            raw,count=db.execute('SELECT coalesce(sum(p.raw_size),0),count(*) FROM runtime_events e JOIN payloads p ON p.digest=e.payload_hash').fetchone()
+        size+=6*raw+128*count
+    return size+size//100+1024**2
+
 def capture(journal,tmp,settings,mode_config):
-    """Called under journal.lock; freeze mutable SQLite/model, not live controller."""
+    """Active storage uses a pinned WAL snapshot; legacy callers hold journal.lock."""
     folder=journal.folder;db=tmp/'comparison.sqlite'
     if (folder/'restore_pending.json').exists():raise ValueError('Nedokončená obnova dat')
-    with closing(journal.connect()) as src,closing(sqlite3.connect(db)) as dst:src.backup(dst)
-    sources={db.name:db}
+    if getattr(journal,'storage_fault',None):raise ValueError('Aktivní úložiště má chybu')
     active=getattr(journal,'storage',None) is not None
+    if not active and (folder/'storage_active_131.json').exists():
+        raise ValueError('Aktivní úložiště není dostupné')
+    copy_database(journal,db,active)
+    sources={db.name:db}
+    options=copy.deepcopy(journal.options)
+    config_revision=model_revision=None
     if active:
         from .storage import Storage,canonical
         from .storage_runtime import load_model,decode_config,validate_config
@@ -48,7 +89,11 @@ def capture(journal,tmp,settings,mode_config):
             target=tmp/'learned_model.json';target.write_bytes(canonical(model));sources[target.name]=target
         current=Revisions(snapshot,validate_config).current()
         if current is None:raise ValueError('Chybí revize konfigurace v záloze')
-        settings,mode_config,_,_=decode_config(current['config'])
+        settings,mode_config,options,_=decode_config(current['config'])
+        config_revision=current['id']
+        with snapshot.transaction() as connection:
+            row=connection.execute('SELECT id FROM model_revisions ORDER BY id DESC LIMIT 1').fetchone()
+            model_revision=row[0] if row else None
     for k in names(folder):
         if active and k=='learned_model.json':continue
         # Logs are append-only evidence and are streamed separately below.
@@ -56,32 +101,59 @@ def capture(journal,tmp,settings,mode_config):
         origin=folder/k;target=tmp/k
         if k.startswith('archive_'):
             try:os.link(origin,target)
-            except OSError:shutil.copyfile(origin,target)
-        else:shutil.copyfile(origin,target)
+            except OSError:
+                check_space(tmp,origin.stat().st_size)
+                shutil.copyfile(origin,target)
+        else:
+            check_space(tmp,origin.stat().st_size)
+            shutil.copyfile(origin,target)
         sources[k]=target
     live=folder/'live_state.json'
     evidence=live.read_bytes() if live.is_file() and not live.is_symlink() else None
     meta={'schema':SCHEMA,'created':datetime.now(timezone.utc).isoformat(),'settings':copy.deepcopy(settings),
-          'mode_config':copy.deepcopy(mode_config),'options':copy.deepcopy(journal.options)}
+          'mode_config':copy.deepcopy(mode_config),'options':options,
+          'config_revision':config_revision,'model_revision':model_revision,
+          'audit_scope':'SQLite snapshot; external logs and recovery evidence captured separately'}
     return sources,meta,evidence
 
 def pack_archive(folder,tmp,final,sources,meta,evidence):
     validate_db(sources['comparison.sqlite'])
+    active=meta.get('config_revision') is not None
+    snapshot=None
+    if active:
+        from .storage import Storage
+        snapshot=Storage(sources['comparison.sqlite'],min_free=0)
+        snapshot.check(full=True)
     if 'learned_model.json' in sources:read_model(sources['learned_model.json'])
+    check_space(tmp,pack_space(folder,sources,active))
     meta['files']={k:{'size':p.stat().st_size,'sha256':sha(p)} for k,p in sources.items()}
     zpath=tmp/'archive.zip'
     with zipfile.ZipFile(zpath,'w',zipfile.ZIP_DEFLATED,compresslevel=3,allowZip64=True) as z:
-        for k,p in sources.items():z.write(p,k)
-        meta['audit_files']=write_log_archive(z,folder,prefix='audit/')
+        for k,p in sources.items():
+            check_space(tmp,p.stat().st_size)
+            z.write(p,k)
+        meta['audit_files']=write_log_archive(z,folder,prefix='audit/',storage_snapshot=snapshot)
         if evidence is not None:
             z.writestr('audit/live_state.json',evidence)
             meta['audit_files']['audit/live_state.json']={'size':len(evidence),'sha256':hashlib.sha256(evidence).hexdigest()}
-        z.writestr('manifest.json',json.dumps(meta,ensure_ascii=False,allow_nan=False))
+        manifest=json.dumps(meta,ensure_ascii=False,allow_nan=False).encode('utf-8')
+        if len(manifest)>1024*1024:raise ValueError('Manifest příliš velký')
+        z.writestr('manifest.json',manifest)
     os.chmod(zpath,0o600)
     with zpath.open('rb') as f:os.fsync(f.fileno())
     with zipfile.ZipFile(zpath) as z:
         if sum(x.file_size for x in z.infolist())>MAX_TOTAL:raise ValueError('Záloha přesahuje limit obnovy 20 GiB')
-        if z.testzip() is not None:raise ValueError('Poškozený archiv')
+        expected={**meta['files'],**meta['audit_files']}
+        if len(set(z.namelist()))!=len(z.namelist()) or set(z.namelist())!={*expected,'manifest.json'}:
+            raise ValueError('Neúplný archiv')
+        if json.loads(z.read('manifest.json'))!=meta:raise ValueError('Poškozený manifest')
+        for name,info in expected.items():
+            if z.getinfo(name).file_size!=info['size']:raise ValueError('Neplatná velikost '+name)
+            digest=hashlib.sha256()
+            with z.open(name) as source:
+                for chunk in iter(lambda:source.read(1024*1024),b''):digest.update(chunk)
+            if digest.hexdigest()!=info['sha256']:raise ValueError('Kontrolní součet nesouhlasí '+name)
+    check_space(tmp)
     os.replace(zpath,final);fsync_dir(final.parent)
     return final
 
@@ -100,7 +172,11 @@ def backup(journal,settings,mode_config):
         final=directory/('data_'+stamp()+'_'+uuid.uuid4().hex[:8]+'.zip')
         with tempfile.TemporaryDirectory(dir=directory) as tmp:
             tmp=Path(tmp)
-            with journal.lock:sources,meta,evidence=capture(journal,tmp,settings,mode_config)
+            if getattr(journal,'storage',None) is not None:
+                # The SQLite read transaction, not the monitoring lock, defines consistency.
+                sources,meta,evidence=capture(journal,tmp,settings,mode_config)
+            else:
+                with journal.lock:sources,meta,evidence=capture(journal,tmp,settings,mode_config)
             path=pack_archive(journal.folder,tmp,final,sources,meta,evidence)
         atomic(directory/'latest_data.json',{'archive':path.name})
         return {'path':str(path)}

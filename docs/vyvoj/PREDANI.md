@@ -17,13 +17,13 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 | 1.3.5 UI | 13–15 | 3/3 | uzavřeno |
 | 1.3.6 Ekonomika | 16–18 | 3/3 | uzavřeno, 7e350be CI success |
 | 1.3.7 AI/učení | 19–21 | 3/3 | uzavřeno, 124fccb CI success |
-| 1.3.8 Diagnostika | 22–24 | 3/3 | funkční CI success, ověř číslovací CI |
-| 1.3.9 Zálohy | 25–27 | 0/3 | nezahájeno |
+| 1.3.8 Diagnostika | 22–24 | 3/3 | funkční i číslovací CI success |
+| 1.3.9 Zálohy | 25–27 | 0/3 přijato | 25 implementační pokus, čeká CI |
 | 1.3.10 Audit | 28–30 | 0/3 | nezahájeno |
 
 ## Přesný další krok
-1. Ověřit HEAD, manifest a všechny CI 1.3.8; při chybě opravit, před další prací znovu otestovat.
-2. Na pokyn uživatele začít úsekem 25 (blok 09, zálohy), přesný rozsah z hlavního plánu. Dále 26 a 27 po doložené akceptaci každého úseku.
+1. HEAD 8910168 před úsekem 25: CI 48066372162/48066372104/48066372173 success; manifest/const/frontend 1.3.8, tag v1.3.0 beze změny.
+2. Úsek 25: ověř přesný aktuální HEAD a nové CI, porovnej každý požadavek s testy, doplň případné chybějící důkazy. WAL snapshot, revize/model/logy, kontrola místa a integrity implementovány, ale zatím nepřijaty. Lokální klon nedostupný. Teprve poté 26 a 27.
 3. Žádný release/merge bez explicitního souhlasu.
 
 ## Rozpracované výhrady

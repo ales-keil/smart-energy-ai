@@ -103,3 +103,72 @@ class UnsafeHistoricalRevision(unittest.TestCase):
    with self.assertRaises(ValueError):j.revisions.preview_restore(legacy,['manual'],expected=new)
    _,_,same=activate(j,DEFAULT,MODE_DEFAULT)
    self.assertFalse(j.safety_migration);self.assertEqual(same,new)
+
+class OnlineSnapshotTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.j=Journal(self.temp.name,{'paired':False})
+        self.settings,self.modes,self.rev=activate(self.j,DEFAULT,MODE_DEFAULT)
+
+    def test_wal_writer_and_snapshot_revision_consistency(self):
+        import zipfile
+        from unittest.mock import patch
+        from energie_ai_sim import data_backup
+        from energie_ai_sim.storage import Storage
+        from energie_ai_sim.revisions import Revisions
+        from energie_ai_sim.storage_runtime import validate_config
+        j=self.j
+        first=store_model(j.storage,{'capacity_kwh':48})
+        append_log(j.folder,'runtime.jsonl',{'ts':1,'event':'before_snapshot'})
+        original=data_backup.check_space
+        changed=[]
+        def during_copy(folder,required=0):
+            if not changed:
+                self.assertFalse(j.lock.locked())
+                with j.lock:
+                    store_model(j.storage,{'capacity_kwh':49})
+                    config=j.revisions.current()['config']
+                    config['battery']['setting:nabijeni_kw']=5
+                    changed.append(j.revisions.save(config,expected=self.rev,source='concurrent_test'))
+                    append_log(j.folder,'runtime.jsonl',{'ts':2,'event':'after_snapshot'})
+            return original(folder,required)
+        with patch.object(data_backup,'check_space',side_effect=during_copy):
+            result=data_backup.backup(j,self.settings,self.modes)
+        self.assertTrue(changed)
+        stage=j.folder/'verified'
+        meta=data_backup.extract(pathlib.Path(result['path']),stage)
+        self.assertEqual(meta['config_revision'],self.rev)
+        self.assertEqual(meta['model_revision'],first)
+        snapshot=Storage(stage/'comparison.sqlite')
+        self.assertEqual(load_model(snapshot),{'capacity_kwh':48})
+        self.assertEqual(Revisions(snapshot,validate_config).current()['id'],self.rev)
+        self.assertEqual(json.loads((stage/'learned_model.json').read_text()),{'capacity_kwh':48})
+        self.assertEqual(load_model(j.storage),{'capacity_kwh':49})
+        with zipfile.ZipFile(result['path']) as z:
+            audit=z.read('audit/db_runtime.jsonl')
+            self.assertIn(b'before_snapshot',audit)
+            self.assertNotIn(b'after_snapshot',audit)
+        self.assertTrue(snapshot.check(full=True))
+
+    def test_low_space_and_corrupt_payload_do_not_publish(self):
+        import shutil
+        from unittest.mock import patch
+        from energie_ai_sim import data_backup
+        j=self.j
+        store_model(j.storage,{'capacity_kwh':48})
+        good=data_backup.backup(j,self.settings,self.modes)
+        directory=j.folder/'backup'
+        latest=(directory/'latest_data.json').read_bytes()
+        files=set(directory.iterdir())
+        with patch.object(data_backup.shutil,'disk_usage',return_value=shutil._ntuple_diskusage(1024,1024,0)):
+            with self.assertRaises(OSError):data_backup.backup(j,self.settings,self.modes)
+        self.assertEqual(set(directory.iterdir()),files)
+        self.assertEqual((directory/'latest_data.json').read_bytes(),latest)
+        with j.storage.transaction(write=True) as db:
+            db.execute("UPDATE payloads SET data=zeroblob(packed_size) WHERE digest=(SELECT payload_hash FROM model_revisions ORDER BY id DESC LIMIT 1)")
+        with self.assertRaises((ValueError,TypeError,KeyError,__import__('zlib').error)):
+            data_backup.backup(j,self.settings,self.modes)
+        self.assertEqual(set(directory.iterdir()),files)
+        self.assertEqual((directory/'latest_data.json').read_bytes(),latest)
+        self.assertTrue(pathlib.Path(good['path']).is_file())

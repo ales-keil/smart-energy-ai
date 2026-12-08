@@ -74,7 +74,7 @@ def log_snapshot(folder,streams=STREAMS):
         yield sources
 
 
-def write_log_archive(z,folder,prefix='',streams=STREAMS,include_db=True):
+def write_log_archive(z,folder,prefix='',streams=STREAMS,include_db=True,storage_snapshot=None):
     # Active handles survive rotation; numbered segments are immutable under EXPORT_LOCK.
     # Limit open descriptors even after months of accumulated diagnostic segments.
     info={}
@@ -95,7 +95,7 @@ def write_log_archive(z,folder,prefix='',streams=STREAMS,include_db=True):
             info[name]={'size':size,'sha256':h.hexdigest()}
         if include_db:
             from .storage_runtime import active_storage
-            storage=active_storage(folder)
+            storage=storage_snapshot if storage_snapshot is not None else active_storage(folder)
             if storage is not None:
                 with storage.transaction() as db:
                     for stream in streams:
