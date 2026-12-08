@@ -6,7 +6,7 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 - Repo `ales-keil/smart-energy-ai`, větev `stabilization-1.3.x`. Ověř aktuální HEAD.
 - Poslední ověřený funkční commit [b1483de](https://github.com/ales-keil/smart-energy-ai/commit/b1483deaf7494d8cd10ae41d0fe7f2c0429f06bc); [storage](https://github.com/ales-keil/smart-energy-ai/actions/runs/48073696301) 128/128, [full](https://github.com/ales-keil/smart-energy-ai/actions/runs/48073696016) 351/315 OK/36 skipped/0 failed, [oba Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/48073696378) success. [25](../STABILIZACE_25_BACKUP.md), [26](../STABILIZACE_26_RESTORE.md), [27](../STABILIZACE_27_UPGRADE.md).
 - Vývojový manifest 1.3.9; závěrečný číslovací commit [3515b8e](https://github.com/ales-keil/smart-energy-ai/commit/3515b8ec2ad47d29cf83ce9c1eaecba82df4a80c), [storage](https://github.com/ales-keil/smart-energy-ai/actions/runs/48074845254) 128/128, [full](https://github.com/ales-keil/smart-energy-ai/actions/runs/48074845204) 351/315 OK/36 skipped/0 failed, [Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/48074845623) oba success (skutečný v1.3.0 -> 1.3.9). Publikované vydání v1.3.0 beze změny.
-- 27/30 implementováno a technicky přijato (90 %), 00 mimo jmenovatel. Žádné fyzické ani fakturační ověření.
+- 29/30 implementováno (96,7 %), 28/30 technicky přijato s výhradami (93,3 %), 00 mimo jmenovatel. Žádné fyzické ani fakturační ověření.
 
 | Blok | Úseky | Implementováno | Akceptace |
 |---|---|---:|---|
@@ -19,11 +19,11 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 | 1.3.7 AI/učení | 19–21 | 3/3 | uzavřeno, 124fccb CI success |
 | 1.3.8 Diagnostika | 22–24 | 3/3 | funkční i číslovací CI success |
 | 1.3.9 Zálohy | 25–27 | 3/3 | uzavřeno, funkční i číslovací CI success |
-| 1.3.10 Audit | 28–30 | 1/3 rozpracováno | 28 matice a opravy, čeká CI |
+| 1.3.10 Audit | 28–30 | 2/3 | 28 přijato s výhradou, 29 čeká CI |
 
 ## Přesný další krok
 1. 1.3.9 číslovací CI 3515b8e všechny success, blok 09 přijat. Ověřit aktuální dokumentační HEAD a jeho CI před další prací.
-2. Na pokyn uživatele zahájit úsek 28 bloku 10: závěrečný audit všech požadavků, referenční parity, bezpečnosti, úložiště a výkonu podle závazného plánu. 29–30 až po akceptaci 28.
+2. Ověřit HEAD 29 a jeho CI, včetně Hassfest/katalogu, load a ResourceWarning. 28 947f2f0 všechny CI success s výhradou nového úplného ZIP diffu. 30 až po technické akceptaci 29, poté číslo 1.3.10, bez release.
 3. Žádný release/merge bez explicitního souhlasu.
 
 ## Rozpracované výhrady
@@ -49,3 +49,5 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 - Blok 09 definitivně technicky uzavřen: 3515b8e, 48074845254/48074845204/48074845623 success, 128 cílených, 315/351 OK, 36 skipped, skutečný source upgrade na 1.3.9 na obou Core. 27/30 (90 %). Čistě dokumentační HEAD bez změny funkce; další 28 na pokyn uživatele. Výhrady viz 26/27 a O05; vydání stále 1.3.0.
 
 - 28 [audit](../STABILIZACE_28_AUDIT.md): konsolidovaná referenční matice, nový přístup k soukromému ZIP nedostupný. Opraven chybějící closing v testu, zabráněno znovuvytvoření aktivní DB a nesoulad limitu modelu. Ověřit HEAD a CI; 29 nezačínat před akceptací. Výhrady zaznamenány; žádný release.
+
+- 28 [audit](../STABILIZACE_28_AUDIT.md) 947f2f0 všechny CI success; 130 cílených, 317/353 OK, 36 skipped. 29 [validace](../STABILIZACE_29_VALIDATION.md) přidává load benchmark a metadata CI, opravuje poslední známá neuzavřená testovací spojení a kontroluje ResourceWarning. Ověřit CI a skutečné metriky, fyzické scénáře neprovedeny. 30 zatím nezačato.

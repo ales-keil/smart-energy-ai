@@ -120,14 +120,14 @@ def main(config):
     saved=read(storage);entry=saved['data']['entries'][0]
     entry['version']=1;entry['minor_version']=1;entry['options']['min_soc']=33;write(storage,saved)
     db=config/'energie_ai_sim_data/comparison.sqlite'
-    with sqlite3.connect(db) as c:
+    with closing(sqlite3.connect(db)) as c,c:
         c.execute('PRAGMA user_version=0')
         c.execute("INSERT OR REPLACE INTO monitor(key,value) VALUES('ci_upgrade_marker','preserve')")
     boot(config);second=wait_ready(config,1);stop()
     assert first!=second
     entry=read(storage)['data']['entries'][0]
     assert entry['version']==2 and entry['options']['min_soc']==33,entry
-    with sqlite3.connect(db) as c:
+    with closing(sqlite3.connect(db)) as c,c:
         assert c.execute('PRAGMA user_version').fetchone()==(1,)
         assert c.execute("SELECT value FROM monitor WHERE key='ci_upgrade_marker'").fetchone()==('preserve',)
         assert c.execute('PRAGMA integrity_check').fetchone()==('ok',)

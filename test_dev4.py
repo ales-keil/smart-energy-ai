@@ -208,11 +208,11 @@ class Data(unittest.TestCase):
     def test_limited_export_does_not_prune(self):
         with tempfile.TemporaryDirectory() as d:
             j=Journal(d,{});j.local_settings=dict(DEFAULT,export_obdobi='24 hodin')
-            with j.connect() as c:
+            with closing(j.connect()) as c,c:
                 for t in (epoch(2)-100*86400,epoch(2)):c.execute('INSERT INTO samples(ts,data,matched) VALUES(?,?,?)',(t,pack({'ts':t}),None))
             with zipfile.ZipFile(j.export()) as z:
                 csv=z.read('porovnani.csv').decode('utf-8-sig');self.assertEqual(len(csv.splitlines()),2)
-            with j.connect() as c:self.assertEqual(c.execute('SELECT count(*) FROM samples').fetchone()[0],2)
+            with closing(j.connect()) as c:self.assertEqual(c.execute('SELECT count(*) FROM samples').fetchone()[0],2)
     def test_adaptive_no_invalid_hdo(self):
         raw,opts=fixtures.fixtures(epoch(2)) if callable(getattr(fixtures,'fixtures',None)) else (None,None)
         opts['paired']=False;raw[n.NT]['reported']=epoch(2)-181

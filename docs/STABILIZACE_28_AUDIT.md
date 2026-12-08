@@ -25,3 +25,6 @@ Výchozí 8c81051 (1.3.9): 48075534878/48075534767/48075534955 success. Referen�
 4. Výhrady: izolované testy, nikoli fyzické Deye/Zappi, telefon, fakturační evidence, skutečný Marketplace UI, kompletní obnovu chybějící DB, všechny možné kombinace strategií a dlouhodobý modelový růst. Chybějící referenční ZIP pro nové kompletní srovnání výslovně zůstává výhradou 28; matice je založena na již ověřených dílčích porovnáních, nikoli novém úplném legacy replay.
 
 Stav: implementace oprav, čeká CI; před 29 ověřit testy a zapsat akceptaci/výhrady.
+
+## Ověření úseku 28
+947f2f0: [storage](https://github.com/ales-keil/smart-energy-ai/actions/runs/48077573321) 130/130, [full](https://github.com/ales-keil/smart-energy-ai/actions/runs/48077573344) 353 celkem / 317 OK / 36 skipped / 0 failed, [oba Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/48077573367) success. Technický konsolidovaný audit přijat s explicitní výhradou nedostupného referenčního ZIP pro nový úplný source diff. 36 přeskočených jsou testy vyžadující skutečný privátní incident export či ENERGIE_HANDOFF ZIP; nejsou počítány za úspěšné. Cílená sada bez SQLite ResourceWarning, plná sada ještě dvě varování; zdroj dohledán v test_dev4.test_limited_export_does_not_prune (dvě implicitní SQLite context manager spojení). Oprava a nová přísná CI brána v 29; O05 zatím neuzavřen.

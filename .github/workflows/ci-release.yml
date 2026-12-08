@@ -37,7 +37,12 @@ jobs:
           assert ('## '+version+' —') in pathlib.Path('CHANGELOG.md').read_text()
           PY
       - name: Run offline and browser regressions
-        run: python -m unittest -v
+        run: |
+          set -o pipefail
+          python -W always::ResourceWarning -m unittest -v 2>&1 | tee "$RUNNER_TEMP/sea-tests.log"
+          if grep -F 'ResourceWarning: unclosed database' "$RUNNER_TEMP/sea-tests.log"; then
+            echo 'Unclosed SQLite connection detected'; exit 1
+          fi
   publish-candidate:
     needs: test
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
