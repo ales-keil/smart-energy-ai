@@ -222,6 +222,10 @@ class Live:
      for key in ('native_stop_since','native_stop_report','native_disable_since'):self.data.pop(key,None)
     elif old.get('mode')=='STOP':self.status='STOP – bez zápisu'
    except Exception:self.error='Nečitelný live_state.json; obnovu nelze potvrdit';self.data['mode']='STOP';self.corrupt=True
+  if getattr(co.journal,'restore_fault',None):
+   self.maintenance_fault=True
+   self.error=self.error or co.journal.restore_fault
+   self.data.update(mode='STOP',phase='restore' if self.data.get('snapshot') else 'idle')
  async def persist(self):
   if self.corrupt:raise ValueError('Poškozený žurnál se nesmí přepsat')
   self.data['pending']=copy.deepcopy(self.pending)
@@ -494,6 +498,7 @@ class Live:
       self.data=previous;self.data.update(mode='STOP',phase='idle',plan={},plan_id=None,run_id=None,done=[],native_memory={},adaptive_runtime={})
       try:
        await self.hass.async_add_executor_job(recover_interrupted,self.co.journal)
+       if getattr(self.co.journal,'config_revision',None) is not None:self.data['config_revision']=self.co.journal.config_revision
        await self.hass.async_add_executor_job(atomic,self.path,copy.deepcopy(self.data))
       except Exception:
        self.maintenance_fault=True;self.error='KRITICKÉ: rollback dat vyžaduje kontrolu';raise

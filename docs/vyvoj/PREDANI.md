@@ -39,3 +39,5 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 - Úsek 25: [doklad](../STABILIZACE_25_BACKUP.md), revize 68b25e9, 48070219260 success, 48070219243 success, 48070219281 success (344 celkem / 308 OK / 36 skipped / 0 failed). WAL copy timeout 120 s, rezerva 512 MiB je odhad, nikoli rezervace. Fyzické ověření, velkoobjemová zátěž a pád restore zůstávají otevřené. Lokální klon nebyl dostupný, testy přes GitHub Actions.
 
 - 26 implementace: obnovuje konfiguraci/model atomicky a zachová kumulativní historii, validuje zálohu proti SQLite, chrání fyzický journal, kontroluje checkpoint/audit před odstraněním markeru; testy rollback/restart a model. Ověřit aktuální CI a případně opravit před 27; 25 dokumentační CI success. 26 dosud nepřijato.
+
+- 26 doplňující revize: vadný rollback marker už nezablokuje konstrukci fyzického řadiče; STOP + maintenance_fault, snapshot zachován, aktivace zakázána. FIFO evidence zachována, neznámý interval oddělí aktivní nákladový základ. Testy skutečného rollback přes Live audit a marker. Čeká CI.

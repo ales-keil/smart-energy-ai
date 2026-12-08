@@ -267,7 +267,9 @@ class RestoreSafetyTests(unittest.TestCase):
                 self.assertEqual(db.execute('SELECT data FROM samples WHERE id=99').fetchone(),(b'new',))
                 current=json.loads(db.execute("SELECT value FROM monitor WHERE key='live_ledger'").fetchone()[0])
                 self.assertEqual(current['days'],ledger['days'])
-                self.assertEqual(current['lots'],ledger['lots'])
+                self.assertEqual(current['restore_inventory_history'][0]['lots'],ledger['lots'])
+                self.assertEqual(current['lots'],[])
+                self.assertFalse(current['inventory_initialized'])
                 self.assertNotIn('sample',current)
         verify_history(j.storage)
         # Startup rollback while the original recovery journal remains safe.
@@ -316,3 +318,55 @@ class RestoreSafetyTests(unittest.TestCase):
         maintenance(j,'reset')
         self.assertEqual(load_model(j.storage),{})
         self.assertEqual(j.storage.stats()['counts']['model_revisions'],counts['model_revisions']+1)
+
+    def test_bad_rollback_marker_does_not_hide_physical_recovery(self):
+        from energie_ai_sim.live import Live,atomic
+        from test_live_110 import FakeCo,epoch
+        from unittest.mock import patch
+        j=self.j
+        path=j.folder/'live_state.json'
+        atomic(path,{'mode':'STOP','phase':'restore','snapshot':{'number.test':25},'pending':None})
+        marker=j.folder/'restore_pending.json'
+        marker.write_text('{"archive":"before_restore_missing.zip"}')
+        before=path.read_bytes()
+        with patch('energie_ai_sim.journal.LOG.exception'):
+            co=FakeCo(self.temp.name,epoch(2))
+        live=Live(co,co.journal.folder)
+        self.assertTrue(co.journal.restore_fault)
+        self.assertTrue(live.maintenance_fault)
+        self.assertEqual(live.data['mode'],'STOP')
+        self.assertEqual(live.data['phase'],'restore')
+        self.assertEqual(live.data['snapshot'],{'number.test':25})
+        self.assertEqual(path.read_bytes(),before)
+        self.assertTrue(marker.exists())
+        with self.assertRaises(ValueError):activate(co.journal,DEFAULT,MODE_DEFAULT)
+
+class RestoreControllerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_unconfirmed_audit_rolls_back_without_live_or_device_calls(self):
+        from test_live_110 import FakeCo,epoch
+        from energie_ai_sim.live import Live
+        with tempfile.TemporaryDirectory() as d:
+            co=FakeCo(d,epoch(2));j=co.journal;j.options={'paired':False}
+            settings,modes,_=activate(j,DEFAULT,MODE_DEFAULT)
+            live=Live(co,j.folder)
+            live.data.update(settings=settings,mode_config=modes)
+            await live.persist()
+            store_model(j.storage,{'capacity_kwh':48})
+            await live.command({'command':'data_backup','confirm':'data_backup'})
+            live.data['settings']=dict(settings,nabijeni_kw=5)
+            await live.persist()
+            store_model(j.storage,{'capacity_kwh':49})
+            original=live.event
+            async def fail(kind,**data):
+                if kind=='data_restore_committing':return False
+                return await original(kind,**data)
+            live.event=fail
+            with self.assertRaises(OSError):
+                await live.command({'command':'data_restore','confirm':'data_restore'})
+            self.assertEqual(live.data['mode'],'STOP')
+            self.assertTrue(live.maintenance_fault)
+            self.assertEqual(live.settings()['nabijeni_kw'],5)
+            self.assertEqual(decode_config(j.revisions.current()['config'])[0]['nabijeni_kw'],5)
+            self.assertEqual(load_model(j.storage),{'capacity_kwh':49})
+            self.assertFalse((j.folder/'restore_pending.json').exists())
+            self.assertFalse(co.hass.services.calls)

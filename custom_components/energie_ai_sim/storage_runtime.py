@@ -121,6 +121,8 @@ def activate(journal,settings,modes):
     """At startup, under existing writer/export locks, after physical recovery."""
     from .runtime_audit import EXPORT_LOCK,_LOCK
     with journal.lock,EXPORT_LOCK,_LOCK:
+        if (journal.folder/'restore_pending.json').exists() or getattr(journal,'restore_fault',None):
+            raise ValueError('Nedokončená obnova dat; aktivace odmítnuta')
         storage=active_storage(journal.folder)
         if storage is None:
             storage=Storage(journal.path)
@@ -271,11 +273,16 @@ def restore_operational(journal,stage,manifest,reset_session):
         _,_,_,layout=decode_config(current['config'])
         config=validate_config(archived) if archived is not None else encode_config(manifest['settings'],manifest['mode_config'],journal.options,layout)
         ident=revisions._commit(db,config,current['id'],source)
-        # Keep cumulative days and FIFO evidence. Only disconnect old metering endpoints.
+        # Keep cumulative days and FIFO evidence; unknown gaps must not inherit cost basis.
         for key in ('site_ledger','live_ledger'):
             row=db.execute('SELECT value FROM monitor WHERE key=?',(key,)).fetchone()
             if row:
-                ledger=json.loads(row[0]);ledger.pop('sample',None)
+                ledger=json.loads(row[0]);last=ledger.pop('sample',None)
+                if key=='live_ledger' and (last is not None or ledger.get('lots') or ledger.get('inventory_initialized')):
+                    evidence={k:ledger.get(k) for k in ('lots','inventory_dc_kwh','inventory_known_cost','inventory_unknown_dc_kwh','inventory_initialized')}
+                    evidence.update(sample=last,reason=source,at=time.time())
+                    ledger.setdefault('restore_inventory_history',[]).append(evidence)
+                    ledger.update(lots=[],inventory_initialized=False,inventory_dc_kwh=None,inventory_known_cost=None,inventory_unknown_dc_kwh=None)
                 db.execute('UPDATE monitor SET value=? WHERE key=?',(json.dumps(ledger,ensure_ascii=False,allow_nan=False),key))
         store_model(storage,model,db,source)
     journal.storage=storage

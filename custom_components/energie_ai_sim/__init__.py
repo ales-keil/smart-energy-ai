@@ -603,7 +603,7 @@ async def async_setup_entry(hass,entry):
         LOG.exception('Uložené nastavení řadiče není platné; logování zůstává DEBUG')
         await audit.stage(hass,'Nastavení řadiče','ERROR',traceback.format_exc())
     # Do not let a storage upgrade overwrite an unresolved physical journal.
-    if not co.live.corrupt and not co.live.data.get('snapshot') and not co.live.pending:
+    if not co.live.corrupt and not co.live.data.get('snapshot') and not co.live.pending and not journal.restore_fault:
         try:
             from .storage_runtime import activate
             settings,modes,revision=await hass.async_add_executor_job(activate,journal,co.live.settings(),co.live.mode_config())
@@ -620,7 +620,7 @@ async def async_setup_entry(hass,entry):
             journal.storage_fault='Aktivace SQLite: '+str(exc)
             await audit.stage(hass,'SQLite revize','ERROR',journal.storage_fault)
     else:
-        journal.storage_fault='Nejdříve dokončete obnovu zařízení a znovu načtěte integraci'
+        journal.storage_fault=journal.restore_fault or 'Nejdříve dokončete obnovu zařízení a znovu načtěte integraci'
         await audit.stage(hass,'SQLite revize','WARNING',journal.storage_fault)
     await co.live.start()
     await audit.stage(hass,'Běh řadiče','ERROR' if co.live.error else 'OK',co.live.error or ('Obnova čeká' if co.live.data.get('snapshot') else 'Úloha spuštěna'))

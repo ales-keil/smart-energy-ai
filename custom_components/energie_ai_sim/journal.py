@@ -42,11 +42,17 @@ class Journal:
         self.config_revision=None
         self.config_cache=None
         self.storage_fault=None
-        recover_interrupted(self)
+        self.restore_fault=None
+        try:recover_interrupted(self)
+        except Exception as exc:
+            # A broken data-restore marker must not hide an independent physical recovery.
+            self.restore_fault='Nedokončená obnova dat: '+str(exc)
+            self.storage_fault=self.restore_fault
+            LOG.exception('Datový rollback nedokončen; fyzická obnova zůstává dostupná')
         try:
             from .storage_runtime import active_storage
             self.storage=active_storage(self.folder)
-        except (OSError,ValueError,sqlite3.Error) as exc:self.storage_fault=str(exc)
+        except (OSError,ValueError,sqlite3.Error) as exc:self.storage_fault=self.restore_fault or str(exc)
     def mode_settings_fallback(self):
         from .live import DEFAULT
         if not self.options.get('paired',True):return {**DEFAULT,**{k:v for k,v in self.options.items() if k in DEFAULT}}
