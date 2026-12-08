@@ -139,6 +139,10 @@ def activate(journal,settings,modes):
         journal.revisions=revisions
         journal.config_revision=ident
         journal.config_cache=candidate
+        # A previous boot cannot prove a pending plan was ever adopted.
+        # Keep the evidence but do not resume any old request automatically.
+        with storage.transaction(write=True) as db:
+            db.execute("UPDATE plan_runs SET status='cancelled',completed=?,reason=? WHERE status IN ('requested','proposed')",(time.time(),'Restart/reload – předchozí požadavek bez potvrzeného dokončení'))
         return settings,modes,ident
 
 

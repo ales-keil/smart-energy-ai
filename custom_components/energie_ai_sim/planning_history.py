@@ -177,10 +177,17 @@ def write_run(db,record):
     plan=result.get('plan',result) if isinstance(result,dict) else {}
     variants=r.get('variants') or plan.get('evaluated_variants') or plan.get('diagnostic_variants') or []
     status=r.get('status') or ('accepted' if r.get('accepted') else 'rejected')
+    # Reuse directly referenced objects, not a second embedded copy.
+    # Older audit payloads retain their original format and remain readable.
+    payload=dict(r)
+    old_hash=Storage.put(db,r['previous_plan']) if r.get('previous_plan') is not None else None
+    if model_id is not None:payload.pop('model',None);payload['_model_ref']=True
+    if old_hash is not None:payload.pop('previous_plan',None);payload['_old_ref']=True
+    if 'variants' in payload:payload.pop('variants');payload['_variants_ref']=True
     db.execute('INSERT INTO plan_runs(id,request_id,created,mode,trigger,revision_id,model_id,inputs_hash,old_hash,result_hash,status,completed,reason) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
-        (ident,r.get('request_id') or ident,t,r.get('mode','SIM'),r.get('trigger','adaptive'),revision,model_id,Storage.put(db,r),Storage.put(db,r['previous_plan']) if r.get('previous_plan') is not None else None,Storage.put(db,result) if result is not None else None,status,None if status in ('requested','proposed') else t,r.get('reason') or r.get('error')))
+        (ident,r.get('request_id') or ident,t,r.get('mode','SIM'),r.get('trigger','adaptive'),revision,model_id,Storage.put(db,payload),old_hash,Storage.put(db,result) if result is not None else None,status,None if status in ('requested','proposed') else t,r.get('reason') or r.get('error')))
     for i,variant in enumerate(variants):
-        db.execute('INSERT INTO plan_variants VALUES(?,?,?,?,?,?)',(ident,i,str(variant.get('variant',i)),variant.get('status') or ('accepted' if variant.get('accepted') else 'evaluated'),variant.get('reason'),Storage.put(db,variant)))
+        db.execute('INSERT INTO plan_variants VALUES(?,?,?,?,?,?)',(ident,i,str(variant.get('variant',i)),variant.get('status') or ('accepted' if variant.get('accepted') is True else 'rejected' if variant.get('accepted') is False else 'evaluated'),variant.get('reason'),Storage.put(db,variant)))
     return ident
 
 def finish_run(db,ident,status,at,reason,result=None):
@@ -198,10 +205,15 @@ def finish_manual_requests(db,request_id,status,at,reason,result=None):
 
 def read_runs(db):
     from .storage import Storage
-    for ident,request,revision,model,status,reason,payload,result_hash,completed in db.execute('SELECT id,request_id,revision_id,model_id,status,reason,inputs_hash,result_hash,completed FROM plan_runs ORDER BY created,id'):
+    for ident,request,revision,model,status,reason,payload,result_hash,completed,old_hash in db.execute('SELECT id,request_id,revision_id,model_id,status,reason,inputs_hash,result_hash,completed,old_hash FROM plan_runs ORDER BY created,id'):
         record=Storage.get(db,payload)
         record.update(run_id=ident,request_id=request,revision_id=revision,model_id=model,status=status,reason=reason,completed=completed)
         record['adopted']=status=='accepted' and record.get('trigger')=='adaptive'
         if result_hash is not None:record['stored_result']=Storage.get(db,result_hash)
         record['stored_variants']=[Storage.get(db,x[0]) for x in db.execute('SELECT payload_hash FROM plan_variants WHERE run_id=? ORDER BY ordinal',(ident,))]
+        if record.pop('_model_ref',False):
+            model_hash=db.execute('SELECT payload_hash FROM model_revisions WHERE id=?',(model,)).fetchone()[0]
+            record['model']=Storage.get(db,model_hash)
+        if record.pop('_old_ref',False):record['previous_plan']=Storage.get(db,old_hash)
+        if record.pop('_variants_ref',False):record['variants']=record['stored_variants']
         yield record

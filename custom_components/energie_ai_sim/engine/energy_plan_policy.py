@@ -236,6 +236,7 @@ def commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
    q=dict(s,**{pref.SALE:{'state':mode},'__compute_deadline__':deadline})
    try:r=commercial_plan(q,hdo,prices,model,now,allow_sale=allow_sale)
    except TimeoutError:
+    if s.get('__trace__') is not None:s['__trace__'].append(dict(variant='strategie prodeje '+mode,status='incomplete',reason='Časový limit výpočtu'))
     if not candidates:raise
     break
    candidates.append((mode,r))
@@ -246,6 +247,11 @@ def commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
   best['reason']+='; AI preference: '+bestmode+' (nejvyšší obchodní peněžní tok z dokončených variant)' 
   return best
  from . import ai_engine
+ def optimize_variant(label,*args,**kwargs):
+  try:return ai_engine.optimize(*args,**kwargs)
+  except TimeoutError:
+   if s.get('__trace__') is not None:s['__trace__'].append(dict(variant=label,status='incomplete',reason='Časový limit výpočtu'))
+   raise
  def annotate(p):
   windows=p.get('windows',[])
   for i,w in enumerate(windows):
@@ -257,46 +263,46 @@ def commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
  def consider(label,p):
   p=annotate(p);e=p['economics']
   trace.append(dict(variant=label,accepted=e['ok'],net=e['net'],reserve_cost=e['reserve_cost'],cycles=e['cycles'],groups=e['groups'],windows=p.get('windows',[]),reason=p.get('reason','')))
-  if s.get('__trace__') is not None:s['__trace__'].append(dict(trace[-1],score=p.get('objective_score'),preferences=p.get('preferences')))
+  if s.get('__trace__') is not None:s['__trace__'].append(dict(trace[-1],status='accepted' if e['ok'] else 'rejected',reason=p.get('reason','') if e['ok'] else 'Nesplněna ekonomická podmínka; '+p.get('reason',''),score=p.get('objective_score'),preferences=p.get('preferences')))
   if e['ok']:candidates.append((label,p))
   return p
  if not strict(s):
   new_mode=state(s,ECON,OPT)==MAX_NT
-  q=annotate(ai_engine.optimize(s,hdo,prices,model,now,allow_sale=allow_sale,max_nt=new_mode or pref.state(s,pref.CHARGE)==pref.SMART,cash_only=pref.state(s,pref.CHARGE) in (pref.NEEDED,pref.MAX_SALE)))
+  q=annotate(optimize_variant(MAX_NT if new_mode else OPT,s,hdo,prices,model,now,allow_sale=allow_sale,max_nt=new_mode or pref.state(s,pref.CHARGE)==pref.SMART,cash_only=pref.state(s,pref.CHARGE) in (pref.NEEDED,pref.MAX_SALE)))
   if s.get('__trace__') is not None:s['__trace__'].append(dict(variant=MAX_NT if new_mode else OPT,accepted=True,net=q['economics']['net'],windows=q.get('windows',[]),score=q.get('objective_score'),reason=q.get('reason'),preferences=q.get('preferences')))
   if s.get('__diagnostic__'):q['diagnostic_variants']=[dict(variant=MAX_NT if new_mode else 'optimalizace včetně hodnoty zásoby',accepted=True,net=q['economics']['net'],cycles=q['economics']['cycles'],groups=q['economics']['groups'],windows=q.get('windows',[]))]
   return q
  # Search all available quarters using the full configured charge limit; sales
  # must be consecutive pairs (30 min). No arbitrary lower power alternatives.
  # Cash objective excludes terminal inventory credit and house-saving rewards.
- primary=consider('maximum peněžního toku',ai_engine.optimize(s,hdo,prices,model,now,cash_only=True,include_boost=False,allow_sale=allow_sale))
+ primary=consider('maximum peněžního toku',optimize_variant('maximum peněžního toku',s,hdo,prices,model,now,cash_only=True,include_boost=False,allow_sale=allow_sale))
  # A cash-optimal aggregate can fail the daily minimum. Try alternative
  # trajectories by varying the opportunity cost of purchases, not the kW.
  if not primary['economics']['ok']:
   for bias in (.25,.75,1.5):
-   consider('alternativa nákupu +'+str(bias)+' Kč/kWh',ai_engine.optimize(s,hdo,prices,model,now,cash_only=True,include_boost=False,charge_bias=bias,allow_sale=allow_sale))
+   consider('alternativa nákupu +'+str(bias)+' Kč/kWh',optimize_variant('alternativa nákupu +'+str(bias)+' Kč/kWh',s,hdo,prices,model,now,cash_only=True,include_boost=False,charge_bias=bias,allow_sale=allow_sale))
   bad_days={r['day'] for r in primary['economics']['groups'] if not r['ok']}
   failed=[(c['start'],c['end']) for c in primary['economics']['cycles'] if not c['sell_kwh'] or day_key(c.get('first_sale',c['start'])) in bad_days or 'horizon' in bad_days]
   for day in sorted(bad_days-{'horizon'}):
-   consider('bez prodeje v nevyhovujícím dni '+day,ai_engine.optimize(s,hdo,prices,model,now,cash_only=True,include_boost=False,blocked_sale_days=(day,),allow_sale=allow_sale))
+   consider('bez prodeje v nevyhovujícím dni '+day,optimize_variant('bez prodeje v nevyhovujícím dni '+day,s,hdo,prices,model,now,cash_only=True,include_boost=False,blocked_sale_days=(day,),allow_sale=allow_sale))
   for spans in ([w] for w in failed[:6]):
-   consider('vynechání nevýnosného úseku '+str(spans[0][0]),ai_engine.optimize(s,hdo,prices,model,now,cash_only=True,include_boost=False,blocked_trade=spans,allow_sale=allow_sale))
-  if len(failed)>1:consider('vynechání nevýnosných úseků',ai_engine.optimize(s,hdo,prices,model,now,cash_only=True,include_boost=False,blocked_trade=failed,allow_sale=allow_sale))
-  consider('prodej pouze dostupné zásoby',ai_engine.optimize(s,hdo,prices,model,now,cash_only=True,include_boost=False,allow_charge=False,allow_sale=allow_sale))
+   consider('vynechání nevýnosného úseku '+str(spans[0][0]),optimize_variant('vynechání nevýnosného úseku '+str(spans[0][0]),s,hdo,prices,model,now,cash_only=True,include_boost=False,blocked_trade=spans,allow_sale=allow_sale))
+  if len(failed)>1:consider('vynechání nevýnosných úseků',optimize_variant('vynechání nevýnosných úseků',s,hdo,prices,model,now,cash_only=True,include_boost=False,blocked_trade=failed,allow_sale=allow_sale))
+  consider('prodej pouze dostupné zásoby',optimize_variant('prodej pouze dostupné zásoby',s,hdo,prices,model,now,cash_only=True,include_boost=False,allow_charge=False,allow_sale=allow_sale))
  if not candidates or not any(p['economics']['cycles'] for _,p in candidates):
-  consider('bez obchodování',ai_engine.optimize(s,hdo,prices,model,now,cash_only=True,include_boost=False,allow_charge=False,allow_sale=False))
+  consider('bez obchodování',optimize_variant('bez obchodování',s,hdo,prices,model,now,cash_only=True,include_boost=False,allow_charge=False,allow_sale=False))
  label,best=max(candidates,key=lambda v:(v[1]['economics']['net'], -sum(c['buy_kwh'] for c in v[1]['economics']['cycles'])))
  if state(s,'input_boolean.nt_baterie_nt_do99')=='on' and best.get('windows'):
-  boosted=consider('oddělené dobíjení rezervy po obchodování',ai_engine.optimize(s,hdo,prices,model,now,best,cash_only=True,allow_charge=False,allow_sale=allow_sale))
+  boosted=consider('oddělené dobíjení rezervy po obchodování',optimize_variant('oddělené dobíjení rezervy po obchodování',s,hdo,prices,model,now,best,cash_only=True,allow_charge=False,allow_sale=allow_sale))
   # User-enabled reserve charging may reduce the cash maximum, but must
   # not make the approved aggregate fail. All charge before a later sale
   # remains commercial (not free reserve). Preserve the selected sale slots.
   if boosted['economics']['ok'] and boosted.get('boost_nt'):best=boosted;label='dobíjení NT + schválené prodeje'
   elif boosted is not best and not boosted['economics']['ok']:
-   flexible=consider('dobíjení NT + nová optimalizace prodejních oken',ai_engine.optimize(s,hdo,prices,model,now,best,cash_only=True,allow_charge=True,allow_sale=allow_sale,flex_boost=True))
+   flexible=consider('dobíjení NT + nová optimalizace prodejních oken',optimize_variant('dobíjení NT + nová optimalizace prodejních oken',s,hdo,prices,model,now,best,cash_only=True,allow_charge=True,allow_sale=allow_sale,flex_boost=True))
    alternatives=[flexible] if flexible['economics']['ok'] and flexible.get('boost_nt') else []
    for day in sorted({g['day'] for g in flexible['economics']['groups'] if not g['ok']}-{'horizon'}):
-    q=consider('dobíjení NT bez prodeje v nevyhovujícím dni '+day,ai_engine.optimize(s,hdo,prices,model,now,best,cash_only=True,allow_charge=True,allow_sale=allow_sale,flex_boost=True,blocked_sale_days=(day,)))
+    q=consider('dobíjení NT bez prodeje v nevyhovujícím dni '+day,optimize_variant('dobíjení NT bez prodeje v nevyhovujícím dni '+day,s,hdo,prices,model,now,best,cash_only=True,allow_charge=True,allow_sale=allow_sale,flex_boost=True,blocked_sale_days=(day,)))
     if q['economics']['ok'] and q.get('boost_nt'):alternatives.append(q)
    if alternatives:best=max(alternatives,key=lambda p:p['economics']['net']);label='dobíjení NT + nová optimalizace prodejních oken'
    else:
@@ -309,8 +315,9 @@ def commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
  if not best['economics']['cycles']:best['reason']+='; obchod splňující ekonomickou podmínku nenalezen'
  # Diagnostics are stored only in the on-demand report, not in every event.
  if s.get('__diagnostic__'):
-  reference=annotate(ai_engine.optimize(s,hdo,prices,model,now,include_boost=False,allow_sale=allow_sale))
+  reference=annotate(optimize_variant('srovnávací model',s,hdo,prices,model,now,include_boost=False,allow_sale=allow_sale))
   trace.append(dict(variant='srovnávací model včetně úspory domu a hodnoty zásoby (není kandidát pro výběr)',accepted=reference['economics']['ok'],comparison_only=True,net=reference['economics']['net'],cycles=reference['economics']['cycles'],groups=reference['economics']['groups'],windows=reference.get('windows',[])))
+  if s.get('__trace__') is not None:s['__trace__'].append(dict(trace[-1],status='comparison'))
   best['diagnostic_variants']=trace
  return best
 

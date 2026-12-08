@@ -198,3 +198,41 @@ class AdaptiveAudit(unittest.IsolatedAsyncioTestCase):
    self.assertTrue(calculation['adopted']);self.assertEqual(calculation['request_id'],'first')
    self.assertEqual(first['stored_result']['calculation_id'],calculation['run_id'])
    self.assertFalse(co.hass.services.calls)
+
+class VariantEvidence(unittest.TestCase):
+ def test_timeout_variant_has_explicit_status(self):
+  from unittest.mock import patch
+  from test_live_110 import fixtures
+  from energie_ai_sim.live import own_states,trusted_prices,DEFAULT,n
+  from energie_ai_sim.compare import calculate
+  raw,opts=fixtures(epoch(2));t=epoch(2);s=own_states(raw,t,opts,DEFAULT);trace=[]
+  with patch('energie_ai_sim.engine.ai_engine.optimize',side_effect=TimeoutError('test deadline')):
+   with self.assertRaises(TimeoutError):calculate(s,t,{},n.hdo_info(s,t),trusted_prices(s,t),trace)
+  self.assertTrue(any(v.get('status')=='incomplete' and v.get('variant') for v in trace))
+ def test_trace_not_embedded_in_plan(self):
+  from test_shared_controller_132 import setup_frame
+  from energie_ai_sim.planning_runtime import candidate
+  from energie_ai_sim.live import DEFAULT
+  raw,t,opts,cfg=setup_frame('battery_ai');trace=[]
+  plan,_=candidate(raw,t,opts,cfg,DEFAULT,{},trace)
+  self.assertTrue(trace);self.assertNotIn('evaluated_variants',plan)
+ def test_dedup_and_restart_cancels_unconfirmed(self):
+  import tempfile
+  from energie_ai_sim.journal import Journal
+  from energie_ai_sim.storage_runtime import activate,store_model
+  from energie_ai_sim.live import DEFAULT as SETTINGS
+  from energie_ai_sim.planning_history import read_runs
+  with tempfile.TemporaryDirectory() as d:
+   j=Journal(d,{'paired':False})
+   activate(j,SETTINGS,DEFAULT);model={'capacity_kwh':48};store_model(j.storage,model)
+   old={'windows':[]};variants=[{'variant':'x','status':'incomplete'}]
+   j.record_calculation(dict(calculation_id='pending',now=1,mode='SIM',model=model,previous_plan=old,variants=variants,status='requested'))
+   with j.storage.transaction() as db:
+    key=db.execute('SELECT inputs_hash FROM plan_runs WHERE id=?',('pending',)).fetchone()[0]
+    stored=j.storage.get(db,key)
+    self.assertNotIn('model',stored);self.assertNotIn('previous_plan',stored);self.assertNotIn('variants',stored)
+    row=next(read_runs(db));self.assertEqual(row['model'],model);self.assertEqual(row['previous_plan'],old);self.assertEqual(row['variants'],variants)
+   activate(j,SETTINGS,DEFAULT)
+   with j.storage.transaction() as db:
+    row=next(read_runs(db));self.assertEqual(row['status'],'cancelled')
+   self.assertTrue(j.storage.check(full=True))

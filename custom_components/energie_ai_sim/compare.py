@@ -55,7 +55,8 @@ def calculate(s,t,model,h,prices,trace=None):
     data=dict(s,__diagnostic__=True,__trace__=trace if trace is not None else [],__compute_deadline__=time.monotonic()+35)
     data['binary_sensor.energie_auto_rezerva']={'state':'on' if car.planning_priority({},s,t) else 'off'}
     result=policy.commercial_plan(data,h,prices,copy.deepcopy(model),t)
-    result['evaluated_variants']=data['__trace__']
+    # Detailed solver evidence is returned through trace, not embedded in
+    # every executable plan, checkpoint and measurement sample.
     from .planning_history import calendar_days
     result['calendar_days']=calendar_days(t,prices,h)
     return result
