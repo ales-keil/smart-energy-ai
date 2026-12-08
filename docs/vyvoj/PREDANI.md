@@ -29,7 +29,7 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 
 - [Zjednodušení strategií a rozbalovacích nastavení na stupňové posuvníky](ROZVOJ_STRATEGIE_UI.md) — evidováno, neimplementováno; nejprve potvrdit mapu starých voleb na zjednodušené stupně.
 
-- [Audit všech nastavení a návrh základní/pokročilé/AI](ROZVOJ_AUDIT_NASTAVENI.md) — 66 provozních klíčů + konfigurace napojení, čeká na odsouhlasení rozdělení a mapy profilů.
+- [Audit všech nastavení a návrh základní/pokročilé/AI](ROZVOJ_AUDIT_NASTAVENI.md) — 66 provozních klíčů + konfigurace napojení, rozdělení a přesun ekonomického režimu schváleny, přesná mapa profilů před implementací.
 
 - [Šetrný bateriový profil a týdenní vysoké nabití](ROZVOJ_BATERIE_SETRENÍ.md) — návrh, bez implementace; rozdělení základní/pokročilé/AI vlastník schválil.
 
@@ -117,3 +117,6 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 
 
 - 2026-12-08 — vlastník schválil rozdělení nastavení na základní, pokročilé a automaticky AI spravované. Dále žádá šetrný bateriový režim a týdenní co nejvyšší nabití v nočním NT. Ověřeno: existující tyden95 (false ve výchozím stavu) sleduje skutečných 95 % a 7 dní, plánuje první souvislé NT, nikoli nutně noční. Návrh rozšíření bez duplicit, šetrnost nezávislá na samostatnosti AI, nastavitelné meze a týdenní cíl, výrobce/BMS mají přednost; konkrétní mapování, cíle, započtení FVE a parametry k potvrzení. Viz ROZVOJ_BATERIE_SETRENÍ.md. Pouze dokumentace.
+
+
+- 2026-12-08 — vlastník schválil odstranění ekonomického režimu ze základního UI, zachování všech čtyř politik v pokročilém nastavení pro ladění a adaptivní výběr AI. Ekonomická optimalizace vždy maximální v rámci pravidel; žádný zvláštní posuvník ekonomiky/cíle. Dva nezávislé stupňové posuvníky samostatnost AI a šetření baterie, minimální požadovaný zisk a ostatní cíle/limity. Vyšší šetrnost mění meze a váhu opotřebení, ne úsilí hledat výhodné ceny. Zachovat detailní parametry, závazné ekonomické podmínky, uloženou konfiguraci a ochrany; přesná metrika a mapa profilů v budoucím implementačním bloku. Aktualizovány ROZVOJ_AUDIT_NASTAVENI, ROZVOJ_STRATEGIE_UI a ROZVOJ_BATERIE_SETRENÍ. Pouze dokumentace dalšího rozvoje, bez implementace a vydání.

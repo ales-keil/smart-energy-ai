@@ -58,3 +58,7 @@ Implementovat až na samostatný pokyn vlastníka. Číslo budoucí verze neurč
 
 ## Navazující audit celého nastavení
 [Výsledky inventury 66 provozních klíčů a návrh redukce základní stránky](ROZVOJ_AUDIT_NASTAVENI.md). Samostatný posuvník tolerance je jedna z možností pokročilého nastavení; novější návrh k odsouhlasení preferuje skrýt jej ze základní stránky a spravovat citlivost v AI profilu. Žádná implementace ani schválené odstranění klíčů.
+
+
+## Schválené upřesnění ekonomického nastavení
+Ekonomický režim nebude v základním nastavení. Zachovat všechny čtyři stávající ekonomické politiky v pokročilém nastavení a jejich automatické porovnání v adaptivním režimu v mezích schválených podmínek. Samostatná stupnice ekonomické optimalizace se nezavádí. Viz závazné rozhodnutí v [ROZVOJ_AUDIT_NASTAVENI.md](ROZVOJ_AUDIT_NASTAVENI.md); starší návrhy prezentace mají v tomto bodě přednostně ustoupit novému rozhodnutí.
