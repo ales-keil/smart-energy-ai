@@ -1,12 +1,12 @@
-# Smart Energy AI — pokyny pro pokračování vývoje
+# Smart Energy AI — předání stabilizačního vývoje 1.3.x
 
-## Začni zde
+1. Začni [PLAN_STABILIZACE_1_3_X.md](PLAN_STABILIZACE_1_3_X.md) — jediný závazný aktuální plán, úseky 00–30, deník a další krok.
+2. Načti [inventuru úložiště](docs/STABILIZACE_00_INVENTURA.md), ověř head větve stabilization-1.3.x, manifest, Actions, Releases a relevantní zdroje.
+3. Vydaný tag v1.3.0 neměnit. Původní [PLAN_11_BLOKU.md](PLAN_11_BLOKU.md) je historický. Pracuj po jednom úseku, průběžně zapisuj stav do plánu na vývojové větvi; nepokračuj přes neúspěšný test, žádné vydání bez výslovného schválení.
+4. Výhradně nativní Marketplace, bez migrace YAML 2.6.4. Jednorázově převést vlastní data 1.3.0 s bezpečnou zálohou. SIM/LIVE společný řadič, SIM bez fyzických příkazů. Neoslabovat recovery. Žádná soukromá data v GitHubu.
+5. Aktualizuj SHA256SUMS.txt pro změněné sledované soubory. Číselné verze bez RC, dokumentační úsek verzi nezvyšuje. Rozliš statickou kontrolu, offline test, CI, skutečný HA Core a fyzické ověření.
 
-1. Načti [PLAN_11_BLOKU.md](PLAN_11_BLOKU.md) — jediný závazný aktuální plán, rozhodnutí zadavatele, stav 11 bloků, inventura funkcí, deník a další krok.
-2. Ověř aktuální větev, commit, manifest, [CHANGELOG.md](CHANGELOG.md), [TESTY.txt](TESTY.txt), GitHub Actions a Releases. Stav ověřuj, nepřebírej stará čísla jako nové výsledky.
-3. Načti příslušné technické dokumenty a zdrojové soubory uvedené v plánu. Starší dokumenty zachycují chování RC.2 či dřívějších verzí, nejsou nadřazené aktuálnímu zadání.
-
-## Pravidla
+## Historické pokyny (platí, pokud nejsou v rozporu s novým plánem)
 
 - Distribuce: nativní vestavěný Home Assistant Marketplace z GitHubu, bez požadavku na HACS či ruční instalaci.
 - Samostatná integrace na čistém HA; žádná migrace nebo funkční závislost na Energie AI 2.6.4, žádné zásahy do nasazeného balíku. 2.6.4 pouze funkční předloha; zachovat vlastní data a upgrade schémat Smart Energy AI.

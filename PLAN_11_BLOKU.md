@@ -1,3 +1,5 @@
+> HISTORICKÝ PLÁN. Aktuální zadání a další krok: [PLAN_STABILIZACE_1_3_X.md](PLAN_STABILIZACE_1_3_X.md). Standardní release v1.3.0 byl vydán; zde uvedený stav kandidáta je historický.
+
 # Smart Energy AI — závazný plán 11 bloků a předání vývoje
 
 Aktualizace: 2026-12-08. Bloky 01–11 prošly technickým CI v PR #12, 1.3.0 schváleno k SIM prerelease; čeká main CI a publikace. Veřejný katalog mimo rozsah; fyzická akceptace čeká.
