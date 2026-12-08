@@ -1,5 +1,7 @@
 # Budoucí rozvoj — šetrný bateriový profil a týdenní vysoké SOC
 
+> **Aktualizace vlastníka 2026-12-08:** novější rozhodnutí v [PLAN_ROZVOJE_1_4.md](PLAN_ROZVOJE_1_4.md) a v závěrečném upřesnění tohoto souboru mají přednost před rozpornými staršími návrhy. Historické návrhy nejsou nové zadání.
+
 Datum 2026-12-08. Vlastník schválil koncepci rozdělení nastavení na základní, pokročilé a parametry spravované automaticky AI. Žádá šetrný režim baterie a navrhuje jednou týdně v nočním NT nabít baterii co nejvíce. Níže návrh konkrétního chování k odsouhlasení; není implementace ani povolení změny uložené konfigurace/release.
 
 ## Ověřený výchozí stav
@@ -23,3 +25,10 @@ Testovat všechny stupně a ruční override, zachování starých voleb/tyden95
 
 ## Schválené upřesnění ekonomiky
 Vlastník schválil přesun stávajícího ekonomického režimu do pokročilého nastavení a jeho automatický výběr v adaptivním režimu. Viz závazné rozhodnutí v [ROZVOJ_AUDIT_NASTAVENI.md](ROZVOJ_AUDIT_NASTAVENI.md). Žádný samostatný posuvník ekonomické optimalizace; šetrnost a samostatnost zůstávají nezávislé. Vyšší šetrnost může vynechat málo výnosný cyklus, ale nesmí záměrně hledat horší prodejní cenu. Konkrétní váhy a meze zatím neurčeny.
+
+## Novější rozhodnutí vlastníka — maximální nabíjecí výkon a vysoké SOC
+- Nabíjecí výkon vždy maximální dostupný v povolených mezích. Šetrnost nesmí svévolně snižovat požadovaný nabíjecí výkon, vytvářet nižší výkonnostní profily nebo umělé pomalé nabíjení. Zachovat nastavený strop, aktuální BMS/teplotu, technické limity, stávající koordinaci s autem (3 kW při souběhu) a NT/STOP. Maximální fyzický příkaz vs konzervativní odhad dosažitelného výkonu jsou rozdílné údaje; naučená historie SOC/teploty slouží k realistickému plánování a nesmí se zaměnit za další svévolný limit. Ruční režim explicitně nastavený vlastníkem se bez potvrzení nepřepisuje.
+- Vlastník preferuje vysoké SOC, zejména při nabíjení, a obvykle co nejvyšší noční nabití kvůli ranním/večerním prodejním špičkám. Ruší se dřívější návrh automaticky snižovat běžné horní SOC podle stupně šetrnosti a přednostně odkládat nabití pouze kvůli pobytu na vysokém SOC. Nezavádět například univerzální 80/85/90% stropy. Zachovat ruční SOC meze, skutečnou BMS a doporučení konkrétního výrobce. Preference vysokého SOC není doložený obecný závěr o chemii ani povolení 100 %.
+- Rozšířit existující nocni_cil_soc, nocni_dve_faze, nocni_rezerva_min, nt_do99 a tyden95; využít již existující logiku nočního NT, nikoli nová paralelní pravidla. Obvyklý cíl: co nejvyšší přípustné SOC do ranní špičky, přednost připravenosti při potvrzeném NT, zachovat ekonomické závazné podmínky, skutečné ceny a prioritní TUV/auto. Statistika ranních a večerních špiček je preference vlastníka a hypotéza pro data, nikoli náhrada známých cen. Při nedostatku dat přiznat nejistotu.
+- Šetrnost: méně nevýhodných cyklů, zbytečných reverzací a hlubokého vybití při zachování uživatelského minima a vysokého cíle. Vyšší spodní SOC pouze jako uživatelem povolený cíl/limit, nikoli neodsouhlasený pevný práh. Šetření nemá zhoršovat nabíjecí výkon či uměle omezovat horní SOC. Odlišit běžné denní vysoké SOC od týdenní údržby; pokud je týdenní režim aktivní, nemá duplikovat již skutečně dosaženou požadovanou vysokou hodnotu podle schválených pravidel výrobce. Volba zda FVE splňuje údržbu a přesné cíle jsou dosud otevřené.
+- Testy přidat: všechny stupně žádný umělý derating, vysoký SOC ve všech, BMS a souběh auta stále limitují, dvoufázové NT a cíl 99 v aktuálním maximu, ranní/večerní vs mimořádná polední špička, různé ekonomické politiky, nulová dostupnost, skutečný vs plánovaný výkon. Viz hlavní plán, bez implementace.

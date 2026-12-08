@@ -94,9 +94,11 @@ Povinně načti [PREDANI](docs/vyvoj/PREDANI.md), [POSTUP](docs/vyvoj/POSTUP.md)
 Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs AI/kompromis, procento splnění a kalibrovaná pravděpodobnost, učení uživatelských preferencí a úrovně samostatnosti LOW/MED/HIGH. Nepřidávat v těchto úsecích.
 
 ## Další rozvoj po 1.3.10 — požadavky vlastníka
+
+**Aktuální konsolidovaný vstup: [PLAN_ROZVOJE_1_4.md](docs/vyvoj/PLAN_ROZVOJE_1_4.md)** (R01–R19, 24 navržených úseků, 0 implementováno). Novější rozhodnutí vlastníka v něm a v závěrečných upřesněních jednotlivých zadání mají přednost před staršími rozpornými popisy; zejména max nabíjení/vysoké SOC, limit ČEZ bez nového per-sale schvalování a ruční B1.
 - [ ] [TUV: dva bojlery, vytěžování FVE a cirkulace](docs/vyvoj/ROZVOJ_TUV.md) — návrh TUV-01 až TUV-04, prioritní letní ohřev alespoň jednoho bojleru na 55 °C k večeru, minimum B1 43 °C, B2 nahřívaný cirkulačním přenosem z B1, výhradně FVE s kritickým NT B1 pouze po upozornění a schválení, čeká na upřesnění a samostatný pokyn k implementaci. Nejde o rozšíření již dokončeného plánu 00–30.
 
-- [ ] [Maximální prodej: upozornění a potvrzení nad 4,6 kW](docs/vyvoj/ROZVOJ_MAX_PRODEJ.md) — samostatný požadavek vlastníka, čeká na implementaci.
+- [ ] [Smluvní limit ČEZ 4,6 kW a upozornění](docs/vyvoj/ROZVOJ_MAX_PRODEJ.md) — novější rozhodnutí nahrazuje jednorázové schvalování, ruční upozornění a nepřekročit limit; čeká na implementaci.
 
 - [ ] [Strategie a rozbalovací nastavení: stupňové posuvníky LOW/MED/HIGH/EXTRA HIGH](docs/vyvoj/ROZVOJ_STRATEGIE_UI.md) — požadavek vlastníka, čeká na mapování a implementaci.
 
@@ -319,3 +321,6 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 
 
 - 2026-12-08 — vlastník upřesnil povinné grafy v dialogu Přepočítat plán: jeden společný graf okamžitě reagující na výběr varianty je vhodný. Návrh Dnes/Zítra, stávající renderer, pevná cena/NT/měřítko pro den a snapshot, skutečná okna a SOC vybraného plánu, karty a akce přegenerovat/uložit. Přepínání pouze náhled, učení až po uložení. ROZVOJ_SIMULACE_VARIANT.md; bez implementace.
+
+
+- 2026-12-08 — vlastník žádá podrobný konsolidovaný plán a přenos kontextu pro nový chat. Nová rozhodnutí: nabíjecí výkon vždy maximální povolený, preferovat vysoké SOC a noční NT pro ranní/večerní špičky, žádné deratingy/umělé horní SOC šetrností; ČEZ 4,6 kW bez vyššího automatického požadavku, upozornění při ručním zadání a návrh trvalého upozornění při skutečném překročení (význam trvalosti ještě upřesnit), nikoli opakované per-sale schvalování; všechny teplotní spodní/horní meze B1/B2 nastavitelné; manuální ohřev pouze B1 při zachování předchozích zdrojových ochran. Aktualizovány baterie/export/TUV/audit/špičky a nový docs/vyvoj/PLAN_ROZVOJE_1_4.md s R01–R19, N14-01..24, mapou existujícího kódu, testy, otevřenými vstupy a relevantními výňatky konverzace. Výchozí HEAD 1e89bd6, manifest 1.3.10, storage/full/Core/load success, hassfest success/catalog failure. Další N14-01 pouze na pokyn vlastníka. Dokumentace, bez implementace, merge, release.

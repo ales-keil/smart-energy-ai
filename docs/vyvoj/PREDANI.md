@@ -23,9 +23,10 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 | 1.3.10 Audit | 28–30 | 3/3 | 28–30 technicky přijato s výhradami |
 
 ## Další rozvoj — nové zadání vlastníka
+**Pro pokračování v novém chatu čti [PLAN_ROZVOJE_1_4.md](PLAN_ROZVOJE_1_4.md) jako hlavní plán po 1.3.10.** Obsahuje 19 požadavků, 24 navržených implementačních úseků, mapu skutečných funkcí, testy, otevřené vstupy a kontext konverzace. Novější rozhodnutí mají přednost. Stav 0/24, dokumentace hotova; další N14-01 až na pokyn vlastníka.
 - [TUV: dva bojlery, vytěžování FVE a cirkulace](ROZVOJ_TUV.md). Evidováno 2026-12-08; prioritní letní ohřev alespoň jednoho bojleru na 55 °C k večeru i na úkor plánované rezervy domácnosti (§3a), minimum B1 43 °C, výhradně FVE, mimořádný NT B1 jen po upozornění a individuálním schválení (§3b), B2 ohříván přenosem z B1 přes Sonoff čerpadlo (§3c); před realizací upřesnit TUV-01, žádná automatická implementace. Původní odložené požadavky zůstávají v plánu.
 
-- [Maximální prodej: potvrzení nad 4,6 kW](ROZVOJ_MAX_PRODEJ.md) — evidováno, neimplementováno; bez potvrzení nepovolit vyšší export.
+- [Limit ČEZ 4,6 kW a upozornění](ROZVOJ_MAX_PRODEJ.md) — nové zadání nahrazuje starší per-sale schvalování; automatika nepožaduje nadlimitní export, upozornění při ručním zadání a návrh trvalého upozornění na skutečné překročení.
 
 - [Zjednodušení strategií a rozbalovacích nastavení na stupňové posuvníky](ROZVOJ_STRATEGIE_UI.md) — evidováno, neimplementováno; nejprve potvrdit mapu starých voleb na zjednodušené stupně.
 
@@ -39,7 +40,7 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 
 ## Přesný další krok
 1. Plán 00–30 dokončen po technické stránce, blok 10 přijat s výhradami. Ověřit aktuální dokumentační HEAD a jeho CI před další prací.
-2. Pouze po samostatném souhlasu připravit SIM release 1.3.10, ověřit přesný main SHA a technické brány. Skutečný Marketplace upgrade a provozní akceptace podle [29](../STABILIZACE_29_VALIDATION.md); před LIVE bez výjimky potvrdit fyzické bezpečnostní podmínky.
+2. 1.3.10 již vydáno jako standardní Latest. Nové zadání: [PLAN_ROZVOJE_1_4.md](PLAN_ROZVOJE_1_4.md), N14-01 pouze na další pokyn vlastníka. Skutečný Marketplace upgrade a provozní akceptace podle [29](../STABILIZACE_29_VALIDATION.md) zůstávají neověřené; fyzické bezpečnostní podmínky zachovat.
 3. Žádný release/merge bez explicitního souhlasu.
 
 ## Rozpracované výhrady
@@ -148,3 +149,6 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 
 
 - 2026-12-08 — vlastník upřesnil povinné grafy v dialogu Přepočítat plán: jeden společný graf okamžitě reagující na výběr varianty je vhodný. Návrh Dnes/Zítra, stávající renderer, pevná cena/NT/měřítko pro den a snapshot, skutečná okna a SOC vybraného plánu, karty a akce přegenerovat/uložit. Přepínání pouze náhled, učení až po uložení. ROZVOJ_SIMULACE_VARIANT.md; bez implementace.
+
+
+- 2026-12-08 — vlastník žádá podrobný konsolidovaný plán a přenos kontextu pro nový chat. Nová rozhodnutí: nabíjecí výkon vždy maximální povolený, preferovat vysoké SOC a noční NT pro ranní/večerní špičky, žádné deratingy/umělé horní SOC šetrností; ČEZ 4,6 kW bez vyššího automatického požadavku, upozornění při ručním zadání a návrh trvalého upozornění při skutečném překročení (význam trvalosti ještě upřesnit), nikoli opakované per-sale schvalování; všechny teplotní spodní/horní meze B1/B2 nastavitelné; manuální ohřev pouze B1 při zachování předchozích zdrojových ochran. Aktualizovány baterie/export/TUV/audit/špičky a nový docs/vyvoj/PLAN_ROZVOJE_1_4.md s R01–R19, N14-01..24, mapou existujícího kódu, testy, otevřenými vstupy a relevantními výňatky konverzace. Výchozí HEAD 1e89bd6, manifest 1.3.10, storage/full/Core/load success, hassfest success/catalog failure. Další N14-01 pouze na pokyn vlastníka. Dokumentace, bez implementace, merge, release.

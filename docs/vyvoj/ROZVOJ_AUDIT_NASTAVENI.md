@@ -1,5 +1,7 @@
 # Audit nastavení a návrh zjednodušení Smart Energy AI
 
+> **Aktualizace vlastníka 2026-12-08:** novější rozhodnutí v [PLAN_ROZVOJE_1_4.md](PLAN_ROZVOJE_1_4.md) a v závěrečném upřesnění tohoto souboru mají přednost před rozpornými staršími návrhy. Historické návrhy nejsou nové zadání.
+
 Datum 2026-12-08. Vlastník žádá prověřit všechny položky nastavení, zda je nutné je vystavovat uživateli, včetně tolerance odchylky. **Návrh k odsouhlasení; není implementace ani povolení mazat funkce, změnit výchozí hodnoty nebo vydat release.**
 
 ## Rozsah a zdroje
@@ -134,3 +136,7 @@ Prioritně prověřit a zlepšit využití nejvýnosnějších prodejních inter
 
 
 - Vlastník schválil vizuální podobu simulačního dialogu s grafy a kartami variant. Doplnit Přegenerovat plány, Uložit vybraný plán a automatické učení z úspěšného uložení, bez povinného checkboxu při každém výběru. Viz ROZVOJ_SIMULACE_VARIANT.md.
+
+
+## Novější upřesnění vlastníka — výkon/SOC/limit exportu/TUV
+Šetrnost nemění maximální povolený nabíjecí výkon ani sama nesnižuje horní SOC; preference vysokého nočního nabití, statistické ranní/večerní špičky. Limit ČEZ 4,6 kW, AI nikdy vyšší požadavek, upozornění při ručním zadání nad limit a návrh trvalého upozornění při naměřeném překročení; žádné jednorázové schvalování každého běžného prodeje. Všechny teplotní meze obou bojlerů nastavitelné a manuální ohřev pouze B1. Viz [PLAN_ROZVOJE_1_4.md](PLAN_ROZVOJE_1_4.md) a aktualizovaná podrobná zadání. Starší rozporné návrhy jsou překonány.

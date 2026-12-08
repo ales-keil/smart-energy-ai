@@ -1,5 +1,7 @@
 # Budoucí rozvoj — maximální využití cenových špiček
 
+> **Aktualizace vlastníka 2026-12-08:** novější rozhodnutí v [PLAN_ROZVOJE_1_4.md](PLAN_ROZVOJE_1_4.md) a v závěrečném upřesnění tohoto souboru mají přednost před rozpornými staršími návrhy. Historické návrhy nejsou nové zadání.
+
 2026-12-08. Vlastník chce co nejvíce využívat cenové špičky, podle jeho provozního dojmu současné plánování nevyužívá jejich potenciál. Evidováno jako prioritní námět k prověření efektivity; žádná změna runtime/release. Zachovat předchozí ekonomické podmínky, uživatelské priority, bezpečnost a schválené šetrné profily.
 
 ## Statická kontrola 1.3.10
@@ -42,3 +44,7 @@ Vlastník výslovně schválil zařazení předloženého ovladače do dalšího
 - **AI — Adaptivní výběr:** AI porovnává výhodnost krátkých a dlouhých bloků a omezuje zbytečné přepínání; zachovat i malý prokazatelný přínos v mezích šetrnosti a bezpečnosti. Při podobném výsledku preferovat souvislý prodej.
 - **15 min — Maximální využití špiček:** dovoluje samostatné čtvrthodiny, nikoli povinné ukončení každých 15 minut; sousední vhodné intervaly spojovat. Platí jen při ověřené bezpečné realizovatelnosti.
 Zachovat 15min cenové rozlišení ve všech volbách, společnou ekonomickou metriku, limity, stávající ochrany, ruční ladění a diagnostiku. Po upgradu výchozí zachování dosavadních minimálně 30min bloků; AI jako doporučená budoucí volba po ověření, nikoli samovolná změna režimu. Před povolením 15min fyzického prodeje prověřit konkrétní Deye/firmware, bezpečnost a režii přepínání podle předchozího oddílu. V SIM lze kandidáty porovnat bez příkazů zařízení. UI musí vysvětlit skutečně použitou délku, případná omezení a důvod volby. Testy všech tří poloh, uložení/obnovy, sloučení sousedních oken, hraničních cen, zachování aktivního prodeje a fyzických ochran. Jde o schválené zařazení do plánu, nikoli provedenou implementaci ani povolení vydání.
+
+
+## Novější upřesnění — noční zásoba a limit ČEZ
+Vlastník preferuje co nejvyšší noční nabití maximálním povoleným výkonem pro obvykle ranní a večerní špičky. Použít stávající noční logiku a statistiku jako podklad pro připravenost, nikoli jako tvrdé časy prodeje nebo náhradu skutečných cen. Dynamický prodejní výkon jen v povoleném rozsahu do 4,6 kW celkového exportu, žádný automatický požadavek nad smluvní limit. Šetrnost baterie neomezuje nabíjecí výkon nebo vysoký cíl SOC. Starší zmínky o schvalovaném prodeji nad 4,6 kW jsou nahrazeny aktualizovaným ROZVOJ_MAX_PRODEJ.md. Porovnávat dosažitelný čistý přínos; ochrany a skutečný výkon zachovat. Viz hlavní plán.
