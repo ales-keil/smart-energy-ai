@@ -106,7 +106,8 @@ def day_history(db,day,t,sources,measured_row):
         state=history['sources'].get(name)
         windows=slice_windows(plan.get('windows',[]),a,b)
         if windows and ident and (state is None or state['latest']['id']!=ident):
-            revision=dict(id=ident,created=plan.get('created'),adopted_at=t,windows=windows)
+            from .financial_view import plan_day
+            revision=dict(id=ident,created=plan.get('created'),adopted_at=t,windows=windows,financial=plan_day(plan,day))
             if state is None:
                 state={'original':copy.deepcopy(revision),'latest':revision,'elapsed':slice_windows(plan.get('elapsed_plan',[]),a,min(t,b))}
                 history['sources'][name]=state
@@ -118,6 +119,13 @@ def day_history(db,day,t,sources,measured_row):
                     state['elapsed']+=slice_windows(last['windows'],start,cutoff)
                 state['latest']=revision
         if state is not None:
+            # A pre-1.3.6 revision can only be enriched from the identical
+            # plan ID, never with today's tariff or a different plan.
+            if ident and windows:
+                for revision in (state['original'],state['latest']):
+                    if revision['id']==ident and 'financial' not in revision:
+                        from .financial_view import plan_day
+                        revision['financial']=plan_day(plan,day)
             state['available']=available and bool(windows) and state['latest']['id']==ident
     if a<=t<b:
         sample={'at':t}

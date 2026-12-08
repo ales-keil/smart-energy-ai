@@ -363,6 +363,8 @@ class Journal:
                      'SIM':{'id':sim.get('plan_id'),'plan':sim_plan,'available':sim_ok},
                      'LIVE':{'id':(approved or {}).get('id'),'plan':live_plan,'available':live_ok}}
             history=[day_history(c,day,t,sources,r) for day in calendar]
+            from .financial_view import view as finance_view
+            finance=finance_view(calendar,history,sources,site,r['trade_stats'],t)
             active={'mode':self.runtime_mode,'owners':sim.get('selected',[]) if self.runtime_mode=='SIM' else live.get('owners',[]),'phase':sim.get('phase') if self.runtime_mode=='SIM' else live.get('phase'),'approved':sim_ok or live_ok}
             timeline_plan=sim_plan if sim_ok else live_plan if live_ok else p
             if requests:
@@ -373,7 +375,7 @@ class Journal:
                 # Remove pending clicks only after durable commit.
                 c.commit()
                 self.candidate_requests=[x for x in getattr(self,'candidate_requests',[]) if x not in requests]
-            return dict(calendar_days=calendar,plan_history=history,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
+            return dict(calendar_days=calendar,plan_history=history,financial=finance,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
                         timeline=own_timeline(self.mode_config,h,timeline_plan,t,active) if not self.options.get('paired',True) else timeline.build(s,h,p,t) if p else [],prices=prices,nt=h.get('windows',[]),
                         recent=[{k:x.get(k) for k in ('ts','soc','battery','grid','sim','legacy','match','status','execution','phase')} for x in recent[:60]],
                         series=[[x['ts'],x['soc']] for x in reversed(recent[::6])])

@@ -118,3 +118,22 @@ class MappingAndSettings(unittest.TestCase):
   self.assertEqual(set(help_map),keys)
   self.assertTrue(all(isinstance(v,str) and len(v)>12 for v in help_map.values()))
   self.assertEqual(len([v for v in MODE_NUM.values() if v[3]=='epoch']),4)
+
+
+class FinancialBrowser(unittest.TestCase):
+ def test_finance_separates_actual_hypothetical_and_unknown(self):
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+   page=browser.new_page(viewport={'width':1450,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.set_content('<energie-ai-sim-panel-v135></energie-ai-sim-panel-v135>')
+   page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+   page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v135');el.q('#body').innerHTML=el.financialBlocks({actual_days:[{date:'2026-12-08',available:true,hours:1,coverage:50,import_nt_kwh:2,cost:null,known_net:6.5},{date:'2026-12-09',future:true}],trade_today:{cashflow:32,profit:null,unpriced_sell_kwh:17},estimates:[{date:'2026-12-09',source:'SIM',revision:'latest',detail:{available:true,buy_kwh:20,sell_kwh:17,cost:70,revenue:102,net:32,conditional:true,windows:[{start:1796774400,end:1796775300,mode:'charge',power:4,kwh:1,upper:true,amount:-3.5}]}}],gates:[]},{inventory_unknown_dc_kwh:10})}""")
+   self.assertTrue(page.get_by_text('Skutečná bilance přípojky – dnes a zítra',exact=True).is_visible())
+   self.assertTrue(page.get_by_text('2026-12-09 – budoucnost',exact=True).is_visible())
+   self.assertTrue(page.get_by_text('SIM – hypotetický · poslední · aktuální',exact=True).is_visible())
+   self.assertTrue(page.get_by_text('FIFO marže pouze známé části',exact=True).is_visible())
+   self.assertIn('—',page.get_by_text('FIFO marže pouze známé části',exact=True).locator('..').inner_text())
+   page.get_by_text('2026-12-09 · SIM – hypotetický',exact=False).click()
+   self.assertTrue(page.get_by_text('Změna zásoby DC kWh',exact=True).is_visible())
+   page.set_viewport_size({'width':390,'height':844});self.assertTrue(page.get_by_text('Předpokládaný denní výsledek – dnes a zítra',exact=True).is_visible())
+   self.assertFalse(errors,errors);browser.close()

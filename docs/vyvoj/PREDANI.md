@@ -35,3 +35,5 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 Aktualizace: CI 1c79536 všechny success. Úsek 16 implementován, viz [ekonomika](../STABILIZACE_16_ECONOMICS.md), čeká CI aktuálního HEAD. Po úspěchu 17 (skutečná bilance a FIFO), poté 18. Manifest stále 1.3.5, bez release.
 
 16 ab7e3cb všechny CI 48048481002/48048481100/48048481045 success. 17 implementace skutečné bilance/FIFO, [dokumentace](../STABILIZACE_17_LEDGER.md), čeká CI aktuálního HEAD. Po úspěchu 18. Historické již odstraněné dny a sloučené loty nelze zpětně rekonstruovat. Bez release.
+
+17 f195b76 všechny CI 48049606212/48049606253/48049606187 success. 18 finanční přehled a detail, [dokumentace](../STABILIZACE_18_FINANCE_UI.md), CI aktuálního HEAD čeká. Teprve poté uzavřít blok 06 a sjednotit 1.3.6. Bez release.

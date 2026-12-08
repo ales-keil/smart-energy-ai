@@ -143,3 +143,49 @@ class ActualAccounting(unittest.TestCase):
   self.assertEqual(l['days']['2026-12-07']['gap_seconds'],30)
   self.assertEqual(l['days']['2026-12-08']['gap_seconds'],120)
   self.assertIsNone(acc.summary(l,midnight+120)['dnes_cashflow'])
+
+
+class FinancialPresentation(unittest.TestCase):
+ def test_calendar_cash_not_gate_and_dc_unknown_boundary(self):
+  from energie_ai_sim.financial_view import plan_day
+  midnight=epoch(0)+86400;start=midnight-86400
+  plan=dict(capacity_kwh=50,economics=dict(buy_price=3.5),approved_prices={str(int(midnight-900)):0,str(int(midnight)):20000},windows=[
+   window('charge',midnight-1800,midnight-900,4,end_soc=60),
+   window('sell',midnight-900,midnight+900,4,10,end_soc=56),
+   window('hold',midnight+900,midnight+1800,0,end_soc=55),
+   window('charge',midnight+1800,midnight+2700,4,end_soc=56,reserve_charge=True)])
+  d1=plan_day(plan,dict(date='2026-12-07',start=start,end=midnight))
+  d2=plan_day(plan,dict(date='2026-12-08',start=midnight,end=midnight+86400))
+  self.assertEqual(d1['buy_kwh'],1);self.assertEqual(d1['sell_kwh'],1);self.assertEqual(d1['net'],-3.5)
+  self.assertEqual(d2['net'],16.5);self.assertEqual(d2['reserve_cost'],3.5)
+  self.assertIsNone(d1['windows'][0]['delta_dc_kwh']);self.assertIsNone(d1['windows'][1]['end_soc'])
+  self.assertIsNone(d2['windows'][0]['delta_dc_kwh']);self.assertEqual(d2['windows'][1]['delta_dc_kwh'],-.5)
+  del plan['approved_prices'][str(int(midnight))]
+  self.assertIsNone(plan_day(plan,dict(date='2026-12-08',start=midnight,end=midnight+86400))['net'])
+ def test_site_known_subtotal_not_unknown_total(self):
+  from energie_ai_sim.financial_view import actual_site
+  row=dict(site_stats.blank(),seconds=3600,import_kwh=2,export_kwh=1,cost=3.5,revenue=10,unpriced_import_kwh=1)
+  a=actual_site([row],7200)
+  self.assertEqual(a['coverage'],50);self.assertIsNone(a['cost']);self.assertIsNone(a['net']);self.assertEqual(a['known_net'],6.5)
+  self.assertIsNone(actual_site([],7200)['import_kwh'])
+ def test_original_finance_persisted_and_future_actual_empty(self):
+  import tempfile
+  from contextlib import closing
+  from energie_ai_sim.journal import Journal
+  from energie_ai_sim.planning_history import calendar_days,day_history
+  from energie_ai_sim.financial_view import view
+  t=epoch(2);days=calendar_days(t,{})
+  def source(ident,price):
+   plan=dict(windows=[window('charge',t,t+900,4)],economics=dict(buy_price=price))
+   return {'candidate':dict(id=ident,plan=plan,available=True)}
+  with tempfile.TemporaryDirectory() as d:
+   j=Journal(d,{})
+   with closing(j.connect()) as db,db:
+    day_history(db,days[0],t,source('first',3.5),{})
+    h=day_history(db,days[0],t+60,source('second',6),{})
+   self.assertEqual(h['sources']['candidate']['original']['financial']['cost'],3.5)
+   self.assertEqual(h['sources']['candidate']['latest']['financial']['cost'],6)
+   report=view(days,[h],source('second',6),{'days':{'2026-12-08':dict(site_stats.blank(),seconds=60,import_kwh=1)}},{},t+60)
+   self.assertIsNone(report['actual_days'][1]['import_kwh'])
+   self.assertTrue(report['actual_days'][1]['future'])
+   self.assertEqual(len(report['estimates']),2)
