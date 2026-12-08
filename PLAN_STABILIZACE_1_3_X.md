@@ -302,3 +302,6 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 
 
 - 2026-12-08 — vlastník chce zlepšit umístění prodeje i o 1–2 Kč, porovnat 15min a posunuté 30min bloky a šetrnost měniče. Rešerše Deye/tepelné cykly/Modbus nedoložila konkrétní bezpečný interval ani životnost registrů jeho modelu. Návrh 15min plánovací rozlišení, všechny sousední dvojice a delší bloky, porovnání celkového přínosu, při shodě méně změn; současný 30min fyzický režim zachovat do ověření kratších prodejů. Bez pevného svévolného prahu dodatečného zisku. Zdroje, příklady a návrh v ROZVOJ_CENOVE_SPICKY.md. Pouze dokumentace.
+
+
+- 2026-12-08 — vlastník schválil bod 3: zařadit do pokročilého nastavení posuvník Optimalizace délky prodeje (30 min / AI / 15 min). Adaptivní výběr porovnává krátké a dlouhé bloky, preferuje méně zbytečných změn; 15min samostatný export až po ověření, sousední vhodné bloky spojovat. Zachovat dosavadní 30min režim při upgradu. ROZVOJ_CENOVE_SPICKY.md a ROZVOJ_AUDIT_NASTAVENI.md; schválené zadání, nikoli implementace nebo release.

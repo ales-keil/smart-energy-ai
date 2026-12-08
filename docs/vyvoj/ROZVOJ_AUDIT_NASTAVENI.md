@@ -122,3 +122,6 @@ Vlastník upozorňuje, aby zjednodušení nastavení a adaptivní řízení nezt
 
 ## Navazující doporučení vlastníka — cenové špičky
 Prioritně prověřit a zlepšit využití nejvýnosnějších prodejních intervalů podle [ROZVOJ_CENOVE_SPICKY.md](ROZVOJ_CENOVE_SPICKY.md). Nezvyšovat zisk fiktivním výpočtem ani obcházením omezení. Nevyžaduje nový základní posuvník ekonomiky.
+
+
+- Schválené pokročilé nastavení: třípolohový posuvník Optimalizace délky prodeje (30 min / AI / 15 min). Význam a podmínky v [ROZVOJ_CENOVE_SPICKY.md](ROZVOJ_CENOVE_SPICKY.md), oddíl Schválený bod 3. Zachovat stávající 30min režim při aktualizaci, kratší fyzický prodej až po ověření.
