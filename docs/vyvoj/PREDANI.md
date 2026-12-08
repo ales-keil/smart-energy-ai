@@ -101,3 +101,6 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 
 
 - 2026-12-08 — vlastník požaduje rozbalovací strategie a všechna rozbalovací provozní nastavení převést na stupňové posuvníky s viditelnou hodnotou, zjednodušit ve stylu LOW/MED/HIGH/EXTRA HIGH. Inventura skutečného SELECT schématu a návrh v ROZVOJ_STRATEGIE_UI.md; čtyři stupně tam, kde dávají smysl, významové popisy jinde. Sloučení pěti existujících voleb a přesná mapa chování, rozsah nestupnicových výběrů k odsouhlasení, zachovat stávající hodnoty a funkce. Pouze dokumentace, bez implementace a vydání.
+
+
+- 2026-12-08 — vlastník požaduje denní doplnění plánu jako jediný posuvník Vypnuto / konkrétní čas HH:MM místo minut dne. ROZVOJ_STRATEGIE_UI.md doplněn o převod existujících auto_doplnit a auto_doplnit_minuta (výchozí 870 = 14:30), návrh přesného časového vstupu, zachování uloženého času/stavu, revizí a nezměněného plánovače. Pouze dokumentace, bez implementace a vydání.
