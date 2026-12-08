@@ -192,3 +192,5 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 - 2026-12-08 — 22 opravená CI success. 23 storage_report.py, skutečné soubory, počty, komprese, denní měření, graf a podmíněný odhad růstu, browser test; docs/STABILIZACE_23_STORAGE.md. CI čeká. Bez release.
 
 - 2026-12-08 — 23 všechny CI success. 24 revize, diff, selektivní bezpečná obnova, pojmenování, historie přepočtů, nezávazný přepočet STOP. Mapování samostatně přes HA reload, ne atomicky s ostatními skupinami. docs/STABILIZACE_24_REVISIONS.md. CI čeká, bez release.
+
+- 2026-12-08 — 24 první cílená CI 48064824358 selhala (114 testů, 1 chyba): redakce tokenu náhledu skryla CAS otisk. Oprava výhradně v návratové hodnotě preview, obecná redakce auditu zachována. Test nezměněn; čeká opakování CI.

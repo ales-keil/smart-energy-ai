@@ -82,7 +82,8 @@ def candidate(j,ident,groups,expected):
 def preview(j,ident,groups,expected):
     with j.lock:
         p=candidate(j,ident,groups,expected)
-        return redact({k:v for k,v in p.items() if k!='config'})
+        # The digest is a CAS preview binding, not a credential. Redact all other fields.
+        return dict(redact({k:v for k,v in p.items() if k not in ('config','token')}),token=p['token'])
 
 def confirmed(j,body):
     p=candidate(j,body.get('revision'),body.get('groups'),body.get('expected'))
