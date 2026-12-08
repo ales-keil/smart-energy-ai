@@ -244,6 +244,20 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None):
     car_mode=next((k for k in ('auto_nt','auto_fve','auto_grid') if cfg['enabled'][k]),None)
     return None,dec[car_mode].reason if car_mode else 'Čekám podle nastavení'
 
+def decision_frame(raw,t,opts,cfg,settings,plan,memory,existing=None):
+    """Deterministic decision on explicit inputs, no transport or caller mutation.
+
+    The same frame is used by both execution adapters, including a last-moment
+    revalidation. It deliberately does not pretend measurements or ownership.
+    """
+    mem=copy.deepcopy(memory)
+    errs=errors(raw,t,opts,cfg)
+    if errs:
+        return dict(action=None,reason='; '.join(errs),blockers=errs,memory=mem)
+    action,reason=desired(raw,t,opts,cfg,settings,plan,mem,copy.deepcopy(existing))
+    return dict(action=action,reason=reason,blockers=[],memory=mem)
+
+
 async def tick(live):
     """Only Live.send is allowed to perform a service call."""
     from .live import CHARGING, EXPORT, WALL, equal, baseline, fresh
@@ -262,7 +276,11 @@ async def tick(live):
     raw=live.raw();t=time.time()
     mem=d.setdefault('native_memory',{});old=d.get('action') if d.get('snapshot') else None
     if old and LOW in d['snapshot']:old.setdefault('low_before',d['snapshot'][LOW])
-    action,why=desired(raw,t,opts,cfg,live.settings(),d.get('plan',{}),mem,old);live.status=why
+    frame=decision_frame(raw,t,opts,cfg,live.settings(),d.get('plan',{}),mem,old)
+    mem.clear();mem.update(frame['memory']);action=frame['action'];why=frame['reason'];live.status=why
+    if frame['blockers']:
+        if old:d['mode']='STOP';d['phase']='restore';await live.persist()
+        return
     audit={'owners':(action or {}).get('owners',[]),'kind':(action or {}).get('kind'),'reason':why,'key':(action or {}).get('key')}
     if audit!=getattr(live,'_native_decision',None):
         live._native_decision=audit;await live.event('native_decision',decision=audit,parameters=cfg['parameters'])
