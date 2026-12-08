@@ -4,9 +4,9 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 
 ## Aktuální stav
 - Repo `ales-keil/smart-energy-ai`, větev `stabilization-1.3.x`. Ověř aktuální HEAD.
-- Poslední ověřený funkční commit [a47f35c](https://github.com/ales-keil/smart-energy-ai/commit/a47f35cb646e5686441dfad3e98ee687d0a3539a); [storage](https://github.com/ales-keil/smart-energy-ai/actions/runs/48065064672), [plná CI](https://github.com/ales-keil/smart-energy-ai/actions/runs/48065064459) (336 celkem, 300 OK, 36 skipped), [oba HA Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/48065064492) success.
-- Vývojový manifest 1.3.8; ověř číslovací CI dle HEAD. Publikované vydání v1.3.0 beze změny.
-- 24/30 implementováno a funkčně otestováno (80 %), 00 mimo jmenovatel. Žádné fyzické ani fakturační ověření.
+- Poslední ověřený funkční commit [68b25e9](https://github.com/ales-keil/smart-energy-ai/commit/68b25e929d4e87d9544984918d4b9cc733429a86); aktuální funkční revize [68b25e9](https://github.com/ales-keil/smart-energy-ai/commit/68b25e929d4e87d9544984918d4b9cc733429a86): 48070219260 success, 48070219243 success, 48070219281 success (344 celkem / 308 OK / 36 skipped / 0 failed); cílené 121/121. [Doklad 25](../STABILIZACE_25_BACKUP.md).
+- Vývojový manifest 1.3.8; číslovací CI 8910168 všechny success. Publikované vydání v1.3.0 beze změny.
+- 25/30 implementováno (83,3 %), 25/30 technicky přijato (83,3 %), 00 mimo jmenovatel. Žádné fyzické ani fakturační ověření.
 
 | Blok | Úseky | Implementováno | Akceptace |
 |---|---|---:|---|
@@ -18,12 +18,12 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 | 1.3.6 Ekonomika | 16–18 | 3/3 | uzavřeno, 7e350be CI success |
 | 1.3.7 AI/učení | 19–21 | 3/3 | uzavřeno, 124fccb CI success |
 | 1.3.8 Diagnostika | 22–24 | 3/3 | funkční i číslovací CI success |
-| 1.3.9 Zálohy | 25–27 | 0/3 přijato | 25 implementační pokus, čeká CI |
+| 1.3.9 Zálohy | 25–27 | 1/3 | 25 přijato, 26–27 nezahájeny |
 | 1.3.10 Audit | 28–30 | 0/3 | nezahájeno |
 
 ## Přesný další krok
 1. HEAD 8910168 před úsekem 25: CI 48066372162/48066372104/48066372173 success; manifest/const/frontend 1.3.8, tag v1.3.0 beze změny.
-2. Úsek 25: ověř přesný aktuální HEAD a nové CI, porovnej každý požadavek s testy, doplň případné chybějící důkazy. WAL snapshot, revize/model/logy, kontrola místa a integrity implementovány, ale zatím nepřijaty. Lokální klon nedostupný. Teprve poté 26 a 27.
+2. Na pokyn uživatele začni 26: bezpečná obnova a rollback po chybě/pádu, reset modelu, zachování kumulativní historie a fyzické recovery, audit a test poškozeného modelu. Nejprve ověř CI dokumentačního HEAD a zdroje. Poté 27.
 3. Žádný release/merge bez explicitního souhlasu.
 
 ## Rozpracované výhrady
@@ -35,3 +35,5 @@ Diagnostika: [22](../STABILIZACE_22_LOGS.md), [23](../STABILIZACE_23_STORAGE.md)
 Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a CI, blokery a další krok; staré záznamy ponech v kumulativním deníku plánu. Dokumentace nemá vydávat verzi. Nepřidávej vymyšlené výsledky ani soukromé podklady.
 
 - 25 první commit 49f548a: CI 48069471538 (119/119), 48069471431 (342/306 OK/36 skipped), 48069471427 oba Core success. Následná revize doplňuje samostatný modelový export (zámky, validace před publikací), zámek rotace při odhadu velikosti a testy zámků/timeoutu; ověř novou CI.
+
+- Úsek 25: [doklad](../STABILIZACE_25_BACKUP.md), revize 68b25e9, 48070219260 success, 48070219243 success, 48070219281 success (344 celkem / 308 OK / 36 skipped / 0 failed). WAL copy timeout 120 s, rezerva 512 MiB je odhad, nikoli rezervace. Fyzické ověření, velkoobjemová zátěž a pád restore zůstávají otevřené. Lokální klon nebyl dostupný, testy přes GitHub Actions.
