@@ -1,7 +1,8 @@
 # Historie verzí – Smart Energy AI
 
 ## Rozpracováno — 1.4 (vývojová větev, nevydáno)
-- N14-02: aditivní prezentační metadata pro rozdělení všech 66 parametrů; zachovány původní klíče, validace a revize. Testy kompatibility přidány, CI čeká.
+- N14-02: aditivní prezentační metadata pro rozdělení všech 66 parametrů; zachovány původní klíče, validace a revize. CI success (s katalogovou výhradou).
+- N14-03: skupiny základní/pokročilé/AI, významové posuvníky původních voleb a společný OFF/HH:MM. Browser testy přidány; CI čeká.
 
 
 ## 1.3.10 — 2026-12-08 (stabilizace, blok 10, technicky přijatý nevydaný kandidát)

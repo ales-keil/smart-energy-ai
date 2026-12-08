@@ -200,3 +200,71 @@ class DiagnosticLogBrowser(unittest.TestCase):
    self.assertEqual(page.evaluate('calls[0].period'),'7 dní');self.assertEqual(page.evaluate('calls[0].level'),'ERROR')
    page.locator('#log-zip').click();page.get_by_text('Částečný ZIP: test.zip · 1 záznamů').wait_for()
    self.assertFalse(errors,errors);browser.close()
+
+
+class SettingsGroups140(unittest.TestCase):
+ def test_original_choices_combined_time_draft_and_mobile(self):
+  from energie_ai_sim.live import NUM, SELECT, BOOL, DEFAULT
+  from energie_ai_sim.settings_presentation import presentation_schema
+  payload={'settings':DEFAULT,'schema':{'number':NUM,'select':SELECT,'boolean':BOOL,'presentation':presentation_schema()}}
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+   page=browser.new_page(viewport={'width':1450,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.set_content('<energie-ai-sim-panel-v1310></energie-ai-sim-panel-v1310>')
+   page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+   page.evaluate("""p=>{const el=document.querySelector('energie-ai-sim-panel-v1310');el.page=3;el.live={mode:'STOP',settings:p.settings,settings_schema:p.schema,layout_revision:1};el.control=(command,args)=>{window.saved={command,args}};el.livePage()}""",payload)
+   self.assertEqual(page.locator('#ai-settings [data-k]').count(),40)
+   self.assertEqual(page.locator('[data-settings-group=basic] [data-k=ekonomika]').count(),0)
+   self.assertEqual(page.locator('[data-settings-group=advanced] [data-k=ekonomika]').count(),1)
+   self.assertEqual(page.locator('[data-settings-group=ai] [data-k=odchylka_soc]').count(),1)
+   self.assertEqual(page.locator('#ai-settings select').count(),0)
+   self.assertEqual(page.locator('[data-settings-group] .card-help').count(),3)
+   for key, choices in SELECT.items():
+    if key in ('logovani','export_obdobi'):continue
+    slider=page.locator('[data-choice='+key+']')
+    hidden=page.locator('[data-k='+key+']')
+    for idx, value in enumerate(choices):
+     slider.fill(str(idx));self.assertEqual(hidden.input_value(),value)
+     self.assertEqual(slider.get_attribute('aria-valuetext'),value)
+    slider.fill(str(choices.index(DEFAULT[key])))
+   daily=page.locator('[data-extension-slider]');clock=page.locator('[data-extension-clock]')
+   self.assertEqual(clock.input_value(),'14:30')
+   daily.fill('0')
+   self.assertEqual(daily.get_attribute('aria-valuetext'),'Vypnuto')
+   self.assertEqual(clock.input_value(),'14:30')
+   self.assertEqual(page.evaluate("document.querySelector('energie-ai-sim-panel-v1310').edit"),{'auto_doplnit':False})
+   self.assertFalse(page.evaluate("Boolean(window.saved)"))
+   clock.fill('00:00');self.assertEqual(daily.input_value(),'1')
+   self.assertEqual(daily.get_attribute('aria-valuetext'),'00:00')
+   daily.fill('1440');self.assertEqual(clock.input_value(),'23:59')
+   daily.press('ArrowLeft');self.assertEqual(clock.input_value(),'23:58')
+   clock.fill('07:17')
+   page.locator('#ai-settings button[type=submit]').click()
+   self.assertEqual(page.evaluate('window.saved.args.settings'),{'auto_doplnit_minuta':437})
+   page.set_viewport_size({'width':390,'height':844})
+   self.assertTrue(page.locator('[data-settings-group=ai]').is_visible())
+   self.assertFalse(errors,errors);browser.close()
+
+ def test_disabled_extension_restores_exact_last_time_and_cancel(self):
+  from energie_ai_sim.live import NUM, SELECT, BOOL, DEFAULT
+  from energie_ai_sim.settings_presentation import presentation_schema
+  payload={'settings':dict(DEFAULT,auto_doplnit=False,auto_doplnit_minuta=937),'schema':{'number':NUM,'select':SELECT,'boolean':BOOL,'presentation':presentation_schema()}}
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+   page=browser.new_page(viewport={'width':390,'height':844});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.set_content('<energie-ai-sim-panel-v1310></energie-ai-sim-panel-v1310>')
+   page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+   page.evaluate("""p=>{const el=document.querySelector('energie-ai-sim-panel-v1310');el.page=3;el.live={mode:'STOP',settings:p.settings,settings_schema:p.schema,layout_revision:1};el.control=(command,args)=>{window.saved={command,args}};el.livePage()}""",payload)
+   daily=page.locator('[data-extension-slider]');clock=page.locator('[data-extension-clock]')
+   self.assertEqual(daily.input_value(),'0')
+   self.assertEqual(clock.input_value(),'15:37')
+   self.assertTrue(page.locator('#ai-settings button[type=submit]').is_disabled())
+   clock.fill('00:00');self.assertEqual(daily.input_value(),'1')
+   self.assertEqual(page.evaluate("document.querySelector('energie-ai-sim-panel-v1310').edit"),{'auto_doplnit':True,'auto_doplnit_minuta':0})
+   page.locator('#ai-settings [data-reset=ai]').click()
+   self.assertEqual(daily.input_value(),'0')
+   self.assertEqual(clock.input_value(),'15:37')
+   self.assertFalse(page.evaluate("Boolean(window.saved)"))
+   page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v1310');el.live.mode='LIVE';el.livePage()}""")
+   self.assertTrue(daily.is_disabled());self.assertTrue(clock.is_disabled())
+   self.assertFalse(errors,errors);browser.close()

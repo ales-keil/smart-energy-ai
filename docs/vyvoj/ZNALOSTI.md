@@ -208,3 +208,6 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 
 
 - N14-02 (2026-12-08): settings_presentation.py je jediná prezentační mapa 42+24; přidána do live.public.settings_schema.presentation. Nesmí měnit SQLite GROUPS, validátory nebo uložená data. Test test_settings_140.py včetně starých hodnot a restartu; CI čeká. Nové profily ještě neaplikovány, podrobnosti N14_02_SETTINGS.md. Další N14-03 po akceptaci.
+
+
+- N14-03 (2026-12-08): N14-02 SHA 6621171: full 48167301858 success, 358/322 OK/36 skipped, čtyři nové testy OK; storage 48167301982, load 48167301756, Core 48167301735 oba success; Marketplace 48167301803 hassfest success/catalog failure license/topics. Prezentační skupiny jsou uvnitř původní stabilní karty; posuvník výběru ukládá přesný text původní volby, denní doplnění zachovává dva backendové klíče a OFF/půlnoc. Diagnostika zachovala svůj onchange. Nové testy prohlížeče čekají CI. Další N14-04 po akceptaci, viz N14_03_UI.md.
