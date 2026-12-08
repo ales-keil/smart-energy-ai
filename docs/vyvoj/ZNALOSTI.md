@@ -177,3 +177,6 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 
 
 - 2026-12-08 — vlastník chce maximálně využívat cenové špičky, současné chování dle jeho dojmu nevyužívá potenciál. Statická kontrola 1.3.10: 15min ceny, minimální 30min prodej v párech, PEAK bonus 2 % nad min_cena, pevný plánovaný výkon, omezení aktivních přepočtů a rozdílné ekonomické cíle. Konkrétní ušlé špičky bez provozních dat neprokázány. Návrh replay a srovnání na stejných vstupech, efektivní alokace energie, prověření bezpečných 15min variant a výkonů, diagnostika důvodů nevyužití, zachovat všechny ochrany. ROZVOJ_CENOVE_SPICKY.md; pouze dokumentace.
+
+
+- 2026-12-08 — vlastník chce zlepšit umístění prodeje i o 1–2 Kč, porovnat 15min a posunuté 30min bloky a šetrnost měniče. Rešerše Deye/tepelné cykly/Modbus nedoložila konkrétní bezpečný interval ani životnost registrů jeho modelu. Návrh 15min plánovací rozlišení, všechny sousední dvojice a delší bloky, porovnání celkového přínosu, při shodě méně změn; současný 30min fyzický režim zachovat do ověření kratších prodejů. Bez pevného svévolného prahu dodatečného zisku. Zdroje, příklady a návrh v ROZVOJ_CENOVE_SPICKY.md. Pouze dokumentace.
