@@ -120,3 +120,6 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 
 
 - 2026-12-08 — vlastník schválil odstranění ekonomického režimu ze základního UI, zachování všech čtyř politik v pokročilém nastavení pro ladění a adaptivní výběr AI. Ekonomická optimalizace vždy maximální v rámci pravidel; žádný zvláštní posuvník ekonomiky/cíle. Dva nezávislé stupňové posuvníky samostatnost AI a šetření baterie, minimální požadovaný zisk a ostatní cíle/limity. Vyšší šetrnost mění meze a váhu opotřebení, ne úsilí hledat výhodné ceny. Zachovat detailní parametry, závazné ekonomické podmínky, uloženou konfiguraci a ochrany; přesná metrika a mapa profilů v budoucím implementačním bloku. Aktualizovány ROZVOJ_AUDIT_NASTAVENI, ROZVOJ_STRATEGIE_UI a ROZVOJ_BATERIE_SETRENÍ. Pouze dokumentace dalšího rozvoje, bez implementace a vydání.
+
+
+- 2026-12-08 — vlastník doporučuje při zjednodušování a AI optimalizaci neztratit dosud navrženou logiku; následně upřesnil, že jde o doporučení pro vyšší efektivitu, nikoli rigidní zákaz zdokonalení. Evidováno v ROZVOJ_AUDIT_NASTAVENI.md. Preferovat využití funkčních mechanismů a porovnání přínosu, detailní parametry pro ladění zachovat; stávající pravidla rozsahu a bezpečnosti beze změny. Pouze dokumentace.
