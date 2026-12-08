@@ -85,3 +85,6 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 
 
 - 2026-12-08 — vlastník upřesnil hydrauliku TUV: 43 °C je minimum výhradně B1, B2 se nahřívá přenosem tepla z B1 spuštěním cirkulačního čerpadla (Sonoff). B2 není v tomto režimu nezávislý elektrický ohřev. Kritický NT pouze pro B1 po upozornění a individuálním schválení; nízká teplota B2 sama není důvodem. Zachovat večerní cíl 55 °C alespoň jednoho zásobníku; návrh přenosu podle rozdílu teplot, ochrana minima B1 s tepelnou rezervou, potvrzený běh/STOP, parametry a hydraulika k upřesnění. ROZVOJ_TUV.md §3c nahrazuje předchozí předpoklad dvou nezávislých ohřevů. Pouze dokumentace, bez implementace a vydání.
+
+
+- 2026-12-08 — vlastník požaduje všechny provozní hodnoty TUV nastavitelné z UI; příkon elektrického ohřevu B1 cca 2 kW (výchozí editovatelných 2000 W), B2 především jako tepelné úložiště přebytků FVE s dynamickým plánováním B1 a čerpadla. Minimum B1 výchozí 43 °C, večerní cíl výchozí 55 °C, oba editovatelné v bezpečném rozsahu; žádný nový nezávislý elektrický ohřev B2, zachováno individuální schválení kritického NT a ochrany. Parametry, přepočet a akceptace v ROZVOJ_TUV.md §3d. Pouze dokumentace, bez implementace a vydání.

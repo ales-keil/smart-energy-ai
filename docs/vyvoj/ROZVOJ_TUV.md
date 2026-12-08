@@ -10,7 +10,7 @@ Datum zadání: 2026-12-08. Stav: požadavek vlastníka evidován, návrh k upř
 ## 2. Návrh mapování v HA
 | Zařízení | Nutné pro automatický ohřev / řízení | Volitelné |
 |---|---|---|
-| Bojler 1 | teplota (°C), samostatný ovládací switch/relé, jmenovitý příkon | měřený příkon/energie, objem, další čidla, fyzická zpětná vazba |
+| Bojler 1 | teplota (°C), samostatný ovládací switch/relé, jmenovitý příkon (výchozí 2000 W, editovatelný) | měřený příkon/energie, objem, další čidla, fyzická zpětná vazba |
 | Bojler 2 | teplota (°C), ohřev přes cirkulační čerpadlo | objem, další čidla; nevyžadovat samostatné topné relé |
 | Cirkulační čerpadlo | Sonoff switch, nastavení časových oken a maximální doby běhu | čidlo vratné větve, měření příkonu, čidlo požadavku na vodu |
 | Energie | stávající FVE, síť, baterie SOC/výkon, spotřeba, plán, HDO, ceny | limity fází dle dostupných měření |
@@ -56,6 +56,37 @@ Bojler 1: povolit/zakázat automatiku, FVE přebytky, prioritní FVE ohřev a mi
 - Karta B2 zobrazuje teplotu, stav přenosu, důvod čekání, cíl (upřesnit) a odhad doby. Karta cirkulace ukazuje režim nahřívání B2, potvrzený stav a důvod vypnutí. Časové režimy komfortní cirkulace, pokud jsou na stejném okruhu skutečně možné, nesmějí obejít ochranu B1 a musí se potvrdit podle zapojení.
 - Akceptace: B1 dostatečně teplý a B2 chladnější; oba stejně teplé; B1 chladnější než B2; B1 blízko 43 °C; B1 pod minimem, i pokud je B2 teplý; B2 dosáhne cíle; přenos ohrozí večerních 55 °C; FVE ohřev B1 a čerpadlo současně; výpadek čidla/Sonoffu, restart/STOP; žádný druhý elektrický ohřev ani neodsouhlasený NT.
 
+## 3d. Závazné doplnění vlastníka — nastavitelnost a dynamické vytěžování B2 (2026-12-08)
+
+**Rozhodnutí vlastníka:** všechny provozní hodnoty TUV musí být nastavitelné z UI, žádné pevně zakódované teploty, časové či výkonové prahy. Elektrický příkon hlavního bojleru je přibližně 2 kW (výchozí editovatelných 2000 W, nikoli ověřené měření). B2 slouží především k vytěžování FVE a má být zahrnut do dynamického plánování společně s B1 a čerpadlem. Výchozí hodnoty 43 °C pro minimum B1 a 55 °C pro večerní cíl jsou nastavitelnými provozními parametry; fyzické bezpečnostní meze, STOP a pravidlo schvalovaného NT nejsou uživatelsky obcházitelné.
+
+### Parametry v nastavení (výchozí hodnoty a jednotky)
+| Parametr | Výchozí hodnota / požadavek |
+|---|---|
+| Minimum B1 | 43 °C, editovatelné |
+| Večerní komfortní cíl alespoň jednoho zásobníku | 55 °C, editovatelné |
+| Termín večerního cíle | volba času, zatím neurčen |
+| Maximální teploty B1 a B2, cílová teplota B2 | podle zařízení a požadavku vlastníka, editovatelné v bezpečném rozsahu |
+| Jmenovitý elektrický příkon B1 | 2000 W, editovatelné; skutečný příkon z měření, je-li k dispozici |
+| Objem B1 a B2, příkon čerpadla | editovatelné; dosud neznámé |
+| Rozdíl T1-T2 pro start a stop čerpadla | dva editovatelné prahy v °C, hodnoty neurčeny |
+| Tepelná rezerva nad minimem B1 pro přenos, hystereze teplot | editovatelné v °C, hodnoty neurčeny |
+| Výkonová rezerva, tolerance přechodových odchylek, čas potvrzení přebytku, hystereze výkonu | editovatelné v W/s, bezpečně validované |
+| Minimální doba běhu/pauzy a maximální doba běhu B1/čerpadla | editovatelné v s/min, STOP a ochranné vypnutí mají přednost |
+| Cíl mimořádného NT dohřevu B1, platnost schválení, předstih upozornění | editovatelné, schválení nadále individuální a omezené na NT |
+| Přepočet plánu, časová rezerva a parametry odhadu tepelného přenosu a ztrát | editovatelné; automaticky odhadované hodnoty označit a umožnit korekci |
+| Povolit TUV, prioritní B1, vytěžování B2, časová okna a běžné priority | samostatné přepínače a příslušné volby |
+
+Číselné nastavení ve stávajícím stylu posuvník + přesný vstup + jednotka + nápověda; časy odpovídajícím ovladačem. Validovat vztahy mezi minimem, cíli, maximem a hysterezí i bezpečný rozsah zařízení. Konfiguraci zahrnout do stávajících revizí, záloh a přepočtů. Dosud neznámé hodnoty neprezentovat jako naměřené nebo schválené; potvrdit v TUV-01. Při změně nastavení přepočítat plán, nepřepsat existující souhlas NT mimo jeho původní rozsah.
+
+### Dynamické plánování B2 jako tepelného úložiště FVE
+- B2 je flexibilní zásobník přebytků, bez povinného každodenního cíle nebo samostatné elektrické spirály. Plánovač průběžně hledá vhodné okno pro ohřev B1 z FVE a přenos tepla do B2, i souběžně, pokud to dovolí výkonový a tepelný rozpočet. B1 může být při vytěžování opakovaně dohříván z FVE a čerpadlo přenáší teplo do B2, aby se uvolnila tepelná kapacita B1 pro další dostupnou solární energii.
+- Základní přednost: nastavené minimum B1 a večerní cíl alespoň jednoho zásobníku; další ohřev B2 až podle skutečných/předpovězených přebytků a volné tepelné kapacity. Po splnění prioritního cíle nepřidělovat B2 automaticky stejnou absolutní prioritu jako kritickému B1; běžné pořadí vůči baterii, autu a prodeji nastavitelné. B2 nesmí uměle vyvolat kritický NT požadavek ani spotřebovat energii schváleného nouzového ohřevu B1 na vytěžování.
+- Počítat aktuální T1, T2, objemy, zbývající tepelnou kapacitu, přibližně 2kW příkon B1, průběh FVE a spotřeby domácnosti, plán baterie/auta/prodeje, očekávaný odběr a tepelné ztráty. Předpověď je plán, nikoli potvrzení dostupného výkonu: zapnutí B1 musí být ověřeno podle okamžitého dostupného výkonu a nastavených rezerv. Při nedostatku FVE omezit/vypnout elektrický ohřev bez neodsouhlaseného odběru ze sítě/baterie.
+- Přepočítávat v nastavitelném intervalu i při významných změnách FVE, spotřeby, obou teplot, stavu čerpadla/relé, připojení nebo nabíjení auta a plánu. Učit se odhad skutečné rychlosti ohřevu B1, přenosu do B2 a ochlazování z platných měření; oddělit odhady a skutečné hodnoty, nepředstírat přesnost bez dat. Základní odhad elektrické energie pro B1: 2 kWh za hodinu nepřetržitého běhu při jmenovitých 2 kW, nikoli skutečně potvrzená spotřeba.
+- V UI zobrazit plánované a skutečné intervaly ohřevu B1 a přenosu do B2, očekávané teploty, odhad využitých kWh FVE, zbývající tepelnou kapacitu a důvod každého přepočtu/spuštění/odkladu. Zachovat společné SIM/STOP/PRODUKCE a audit.
+- Akceptace: změna všech provozních parametrů bez zásahu do kódu; změna příkonu změní výkonový rozpočet a dobu ohřevu; průběžný ohřev B1 a přenos B2 při přebytku, omezení při mraku nebo autu, dodržení minima B1 a večerního cíle, B2 plný, žádné FVE, nedostupná čidla, restart, zamítnutý NT; žádné nové fyzické příkazy v SIM. Nepřidávat nové funkce mimo TUV.
+
 ## 4. Vytěžování FVE — návrh algoritmu
 - Pracovat se společným energetickým a tepelným rozpočtem B1, B2 a čerpadla. Oddělit skutečný okamžitý přebytek od plánované výroby. Při nulovém exportu nepředpokládat automaticky dostupnou omezenou výrobu; potřebný údaj nebo bezpečný postup ověřit na konkrétním Deye.
 - Zohlednit aktuální spotřebu, potvrzené běžící ohřevy, plánované nabíjení baterie/auta, požadovanou rezervu a limity soustavy; při zapnuté prioritě TUV platí výjimka pro plánovanou rezervu a pořadí dle 3a. Nepočítat zapnuté spotřebiče dvakrát. Nikdy automaticky nevynucovat změnu režimu Deye/Zappi; žádné nové zápisy do jejich registrů v rámci TUV.
@@ -72,11 +103,11 @@ Primární funkce čerpadla v tomto zadání je nahřívání B2 dle §3c. Samos
 - Zaznamenávat teploty, přebytky, plán a odchylku, důvody odmítnutí, požadované a potvrzené spínání, spotřebu a odhad nákladů, běh cirkulace a chyby do existujícího auditu. Reálné měření oddělit od odhadu/SIM. Žádné nové paralelní úložiště bez schválení.
 
 ## 7. Navržené implementační bloky (až na pokyn vlastníka)
-- [ ] TUV-01: upřesnit zapojení, HA mapování, bezpečnostní podmínky, priority, parametry a návrh karet.
-- [ ] TUV-02: společný plán a algoritmus přebytků v SIM, společný tepelný rozpočet B1/B2 a čerpadla dle 3c, ekonomika a prioritní večerní cíl alespoň jednoho bojleru 55 °C dle 3a, provozní minimum B1 43 °C a výhradně FVE s mimořádným schvalovaným NT dle 3b.
+- [ ] TUV-01: upřesnit zapojení, HA mapování, bezpečnostní podmínky, priority, všechny editovatelné parametry dle 3d a návrh karet.
+- [ ] TUV-02: dynamický společný plán a algoritmus přebytků v SIM, společný tepelný rozpočet B1/B2 a čerpadla dle 3c–3d, B2 jako flexibilní tepelné úložiště FVE, ekonomika a prioritní večerní cíl alespoň jednoho bojleru 55 °C dle 3a, provozní minimum B1 43 °C a výhradně FVE s mimořádným schvalovaným NT dle 3b.
 - [ ] TUV-03: bezpečné ovládání elektrického ohřevu B1 a cirkulačního přenosu do B2, potvrzení stavů, STOP/restart, samostatné přepínače, upozornění a jednorázové schvalování kritického NT dohřevu.
 - [ ] TUV-04: UI, diagnostika a akceptace; simulovat mrak, změnu SOC/NT, auto připojené i nabíjející, souběh, poruchu čidla, relé offline, restart, dosažení maxima, cirkulaci bez teplé vody; regresně prokázat nezměněné chování existujících režimů, bez fyzických příkazů v SIM a bez povinného nového mapování při upgradu.
 Každý blok vyžaduje souhlas s rozsahem. Normální release pouze na výslovný pokyn, bez samovolné změny publikačního mechanismu.
 
 ## 8. Otevřené vstupy před implementací
-Objemy obou zásobníků, příkon ohřevu B1 a čerpadla, přesná hydraulika přenosu B1 → B2 a případné další využití cirkulace; entity obou čidel, relé B1 a Sonoffu čerpadla, případná měření výkonů a vratky; přesný večerní termín (55 °C alespoň v jednom bojleru je již zadáno), cíl B2, rozdíl teplot pro zapnutí/vypnutí čerpadla, tepelná rezerva nad minimem B1 43 °C, hysterezi a cílovou teplotu individuálně schváleného kritického NT dohřevu B1, detaily priorit v běžném režimu a příkonové limity. Nejvyšší priorita TUV a možnost vzdát se plánované domácí rezervy při zapnutém prioritním letním režimu jsou již rozhodnutí vlastníka, nikoli otevřený návrh. Nevyžadovat tyto údaje nyní pro samotný zápis požadavku.
+Objemy obou zásobníků, potvrzení skutečného příkonu ohřevu B1 (výchozí odhad 2000 W) a příkon čerpadla, přesná hydraulika přenosu B1 → B2 a případné další využití cirkulace; entity obou čidel, relé B1 a Sonoffu čerpadla, případná měření výkonů a vratky; přesný večerní termín (55 °C alespoň v jednom bojleru je již zadáno), cíl B2, rozdíl teplot pro zapnutí/vypnutí čerpadla, tepelná rezerva nad minimem B1 43 °C, hysterezi a cílovou teplotu individuálně schváleného kritického NT dohřevu B1, detaily priorit v běžném režimu a příkonové limity. Nejvyšší priorita TUV a možnost vzdát se plánované domácí rezervy při zapnutém prioritním letním režimu jsou již rozhodnutí vlastníka, nikoli otevřený návrh. Nevyžadovat tyto údaje nyní pro samotný zápis požadavku.
