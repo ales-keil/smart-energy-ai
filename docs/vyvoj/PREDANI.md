@@ -22,6 +22,9 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 | 1.3.9 Zálohy | 25–27 | 3/3 | uzavřeno, funkční i číslovací CI success |
 | 1.3.10 Audit | 28–30 | 3/3 | 28–30 technicky přijato s výhradami |
 
+## Další rozvoj — nové zadání vlastníka
+- [TUV: dva bojlery, vytěžování FVE a cirkulace](ROZVOJ_TUV.md). Evidováno 2026-12-08; před realizací upřesnit TUV-01, žádná automatická implementace. Původní odložené požadavky zůstávají v plánu.
+
 ## Přesný další krok
 1. Plán 00–30 dokončen po technické stránce, blok 10 přijat s výhradami. Ověřit aktuální dokumentační HEAD a jeho CI před další prací.
 2. Pouze po samostatném souhlasu připravit SIM release 1.3.10, ověřit přesný main SHA a technické brány. Skutečný Marketplace upgrade a provozní akceptace podle [29](../STABILIZACE_29_VALIDATION.md); před LIVE bez výjimky potvrdit fyzické bezpečnostní podmínky.
@@ -70,3 +73,6 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 
 
 - 2026-12-08 — závazný pokyn vlastníka: měnit pouze požadované věci, zachovat funkční mechanismy a nedělat vlastní neodsouhlasený rozvoj. Vydávat po pokynu „vydej“ normální GitHub Latest release, bez prerelease a bez ručních kroků vlastníka. Při 1.3.10 způsobila nevyžádaná změna publikačního postupu zbytečné prodlení; poučení viz AGENTS.md. PR #13 sloučen, main 44801f71acf0b501bb4f82c63504b72396e10a54. První jednorázový prerelease run 48090709379 zrušen; následný standardní run 48091452174 úspěšný. GitHub Releases/latest potvrzuje v1.3.10, draft=false, prerelease=false, tag 44801f71acf0b501bb4f82c63504b72396e10a54. Starší v1.3.0 zachován. Skutečná instalace u vlastníka zatím neověřena. Další krok: aktualizace přes běžný Marketplace, provozní diagnostika dle požadavku. Tento zápis nemění funkční kód ani workflow.
+
+
+- 2026-12-08 — nový požadavek vlastníka na další rozvoj: TUV (dva bojlery s čidly, vytěžování FVE, cirkulační čerpadlo ovládané Sonoffem). Návrh [ROZVOJ_TUV](ROZVOJ_TUV.md) navazuje na existující letní odhad jednoho bojleru v 1.3.10. Mapování, priority, hydrauliku a parametry potvrdit před implementací. Pouze evidováno, neimplementováno, bez změny verze/release.

@@ -93,6 +93,9 @@ Povinně načti [PREDANI](docs/vyvoj/PREDANI.md), [POSTUP](docs/vyvoj/POSTUP.md)
 ## Odloženo (Nice to have, mimo tento plán)
 Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs AI/kompromis, procento splnění a kalibrovaná pravděpodobnost, učení uživatelských preferencí a úrovně samostatnosti LOW/MED/HIGH. Nepřidávat v těchto úsecích.
 
+## Další rozvoj po 1.3.10 — požadavky vlastníka
+- [ ] [TUV: dva bojlery, vytěžování FVE a cirkulace](docs/vyvoj/ROZVOJ_TUV.md) — návrh TUV-01 až TUV-04, čeká na upřesnění a samostatný pokyn k implementaci. Nejde o rozšíření již dokončeného plánu 00–30.
+
 ## Deník
 - 2026-12-08 — 00: ověřen release v1.3.0 (draft=false, prerelease=false), commit tagu ba81d2fe3e5c54a2506aab90b275247cc54b7a68, výchozí main 7d183054ec165b6f10cb0c713c8969dc6b47a747. Prohlédnuty zdroje storage, migration, log, recovery, backup a startup. Dokumentační změna, žádný nový runtime test. Podrobnosti docs/STABILIZACE_00_INVENTURA.md. Další 01.
 
@@ -241,3 +244,6 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 
 
 - 2026-12-08 — závazný pokyn vlastníka: měnit pouze požadované věci, zachovat funkční mechanismy a nedělat vlastní neodsouhlasený rozvoj. Vydávat po pokynu „vydej“ normální GitHub Latest release, bez prerelease a bez ručních kroků vlastníka. Při 1.3.10 způsobila nevyžádaná změna publikačního postupu zbytečné prodlení; poučení viz AGENTS.md. PR #13 sloučen, main 44801f71acf0b501bb4f82c63504b72396e10a54. První jednorázový prerelease run 48090709379 zrušen; následný standardní run 48091452174 úspěšný. GitHub Releases/latest potvrzuje v1.3.10, draft=false, prerelease=false, tag 44801f71acf0b501bb4f82c63504b72396e10a54. Starší v1.3.0 zachován. Skutečná instalace u vlastníka zatím neověřena. Další krok: aktualizace přes běžný Marketplace, provozní diagnostika dle požadavku. Tento zápis nemění funkční kód ani workflow.
+
+
+- 2026-12-08 — nový požadavek vlastníka na další rozvoj: TUV (dva bojlery s čidly, vytěžování FVE, cirkulační čerpadlo ovládané Sonoffem). Návrh [ROZVOJ_TUV](docs/vyvoj/ROZVOJ_TUV.md) navazuje na existující letní odhad jednoho bojleru v 1.3.10. Mapování, priority, hydrauliku a parametry potvrdit před implementací. Pouze evidováno, neimplementováno, bez změny verze/release.

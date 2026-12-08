@@ -132,3 +132,6 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 
 
 - 2026-12-08 — závazný pokyn vlastníka: měnit pouze požadované věci, zachovat funkční mechanismy a nedělat vlastní neodsouhlasený rozvoj. Vydávat po pokynu „vydej“ normální GitHub Latest release, bez prerelease a bez ručních kroků vlastníka. Při 1.3.10 způsobila nevyžádaná změna publikačního postupu zbytečné prodlení; poučení viz AGENTS.md. PR #13 sloučen, main 44801f71acf0b501bb4f82c63504b72396e10a54. První jednorázový prerelease run 48090709379 zrušen; následný standardní run 48091452174 úspěšný. GitHub Releases/latest potvrzuje v1.3.10, draft=false, prerelease=false, tag 44801f71acf0b501bb4f82c63504b72396e10a54. Starší v1.3.0 zachován. Skutečná instalace u vlastníka zatím neověřena. Další krok: aktualizace přes běžný Marketplace, provozní diagnostika dle požadavku. Tento zápis nemění funkční kód ani workflow.
+
+
+- 2026-12-08 — nový požadavek vlastníka na další rozvoj: TUV (dva bojlery s čidly, vytěžování FVE, cirkulační čerpadlo ovládané Sonoffem). Návrh [ROZVOJ_TUV](ROZVOJ_TUV.md) navazuje na existující letní odhad jednoho bojleru v 1.3.10. Mapování, priority, hydrauliku a parametry potvrdit před implementací. Pouze evidováno, neimplementováno, bez změny verze/release.
