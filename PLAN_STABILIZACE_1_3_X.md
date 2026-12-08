@@ -91,3 +91,5 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 - 2026-12-08 — 868c044: storage CI 48023280397 33 testů, jedna chyba v testu parity (produkční fixture měla default battery_ai, SIM house_nt). Opraven vstupní cfg testu, opakované CI čeká.
 
 - 2026-12-08 — 05 opravená fixture d163364b0f31b29a790261d78526d1f34cd13aa9: storage, úplná CI a oba HA Core smoke OK. 06: planning_runtime.py a společná Journal.activation_preview; Live i SIM stejná počáteční kalkulace a request_manual, UI rozlišuje kandidáta a aktivní plán. Přidán replay sedmi režimů a test ručního přepočtu. Bez zásahu do fyzické recovery, bez změny release. CI čeká.
+
+- 2026-12-08 — d00576a: cílené CI 48024372963 a oba HA Core 48024373046 OK; úplná CI 48024372957 233 testů, jedna chyba browser testu očekávajícího starou hlášku. Aktualizován test na kandidáta a ověření obou označení plánů. Čeká opakování CI.
