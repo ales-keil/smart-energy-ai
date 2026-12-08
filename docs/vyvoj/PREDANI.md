@@ -23,7 +23,7 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 | 1.3.10 Audit | 28–30 | 3/3 | 28–30 technicky přijato s výhradami |
 
 ## Další rozvoj — nové zadání vlastníka
-**Pro pokračování v novém chatu čti [PLAN_ROZVOJE_1_4.md](PLAN_ROZVOJE_1_4.md) jako hlavní plán po 1.3.10.** Obsahuje 19 požadavků, 24 navržených implementačních úseků, mapu skutečných funkcí, testy, otevřené vstupy a kontext konverzace. Novější rozhodnutí mají přednost. Stav 0/24, dokumentace hotova; další N14-01 až na pokyn vlastníka.
+**Pro pokračování v novém chatu čti [PLAN_ROZVOJE_1_4.md](PLAN_ROZVOJE_1_4.md) jako hlavní plán po 1.3.10.** Obsahuje 19 požadavků, 24 navržených implementačních úseků, mapu skutečných funkcí, testy, otevřené vstupy a kontext konverzace. Novější rozhodnutí mají přednost. Stav 1/24 dokumentačně provedeno, 0/24 runtime; [doklad N14-01](N14_01_BASELINE.md), ověř CI tohoto dokumentačního commitu, další N14-02 dle pokynu vlastníka.
 - [TUV: dva bojlery, vytěžování FVE a cirkulace](ROZVOJ_TUV.md). Evidováno 2026-12-08; prioritní letní ohřev alespoň jednoho bojleru na 55 °C k večeru i na úkor plánované rezervy domácnosti (§3a), minimum B1 43 °C, výhradně FVE, mimořádný NT B1 jen po upozornění a individuálním schválení (§3b), B2 ohříván přenosem z B1 přes Sonoff čerpadlo (§3c); před realizací upřesnit TUV-01, žádná automatická implementace. Původní odložené požadavky zůstávají v plánu.
 
 - [Limit ČEZ 4,6 kW a upozornění](ROZVOJ_MAX_PRODEJ.md) — nové zadání nahrazuje starší per-sale schvalování; automatika nepožaduje nadlimitní export, upozornění při ručním zadání a návrh trvalého upozornění na skutečné překročení.
@@ -40,7 +40,7 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 
 ## Přesný další krok
 1. Plán 00–30 dokončen po technické stránce, blok 10 přijat s výhradami. Ověřit aktuální dokumentační HEAD a jeho CI před další prací.
-2. 1.3.10 již vydáno jako standardní Latest. Nové zadání: [PLAN_ROZVOJE_1_4.md](PLAN_ROZVOJE_1_4.md), N14-01 pouze na další pokyn vlastníka. Skutečný Marketplace upgrade a provozní akceptace podle [29](../STABILIZACE_29_VALIDATION.md) zůstávají neověřené; fyzické bezpečnostní podmínky zachovat.
+2. 1.3.10 již vydáno jako standardní Latest. Nové zadání: [PLAN_ROZVOJE_1_4.md](PLAN_ROZVOJE_1_4.md), N14-01 dokumentačně provedeno; po ověření jeho CI je další N14-02 na pokyn vlastníka. Skutečný Marketplace upgrade a provozní akceptace podle [29](../STABILIZACE_29_VALIDATION.md) zůstávají neověřené; fyzické bezpečnostní podmínky zachovat.
 3. Žádný release/merge bez explicitního souhlasu.
 
 ## Rozpracované výhrady
@@ -152,3 +152,5 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 
 
 - 2026-12-08 — vlastník žádá podrobný konsolidovaný plán a přenos kontextu pro nový chat. Nová rozhodnutí: nabíjecí výkon vždy maximální povolený, preferovat vysoké SOC a noční NT pro ranní/večerní špičky, žádné deratingy/umělé horní SOC šetrností; ČEZ 4,6 kW bez vyššího automatického požadavku, upozornění při ručním zadání a návrh trvalého upozornění při skutečném překročení (význam trvalosti ještě upřesnit), nikoli opakované per-sale schvalování; všechny teplotní spodní/horní meze B1/B2 nastavitelné; manuální ohřev pouze B1 při zachování předchozích zdrojových ochran. Aktualizovány baterie/export/TUV/audit/špičky a nový docs/vyvoj/PLAN_ROZVOJE_1_4.md s R01–R19, N14-01..24, mapou existujícího kódu, testy, otevřenými vstupy a relevantními výňatky konverzace. Výchozí HEAD 1e89bd6, manifest 1.3.10, storage/full/Core/load success, hassfest success/catalog failure. Další N14-01 pouze na pokyn vlastníka. Dokumentace, bez implementace, merge, release.
+
+- 2026-12-08 — N14-01 vlastník schválil a dokumentační inventura provedena. [Matice R01–R19](N14_01_BASELINE.md), baseline 536176ccfa6150c802b6c9ee8296ccf15f8812fe; manifest/const/frontend 1.3.10, Latest standardní v1.3.10. Full 48164037220 318 OK/36 skipped, storage 48164037097 132/132, Core 48164037422 obě verze, load 48164037318 a hassfest success; catalog 48164037208 license/topics failure. Lokální klon nedostupný (DNS); použity GitHub zdroje/logy. 1/24 dokumentačně, 0/24 runtime. Ověřit nové CI přes skutečný commit v historii; další N14-02 dle pokynu vlastníka. Bez release/merge a bez změn runtime.
