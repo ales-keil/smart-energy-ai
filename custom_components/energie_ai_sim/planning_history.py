@@ -62,3 +62,37 @@ def replay(record):
     if r.get('event')=='plan_calculation':
         return propose(r['inputs'],r['at'],r['options'],r['mode_config'],r['settings'],r['previous_plan'],r['replay_context'],r['model'],r['active_action'],r['controller_phase'])[0]
     raise ValueError('Nepodporovaný typ výpočtu')
+
+def write_run(db,record):
+    """Use section 01's content-addressed schema, within caller transaction."""
+    from .storage import Storage
+    from .compare import encode
+    import hashlib,json
+    # HA attributes may contain datetime values; same conversion as existing exports.
+    r=json.loads(encode(record))
+    ident=r['calculation_id'];t=r['now'];model=r.get('model')
+    model_id=None
+    if isinstance(model,dict):
+        from .storage import canonical
+        model_hash=hashlib.sha256(canonical(model)).hexdigest()
+        match=db.execute('SELECT id FROM model_revisions WHERE payload_hash=? ORDER BY id DESC LIMIT 1',(model_hash,)).fetchone()
+        if match:model_id=match[0]
+    revision=r.get('config_revision')
+    if revision is not None and not db.execute('SELECT 1 FROM config_revisions WHERE id=?',(revision,)).fetchone():raise ValueError('Unknown configuration revision')
+    result=r.get('result',r.get('plan'))
+    plan=result.get('plan',result) if isinstance(result,dict) else {}
+    variants=r.get('variants') or plan.get('evaluated_variants') or plan.get('diagnostic_variants') or []
+    status=r.get('status') or ('accepted' if r.get('accepted') else 'rejected')
+    db.execute('INSERT INTO plan_runs(id,request_id,created,mode,trigger,revision_id,model_id,inputs_hash,old_hash,result_hash,status,completed,reason) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        (ident,r.get('request_id') or ident,t,r.get('mode','SIM'),r.get('trigger','adaptive'),revision,model_id,Storage.put(db,r),Storage.put(db,r['previous_plan']) if r.get('previous_plan') is not None else None,Storage.put(db,result) if result is not None else None,status,t,r.get('reason') or r.get('error')))
+    for i,variant in enumerate(variants):
+        db.execute('INSERT INTO plan_variants VALUES(?,?,?,?,?,?)',(ident,i,str(variant.get('variant',i)),'accepted' if variant.get('accepted') else 'evaluated',variant.get('reason'),Storage.put(db,variant)))
+    return ident
+
+def read_runs(db):
+    from .storage import Storage
+    for ident,request,revision,model,status,reason,payload in db.execute('SELECT id,request_id,revision_id,model_id,status,reason,inputs_hash FROM plan_runs ORDER BY created,id'):
+        record=Storage.get(db,payload)
+        record.update(run_id=ident,request_id=request,revision_id=revision,model_id=model,status=status,reason=reason)
+        record['stored_variants']=[Storage.get(db,x[0]) for x in db.execute('SELECT payload_hash FROM plan_variants WHERE run_id=? ORDER BY ordinal',(ident,))]
+        yield record

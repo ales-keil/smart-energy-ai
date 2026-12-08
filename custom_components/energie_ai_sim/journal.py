@@ -85,11 +85,14 @@ class Journal:
             except (OSError,ValueError):return {},'Vlastní model nedostupný – bez přepsání'
         return {},'Vlastní model – výchozí'
     def record_calculation(self,record):
-        """Called under journal.lock; durable evidence even for rejected previews."""
-        from .planning_history import new_id
-        record=redact(dict(record,calculation_id=new_id(),config_revision=self.config_revision,version=VERSION))
-        with closing(self.connect()) as c,c:
-            c.execute('INSERT INTO snapshots VALUES(?,?,?)',(record['calculation_id'],record['now'],pack(record)))
+        """Independent transaction; not called by read-only preview."""
+        from .planning_history import new_id,write_run
+        record=redact(dict(record,calculation_id=record.get('calculation_id') or new_id(),config_revision=record.get('config_revision',self.config_revision),version=VERSION))
+        if self.storage is not None:
+            with self.storage.transaction(write=True) as db:write_run(db,record)
+        else:
+            with closing(self.connect()) as c,c:
+                c.execute('INSERT INTO snapshots VALUES(?,?,?)',(record['calculation_id'],record['now'],pack(record)))
 
     def preview_plan(self, raw, t, settings, mode_config):
         """Independent read-only snapshot for UI. Never an activation preview."""
@@ -97,12 +100,7 @@ class Journal:
             if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
             from .planning_runtime import candidate
             model,source=self.model()
-            record=dict(trigger='ui_preview',now=t,inputs=raw,options=self.options,settings=settings,mode_config=mode_config,model=model)
-            try:
-                plan,_=candidate(raw,t,self.options,mode_config,settings,model)
-            except Exception as exc:
-                self.record_calculation(dict(record,error=str(exc),accepted=False));raise
-            self.record_calculation(dict(record,plan=plan,accepted=True))
+            plan,_=candidate(raw,t,self.options,mode_config,settings,model)
             return {'created':t,'source':source,'plan':plan}
 
     def activation_preview(self,raw,t,opts,settings,mode_config):
@@ -111,7 +109,7 @@ class Journal:
             if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
             from .planning_runtime import initial_plan
             model=self.model()[0]
-            record=dict(trigger='activation_preview',now=t,inputs=raw,options=opts,settings=settings,mode_config=mode_config,model=model)
+            record=dict(trigger='activation_preview',now=t,mode=self.runtime_mode,inputs=raw,options=opts,settings=settings,mode_config=mode_config,model=model)
             try:result=initial_plan(raw,t,opts,mode_config,settings,model)
             except Exception as exc:
                 self.record_calculation(dict(record,error=str(exc),accepted=False));raise
@@ -157,6 +155,10 @@ class Journal:
             key=digest([int(t//period),int(t//900),state(s,n.NT),prices,[(max(int(t//900)*900,w['start']) if w['start']>t else 0,w['end']) for w in h.get('windows',[])],round(b['bms_kw'] or 0,2),bool(b['bms_kw']),b['soc'],car.planning_priority({},s,t),
                         {k:state(planning,k) for k in planning if k.startswith(('input_number.','input_select.','input_boolean.','input_datetime.'))}])
             if errors:
+                if self.storage is not None and (self.force or key!=self.key) and getattr(self,'last_rejected_key',None)!=key:
+                    from .planning_history import write_run,new_id
+                    write_run(c,redact(dict(calculation_id=new_id(),trigger='candidate_tick',now=t,mode=self.runtime_mode,config_revision=self.config_revision,settings=self.local_settings,mode_config=self.mode_config,options=self.options,states=planning,model=planning_model,previous_plan=self.plan,accepted=False,reason=' · '.join(errors),errors=errors)))
+                    self.last_rejected_key=key
                 self.source='Výpočet pozastaven'
                 # Retain the last candidate for presentation; never authorize it.
                 self.plan={}
@@ -175,10 +177,14 @@ class Journal:
                     self.plan={}
                     errors.append('Chyba výpočtu '+type(exc).__name__)
                 self.key=key
+                self.last_rejected_key=None
                 self.force=True
                 snap=redact(dict(calculation_id=calculation_id,trigger='candidate_tick',mode=self.runtime_mode,config_revision=self.config_revision,settings=self.local_settings,mode_config=self.mode_config,previous_plan=previous_plan,options=self.options,states=planning,model=planning_model,plan=self.plan,now=t,version=VERSION,errors=errors))
                 self.sid=digest(snap)
                 c.execute('INSERT OR IGNORE INTO snapshots VALUES(?,?,?)',(self.sid,t,pack(snap)))
+                if self.storage is not None:
+                    from .planning_history import write_run
+                    write_run(c,dict(snap,accepted=not bool(errors),reason=' · '.join(errors) or 'Kandidát vypočten'))
                 for w in self.plan.get('windows',[]):
                     if n.number(w.get('end_soc')) is not None and w['end']>t:
                         c.execute('INSERT OR IGNORE INTO forecasts VALUES(?,?,?,?,NULL,NULL)',(self.sid+':'+str(w['end']),t,w['end'],w['end_soc']))
@@ -353,6 +359,9 @@ class Journal:
                         from .storage import Storage
                         model=load_model(self.storage,c)
                         if model is not None:z.writestr('learned_model.json',encode(redact(model)))
+                        from .planning_history import read_runs
+                        with z.open('plan_runs.jsonl','w',force_zip64=True) as f:
+                            for record in read_runs(c):f.write(encode(record)+b'\n')
                         with z.open('config_revisions.jsonl','w',force_zip64=True) as f:
                             for ident,parent,created,source,digest in c.execute('SELECT id,parent_id,created,source,payload_hash FROM config_revisions ORDER BY id'):
                                 f.write(encode(redact(dict(id=ident,parent_id=parent,created=created,source=source,config=Storage.get(c,digest))))+b'\n')
