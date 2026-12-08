@@ -192,3 +192,6 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 
 
 - 2026-12-08 — vlastník schválil první vizuální návrh simulačního okna (posuvník počtu, stávající grafy, výběrové karty s výsledkem v Kč, bloky a průtokem); žádá Uložit, Přegenerovat a automatické učení. ROZVOJ_SIMULACE_VARIANT.md upřesněn: přegenerování bez změny aktivního plánu, audit sad, skutečně odlišné přípustné alternativy, uložení přesně vybrané varianty a automatický feedback po úspěšném uložení, žádný povinný checkbox v dialogu. Pouhé prohlížení/zrušení/přegenerování není učení. Návrh globálního vypnutí/resetu zachován. Pouze dokumentace.
+
+
+- 2026-12-08 — vlastník upřesnil povinné grafy v dialogu Přepočítat plán: jeden společný graf okamžitě reagující na výběr varianty je vhodný. Návrh Dnes/Zítra, stávající renderer, pevná cena/NT/měřítko pro den a snapshot, skutečná okna a SOC vybraného plánu, karty a akce přegenerovat/uložit. Přepínání pouze náhled, učení až po uložení. ROZVOJ_SIMULACE_VARIANT.md; bez implementace.
