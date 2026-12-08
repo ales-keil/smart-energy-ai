@@ -141,3 +141,59 @@ class SharedEffectTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.parent.simulator)
         self.assertTrue(self.co.journal.simulation_context['blocked'])
         self.assertFalse(self.co.hass.services.calls)
+
+
+    async def test_initial_plan_shared_and_manual_request(self):
+        from energie_ai_sim.planning_runtime import initial_plan
+        from energie_ai_sim.adaptive_runtime import request_manual
+        from energie_ai_sim.simulation_runtime import request_recalculation
+        raw,t,opts,cfg=setup_frame('battery_ai')
+        self.co.s=raw;self.co.journal.options=opts;self.parent.data['mode_config']=cfg
+        args=(raw,t,opts,cfg,DEFAULT,{})
+        expected=initial_plan(*args)
+        actual=self.co.journal.activation_preview(raw,t,opts,DEFAULT,cfg)
+        self.assertEqual(expected,actual)
+        shadow=SimulatedLive(self.parent,expected['plan'],t)
+        self.parent.simulator=shadow
+        physical=Live(self.co,self.co.journal.folder)
+        physical.data.update(copy.deepcopy(shadow.data))
+        await request_manual(physical,t)
+        self.assertTrue(await request_recalculation(self.parent,t))
+        self.assertEqual(physical.data['adaptive_runtime'],shadow.data['adaptive_runtime'])
+        self.assertEqual(physical.data['plan'],shadow.data['plan'])
+        self.assertEqual(self.parent.data['mode'],'SIM')
+        self.assertFalse(self.co.hass.services.calls)
+
+    async def test_all_modes_effect_replay(self):
+        from test_native_120 import Service
+        from test_live_110 import FakeCo
+        import tempfile
+        for mode in MODES['enabled']:
+            with self.subTest(mode=mode),tempfile.TemporaryDirectory() as d:
+                raw,t,opts,cfg=setup_frame(mode,auto_fve_min=25,auto_fve_hysteresis=5,
+                                           charge_from=epoch(2)-60,charge_to=epoch(2)+3600,charge_target=80)
+                if mode.startswith('auto_'):raw[PLUG]['state']='EV Connected'
+                self.co.t=t
+                real=FakeCo(d+'/real',t);real.s=copy.deepcopy(raw);real.journal.options=copy.deepcopy(opts)
+                real.hass.services=Service(real)
+                sim=FakeCo(d+'/sim',t);sim.s=copy.deepcopy(raw);sim.journal.options=copy.deepcopy(opts)
+                parent=Live(sim,sim.journal.folder);parent.data['mode_config']=copy.deepcopy(cfg)
+                parent.data['settings']=dict(DEFAULT,prepocet_vstupy=False)
+                plan=make_plan('charge',t-60,t+3600) if mode=='battery_ai' else {'windows':[],'created':t}
+                shadow=SimulatedLive(parent,plan,t)
+                physical=Live(real,real.journal.folder);physical.data.update(copy.deepcopy(shadow.data))
+                # Compare same input reports; hypothetical readback uses the next real report.
+                for _ in range(12):
+                    shadow.cycle_commands=[]
+                    count=len(real.hass.services.calls)
+                    before=copy.deepcopy(sim.s)
+                    await shadow.tick()
+                    await physical.tick()
+                    commands=[(x[0],x[1]) for x in real.hass.services.calls[count:]]
+                    intended=[(x['entity'],x['value']) for x in shadow.cycle_commands]
+                    self.assertEqual(commands,intended)
+                    self.assertEqual(physical.data.get('action'),shadow.data.get('action'))
+                    self.assertEqual(physical.data['phase'],shadow.data['phase'])
+                    self.assertEqual(sim.s,before)
+                    self.assertFalse(sim.hass.services.calls)
+                    self.co.t+=5;real.advance();sim.advance()

@@ -88,17 +88,17 @@ class Journal:
         """Independent read-only snapshot for UI. Never an activation preview."""
         with self.lock:
             if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
-            s=own_states(copy.deepcopy(raw),t,self.options,copy.deepcopy(settings))
-            if not self.options.get('paired',True):s=inject(s,t,copy.deepcopy(mode_config))
-            b,h,prices,spot,errors=inputs(s,t)
-            prices=trusted_prices(s,t)
-            errors+=validity(s,t,h,prices)
-            if dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat() not in prices:
-                errors.append('Chybí aktuální ověřená čtvrthodinová cena')
-            if errors:raise ValueError(' · '.join(dict.fromkeys(errors)))
+            from .planning_runtime import candidate
             model,source=self.model()
-            plan=calculate(s,t,model,h,prices)
+            plan,_=candidate(raw,t,self.options,mode_config,settings,model)
             return {'created':t,'source':source,'plan':plan}
+
+    def activation_preview(self,raw,t,opts,settings,mode_config):
+        """One shared initial plan, under the same model-read lock."""
+        with self.lock:
+            if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
+            from .planning_runtime import initial_plan
+            return initial_plan(raw,t,opts,mode_config,settings,self.model()[0])
 
     def tick(self,s,t,events=(),physical=None):
         with self.lock,closing(self.connect()) as c,c:

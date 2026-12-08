@@ -366,26 +366,7 @@ class Live:
     if self.data['mode']=='LIVE' or self.data.get('snapshot'):raise ValueError('Nejdřív STOP a obnova')
     if self.error:raise ValueError(self.error)
     settings=copy.deepcopy(self.settings());raw=self.raw();t=time.time();opts=copy.deepcopy(self.co.journal.options);generation=self.generation;cfg=self.mode_config();standalone=self.native_profile()
-   def work():
-    if standalone:
-     errs=native.errors(raw,t,opts,cfg,True)
-     if errs:raise ValueError('; '.join(errs))
-     if not cfg['enabled']['battery_ai']:
-      p={'windows':[],'reason':'Schválené samostatné režimy bez baterie AI','created':t}
-      return {'id':digest([p,settings,cfg]),'created':t,'soc':n.number(state(raw,n.SOC)),'plan':p,'settings':settings,'mode_config':cfg,'native':True}
-    s=own_states(raw,t,opts,settings);
-    if standalone:
-     from .mode_coordinator import inject
-     s=inject(s,t,cfg)
-    b,h,prices,spot,err=inputs(s,t)
-    prices=trusted_prices(s,t);err+=validity(s,t,h,prices)
-    if not prices or dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat() not in prices:err.append('Chybí aktuální ověřená cena')
-    if err:raise ValueError('; '.join(err))
-    model=self.co.journal.model()[0]
-    p=calculate(s,t,model,h,prices)
-    if not p.get('windows') or not valid_plan(p,t):raise ValueError(p.get('reason','Prázdný nebo neplatný plán'))
-    return {'id':digest([p,settings,cfg]),'created':t,'soc':b['soc'],'plan':p,'settings':settings,'mode_config':cfg,'native':standalone}
-   result=await self.hass.async_add_executor_job(work)
+   result=await self.hass.async_add_executor_job(self.co.journal.activation_preview,raw,t,opts,settings,cfg)
    async with self.gate:
     if self.closing or self.health_errors() or getattr(self.co,'configuration_pending',False) or generation!=self.generation or settings!=self.settings() or cfg!=self.mode_config() or self.data['mode']=='LIVE' or self.data.get('snapshot'):raise ValueError('Stav se změnil, přepočítejte znovu')
     self.preview=result;await self.event('preview',plan=result)
@@ -411,15 +392,8 @@ class Live:
     self.simulator=None;self.co.journal.simulation_context={}
     self.data['mode']='SIM';self.status='Simulace – bez zápisu';await self.persist()
    elif cmd=='live_recalculate':
-    if self.data['mode']!='LIVE' or not self.data.get('native') or not self.mode_config()['enabled']['battery_ai'] or self.corrupt or self.error or self.health_errors() or getattr(self.co,'configuration_pending',False):raise ValueError('Ruční přepočet vyžaduje schválený samostatný LIVE s povolenou baterií AI')
-    if not valid_plan(self.data.get('plan',{}),time.time()):raise ValueError('Neplatný horizont; vyžaduje nové schválení')
-    ctx=self.data.setdefault('adaptive_runtime',{});previous=copy.deepcopy(ctx)
-    if ctx.get('manual_request') is None:
-     ctx['manual_request']=time.time();ctx['manual_result']='Požadavek přijat';ctx.pop('last_manual_attempt',None);ctx.pop('last_check',None)
-     try:await self.persist()
-     except Exception:self.data['adaptive_runtime']=previous;raise
-     await self.event('live_recalculate_requested',deferred=bool(self.data.get('snapshot')))
-    self.data['adaptive_status']='Ruční přepočet čeká na bezpečný okamžik'
+    from .adaptive_runtime import request_manual
+    await request_manual(self,time.time())
    elif cmd=='diagnostic_settings':
     values=body.get('settings')
     if not isinstance(values,dict) or set(values)-{'logovani','export_obdobi'}:raise ValueError('Neplatné nastavení diagnostiky')

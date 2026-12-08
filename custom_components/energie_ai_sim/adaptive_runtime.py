@@ -124,6 +124,26 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase):
     if reason=='inputs':return q,'Přepočet po změně: '+', '.join(changes)
     return q,a.get('status','Přepočteno')
 
+async def request_manual(live,t):
+    """Same manual request and safe deferral for both effect adapters."""
+    from .live import valid_plan
+    if live.data['mode']!='LIVE' or not live.data.get('native') or not live.mode_config()['enabled']['battery_ai'] or live.corrupt or live.error or live.health_errors() or getattr(live.co,'configuration_pending',False):
+        raise ValueError('Ruční přepočet vyžaduje aktivní samostatný řadič s povolenou baterií AI')
+    if not valid_plan(live.data.get('plan',{}),t):
+        raise ValueError('Neplatný horizont; vyžaduje nový plán')
+    ctx=live.data.setdefault('adaptive_runtime',{});previous=copy.deepcopy(ctx)
+    if ctx.get('manual_request') is None:
+        ctx['manual_request']=t;ctx['manual_result']='Požadavek přijat'
+        ctx.pop('last_manual_attempt',None);ctx.pop('last_check',None)
+        try:await live.persist()
+        except Exception:
+            live.data['adaptive_runtime']=previous
+            raise
+        await live.event('live_recalculate_requested',deferred=bool(live.data.get('snapshot')))
+    live.data['adaptive_status']='Ruční přepočet čeká na bezpečný okamžik'
+    return True
+
+
 async def update(live,raw,t):
     d=live.data;cfg=live.mode_config();settings=live.settings()
     if not cfg['enabled']['battery_ai'] or d['mode']!='LIVE':return

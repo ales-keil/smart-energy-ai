@@ -7,7 +7,8 @@ Aktualizace: 2026-12-08. Plán 00 + 30 pracovních úseků / 10 bloků. Výchoz�
 - [x] 02: samostatné API revizí, CI 48017602349, 15/15 kumulativních testů OK. Napojení skutečných nastavení a mapování zbývá v 03.
 - [x] 03: runtime SQLite, převod vlastních dat, revize, model, logy a obnova; funkční commit 7fa1797, storage 25/25, plná CI 223/187 OK/36 skipped, oba HA Core smoke OK. Verze 1.3.1 na vývojové větvi; číslovací commit 2ef52d2: všechny CI 48021351149/48021351179/48021351193 úspěšné.
 - [x] 04: deterministický decision_frame, CI 48022513101/48022513095/48022513099 OK (227 testů, 191 OK, 36 skipped).
-- [ ] 05: společný stavový automat a bezpovelový SIM adaptér napojeny; čeká cílené i úplné CI. 06–30 čekají. Stav vydané verze nezměněn, žádné nové release.
+- [x] 05: společný stavový automat a hypotetický efektový adaptér; d163364b, CI 48023522825/48023522885/48023522941 OK.
+- [ ] 06: společný počáteční plán, adaptivní požadavek, odlišení kandidáta od aktivního plánu a replay všech režimů; čeká CI. 07–30 čekají. Stav vydané verze nezměněn, žádné nové release.
 - Při zahájení dalšího chatu načíst tento plán, AGENTS.md, deník níže, inventuru, aktuální head vývojové větve, manifest, relevantní zdroje, Actions a Releases. Pokud nejsou dostupné, netvrdit, že byly přečteny. Ověřit referenční ZIP 2.6.4 FINAL OPRAVENO, nikoli odhad podle názvu souboru; chybí-li, označit srovnání jako neověřené.
 - Po každém úseku aktualizovat deník i stav; uvést commit/PR, soubory, testy skutečně provedené, výsledky, blokery, další krok. Udržovat checksum manifest a dokumentaci. Číslované verze 1.3.1–1.3.10 pouze na dokončení bloku, bez RC přípon; žádná automatická publikace ani změna tagu bez výslovného souhlasu. Průběžné commity na stabilization-1.3.x, PR a sloučení do main až po kontrole a autorizaci vydání. Při potřebě upravit rozcestník main pouze dokumentační commit.
 
@@ -88,3 +89,5 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 - 2026-12-08 — 04 ověřeno 602b790a516adc93e0e038ca6e9e2c9e54419a8e, všechny 3 CI OK. 05: simulation_runtime.py, Live.deliver, Live.tick, Journal už neprovádí samostatnou SIM arbitráž, panel zobrazuje společné rozhodnutí. Oddělený hypotetický stav, pouze registry, skutečné report timestamp a senzory, bez HA services/physical checkpoint; STOP ruší pouze hypotetickou transakci. Shoda house povelů a nulové fyzické zápisy testovány v CI po commitu. Inicializace a ruční přepočet plánu ještě dopracovat v 06.
 
 - 2026-12-08 — 868c044: storage CI 48023280397 33 testů, jedna chyba v testu parity (produkční fixture měla default battery_ai, SIM house_nt). Opraven vstupní cfg testu, opakované CI čeká.
+
+- 2026-12-08 — 05 opravená fixture d163364b0f31b29a790261d78526d1f34cd13aa9: storage, úplná CI a oba HA Core smoke OK. 06: planning_runtime.py a společná Journal.activation_preview; Live i SIM stejná počáteční kalkulace a request_manual, UI rozlišuje kandidáta a aktivní plán. Přidán replay sedmi režimů a test ručního přepočtu. Bez zásahu do fyzické recovery, bez změny release. CI čeká.

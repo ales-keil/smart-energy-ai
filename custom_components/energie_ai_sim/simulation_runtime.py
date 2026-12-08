@@ -87,7 +87,9 @@ class SimulatedLive(Live):
                     hypothetical_pending=copy.deepcopy(self.pending),
                     hypothetical_registers={k:v[0] for k,v in self.overlay.items()},
                     plan=copy.deepcopy(self.data.get('plan',{})),plan_id=self.data.get('plan_id'),
-                    adaptive_status=self.data.get('adaptive_status'),error=self.error)
+                    adaptive_status=self.data.get('adaptive_status'),
+                    replan_pending=self.data.get('adaptive_runtime',{}).get('manual_request') is not None,
+                    replan_result=self.data.get('adaptive_runtime',{}).get('manual_result'),error=self.error)
 
 
 def waiting(parent,reason,blockers=()):
@@ -112,15 +114,34 @@ async def simulation_step(parent):
         if not parent.native_profile():blockers=[*blockers,'Samostatný profil není aktivní']
         if getattr(parent.co,'configuration_pending',False):blockers=[*blockers,'Konfigurace se mění']
         blockers=[*blockers,*native.errors(raw,t,journal.options,cfg,True)]
-        plan=copy.deepcopy(journal.plan) if cfg['enabled']['battery_ai'] else {'windows':[],'reason':'Samostatné režimy bez baterie AI','created':t}
-        if cfg['enabled']['battery_ai'] and not valid_plan(plan,t):blockers.append('Čekám na platný plán AI')
         if blockers:
             journal.simulation_context=waiting(parent,'; '.join(dict.fromkeys(blockers)),blockers)
             parent.status='SIM – '+journal.simulation_context['native_preview']['reason']
             return
-        shadow=parent.simulator=SimulatedLive(parent,plan,t)
-        await shadow.event('simulation_started',plan=plan)
+        # Use the same initial-plan factory as LIVE approval, not the independently
+        # refreshed monitoring candidate. Throttle failed attempts without inventing inputs.
+        last=getattr(parent,'_simulation_plan_attempt',None)
+        if last is not None and 0<=t-last<30:return
+        parent._simulation_plan_attempt=t
+        try:
+            preview=await parent.hass.async_add_executor_job(journal.activation_preview,raw,t,copy.deepcopy(journal.options),parent.settings(),cfg)
+        except (ValueError,TypeError,KeyError,TimeoutError,OverflowError,OSError) as exc:
+            journal.simulation_context=waiting(parent,str(exc),[str(exc)])
+            parent.status='SIM – '+str(exc)
+            return
+        shadow=parent.simulator=SimulatedLive(parent,preview['plan'],t)
+        parent._simulation_plan_attempt=None
+        await shadow.event('simulation_started',plan=preview['plan'])
     previous=shadow.mode_config()
+    if cfg['enabled']['battery_ai'] and not previous['enabled']['battery_ai'] and not valid_plan(shadow.data.get('plan',{}),t):
+        # Do not silently authorize AI in the middle of a hypothetical transaction.
+        if shadow.data.get('snapshot') or shadow.pending:
+            cfg=copy.deepcopy(cfg);cfg['enabled']['battery_ai']=False
+        else:
+            parent.simulator=None;parent._simulation_plan_attempt=None
+            await parent.event('simulation_reset',reason='Nově povolená AI vyžaduje počáteční plán',hypothetical=True)
+            journal.simulation_context=waiting(parent,'Čekám na nový plán AI')
+            return
     shadow.data['mode_config']=copy.deepcopy(cfg)
     if previous['enabled']['manual_sale']!=cfg['enabled']['manual_sale']:
         for k in ('sale_started','sale_done'):shadow.data['native_memory'].pop(k,None)
@@ -138,3 +159,18 @@ async def simulation_step(parent):
         await shadow.event('error',reason=shadow.error)
     journal.simulation_context=shadow.report()
     parent.status='SIM – '+shadow.status
+
+async def request_recalculation(parent,t):
+    """Queue the same adaptive request; a blocked SIM still permits a read-only candidate."""
+    if parent.data['mode']!='SIM' or parent.data.get('snapshot') or parent.pending or parent.corrupt or parent.error:
+        raise ValueError('Ruční přepočet SIM pouze bez fyzické obnovy')
+    shadow=parent.simulator
+    if shadow is not None and shadow.data['mode']=='LIVE' and shadow.mode_config()['enabled']['battery_ai']:
+        from .adaptive_runtime import request_manual
+        await request_manual(shadow,t)
+        parent.co.journal.simulation_context=shadow.report()
+        return True
+    if shadow is not None and not shadow.data.get('snapshot') and not shadow.pending:
+        parent.simulator=None
+    parent._simulation_plan_attempt=None
+    return False
