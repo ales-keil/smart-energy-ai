@@ -18,10 +18,10 @@
 
 | Brána | Stav před finální CI |
 |---|---|
-| Integrita, syntaxe, cílené a plné regrese včetně browser | čeká 1.3.10 |
-| Skutečný Core 2026.11.0 a 2026.12.0, v1.3.0 -> 1.3.10 | čeká 1.3.10 |
-| Zátěž, integrita záloh a SQLite warning gate | čeká 1.3.10 |
-| Hassfest a veřejný katalog | čeká 1.3.10, katalogová výhrada license/topics |
+| Integrita a cílené | 48081570520 success, 132/132; plná CI 48081570944 dosud běží (výsledek neověřen) |
+| Skutečný Core 2026.11.0 a 2026.12.0, v1.3.0 -> 1.3.10 | 48081570393 oba success |
+| Zátěž, integrita záloh a SQLite warning gate | 48081570506 success |
+| Hassfest a veřejný katalog | 48081570382: Hassfest success; katalog failure pouze license/topics |
 | Publikace | nepovolena, bez tagu a merge |
 
 ## Zbylé výhrady a postup před LIVE
@@ -31,3 +31,6 @@
 - Zátěž syntetická, nikoli mnohagiB DB či dlouhodobý růst. Limit kanonického modelu 64 MiB, fyzického JSON 128 MiB. Obnova zcela zničené DB v kopii prostředí neověřena; guard správně odmítá tiché vytvoření nové DB. 36 přeskočených nejsou prošlé testy.
 - Veřejný katalog zůstává plně kontrolován; dřívější rozhodnutí vlastníka neměnit licenci/topics a nepožadovat zařazení do veřejného katalogu. Přidání přes vlastní odkaz je odlišné, skutečné klikací stažení dosud neověřeno.
 - Ruční SIM release až po schválení uživatele a opakované kontrole přesného main SHA. Publikační workflow vyžaduje potvrzení, numerickou verzi a úspěšné technické brány; existující tag se nemění. Před nasazením záloha HA, bezpečný STOP a potvrzená původní recovery. Po instalaci nejprve SIM.
+
+
+- 2026-12-08 — Finální funkční SHA 3aca2d3e30d6352578f416a9e50635eaf9558346: storage 48081570520 success (132/132, test_damaged_compressed_log_still_exports_valid_evidence OK, SHA256 OK); Core 48081570393 oba success (2026.11.0/2026.12.0, skutečný v1.3.0 -> 1.3.10, 117 entit, 41 importovaných událostí, ověřená záloha, model/mapování/historie zachovány, restart bez duplicit); load 48081570506 success (141922304 B DB, 32000 -> 32050 logů, 64+64 revizí, 1000 plánů, raw 135641856 B, packed 78947294 B, backup 14.248 s, ZIP logů 15.393 s, extract 1.853 s, integrity 1.057 s, filtered 0.008 s, bounded 3.001 s/7146 řádků, report 0.105 s, writer 0.045 s, restart 0.008 s); Hassfest success v 48081570382, katalog 8/10 (failure pouze license/topics), plná CI 48081570944 dosud běží (výsledek neověřen). 30/30 implementováno, 29/30 technicky přijato s výhradami. Úsek 30 neuzavírat, dokud není plná CI 48081570944 doložena; při selhání analyzovat, opravit a znovu ověřit. Žádné vydání ani merge.
