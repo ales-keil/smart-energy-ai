@@ -1,5 +1,12 @@
 # Historie verzí – Smart Energy AI
 
+## 1.3.9 — 2026-12-08 (stabilizace, blok 09, vývojová větev)
+
+- Konzistentní online SQLite backup, ID revize modelu a konfigurace, audit ze stejného WAL snapshotu; SHA256 všech položek ZIP, prostorová rezerva a samostatná ověřená modelová záloha.
+- Aktivní restore a rollback vrací konfiguraci a model novými revizemi, zachovává novější měření a historii, archivuje FIFO evidenci při nepozorované mezeře, nepřehrává fyzický journal. Ověření checkpointu/auditu před odstraněním markeru, vadný marker neblokuje přístup k nezávislé fyzické recovery.
+- Skutečný publikovaný v1.3.0 -> aktuální kód na obou HA Core 2026.11.0/2026.12.0, 117 entit, zachování vlastních dat a ověřené zálohy, opakovaný restart bez reimportu; nové fault testy. Funkční commit b1483de: storage 48073696301 (128/128), full 48073696016 (351/315 OK/36 skipped), Core 48073696378 oba success. Číslovací CI čeká, žádný release. Fyzické zařízení a skutečný Marketplace UI upgrade neověřeny.
+
+
 ## 1.3.8 — 2026-12-08 (stabilizace, blok 08, vývojová větev)
 
 - Samostatný ZIP logů 24 h/7/30 dní/vše, filtry, nouzový částečný export, kontrolní součty; ruční mazání pouze diagnostiky. Úplný diagnostický ZIP zachován.

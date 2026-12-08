@@ -1,6 +1,6 @@
 # Smart Energy AI
 
-**Testovací kandidát 1.3.0 — blok 11/11, pouze SIM do reálné akceptace.** Kód ve větvi, vydání až po kontrole CI a schválení. Viz [závěrečný audit](AUDIT.md). Viz [rozsah, bezpečnost a rozdíly](DEV_1_2_0.md). Není to stabilní náhrada řízení 2.6.4.
+**Publikovaný základ 1.3.0 — pouze SIM do reálné akceptace.** Vývojová větev stabilizace má 1.3.9 (27/30 úseků technicky přijato; číslovací CI se ověřuje), nevydáno. Aktuální vývoj: [předání](docs/vyvoj/PREDANI.md) a [plán](PLAN_STABILIZACE_1_3_X.md). Kód ve větvi, vydání až po kontrole CI a schválení. Viz [závěrečný audit](AUDIT.md). Viz [rozsah, bezpečnost a rozdíly](DEV_1_2_0.md). Není to stabilní náhrada řízení 2.6.4.
 
 Energetická integrace pro Home Assistant: Deye, HDO, spotové ceny, baterie, skutečná měření a samostatný adaptivní model.
 

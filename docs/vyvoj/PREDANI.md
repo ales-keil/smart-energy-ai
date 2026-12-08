@@ -4,9 +4,9 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 
 ## Aktuální stav
 - Repo `ales-keil/smart-energy-ai`, větev `stabilization-1.3.x`. Ověř aktuální HEAD.
-- Poslední ověřený funkční commit [68b25e9](https://github.com/ales-keil/smart-energy-ai/commit/68b25e929d4e87d9544984918d4b9cc733429a86); aktuální funkční revize [68b25e9](https://github.com/ales-keil/smart-energy-ai/commit/68b25e929d4e87d9544984918d4b9cc733429a86): 48070219260 success, 48070219243 success, 48070219281 success (344 celkem / 308 OK / 36 skipped / 0 failed); cílené 121/121. [Doklad 25](../STABILIZACE_25_BACKUP.md).
-- Vývojový manifest 1.3.8; číslovací CI 8910168 všechny success. Publikované vydání v1.3.0 beze změny.
-- 27/30 implementováno (90 %), 26/30 technicky přijato (86,7 %), 00 mimo jmenovatel. Žádné fyzické ani fakturační ověření.
+- Poslední ověřený funkční commit [b1483de](https://github.com/ales-keil/smart-energy-ai/commit/b1483deaf7494d8cd10ae41d0fe7f2c0429f06bc); [storage](https://github.com/ales-keil/smart-energy-ai/actions/runs/48073696301) 128/128, [full](https://github.com/ales-keil/smart-energy-ai/actions/runs/48073696016) 351/315 OK/36 skipped/0 failed, [oba Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/48073696378) success. [25](../STABILIZACE_25_BACKUP.md), [26](../STABILIZACE_26_RESTORE.md), [27](../STABILIZACE_27_UPGRADE.md).
+- Vývojový manifest 1.3.9; závěrečná číslovací CI tohoto HEAD čeká na ověření. Publikované vydání v1.3.0 beze změny.
+- 27/30 implementováno a technicky přijato (90 %), 00 mimo jmenovatel. Žádné fyzické ani fakturační ověření.
 
 | Blok | Úseky | Implementováno | Akceptace |
 |---|---|---:|---|
@@ -18,12 +18,12 @@ Aktualizováno 2026-12-08. Toto je živý rozcestník, nikoli druhý plán. Rozs
 | 1.3.6 Ekonomika | 16–18 | 3/3 | uzavřeno, 7e350be CI success |
 | 1.3.7 AI/učení | 19–21 | 3/3 | uzavřeno, 124fccb CI success |
 | 1.3.8 Diagnostika | 22–24 | 3/3 | funkční i číslovací CI success |
-| 1.3.9 Zálohy | 25–27 | 3/3 | 25–26 přijato, 27 čeká CI |
+| 1.3.9 Zálohy | 25–27 | 3/3 | funkční CI success, číslovací CI ověř dle HEAD |
 | 1.3.10 Audit | 28–30 | 0/3 | nezahájeno |
 
 ## Přesný další krok
-1. HEAD 8910168 před úsekem 25: CI 48066372162/48066372104/48066372173 success; manifest/const/frontend 1.3.8, tag v1.3.0 beze změny.
-2. 26 přijato cd2a94b: CI 48072380835/48072380862/48072380864 success. Ověřit HEAD úseku 27 a všechny CI, zejména oba skutečné Core testy s vydaným v1.3.0; při chybě opravit, po akceptaci sjednotit 1.3.9 a znovu ověřit CI. Bez release.
+1. Ověřit HEAD 1.3.9 a všechny číslovací CI, zejména oba přímé upgrade z v1.3.0. Při chybě opravit v rámci 09.
+2. Na pokyn uživatele zahájit úsek 28 bloku 10: závěrečný audit všech požadavků, referenční parity, bezpečnosti, úložiště a výkonu podle závazného plánu. 29–30 až po akceptaci 28.
 3. Žádný release/merge bez explicitního souhlasu.
 
 ## Rozpracované výhrady
@@ -43,3 +43,5 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 - 26 doplňující revize: vadný rollback marker už nezablokuje konstrukci fyzického řadiče; STOP + maintenance_fault, snapshot zachován, aktivace zakázána. FIFO evidence zachována, neznámý interval oddělí aktivní nákladový základ. Testy skutečného rollback přes Live audit a marker. Čeká CI.
 
 - 26 doklad [STABILIZACE_26_RESTORE](../STABILIZACE_26_RESTORE.md), cd2a94b 126/126 a 349/313 OK/36 skipped, oba Core success. 27 [STABILIZACE_27_UPGRADE](../STABILIZACE_27_UPGRADE.md) implementace čeká nové CI; testuje skutečný tag v1.3.0, nikoli pouze přepis schématu. Přímé Marketplace UI, fyzický hardware neověřeny.
+
+- Blok 09 funkčně přijat b1483de, storage 128/128, full 351/315 OK/36 skipped, oba Core 2026.11.0/12.0 se skutečným startem v1.3.0 a přímým upgrade, 117 entit, jediný import 41 záznamů v každém běhu a ověřený původní archiv. Sjednoceno 1.3.9, ověř číslovací CI. Neověřeno skutečné Marketplace UI/download, fyzická zařízení, výkon velké DB a náhrada zničené DB. ResourceWarning SQLite auditovat v 28. Žádný release.
