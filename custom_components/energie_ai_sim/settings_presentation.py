@@ -6,12 +6,12 @@ not permissions, defaults, migrations, or an alternative settings store.
 """
 from collections import Counter
 
-# Each of the 42 settings belongs to exactly one presentation group.
+# Original 42 plus two opt-in settings, each in exactly one group.
 # AI group exposes configured policies and manual fallback values; an
 # existing learned estimate is separate from the persisted user value.
 SETTING_GROUPS = {
     'basic': (
-        'nabijeni_kw', 'prodej_kw', 'min_soc', 'dum_rezerva_soc',
+        'ai_autonomy', 'nabijeni_kw', 'prodej_kw', 'min_soc', 'dum_rezerva_soc',
         'rezerva_dum', 'nakup_cena', 'cena_vt', 'min_cena',
         'min_vysledek_kc', 'auto_doplnit', 'auto_doplnit_minuta',
         'notify_plan', 'notify_odchylka', 'notify_sale_end',
@@ -25,7 +25,7 @@ SETTING_GROUPS = {
         'kapacita', 'ucinnost_cyklu', 'ucinnost', 'spotreba_kw',
         'nocni_rezerva_min', 'vykon_rezim', 'strategie_prodeje',
         'rezerva_rezim', 'spotreba_rezim', 'bms_plan', 'test_nabijeni',
-        'prepocet_interval', 'odchylka_soc', 'odchylka_rezim',
+        'prepocet_interval', 'odchylka_auto', 'odchylka_soc', 'odchylka_rezim',
         'prepocet_behem', 'prepocet_po', 'prepocet_vstupy',
     ),
     'diagnostics': ('logovani', 'export_obdobi'),

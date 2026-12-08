@@ -1,0 +1,9 @@
+# N14-04 — samostatnost AI a tolerance SOC
+
+Výchozí SHA 3e347786166d8aab0ba1c3772f6c93545034801b, N14-03 full 48168359186 success (360/324 OK/36 skipped), Core 48168359685, storage 48168359625, load 48168359123 success. Marketplace 48168360174 hassfest success, catalog failure license/topics.
+
+Konzervativní rozhodnutí v rozsahu zadání celého bloku: dva nové klíče ai_autonomy=Vlastní a odchylka_auto=false, původní 66 klíčů zachováno. Vlastní zachová staré chování; LOW blokuje automatické adaptivní přepočty, MED povoluje SOC reakci po okně, HIGH navíc vstupy a po nabíjení, EXTRA HIGH i během nabíjení. Stupně jsou strop oprávnění, nikoli implicitní zapnutí původních přepínačů. Ruční přepočet, denní doplnění včetně potvrzení podmíněného okna, notifikace a bezpečnostní mechanismy nezávislé. Žádné změny fyzických limitů ani ekonomického cíle.
+
+Samostatný opt-in adaptivní tolerance ve Vlastní nebo EXTRA HIGH: 12 unikátních skutečných LIVE hranic do 30 dnů, max 32 v modelu, stejný otisk mapování SOC a kapacity, vyloučeny opakované reporty, podmíněná okna, staré agregáty a neplatné údaje. Návrh = 2× medián absolutní chyby, omezen 1–50 p.b.; účinný práh nejvýše ruční hodnota. Nedostatek dat -> ruční hodnota, výchozí 5 beze změny. Nejde o statisticky kalibrovaný model. Fyzické ověření a ekonomická kalibrace neprovedeny. Využití v existujícím společném adaptivním plánování SIM/LIVE, audit účinné politiky. UI významový posuvník samostatnosti, přesná ruční hodnota 1–50, opt-in, uložený/naučený/použitý práh a důvod.
+
+Staré revize pouze whitelist chybějících dvou nových defaultů, jejich archivní manifesty musí souhlasit, ostatní původní klíče povinné. Upgrade zapisuje novou revizi, staré nemění. Testy test_autonomy_140.py, existující browser a storage regrese. CI nového SHA zatím neověřeno. Blok 01 zatím neuzavírat. Žádné vydání, změna verze, merge ani změna workflow.

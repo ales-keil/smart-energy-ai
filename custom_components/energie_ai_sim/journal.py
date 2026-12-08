@@ -291,7 +291,8 @@ class Journal:
                 c.execute('INSERT OR IGNORE INTO snapshots VALUES(?,?,?)',(approved['id'],t,pack(dict(approved_live=approved))))
                 if self.runtime_mode=='LIVE' and live.get('mode')=='LIVE' and not self.options.get('paused') and 'bez přepsání' not in source:
                     from .engine.energy_adaptive import soc_observe
-                    if soc_observe(model,planning,approved.get('plan',{}),t) is not None:
+                    from .engine.adaptive_policy import evidence_context
+                    if soc_observe(model,planning,approved.get('plan',{}),t,evidence_key=evidence_context(self.options,self.local_settings)) is not None:
                         if self.storage is not None:
                             from .storage_runtime import store_model
                             store_model(self.storage,model,c)
@@ -393,7 +394,8 @@ class Journal:
                     registers.append({'label':label,'entity':mapped.get(key,key) if st else None,'value':st.get('state'),'unit':st.get('attributes',{}).get('unit_of_measurement'),'reported':st.get('reported')})
                 limits=energy_charge.estimate(planning,model,t,n.number(state(planning,'input_number.nt_baterie_nabijeni_kw'),0))
                 from .learning_view import summary as learning_summary
-                presentation={'bms':limits,'forecast':copy.deepcopy(model.get('forecast_status',{})),'registers':registers,'history':model.get('history_status'),'learning':learning_summary(model,planning,t,limits)}
+                from .engine.adaptive_policy import evidence_context
+                presentation={'bms':limits,'forecast':copy.deepcopy(model.get('forecast_status',{})),'registers':registers,'history':model.get('history_status'),'learning':learning_summary(model,planning,t,limits,evidence_key=evidence_context(self.options,self.local_settings))}
             except (ValueError,TypeError,KeyError,AttributeError):
                 LOG.exception('Doplňující údaje přehledu nedostupné')
             from .planning_history import calendar_days,own_timeline,day_history

@@ -21,7 +21,10 @@ class SettingsCompatibility140(unittest.TestCase):
         self.modes = clean(MODE_DEFAULT)
 
     def test_exact_coverage_and_no_duplicate_roles(self):
-        self.assertEqual(len(DEFAULT), 42)
+        self.assertEqual(len(set(DEFAULT)-{'ai_autonomy','odchylka_auto'}), 42)
+        self.assertEqual(len(DEFAULT), 44)
+        self.assertEqual(DEFAULT['ai_autonomy'], 'Vlastní')
+        self.assertIs(DEFAULT['odchylka_auto'], False)
         self.assertEqual(len(MODE_DEFAULT['parameters']), 24)
         self.assertTrue(_coverage(SETTING_GROUPS, DEFAULT))
         self.assertTrue(_coverage(MODE_GROUPS, MODE_DEFAULT['parameters']))
