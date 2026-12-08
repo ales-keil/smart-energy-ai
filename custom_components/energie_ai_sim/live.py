@@ -552,7 +552,7 @@ class Live:
      if not native.car_start_safe(check,now,self.data.get('native_memory',{}),owner):raise ValueError('FAST bez aktuálního potvrzení bezpečného startu je zakázán')
     if e in CHARGING and v in ('Grid','Both'):
      if not native.stopped(check,now):raise ValueError('Nabíjení baterie bez potvrzeného STOP Zappi je zakázáno')
-     if self.data['action'].get('kind')=='charge_car' and not native.overlap_registers(check,now,self.data['action']):raise ValueError('Grid bez potvrzených limitů 3 kW je zakázán')
+     if self.data['action'].get('kind')=='charge_car' and (not native.overlap_registers(check,now,self.data['action']) or not native.overlap_readback(check,now,POWERS,self.data.get('native_memory',{}).get('overlap_prepared_at'))):raise ValueError('Grid bez nově potvrzených limitů 3 kW je zakázán')
     if e==ZAPPI and v=='Fast' and self.data['action'].get('kind')=='charge_car':
      if not native.overlap_start_safe(check,now,self.data['action'],self.data.get('native_memory',{})):raise ValueError('FAST bez potvrzeného souběhu je zakázán')
    else:

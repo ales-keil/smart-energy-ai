@@ -64,6 +64,23 @@ class Overlap(unittest.IsolatedAsyncioTestCase):
         raw[n.BP]['state']='-2900'
         self.assertFalse(overlap_start_safe(raw,self.co.t+31,action,mem))
 
+    async def test_cached_register_report_cannot_enable_fast(self):
+        from energie_ai_sim.native_runtime import overlap_readback
+        await self.prepare()
+        raw=self.l.raw();mem=self.l.data['native_memory'];action=self.l.data['action']
+        for k in POWERS:
+            raw[k]['reported']=mem['overlap_prepared_at']
+        self.assertFalse(overlap_readback(raw,self.co.t,POWERS,mem['overlap_prepared_at']))
+        self.assertFalse(overlap_start_safe(raw,self.co.t,action,mem))
+
+    async def test_all_six_grid_reports_required(self):
+        from energie_ai_sim.native_runtime import overlap_readback
+        await self.prepare()
+        raw=self.l.raw();mem=self.l.data['native_memory']
+        raw[CHARGING[-1]]['reported']=mem['overlap_enabled_at']
+        self.assertFalse(overlap_readback(raw,self.co.t,CHARGING,mem['overlap_enabled_at']))
+        self.assertFalse(overlap_start_safe(raw,self.co.t,self.l.data['action'],mem))
+
 class Handoffs(unittest.IsolatedAsyncioTestCase):
     asyncSetUp=fixtures.Native.asyncSetUp
     setmode=fixtures.Native.setmode

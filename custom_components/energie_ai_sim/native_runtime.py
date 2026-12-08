@@ -99,7 +99,20 @@ def overlap_registers(raw,t,action):
         and equal(state(raw,k),action['values'][k]) for k in POWERS)
 
 
+def overlap_readback(raw,t,keys,after):
+    """Require a new device report, not a cached matching state."""
+    from .live import fresh
+    return (ref.number(after) is not None and 0<=t-after
+            and all(fresh(raw,k,t,300) and
+                    ref.number(raw[k].get('reported'),-1)>after for k in keys))
+
+
 def overlap_start_safe(raw,t,action,mem):
+    from .live import POWERS, CHARGING
+    prepared=mem.get('overlap_prepared_at')
+    enabled=mem.get('overlap_enabled_at')
+    if not overlap_readback(raw,t,POWERS,prepared) or not overlap_readback(raw,t,CHARGING,enabled):
+        return False
     since=mem.get('overlap_since');report=mem.get('overlap_report')
     return (since is not None and report is not None and t-since>=OVERLAP_STABLE_S
         and 0<=t-mem.get('overlap_last_check',-1e20)<=30 and stopped(raw,t)
@@ -307,15 +320,23 @@ async def tick(live):
             d['mode']='STOP';d['phase']='restore';live.status='Příprava nepotvrzena';await live.persist();return
         enable={k:v for k,v in old['values'].items() if k in CHARGING or k in (EXPORT,ZAPPI)};prepare={k:v for k,v in old['values'].items() if k not in enable}
         if d['phase']=='prepare':
-            if await live.batch(raw,prepare):d['phase']='enable';await live.persist()
+            if await live.batch(raw,prepare):
+                if old['kind']=='charge_car':mem['overlap_prepared_at']=t
+                d['phase']='enable';await live.persist()
         elif d['phase']=='enable':
             if any(not equal(state(raw,k),v) for k,v in prepare.items()):d['mode']='STOP';d['phase']='restore';await live.persist();return
             if old['kind']=='charge_car':
                 # Enable only the capped battery first. FAST remains impossible until
                 # all limits and 30 seconds of fresh physical power are confirmed.
+                from .live import POWERS
+                if not overlap_readback(raw,t,POWERS,mem.get('overlap_prepared_at')):return
+                if not overlap_registers(raw,t,old):return
                 if not await live.batch(raw,{k:v for k,v in enable.items() if k!=ZAPPI}):return
                 raw=live.raw();t=time.time();mem.setdefault('overlap_attempt',t)
-                if not overlap_safe(raw,t,old):
+                mem.setdefault('overlap_enabled_at',t)
+                if (not overlap_safe(raw,t,old) or
+                    not overlap_readback(raw,t,CHARGING,mem['overlap_enabled_at']) or
+                    raw[n.BP]['reported']<=mem['overlap_enabled_at']):
                     for key in ('overlap_since','overlap_report','overlap_last_check'):mem.pop(key,None)
                     if t-mem['overlap_attempt']>=90:
                         mem['pause_combined_until']=t+OVERLAP_RETRY_S;d['phase']='restore';await live.persist();await live.event('overlap_prepare_timeout',action=old)
@@ -380,7 +401,7 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
         if action['kind']=='sell' and reference.get('command')!='sale_start':
             live.status='2.6.4: '+reference.get('status','Bez požadavku');return
         await live.event('reference_decision',reference=reference)
-    for k in ('overlap_since','overlap_report','overlap_attempt','overlap_last_check'):mem.pop(k,None)
+    for k in ('overlap_since','overlap_report','overlap_attempt','overlap_last_check','overlap_prepared_at','overlap_enabled_at'):mem.pop(k,None)
     if 'manual_sale' in action.get('owners',[]):mem.setdefault('sale_started',t)
     for key in ('car_flow_since','car_flow_deadline','car_flow_confirmed'):d.pop(key,None)
     previous=copy.deepcopy(d)
