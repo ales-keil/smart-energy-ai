@@ -5,8 +5,8 @@ Aktualizace: 2026-12-08. Plán 00 + 30 pracovních úseků / 10 bloků. Výchoz�
 - [x] 00: zadání, rozdělení, předávací dokumentace a inventura dat (viz docs/STABILIZACE_00_INVENTURA.md).
 - [x] 01: izolovaná storage vrstva, CI 48015346287, 9/9 testů OK, kontrolní součty a syntaxe OK.
 - [x] 02: samostatné API revizí, CI 48017602349, 15/15 kumulativních testů OK. Napojení skutečných nastavení a mapování zbývá v 03.
-- [ ] 03: implementováno napojení runtime, logů, modelu, záloh a obnovy. Čeká cílené i kompletní CI a skutečný HA Core; před dokončením zkontrolovat výsledky.
-- 04–30 čekají. Stav vydané verze nezměněn, žádné nové release.
+- [x] 03: runtime SQLite, převod vlastních dat, revize, model, logy a obnova; funkční commit 7fa1797, storage 25/25, plná CI 223/187 OK/36 skipped, oba HA Core smoke OK. Verze 1.3.1 na vývojové větvi; kontrola číslovacího commitu čeká.
+- Další 04 — společný řadič SIM/LIVE, až po ověření číslovacího commitu 1.3.1; 04–30 čekají. Stav vydané verze nezměněn, žádné nové release.
 - Při zahájení dalšího chatu načíst tento plán, AGENTS.md, deník níže, inventuru, aktuální head vývojové větve, manifest, relevantní zdroje, Actions a Releases. Pokud nejsou dostupné, netvrdit, že byly přečteny. Ověřit referenční ZIP 2.6.4 FINAL OPRAVENO, nikoli odhad podle názvu souboru; chybí-li, označit srovnání jako neověřené.
 - Po každém úseku aktualizovat deník i stav; uvést commit/PR, soubory, testy skutečně provedené, výsledky, blokery, další krok. Udržovat checksum manifest a dokumentaci. Číslované verze 1.3.1–1.3.10 pouze na dokončení bloku, bez RC přípon; žádná automatická publikace ani změna tagu bez výslovného souhlasu. Průběžné commity na stabilization-1.3.x, PR a sloučení do main až po kontrole a autorizaci vydání. Při potřebě upravit rozcestník main pouze dokumentační commit.
 
@@ -79,3 +79,5 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 - 2026-12-08 — 980809fad208e23059d3101bda57f6e20563d133 / CI 48019512137, 22/22 OK. Napojen start HA, konfigurace a checkpoint, DB model a audit, export, mazání logů, záloha a restore původních provozních tabulek bez mazání nových revizí a logů. Přidány testy a upraveny startup smoke testy; čeká CI, bez vydání.
 
 - 2026-12-08 — 46ef472: cílené CI 48019995110 OK, skutečný Core 2026.11.0 a 2026.12.0 CI 48019995007 OK. Kompletní CI 48019995220: 222 testů, 1 chyba (mazání souborových logů při nečitelné DB), 36 skipped. Opraveno: nouzové mazání logů pokračuje a hlásí chybu DB; trvalá pojistka proti tichému vytvoření DB po ztrátě aktivního úložiště, checkpoint bez dlouhého zámku výpočtu. Opakované CI čeká.
+
+- 2026-12-08 — funkční závěr bloku 01, commit 7fa1797cdc3ce4eb080fefea5ef3e7a9f842737e: Actions 48020749262 storage 25/25, 48020748991 kompletní 223 testů (187 OK, 36 přeskočeno), 48020748990 HA 2026.11.0 a 2026.12.0 OK (117 entit, SQLite revize OK, restart). Nastaveno číslo 1.3.1, bez release. Selektivní obnova revizí má interní API; uživatelský dialog a napojení obnovy mapování na OptionsFlow až 24. Přímý upgrade skutečné instalace tagu 1.3.0 přes Marketplace a fyzické zařízení neověřeny; syntetický vlastní převod otestován, širší upgrade akceptace v 27. Další 04 po ověření číslovacího commitu.

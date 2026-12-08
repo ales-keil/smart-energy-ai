@@ -1,5 +1,12 @@
 # Historie verzí – Smart Energy AI
 
+## 1.3.1 — 2026-12-08 (stabilizace, blok 01, vývojová větev)
+
+- Jedna SQLite databáze s komprimovanými deduplikovanými payloady, revizemi konfigurace a modelu, automatický záznam změn mapování HA a parametrů. Fyzický recovery checkpoint zůstává samostatný.
+- Jednorázový převod vlastních dat 1.3.0, ověřená záloha, transakční marker a ochrana před tichým vytvořením ztracené databáze. Žádný import YAML 2.6.4.
+- Databázové logy s nouzovou souborovou cestou, export a explicitní mazání; úplná obnova provozních tabulek ponechá nové revize a audit. Rozhraní pro selektivní obnovu revizí je zatím interní, UI v úseku 24.
+- Funkční commit 7fa1797 prošel 25 cílenými testy, kompletní CI (223 testů, 187 OK, 36 přeskočeno) a HA Core 2026.11.0 / 2026.12.0. Číslování 1.3.1 vyžaduje kontrolní rerun; nepublikováno.
+
 ## 1.3.0 — 2026-12-07 (blok 11/11, testovací kandidát)
 
 - Ochrana vadného pending bez recovery snapshotu, zachování originálního žurnálu, STOP při chybě auditu před novým fyzickým povelem; obnovovací cesta zachována.
