@@ -100,6 +100,8 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 
 - [ ] [Strategie a rozbalovací nastavení: stupňové posuvníky LOW/MED/HIGH/EXTRA HIGH](docs/vyvoj/ROZVOJ_STRATEGIE_UI.md) — požadavek vlastníka, čeká na mapování a implementaci.
 
+- [ ] [Audit a zjednodušení všech 66 provozních parametrů](docs/vyvoj/ROZVOJ_AUDIT_NASTAVENI.md) — návrh k odsouhlasení; navazuje na strategie UI, žádné mazání funkčních parametrů bez důkazu a souhlasu.
+
 ## Deník
 - 2026-12-08 — 00: ověřen release v1.3.0 (draft=false, prerelease=false), commit tagu ba81d2fe3e5c54a2506aab90b275247cc54b7a68, výchozí main 7d183054ec165b6f10cb0c713c8969dc6b47a747. Prohlédnuty zdroje storage, migration, log, recovery, backup a startup. Dokumentační změna, žádný nový runtime test. Podrobnosti docs/STABILIZACE_00_INVENTURA.md. Další 01.
 
@@ -278,3 +280,6 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 
 
 - 2026-12-08 — vlastník žádá uživatelsky přívětivější toleranci odchylky. Návrh v ROZVOJ_STRATEGIE_UI.md: citlivost LOW/MED/HIGH/EXTRA HIGH (navržené 15/10/5/2 p. b., výchozí 5 zachovat), přesný vlastní práh 1–50, názorný příklad plán vs skutečnost, samostatný třípolohový způsob reakce a telefonní upozornění. Ověřeno: MAJOR a REPLAN stejný SOC práh, odlišnost zejména výkon; bez změny algoritmu a konfigurace. Návrh k odsouhlasení, pouze dokumentace.
+
+
+- 2026-12-08 — vlastník žádá prověřit všechna nastavení a zjednodušit je, včetně otázky potřebnosti tolerance. Statická inventura 66 provozních klíčů (42 AI/diagnostika + 24 režimů) a konfigurace napojení v ROZVOJ_AUDIT_NASTAVENI.md. Návrh základní cíle/limity, pokročilé ruční nastavení, AI správa technických odhadů, režimové karty a diagnostika. Tolerance SOC je funkčně používaná; navrženo skrýt ze základní stránky, zachovat jako AI/pokročilý parametr, nikoli smazat. Nové profily a adaptivní algoritmy k odsouhlasení, bez runtime změn a vydání.

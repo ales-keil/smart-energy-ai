@@ -54,3 +54,7 @@ live.py NUM odchylka_soc: výchozí 5 procentních bodů, rozsah 1–50. adaptiv
 - Testy: předvolby i vlastní hodnota, zachování 1–50 a staré konfigurace, rovnost na prahu, kladná/záporná odchylka, nedostupná data, všechny tři reakce a samostatná telefonní notifikace, restart/upgrade a PC/mobil. Žádné nové fyzické řízení ani změna významu stávajícího přepočtu bez schválení.
 
 Implementovat až na samostatný pokyn vlastníka. Číslo budoucí verze neurčeno.
+
+
+## Navazující audit celého nastavení
+[Výsledky inventury 66 provozních klíčů a návrh redukce základní stránky](ROZVOJ_AUDIT_NASTAVENI.md). Samostatný posuvník tolerance je jedna z možností pokročilého nastavení; novější návrh k odsouhlasení preferuje skrýt jej ze základní stránky a spravovat citlivost v AI profilu. Žádná implementace ani schválené odstranění klíčů.

@@ -162,3 +162,6 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 
 
 - 2026-12-08 — vlastník žádá uživatelsky přívětivější toleranci odchylky. Návrh v ROZVOJ_STRATEGIE_UI.md: citlivost LOW/MED/HIGH/EXTRA HIGH (navržené 15/10/5/2 p. b., výchozí 5 zachovat), přesný vlastní práh 1–50, názorný příklad plán vs skutečnost, samostatný třípolohový způsob reakce a telefonní upozornění. Ověřeno: MAJOR a REPLAN stejný SOC práh, odlišnost zejména výkon; bez změny algoritmu a konfigurace. Návrh k odsouhlasení, pouze dokumentace.
+
+
+- 2026-12-08 — vlastník žádá prověřit všechna nastavení a zjednodušit je, včetně otázky potřebnosti tolerance. Statická inventura 66 provozních klíčů (42 AI/diagnostika + 24 režimů) a konfigurace napojení v ROZVOJ_AUDIT_NASTAVENI.md. Návrh základní cíle/limity, pokročilé ruční nastavení, AI správa technických odhadů, režimové karty a diagnostika. Tolerance SOC je funkčně používaná; navrženo skrýt ze základní stránky, zachovat jako AI/pokročilý parametr, nikoli smazat. Nové profily a adaptivní algoritmy k odsouhlasení, bez runtime změn a vydání.
