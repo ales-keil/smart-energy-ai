@@ -58,7 +58,8 @@ def encode_config(settings,modes,options,layout=None):
             if kind=='parameters' and type(value) in (int,float): value=float(value)
             result[mode_group(key)][kind+':'+key]=value
     result['mapping']['options']=deepcopy(options)
-    result['layout']=deepcopy(layout or {})
+    from .layout import clean_layout
+    result['layout']=clean_layout(layout)
     return result
 
 
@@ -86,7 +87,8 @@ def decode_config(config):
             else: raise ValueError('Unknown or misplaced configuration field: '+key)
     if set(settings)!=set(DEFAULT) or any(set(modes[k])!=set(MODE_DEFAULT[k]) for k in modes):
         raise ValueError('Incomplete runtime configuration')
-    return clean_settings(settings),clean(modes),deepcopy(options),deepcopy(config['layout'])
+    from .layout import clean_layout
+    return clean_settings(settings),clean(modes),deepcopy(options),clean_layout(config['layout'])
 
 
 def validate_config(config):
@@ -180,6 +182,19 @@ def save_checkpoint(journal,path,data,settings,modes):
     journal.config_revision=ident
     journal.config_cache=config
 
+
+def save_layout(journal,layout,expected):
+    """CAS presentation revision, with no change to physical or plan state."""
+    from .layout import clean_layout
+    if type(expected) is not int:raise ValueError('Chybí revize rozložení')
+    layout=clean_layout(layout)
+    with journal.lock:
+        if journal.revisions is None or journal.storage_fault:raise ValueError('Úložiště rozložení nedostupné')
+        config=deepcopy(journal.config_cache)
+        config['layout']=layout
+        ident=journal.revisions.save(config,expected=expected,source='ui_layout')
+        journal.config_cache=config;journal.config_revision=ident
+        return dict(layout=layout,layout_revision=ident)
 
 def load_model(storage,db=None):
     if db is None:

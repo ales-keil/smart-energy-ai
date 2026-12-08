@@ -1,0 +1,24 @@
+"""Presentation-only configuration; never grants actuator ownership."""
+import re
+from copy import deepcopy
+
+def clean_layout(value):
+    if value == {} or value is None:
+        return {'version':1,'profiles':{'desktop':{},'mobile':{}}}
+    if not isinstance(value,dict) or set(value)!={'version','profiles'} or type(value['version']) is not int or value['version']!=1:
+        raise ValueError('Neplatná verze rozložení')
+    profiles=value['profiles']
+    if not isinstance(profiles,dict) or set(profiles)!={'desktop','mobile'}:
+        raise ValueError('Neplatný profil rozložení')
+    for pages in profiles.values():
+        if not isinstance(pages,dict) or set(pages)-{'0','1','2','3'}:raise ValueError('Neplatná stránka rozložení')
+        for cards in pages.values():
+            if not isinstance(cards,list) or len(cards)>120:raise ValueError('Neplatný seznam karet')
+            ids=set()
+            for card in cards:
+                if not isinstance(card,dict) or set(card)!={'id','span','hidden'}:raise ValueError('Neplatná karta')
+                ident=card['id']
+                if not isinstance(ident,str) or not re.fullmatch(r'[a-z0-9_-]{1,120}',ident) or ident in ids:raise ValueError('Neplatné ID karty')
+                if type(card['span']) is not int or card['span'] not in (4,6,12) or type(card['hidden']) is not bool:raise ValueError('Neplatná velikost/viditelnost')
+                ids.add(ident)
+    return deepcopy(value)

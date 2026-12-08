@@ -21,13 +21,14 @@ class SimPanel extends HTMLElement{
  .warn{border-left:4px solid #e49a29;padding:8px 12px;margin:10px 0}svg{width:100%;height:180px;touch-action:pan-y}input{width:100%}output{display:block;min-height:48px}
  @media(max-width:660px){.grid{grid-template-columns:1fr 1fr;gap:8px}section,article{padding:12px}strong{font-size:18px}main{padding:10px}}
  button.mode-stop{background:#9e2929;color:white}button.mode-sim{background:#126965;color:white}button.mode-live{background:#24743e;color:white}dialog{width:min(760px,90vw);max-height:85vh;overflow:auto;background:var(--card-background-color);color:inherit;border:1px solid var(--divider-color);border-radius:16px;padding:20px}dialog::backdrop{background:#0009}.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.cols article{margin:0}.mode-actions{display:flex;gap:8px;flex-wrap:wrap}.muted{color:var(--secondary-text-color)} @media(max-width:660px){.cols{grid-template-columns:1fr}}
- </style><main><header><button aria-label="Menu">☰</button><h1>Smart Energy AI</h1><b>— · 1.3.2</b></header><div id="livebar"></div><nav></nav><div id="msg"></div><div id="body">Načítám měření…</div><dialog id="activation" aria-labelledby="activation-title"></dialog></main>`;
+ .layout-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;align-items:start}.layout-grid>article{margin:0;min-width:0;grid-column:span var(--span,12)}.layout-controls{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:8px}.layout-controls button{padding:5px 9px;font-size:13px}.layout-controls select{width:auto}.layout-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.layout-hidden{opacity:.55}.layout-controls [draggable=true]{cursor:grab}.layout-grid .grid{grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr))}@media(max-width:660px){.layout-grid{gap:8px}.layout-grid>article{grid-column:span min(var(--span,12),12)}.layout-grid>article[data-span="4"]{grid-column:span 6}.layout-controls button{padding:8px}} 
+ </style><main><header><button aria-label="Menu">☰</button><h1>Smart Energy AI</h1><b>— · 1.3.2</b></header><div id="livebar"></div><nav></nav><div id="layout-tools"></div><div id="msg"></div><div id="body">Načítám měření…</div><dialog id="activation" aria-labelledby="activation-title"></dialog></main>`;
  this.q=s=>this.shadowRoot.querySelector(s);this.q('header button').onclick=()=>this.dispatchEvent(new CustomEvent('hass-toggle-menu',{bubbles:true,composed:true}));
  ['Automatizace','Přehled a plán','Diagnostika','Nastavení automatizací'].forEach((name,i)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{this.page=i;this.draw()};this.q('nav').append(b)});
  }
  set hass(h){this.h=h;if(!this.loaded&&this.isConnected)this.refresh()}
- connectedCallback(){this.refresh();this.timer=setInterval(()=>this.refresh(),15000)}
- disconnectedCallback(){clearInterval(this.timer)}
+ connectedCallback(){this.refresh();this.timer=setInterval(()=>this.refresh(),15000);this.layoutMedia=matchMedia('(max-width:660px)');this.layoutResize=()=>{if(!this.layoutDraft&&!Object.keys(this.edit).length&&!Object.keys(this.modeEdit).length)this.draw()};this.layoutMedia.addEventListener('change',this.layoutResize)}
+ disconnectedCallback(){clearInterval(this.timer);this.layoutMedia?.removeEventListener('change',this.layoutResize)}
  errorText(e){return String(e?.body?.error||e?.body?.message||e?.message||e?.error||e?.status||'Neznámá chyba API')}
  async refresh(){if(!this.h||this.busy||this.controlling)return;this.busy=true;const token=this.controlToken||0,healthToken=this.healthToken||0;let controlError='';try{
  try{if(!this.checkBusy){const health=await this.h.callApi('GET','energie_ai_sim/health');if(token===(this.controlToken||0)&&healthToken===(this.healthToken||0)&&!this.checkBusy){if(!health?.stages)throw Error('Backend nevrátil stav diagnostiky');this.health=health;this.healthError='';}}}catch(e){if(healthToken===(this.healthToken||0)&&!this.checkBusy)this.healthError=this.errorText(e)}
@@ -75,7 +76,7 @@ class SimPanel extends HTMLElement{
  const bind=(form,attr,draft,baseline,command,field)=>{if(!form)return;const fields=[...form.querySelectorAll('['+attr+']')];const key=e=>e.getAttribute(attr);const submit=form.querySelector('button[type=submit]');const update=()=>{submit.disabled=busy||!fields.some(e=>Object.hasOwn(draft,key(e)));};form.oninput=event=>{const e=event.target;if(!e.hasAttribute(attr))return;const k=key(e),v=readField(e);if(v===baseline[k])delete draft[k];else draft[k]=v;update()};form.onsubmit=e=>{e.preventDefault();if(!form.reportValidity()||busy)return;const patch=Object.fromEntries(fields.filter(x=>Object.hasOwn(draft,key(x))).map(x=>[key(x),draft[key(x)]]));if(Object.keys(patch).length)this.control(command,{[field]:patch})};const reset=form.querySelector('[data-reset]');if(reset)reset.onclick=()=>{fields.forEach(e=>delete draft[key(e)]);this.draw()};update()};
  bind(body.querySelector('#ai-settings'),'data-k',this.edit,l.settings,'settings','settings');
  for(const form of body.querySelectorAll('form[data-mode-form]'))bind(form,'data-mk',this.modeEdit,l.mode_config.parameters,'mode_settings','parameters');
- this.bindModeToggles();this.bindPlanTools();
+ this.bindModeToggles();this.bindPlanTools();this.applyLayout();
  }
  modeToggle(k){const l=this.live,cfg=l.mode_config,on=cfg.enabled[k],blocked=!!l.error||l.corrupt||(l.configuration_pending&&!(on&&l.mode==='LIVE'))||l.recovery_pending&&l.mode!=='LIVE'||(l.command_pending&&!on)||(l.mode==='LIVE'&&(!l.native_active||(!on&&(l.phase==='restore'||l.command_pending||(this.health?.self_check?.blockers||[]).length))));return '<div class="mode-actions" style="align-items:center"><button data-mode="'+esc(k)+'" aria-pressed="'+on+'" class="'+(on?'on':'')+'"'+(blocked?' disabled':'')+'>'+(on?'Zapnuto':'Vypnuto')+'</button><span>'+esc(this.modeStatus(k,this.d?.row))+'</span></div>'}
  bindModeToggles(){for(const b of this.q('#body').querySelectorAll('[data-mode]'))b.onclick=()=>this.control('set_mode_enabled',{key:b.dataset.mode,value:b.getAttribute('aria-pressed')!=='true'})}
@@ -109,8 +110,8 @@ class SimPanel extends HTMLElement{
  draw(){
  [...this.q('nav').children].forEach((b,i)=>b.className=i===this.page?'on':'');
  if(this.page===3){this.livePage();return}
- if(!this.d&&this.page===0&&this.live?.mode_config){this.q('#body').innerHTML=this.configBlock()+block('Měření zatím nejsou dostupná','<p>Vlastní nastavení a přepínače jsou dostupné, měření zatím chybí.</p>')+this.modeCards({});this.bindOverview();return}
- if(!this.d){const body=this.q('#body');body.innerHTML=this.configBlock()+block('Měření zatím nejsou dostupná','<p>'+esc(this.measurementError||'Čekám na první odpověď backendu.')+'</p><p>Ověř Nastavení → Zařízení a služby → Smart Energy AI a Nastavení → Systém → Protokoly.</p><button id="retry">Znovu načíst</button>')+(this.page===2?this.healthBlock()+block('Export diagnostiky',this.diagnosticActions())+this.backupBlocks(this.d?.row?.diagnostic_stats?.backups||[]): '');this.q('#retry').onclick=()=>this.refresh();this.bindDiagnosticActions();this.bindHealth();this.bindBackupActions();return}const d=this.d,r=d.row;
+ if(!this.d&&this.page===0&&this.live?.mode_config){this.q('#body').innerHTML=this.configBlock()+block('Měření zatím nejsou dostupná','<p>Vlastní nastavení a přepínače jsou dostupné, měření zatím chybí.</p>')+this.modeCards({});this.bindOverview();this.applyLayout();return}
+ if(!this.d){const body=this.q('#body');body.innerHTML=this.configBlock()+block('Měření zatím nejsou dostupná','<p>'+esc(this.measurementError||'Čekám na první odpověď backendu.')+'</p><p>Ověř Nastavení → Zařízení a služby → Smart Energy AI a Nastavení → Systém → Protokoly.</p><button id="retry">Znovu načíst</button>')+(this.page===2?this.healthBlock()+block('Export diagnostiky',this.diagnosticActions())+this.backupBlocks(this.d?.row?.diagnostic_stats?.backups||[]): '');this.q('#retry').onclick=()=>this.refresh();this.bindDiagnosticActions();this.bindHealth();this.bindBackupActions();this.applyLayout();return}const d=this.d,r=d.row;
  [...this.q('nav').children].forEach((b,i)=>b.className=i===this.page?'on':'');
  let html=this.configBlock()+'<p>'+esc(date(r.ts))+' · '+esc(r.tariff)+' · '+fmt(r.price,'Kč/kWh')+'</p>';
  for(const msg of [...(r.notes||[]),r.status!=='SIMULACE'&&r.status,r.guard,r.stop!=='samostatný profil'&&!r.legacy&&'Chybí porovnatelný uložený interval 2.x.',false,r.model?.includes('nedostupný')&&r.model])if(msg)html+='<div class="warn">'+esc(msg)+'</div>';
@@ -159,9 +160,60 @@ class SimPanel extends HTMLElement{
  html+=this.backupBlocks(stats.backups||[]);
  html+=block('Nenalezené entity profilu ('+d.missing.length+')','Některé jsou volitelné.<p>'+d.missing.map(esc).join('<br>')+'</p>');
  }
- this.q('#body').innerHTML=html;if(this.page===0)this.bindOverview();if(this.page===1){this.chart(0,'#chart');this.chart(1,'#chart-tomorrow');this.bindPlanTools();}if(this.page===2){this.bindHealth();for(const e of this.q('#body').querySelectorAll('[data-diagnostic]'))e.onchange=()=>this.control('diagnostic_settings',{settings:{[e.dataset.diagnostic]:e.value}});this.bindDiagnosticActions();this.bindBackupActions()}
+ this.q('#body').innerHTML=html;if(this.page===0)this.bindOverview();if(this.page===1){this.chart(0,'#chart');this.chart(1,'#chart-tomorrow');this.bindPlanTools();}if(this.page===2){this.bindHealth();for(const e of this.q('#body').querySelectorAll('[data-diagnostic]'))e.onchange=()=>this.control('diagnostic_settings',{settings:{[e.dataset.diagnostic]:e.value}});this.bindDiagnosticActions();this.bindBackupActions()}this.applyLayout();
  }
 
+
+ layoutProfile(){return this.layoutDraft?this.layoutProfileEdit:(matchMedia('(max-width:660px)').matches?'mobile':'desktop')}
+ layoutValue(){const v=this.live?.layout;return v?.version===1&&v.profiles?structuredClone(v):{version:1,profiles:{desktop:{},mobile:{}}}}
+ async saveLayout(){
+ if(this.layoutBusy||!this.layoutDraft||!this.h)return;
+ this.layoutBusy=true;this.layoutMessage='Ukládám…';this.draw();
+ try{const result=await this.h.callApi('POST','energie_ai_sim/control',{command:'layout_save',layout:this.layoutDraft,expected:this.layoutBase});if(result?.layout?.version!==1||!Number.isInteger(result.layout_revision))throw Error('Backend nepotvrdil rozložení');
+ if(this.live){this.live.layout=result.layout;this.live.layout_revision=result.layout_revision}this.layoutDraft=null;this.layoutMessage='Rozložení uloženo.'}
+ catch(e){this.layoutMessage='Rozložení neuloženo: '+this.errorText(e)}
+ finally{this.layoutBusy=false;this.draw()}
+ }
+ applyLayout(){
+ const body=this.q('#body'),tools=this.q('#layout-tools');if(!body||!tools)return;
+ const editing=!!this.layoutDraft,profile=this.layoutProfile(),layout=this.layoutDraft||this.layoutValue(),pages=layout.profiles[profile],key=String(this.page);
+ tools.innerHTML='<div class="layout-tools"><button id="layout-edit" '+(this.live?.layout_revision==null?'disabled':'')+'>'+(editing?'Rozložení – úpravy':'Upravit rozložení')+'</button>'+(editing?'<label>Profil <select id="layout-profile"><option value="desktop"'+(profile==='desktop'?' selected':'')+'>PC</option><option value="mobile"'+(profile==='mobile'?' selected':'')+'>Mobil</option></select></label><button id="layout-save">Uložit rozložení</button><button id="layout-reset">Výchozí tato stránka</button><button id="layout-cancel">Zrušit</button>':'')+'<span role="status">'+esc(this.layoutMessage||'')+'</span></div>';
+ tools.querySelector('#layout-edit').onclick=()=>{if(editing)return;this.layoutDraft=this.layoutValue();this.layoutBase=this.live.layout_revision;this.layoutProfileEdit=profile;this.layoutMessage='';this.draw()};
+ if(editing){
+ tools.querySelector('#layout-profile').onchange=e=>{this.layoutProfileEdit=e.target.value;this.draw()};
+ tools.querySelector('#layout-save').disabled=!!this.layoutBusy;tools.querySelector('#layout-save').onclick=()=>this.saveLayout();
+ tools.querySelector('#layout-reset').onclick=()=>{delete pages[key];this.draw()};
+ tools.querySelector('#layout-cancel').onclick=()=>{if(this.layoutBusy)return;this.layoutDraft=null;this.layoutMessage='';this.draw()};
+ }
+ const cards=[],seen=new Map(),protectedCard=title=>/^(Doplnit povinné nastavení|Společné ovládání|Startovací kontrola|Nenalezené entity|Úplné stavové zprávy|Měření zatím)/.test(title);
+ const slug=title=>title.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,105)||'karta';
+ const add=(node,span=12)=>{let title=node.querySelector('h2')?.textContent||'Souhrn';if(protectedCard(title))return false;
+ title=title.replace(/ · \d{1,2}\.\d{1,2}\..*$/,'').replace(/ · —$/,'');
+ const base=slug(title),i=(seen.get(base)||0)+1;seen.set(base,i);const id=base+(i>1?'-'+i:'');cards.push({node,id,title,span:profile==='mobile'?12:span});return true};
+ for(const child of [...body.children]){
+ if(child.matches('article')){add(child);continue}
+ if(child.matches('.cols')){for(const a of [...child.children])if(a.matches('article')){if(!add(a,6))body.insertBefore(a,child)}continue}
+ if(child.matches('.grid')){const a=document.createElement('article'),h=document.createElement('h2');h.textContent='Souhrn – '+(child.querySelector('small')?.textContent||'hodnoty');a.append(h);body.insertBefore(a,child);a.append(child);add(a)}
+ }
+ if(!cards.length)return;
+ const saved=pages[key]||[],byId=new Map(cards.map(c=>[c.id,c]));
+ const entries=[...saved.filter(x=>byId.has(x.id)).map(x=>({...x})),...cards.filter(c=>!saved.some(x=>x.id===c.id)).map(c=>({id:c.id,span:c.span,hidden:false}))];
+ const grid=document.createElement('div');grid.className='layout-grid';body.append(grid);
+ const setEntries=()=>{pages[key]=[...entries,...saved.filter(x=>!byId.has(x.id))];this.draw()};
+ const move=(from,to)=>{if(from===to||from<0||to<0||to>=entries.length)return;const [item]=entries.splice(from,1);entries.splice(to,0,item);setEntries()};
+ for(let i=0;i<entries.length;i++){
+ const item=entries[i],c=byId.get(item.id),node=c.node;node.dataset.layoutId=item.id;node.dataset.span=item.span;node.style.setProperty('--span',item.span);node.hidden=item.hidden&&!editing;node.classList.toggle('layout-hidden',editing&&item.hidden);
+ if(editing){const controls=document.createElement('div');controls.className='layout-controls';controls.innerHTML='<button data-drag draggable="true" aria-label="Přesunout '+esc(c.title)+'">☰</button><button data-move="-1" aria-label="Posunout výše">↑</button><button data-move="1" aria-label="Posunout níže">↓</button><label>Šířka <select data-width>'+[4,6,12].map(v=>'<option value="'+v+'"'+(item.span===v?' selected':'')+'>'+({4:'1/3',6:'1/2',12:'Celá'}[v])+'</option>').join('')+'</select></label><button data-visible>'+ (item.hidden?'Zobrazit':'Skrýt')+'</button>';
+ controls.querySelector('[data-move="-1"]').disabled=i===0;controls.querySelector('[data-move="1"]').disabled=i===entries.length-1;
+ controls.querySelector('[data-move="-1"]').onclick=()=>move(i,i-1);controls.querySelector('[data-move="1"]').onclick=()=>move(i,i+1);
+ controls.querySelector('[data-width]').onchange=e=>{item.span=Number(e.target.value);setEntries()};controls.querySelector('[data-visible]').onclick=()=>{item.hidden=!item.hidden;setEntries()};
+ controls.querySelector('[data-drag]').ondragstart=e=>{e.dataTransfer.setData('text/plain',item.id);e.dataTransfer.effectAllowed='move'};
+ node.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='move'};node.ondrop=e=>{e.preventDefault();move(entries.findIndex(x=>x.id===e.dataTransfer.getData('text/plain')),i)};
+ node.prepend(controls)}
+ grid.append(node);
+ }
+ for(const empty of [...body.querySelectorAll(':scope > .cols')])if(!empty.children.length)empty.remove();
+ }
  planEvidence(){
  const d=this.d,l=this.live,p=l?.mode==='LIVE'?l.plan:l?.mode==='SIM'?l.simulation?.plan:null;
  const plan=p?.windows?.length?p:null,e=plan?.economics||{},s=l?.settings||{};

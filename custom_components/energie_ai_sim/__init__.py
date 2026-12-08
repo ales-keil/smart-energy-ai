@@ -416,6 +416,12 @@ class ControlView(HomeAssistantView):
                 result['measurement_error']=co._update_error
                 result['config_missing']=[CONFIG_LABELS[k] for k in (co._missing_config or [])]
                 return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
+            if cmd=='layout_save':
+                from .storage_runtime import save_layout
+                async with co.live.gate:
+                    if co.closed or co.live.closing or co.live.backup_busy:raise ValueError('Úložiště je právě zaneprázdněno')
+                    result=await self.hass.async_add_executor_job(save_layout,co.journal,body.get('layout'),body.get('expected'))
+                return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
             if cmd=='simulation_preview':
                 async with co.live.gate:
                     if co.closed or co.live.closing:raise ValueError('Integrace se ukončuje')

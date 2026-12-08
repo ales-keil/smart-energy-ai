@@ -64,3 +64,5 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 - O01 uzavřena 2026-12-08 po porovnání skutečného ZIPu (4), viz STABILIZACE_07_PRIORITY.md. O02 technicky uzavřeno, O06 již není blokováno O01; verzi je nutné sjednotit v kontrolovaném commitu. K12: starý ruční plán mohl být vyňat z ai_block, nový house-only má konzervativně přednost před samostatným nabitím; záměrná odchylka, bez oslabení recovery. Archiv nezveřejňovat s konkrétními identifikátory a replay daty.
 
 - K13: 13 grafy musí číst autoritativní calendar_days/plan_history, ne odvozovat ceny nebo skutečnost z posledního plánu. Společný cenový rozsah obou dnů, DST, mezery, 0 Kč/MWh je skutečná nula. Oddělené body měřeného výkonu a SOC. Viz STABILIZACE_13_UI.md a test_ui_135.py. Čeká CI.
+
+- K14: layout nesmí skrýt STOP, kritické chyby ani měnit runtime. Trvalý formát 1, dva profily, CAS existující config revize; uložení pouze skupiny layout. Layout společný pro instalaci. Viz STABILIZACE_14_LAYOUT.md. Čeká CI.

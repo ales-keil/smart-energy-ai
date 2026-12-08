@@ -45,3 +45,5 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 Aktuální pokyn: další blok 05. Začít úsekem 13 po kontrole CI; zachovat původní údaje, nová data calendar_days/plan_history, společné měřítko Kč/MWh; 14 a 15 až po ověření. Číslo manifestu prozatím 1.3.2, funkční stav 1.3.4, sjednotit v samostatném číslovacím commitu. Žádné vydání.
 
 Úsek 13 implementován: calendarChart + planEvidence, sanitizovaná inventura v [STABILIZACE_13_UI](../STABILIZACE_13_UI.md), browser test test_ui_135.py. Ověřit aktuální HEAD a CI; po úspěchu vyhodnotit úplnost 13 a zahájit 14. Nepřepisovat bezpečnostní logiku. Původní ZIP má osobní identifikátory, zůstává mimo veřejný GitHub.
+
+13 commit 6544ce4: všechny CI success, 241 OK/36 skipped; technicky uzavřen. 14 implementace layout engine + SQLite revize, čeká CI aktuálního HEAD. Po úspěchu 15. 13–14 jsou skutečné UI změny, ne fyzické ověření.

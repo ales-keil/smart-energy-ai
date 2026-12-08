@@ -28,3 +28,46 @@ class FullDayCharts(unittest.TestCase):
    self.assertIn('smíšený',today.locator('output').inner_text());self.assertIn('0 Kč/MWh',today.locator('output').inner_text())
    today.locator('input').fill('1');self.assertIn('Spot: —',today.locator('output').inner_text());self.assertIn('SOC —',today.locator('output').inner_text())
    page.set_viewport_size({'width':390,'height':844});self.assertTrue(today.locator('svg').is_visible());self.assertFalse(errors,errors);browser.close()
+
+class LayoutBrowser(unittest.TestCase):
+ def test_save_reload_and_critical_stop(self):
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+   page=browser.new_page(viewport={'width':1450,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.set_content('<energie-ai-sim-panel-v132></energie-ai-sim-panel-v132>')
+   page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+   page.evaluate("""()=>{window.saved={version:1,profiles:{desktop:{},mobile:{}}};window.rev=3;let el=document.querySelector('energie-ai-sim-panel-v132');el.live={mode:'STOP',layout:saved,layout_revision:rev};el.h={callApi:async(m,url,body)=>{if(body.expected!==rev)throw Error('conflict');saved=structuredClone(body.layout);return {layout:saved,layout_revision:++rev}}};el.draw=()=>{el.q('#body').innerHTML='<article><h2>Společné ovládání</h2><button id="stop-test">STOP</button></article><article><h2>První</h2></article><article><h2>Druhá</h2></article>';el.applyLayout()};el.draw()}""")
+   page.locator('#layout-edit').click()
+   page.locator('[data-layout-id=prvni] [data-width]').select_option('6')
+   page.locator('[data-layout-id=prvni] [data-move="1"]').click()
+   page.locator('[data-layout-id=druha] [data-visible]').click()
+   page.locator('#layout-save').click();page.get_by_text('Rozložení uloženo.').wait_for()
+   self.assertEqual(page.locator('.layout-grid > article').first.get_attribute('data-layout-id'),'druha')
+   self.assertFalse(page.locator('[data-layout-id=druha]').is_visible());self.assertEqual(page.locator('[data-layout-id=prvni]').get_attribute('data-span'),'6')
+   self.assertTrue(page.locator('#stop-test').is_visible())
+   page.evaluate("()=>{const el=document.querySelector('energie-ai-sim-panel-v132');el.live={mode:'STOP',layout:structuredClone(saved),layout_revision:rev};el.draw()}")
+   self.assertFalse(page.locator('[data-layout-id=druha]').is_visible())
+   page.locator('#layout-edit').click();page.locator('#layout-reset').click();page.locator('#layout-save').click();page.get_by_text('Rozložení uloženo.').wait_for()
+   self.assertTrue(page.locator('[data-layout-id=druha]').is_visible());self.assertTrue(page.locator('#stop-test').is_visible())
+   page.set_viewport_size({'width':390,'height':844});self.assertTrue(page.locator('[data-layout-id=prvni]').is_visible());self.assertFalse(errors,errors);browser.close()
+
+class LayoutStorage(unittest.TestCase):
+ def test_revision_and_validation(self):
+  import tempfile
+  from energie_ai_sim.journal import Journal
+  from energie_ai_sim.storage_runtime import activate,save_layout,decode_config
+  from energie_ai_sim.live import DEFAULT
+  from energie_ai_sim.mode_coordinator import DEFAULT as MODES
+  with tempfile.TemporaryDirectory() as d:
+   j=Journal(d,{'paired':False});_,_,rev=activate(j,DEFAULT,MODES)
+   # Existing empty layout is migrated to version 1 without physical effects.
+   value={'version':1,'profiles':{'desktop':{'1':[{'id':'plan','span':6,'hidden':True}]},'mobile':{}}}
+   result=save_layout(j,value,rev);self.assertEqual(result['layout'],value)
+   self.assertNotEqual(rev,result['layout_revision'])
+   self.assertEqual(decode_config(j.revisions.current()['config'])[3],value)
+   self.assertEqual(save_layout(j,value,result['layout_revision'])['layout_revision'],result['layout_revision'])
+   with self.assertRaises(ValueError):save_layout(j,value,rev)
+   bad={'version':1,'profiles':{'desktop':{'1':[{'id':'x','span':0,'hidden':True}]},'mobile':{}}}
+   with self.assertRaises(ValueError):save_layout(j,bad,result['layout_revision'])
+   self.assertFalse((j.folder/'live_state.json').exists())
+   activate(j,DEFAULT,MODES);self.assertEqual(j.config_cache['layout'],value)
