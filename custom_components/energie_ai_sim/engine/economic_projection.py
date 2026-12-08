@@ -93,7 +93,7 @@ def evaluate(plan,sale_values):
 
 def rank(row):
     """No arbitrary monetary hurdle; ties favour fewer switching actions."""
-    p=row.get('economic_projection',row)
+    p=row.get('economic_projection',row) or {}
     value=p.get('total_value_kc')
     if not p.get('complete') or not finite(value):return None
     return (round(value,6),-p.get('sale_blocks',0),-p.get('sale_setpoints',0))

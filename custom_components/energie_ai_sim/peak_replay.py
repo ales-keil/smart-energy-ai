@@ -25,7 +25,7 @@ def quarters(prices):
             continue
     return result
 
-def summarize(plan,prices,now,minimum,trace=(),*,single_quarter=False):
+def summarize(plan,prices,now,minimum,trace=(),*,single_quarter=False,dynamic_power=False):
     """Projected AC sales only; pair prices are opportunities, not feasibility."""
     q=quarters(prices); end=number(plan.get('horizon_end'))
     windows=plan.get('windows',[])
@@ -33,6 +33,11 @@ def summarize(plan,prices,now,minimum,trace=(),*,single_quarter=False):
         return dict(complete=False,reason='missing_or_invalid_horizon')
     sales=[w for w in windows if w.get('mode')=='sell' and not w.get('manual')]
     conditional=any(w.get('conditional') or w.get('manual') for w in windows)
+    by_slot={}
+    for detail in trace:
+        if detail.get('kind')!='solver_detail':continue
+        for row in detail.get('slots',[]):
+            by_slot.setdefault(row.get('start'),set()).update(str(r) for r in row.get('sale_reasons',[]))
     energy=revenue=0.; gaps=0; missed=[]; over=False
     for t in range(int(now//900)*900,math.ceil(end/900)*900,900):
         seconds=max(0,min(t+900,end)-max(t,now))
@@ -52,11 +57,9 @@ def summarize(plan,prices,now,minimum,trace=(),*,single_quarter=False):
             pairs=[(q[a]+q[a+900])/2 for a in (t-900,t)
                    if a>=now and a+1800<=end and a in q and a+900 in q]
             best=max(pairs,default=None)
-            reasons=sorted({str(r) for d in trace if d.get('kind')=='solver_detail'
-                            for x in d.get('slots',[]) if x.get('start')==t
-                            for r in x.get('sale_reasons',[])})
+            reasons=sorted(by_slot.get(t,()))
             missed.append(dict(start=t,price_kwh=q[t],best_adjacent_pair=best,
-                               reason='no_eligible_30min_pair' if not single_quarter and (best is None or best<minimum) else 'not_selected_feasibility_unproven',
+                               reason='no_eligible_30min_pair' if not single_quarter and not dynamic_power and (best is None or best<minimum) else 'not_selected_feasibility_unproven',
                                variant_local_reasons=reasons))
     econ=plan.get('economics',{})
     incomplete=plan.get('sale_comparison_complete') is False
@@ -67,7 +70,7 @@ def summarize(plan,prices,now,minimum,trace=(),*,single_quarter=False):
                 projected_revenue_kc=None if gaps else round(revenue,4),
                 weighted_price_kwh=round(revenue/energy,4) if energy and not gaps else None,
                 trade_cashflow_kc=number(econ.get('net')),reserve_cost_kc=number(econ.get('reserve_cost')),
-                economic_ok=econ.get('ok'),terminal_soc=number(windows[-1].get('end_soc')),
+                economic_ok=econ.get('ok'),economic_gate_required=econ.get('enabled',False),economic_projection=plan.get('economic_projection'),terminal_soc=number(windows[-1].get('end_soc')),
                 sale_windows=len(sales),unselected_high_price_count=len(missed),
                 unselected_high_price_slots=sorted(missed,key=lambda x:(-x['price_kwh'],x['start']))[:12])
 
@@ -99,10 +102,13 @@ def analyze_snapshot(states,now,model,hdo,prices,stored=None,stored_trace=()):
                     r.get('trade_cashflow_kc') is not None and baseline.get('trade_cashflow_kc') is not None and
                     r.get('economic_ok') is not False and baseline.get('economic_ok') is not False)
         r['delta_trade_cashflow_kc']=round(r['trade_cashflow_kc']-baseline['trade_cashflow_kc'],4) if comparable else None
+        b=baseline.get('economic_projection') or {};q=r.get('economic_projection') or {}
+        eligible=(baseline['complete'] and r['complete'] and baseline.get('horizon_end')==r.get('horizon_end') and b.get('complete') and q.get('complete') and all(not x.get('economic_gate_required') or x.get('economic_ok') is True for x in (baseline,r)))
+        r['delta_model_value_kc']=round(q['total_value_kc']-b['total_value_kc'],6) if eligible else None
     assert before==digest([states,now,model,hdo,prices]),'replay mutated input'
     return dict(as_of=now,input_digest=before,kind='model_only',baseline=baseline,variants=results,
                 stored=summarize(stored,prices,now,minimum,stored_trace) if stored else None,
-                note='Trade cashflow excludes value of remaining energy and is not realized profit. Reasons are variant-local, not proof of global infeasibility.')
+                note='Trade cashflow and model value are distinct; neither is realized profit. Pair prices assume equal power; solver reasons are variant-local, not proof of global infeasibility.')
 
 def analyze_record(record):
     if record.get('trigger') not in ('candidate_tick','manual_candidate') or record.get('attempted') is False:

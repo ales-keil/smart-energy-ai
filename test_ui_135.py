@@ -293,3 +293,16 @@ class SettingsGroups140(unittest.TestCase):
    page.locator('#ai-settings button[type=submit]').click()
    self.assertEqual(page.evaluate('window.saved.args.settings'),{'ai_autonomy':'EXTRA HIGH'})
    self.assertFalse(errors,errors);browser.close()
+
+ def test_economic_preview_does_not_mix_measurement_plan(self):
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+   page=browser.new_page(viewport={'width':390,'height':844});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.set_content('<energie-ai-sim-panel-v1310></energie-ai-sim-panel-v1310>')
+   page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+   page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v1310');el.d={economic_projection:{complete:true,total_value_kc:123.45},peak_summary:{unselected_high_price_slots:[{start:1,price_kwh:12,reason:'no_eligible_30min_pair',variant_local_reasons:['insufficient_energy']} ]}};el.simPreview={created:1,plan:{windows:[],reason:'Náhled bez metriky'}};el.q('#body').innerHTML=el.planTools()}""")
+   self.assertEqual(page.get_by_text('Ekonomická hodnota a cenové špičky',exact=True).count(),0)
+   page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v1310');el.simPreview=null;el.q('#body').innerHTML=el.planTools()}""")
+   self.assertTrue(page.get_by_text('Ekonomická hodnota a cenové špičky',exact=True).is_visible())
+   self.assertTrue(page.get_by_text('Bez přípustné dvojice 30 min · insufficient_energy',exact=True).is_visible())
+   self.assertFalse(errors,errors);browser.close()

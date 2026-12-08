@@ -62,3 +62,19 @@ class EconomicProjection140(unittest.TestCase):
    valid=[x for x in q['sale_comparison'] if rank(x) is not None and (not policy.strict(s) or x['valid'])]
    if valid:self.assertEqual(rank(chosen),max(rank(x) for x in valid))
    if policy.strict(s):self.assertTrue(q['economics']['ok'])
+ def test_small_gain_tie_and_unknown_projection(self):
+  def row(value,blocks,changes):return dict(economic_projection=dict(complete=True,total_value_kc=value,sale_blocks=blocks,sale_setpoints=changes))
+  self.assertGreater(rank(row(11.15,3,3)),rank(row(10,1,1)))
+  self.assertGreater(rank(row(10,1,1)),rank(row(10,2,2)))
+  self.assertIsNone(rank({'economic_projection':None}))
+ def test_dynamic_peak_reason_and_dst(self):
+  from energie_ai_sim.peak_replay import summarize
+  t=dt.datetime(2026,10,25,2,0,tzinfo=n.TZ,fold=0).timestamp()
+  prices={dt.datetime.fromtimestamp(t+i*900,n.TZ).isoformat():v for i,v in enumerate([1000,12000,1000,1000,1000,12000,1000,1000])}
+  self.assertEqual(len(prices),8)
+  p=dict(horizon_end=t+7200,windows=[dict(mode='hold',start=t,end=t+7200,power=0,end_soc=70)])
+  base=summarize(p,prices,t,7)
+  self.assertEqual(base['unselected_high_price_count'],2)
+  self.assertTrue(all(x['reason']=='no_eligible_30min_pair' for x in base['unselected_high_price_slots']))
+  dynamic=summarize(p,prices,t,7,dynamic_power=True)
+  self.assertTrue(all(x['reason']=='not_selected_feasibility_unproven' for x in dynamic['unselected_high_price_slots']))

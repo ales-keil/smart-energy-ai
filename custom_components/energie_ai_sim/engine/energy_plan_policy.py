@@ -252,9 +252,9 @@ def commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
  plan=_commercial_plan(base,hdo,prices,model,now,allow_sale=allow_sale)
  # Keep only compact peak statistics, not the underlying solver traces.
  from ..peak_replay import summarize
- def peaks(q,index,short=False):
+ def peaks(q,index,short=False,dynamic=False):
   q['peak_summary']=summarize(q,prices,now,num(state(s,'input_number.nt_baterie_min_cena'),7),
-                             trace[index:] if trace is not None else (),single_quarter=short)
+                             trace[index:] if trace is not None else (),single_quarter=short,dynamic_power=dynamic)
  peaks(plan,start)
  if requested=='30 min' or not allow_sale or not plan.get('windows'):return plan
  info=dict(requested=requested,effective='30 min',scope_start=now,scope_end=plan.get('horizon_end'),
@@ -272,7 +272,7 @@ def commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
   try:
    if time.monotonic()>=deadline:raise TimeoutError('Časový rozpočet vyčerpán')
    q=_commercial_plan(trial,hdo,prices,copy.deepcopy(model),now,allow_sale=allow_sale)
-   peaks(q,index,short)
+   peaks(q,index,short,bool(scenario))
    row=alternative(q,plan,length,basis)
   except (TimeoutError,ValueError) as exc:
    row=dict(duration=length,power_basis=basis,complete=False,analysis_only=True,reason=type(exc).__name__+': '+str(exc))
