@@ -21,9 +21,10 @@ class UpgradeTests(unittest.TestCase):
     def fixture(self):
         with closing(sqlite3.connect(self.s.path)) as db,db:
             db.execute('PRAGMA user_version=1')
-            for name in ('monitor','samples','snapshots','forecasts','reference_soc','changes','incidents'):
-                db.execute('CREATE TABLE '+name+'(data TEXT)')
-                db.execute('INSERT INTO '+name+' VALUES(?)',(name,))
+            from energie_ai_sim.migration import DDL
+            for sql in DDL: db.execute(sql)
+            db.execute("INSERT INTO monitor VALUES('marker','monitor')")
+            db.execute("INSERT INTO samples(ts,data,matched) VALUES(1,?,NULL)",(b'samples',))
         (self.folder/'live_state.json').write_text(json.dumps({'mode':'SIM','snapshot':{},'pending':None,'plan':{'old':1}}))
         (self.folder/'learned_model.json').write_text('{"capacity_kwh":48}')
         (self.folder/'runtime.jsonl.2').write_text('{"ts":1,"event":"start"}\n')
@@ -43,7 +44,7 @@ class UpgradeTests(unittest.TestCase):
             self.assertEqual(z.read('live_state.json'),live)
             self.assertEqual(z.read('runtime.jsonl'),(self.folder/'runtime.jsonl').read_bytes())
         with self.s.transaction() as db:
-            self.assertEqual(db.execute('SELECT data FROM samples').fetchone(),('samples',))
+            self.assertEqual(db.execute('SELECT data FROM samples').fetchone(),(b'samples',))
             self.assertEqual(db.execute('PRAGMA user_version').fetchone(),(1,))
             self.assertEqual(db.execute('SELECT count(*) FROM model_revisions').fetchone(),(1,))
             self.assertEqual(db.execute('SELECT count(*) FROM runtime_events').fetchone(),(4,))
@@ -61,7 +62,7 @@ class UpgradeTests(unittest.TestCase):
         with self.s.transaction() as db:
             self.assertEqual(db.execute('SELECT count(*) FROM config_revisions').fetchone(),(0,))
             self.assertEqual(db.execute('SELECT count(*) FROM model_revisions').fetchone(),(0,))
-            self.assertEqual(db.execute('SELECT data FROM monitor').fetchone(),('monitor',))
+            self.assertEqual(db.execute('SELECT value FROM monitor').fetchone(),('monitor',))
         self.assertEqual(prepare(self.s,config(),validate)['events'],4)
 
     def test_recovery_and_invalid_model_refused(self):

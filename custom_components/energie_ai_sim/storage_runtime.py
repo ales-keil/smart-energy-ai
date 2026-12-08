@@ -1,0 +1,231 @@
+"""Runtime adapter for the new storage schema. All calls are executor-only.
+
+The HA config entry remains authoritative for entity mapping; SQLite owns
+current operational configuration and immutable revisions. live_state.json
+is a safety checkpoint, not a second editable configuration. Its recovery
+snapshot and pending commands are never restored from a configuration revision.
+"""
+from contextlib import closing
+from copy import deepcopy
+from pathlib import Path
+import json
+import sqlite3
+import time
+
+from .storage import Storage, canonical, validate_schema
+from .revisions import GROUPS, Revisions
+from .storage_upgrade import ACTIVE, prepare, existing_database
+from .migration import TABLES, validate_tables
+
+STRATEGY = frozenset(('ekonomika','vykon_rezim','strategie_nabijeni','strategie_prodeje',
+    'rezerva_rezim','spotreba_rezim','rezerva_dum','bms_plan','nt_do99','nocni_dve_faze','tyden95','test_nabijeni'))
+ECONOMY = frozenset(('nakup_cena','cena_vt','min_cena','min_vysledek_kc'))
+ADAPTIVE = frozenset(('prepocet_interval','odchylka_soc','auto_doplnit_minuta','odchylka_rezim',
+    'prepocet_behem','prepocet_po','prepocet_vstupy','auto_doplnit'))
+DIAGNOSTICS = frozenset(('logovani','export_obdobi'))
+
+
+def setting_group(key):
+    if key in STRATEGY: return 'decision'
+    if key in ECONOMY: return 'economy'
+    if key in ADAPTIVE: return 'adaptive'
+    if key in DIAGNOSTICS: return 'diagnostics'
+    if key.startswith('notify_'): return 'notifications'
+    return 'battery'
+
+
+def mode_group(key):
+    if key.startswith('auto_'): return 'car'
+    if key.startswith(('sale_','charge_','manual_')): return 'manual'
+    if key=='house_nt': return 'house'
+    if key=='battery_ai': return 'decision'
+    raise ValueError('Unknown mode configuration key: '+key)
+
+
+def encode_config(settings,modes,options,layout=None):
+    from .live import clean_settings
+    from .mode_coordinator import clean
+    settings=clean_settings(settings)
+    modes=clean(modes)
+    result={group:{} for group in GROUPS}
+    for key,value in settings.items():
+        result[setting_group(key)]['setting:'+key]=value
+    for kind in ('enabled','parameters'):
+        for key,value in modes[kind].items():
+            if kind=='parameters' and type(value) in (int,float): value=float(value)
+            result[mode_group(key)][kind+':'+key]=value
+    result['mapping']['options']=deepcopy(options)
+    result['layout']=deepcopy(layout or {})
+    return result
+
+
+def decode_config(config):
+    from .live import clean_settings, DEFAULT
+    from .mode_coordinator import clean, DEFAULT as MODE_DEFAULT
+    from .migration import migrate_options
+    if not isinstance(config,dict) or set(config)!=GROUPS or any(not isinstance(v,dict) for v in config.values()):
+        raise ValueError('Invalid configuration groups')
+    settings={}
+    modes={'enabled':{},'parameters':{}}
+    options=config['mapping'].get('options')
+    if not isinstance(options,dict) or set(config['mapping'])!={'options'}:
+        raise ValueError('Invalid HA mapping')
+    migrate_options({},options)  # schema validation only; actual HA mapping belongs to OptionsFlow
+    for group,values in config.items():
+        if group in ('mapping','layout'): continue
+        for key,value in values.items():
+            kind,sep,name=key.partition(':')
+            if not sep: raise ValueError('Unknown configuration field')
+            if kind=='setting' and name in DEFAULT and group==setting_group(name):
+                settings[name]=value
+            elif kind in modes and name in MODE_DEFAULT[kind] and group==mode_group(name):
+                modes[kind][name]=value
+            else: raise ValueError('Unknown or misplaced configuration field: '+key)
+    if set(settings)!=set(DEFAULT) or any(set(modes[k])!=set(MODE_DEFAULT[k]) for k in modes):
+        raise ValueError('Incomplete runtime configuration')
+    return clean_settings(settings),clean(modes),deepcopy(options),deepcopy(config['layout'])
+
+
+def validate_config(config):
+    return encode_config(*decode_config(config))
+
+
+def active_storage(folder):
+    """Read-only probe; a corrupt database is not treated as an inactive DB."""
+    storage=Storage(Path(folder)/'comparison.sqlite',timeout=2)
+    if not storage.path.exists(): return None
+    with closing(storage._open()) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='storage_schema'").fetchone():
+            return None
+        validate_schema(db)
+        row=db.execute('SELECT manifest_hash FROM migration_state WHERE name=?',(ACTIVE,)).fetchone()
+        if not row: return None
+        manifest=storage.get(db,row[0])
+        if manifest.get('activation')!='active': raise ValueError('Invalid activation marker')
+    return storage
+
+
+def activate(journal,settings,modes):
+    """At startup, under existing writer/export locks, after physical recovery."""
+    from .runtime_audit import EXPORT_LOCK,_LOCK
+    with journal.lock,EXPORT_LOCK,_LOCK:
+        storage=active_storage(journal.folder)
+        if storage is None:
+            storage=Storage(journal.path)
+            candidate=encode_config(settings,modes,journal.options)
+            fresh=not existing_database(journal.path) and not any(
+                (journal.folder/name).exists() for name in ('live_state.json','learned_model.json'))
+            prepare(storage,candidate,validate_config,fresh=fresh,activate=True)
+        revisions=Revisions(storage,validate_config)
+        current=revisions.current()
+        if current is None: raise ValueError('Active database has no configuration revision')
+        settings,modes,_,layout=decode_config(current['config'])
+        # The HA entry, including a newly saved OptionsFlow, is authoritative for mapping.
+        candidate=encode_config(settings,modes,journal.options,layout)
+        ident=revisions.save(candidate,expected=current['id'],source='ha_mapping_or_startup')
+        journal.storage=storage
+        journal.revisions=revisions
+        journal.config_revision=ident
+        journal.config_cache=candidate
+        return settings,modes,ident
+
+
+def save_checkpoint(journal,path,data,settings,modes):
+    """Commit revision and physical checkpoint under the existing journal lock.
+
+    If the DB commit fails after the file replace, the DB's old revision remains
+    authoritative on restart. The file still contains the recovery snapshot.
+    The caller must fail closed on any error; no device call follows a failure.
+    """
+    from .live import atomic
+    with journal.lock:
+        if journal.revisions is None:
+            atomic(path,data)
+            return
+        old=journal.config_cache
+        config=encode_config(settings,modes,journal.options,old['layout'])
+        if canonical(old)==canonical(config):
+            data['config_revision']=journal.config_revision
+            atomic(path,data)
+            return
+        with journal.storage.transaction(write=True) as db:
+            ident=journal.revisions._commit(db,config,journal.config_revision,'runtime_settings')
+            data['config_revision']=ident
+            atomic(path,data)
+        journal.config_revision=ident
+        journal.config_cache=config
+
+
+def load_model(storage,db=None):
+    if db is None:
+        with storage.transaction() as connection:
+            return load_model(storage,connection)
+    row=db.execute('SELECT payload_hash FROM model_revisions ORDER BY id DESC LIMIT 1').fetchone()
+    if not row: return None
+    value=storage.get(db,row[0])
+    if not isinstance(value,dict): raise ValueError('Invalid stored AI model')
+    return value
+
+
+def store_model(storage,model,db=None,source='learning'):
+    if not isinstance(model,dict): raise ValueError('Invalid AI model')
+    if db is None:
+        with storage.transaction(write=True) as connection:
+            return store_model(storage,model,connection,source)
+    digest=storage.put(db,model)
+    row=db.execute('SELECT id,payload_hash FROM model_revisions ORDER BY id DESC LIMIT 1').fetchone()
+    if row and row[1]==digest: return row[0]
+    return db.execute('INSERT INTO model_revisions(created,source,payload_hash) VALUES(?,?,?)',
+                      (time.time(),source,digest)).lastrowid
+
+
+def restore_operational(journal,stage,manifest,reset_session):
+    """Restore only the original operational tables; retain cumulative new audit.
+
+    Call under journal/export locks. Existing restore marker and pre-restore
+    backup provide cross-file rollback. Never attach/replace the active DB file.
+    """
+    from .model_store import read_model
+    storage=active_storage(journal.folder)
+    if storage is None: raise ValueError('Active storage missing during restore')
+    model=read_model(stage/'learned_model.json') if 'learned_model.json' in manifest['files'] else {}
+    if reset_session:
+        for key in ('capacity_sample','capacity_segment','forecast_live','charge_test_session','charge_session','test_session'):
+            model.pop(key,None)
+    with closing(sqlite3.connect((stage/'comparison.sqlite').resolve().as_uri()+'?mode=ro',uri=True)) as src:
+        validate_tables(src)
+        with storage.transaction(write=True) as db:
+            for table,columns in TABLES.items():
+                fields=','.join(columns)
+                placeholders=','.join('?' for _ in columns)
+                db.execute('DELETE FROM '+table)
+                cursor=src.execute('SELECT '+fields+' FROM '+table)
+                while True:
+                    rows=cursor.fetchmany(512)
+                    if not rows: break
+                    db.executemany('INSERT INTO '+table+'('+fields+') VALUES('+placeholders+')',rows)
+            if reset_session:
+                for key in ('site_ledger','live_ledger'):
+                    row=db.execute('SELECT value FROM monitor WHERE key=?',(key,)).fetchone()
+                    if row:
+                        ledger=json.loads(row[0]);ledger.pop('sample',None)
+                        if key=='live_ledger':ledger.update(lots=[],inventory_initialized=False,inventory_dc_kwh=None,inventory_known_cost=None)
+                        db.execute('UPDATE monitor SET value=? WHERE key=?',(json.dumps(ledger,ensure_ascii=False,allow_nan=False),key))
+            store_model(storage,model,db,'data_restore')
+    journal.storage=storage
+
+
+def restore_config_from_archive(journal,settings,modes):
+    """Rollback of interrupted data restore, before normal startup activation."""
+    storage=active_storage(journal.folder)
+    if storage is None: return
+    revisions=Revisions(storage,validate_config)
+    current=revisions.current()
+    if current is None: raise ValueError('Missing configuration for recovery')
+    _,_,_,layout=decode_config(current['config'])
+    config=encode_config(settings,modes,journal.options,layout)
+    ident=revisions.save(config,expected=current['id'],source='restore_rollback')
+    journal.storage=storage
+    if getattr(journal,'revisions',None) is not None:
+        journal.config_cache=config
+        journal.config_revision=ident
