@@ -90,3 +90,5 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 - K25: samostatný ZIP logů má čas od aktuálního okamžiku, ne posledního měření; unknown čas zvlášť, partial při DB chybě. Úplný ZIP zachován. Vyhledávání omezené; export bez mazání. CI čeká.
 
 - K26: storage_stats tabulka dříve neplněna; denní skutečné snímky, bez backfillu, komprese unikátních payloadů, odhad růstu packed od 3 bodů/2 dnů, odlišit WAL a celkový disk. CI čeká.
+
+- K27: revize obnovovat pouze ve STOP s CAS a tokenem náhledu, žádné oživení transakce. HA mapování samostatný reload, nelze atomicky s dalšími skupinami. Nezávazný přepočet v STOP; historie výpočtů zachována. CI čeká.

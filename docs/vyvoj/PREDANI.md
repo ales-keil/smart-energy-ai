@@ -37,3 +37,5 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 - 2026-12-08 — 22 první CI 48062800216 selhala (108 testů, 3 chyby): zipfile nepovoluje současné zapisovací handly. Oprava: oddělený dočasný stream pro unknown_time, po uzavření logs přidán do ZIPu, bez změny testů. Další CI nutná; 23 zatím nezahájen.
 
 22 fb09d6b všechny CI success (328/292 OK/36 skipped). 23 implementován [doklad](../STABILIZACE_23_STORAGE.md); ověř CI HEAD, poté 24 revize a přepočty.
+
+23 d0bdd78 CI success (332/296 OK/36 skipped). 24 implementován [doklad](../STABILIZACE_24_REVISIONS.md), ověř CI HEAD; potom 1.3.8 po akceptaci. Mapování samostatně přes HA reload, fyzická akceptace otevřená.

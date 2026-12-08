@@ -211,9 +211,10 @@ def finish_manual_requests(db,request_id,status,at,reason,result=None):
     rows=db.execute("SELECT id FROM plan_runs WHERE trigger='manual_request' AND request_id=? AND status IN ('requested','deferred')",(request_id,)).fetchall()
     for ident, in rows:finish_run(db,ident,status,at,reason,result)
 
-def read_runs(db):
+def read_runs(db,run_id=None):
     from .storage import Storage
-    for ident,request,revision,model,status,reason,payload,result_hash,completed,old_hash in db.execute('SELECT id,request_id,revision_id,model_id,status,reason,inputs_hash,result_hash,completed,old_hash FROM plan_runs ORDER BY created,id'):
+    sql='SELECT id,request_id,revision_id,model_id,status,reason,inputs_hash,result_hash,completed,old_hash FROM plan_runs'
+    for ident,request,revision,model,status,reason,payload,result_hash,completed,old_hash in db.execute(sql+(' WHERE id=?' if run_id is not None else ' ORDER BY created,id'),(run_id,) if run_id is not None else ()):
         record=Storage.get(db,payload)
         record.update(run_id=ident,request_id=request,revision_id=revision,model_id=model,status=status,reason=reason,completed=completed)
         record['adopted']=status=='accepted' and record.get('trigger')=='adaptive'

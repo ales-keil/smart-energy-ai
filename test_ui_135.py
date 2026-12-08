@@ -169,3 +169,20 @@ class DiagnosticStorageBrowser(unittest.TestCase):
    page.locator('#layout-edit').click();self.assertTrue(page.locator('[data-width]').first.is_visible())
    page.set_viewport_size({'width':390,'height':844});self.assertTrue(page.get_by_text('Úložiště – velikost a růst',exact=True).is_visible())
    self.assertFalse(errors,errors);browser.close()
+
+
+class RevisionBrowser(unittest.TestCase):
+ def test_selective_preview_and_confirmation(self):
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+   page=browser.new_page(viewport={'width':1450,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.set_content('<energie-ai-sim-panel-v137></energie-ai-sim-panel-v137>');page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+   page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v137');el.page=2;el.live={mode:'STOP'};window.calls=[];el.h={callApi:async(m,url,b)=>{calls.push(b);if(b.command==='revision_history')return {current:2,groups:['battery','economy'],revisions:[{id:1,label:'Původní',created:1,source:'test'}],runs:[]};if(b.command==='revision_preview')return {from_revision:1,expected:2,groups:b.groups,token:'abc',changes:[{group:'battery',field:'setting:kapacita',old_present:true,new_present:true,old:80,new:50}]};if(b.command==='revision_restore')return {revision:3,recalculation:{status:'candidate'}}}};el.draw=()=>{el.q('#body').innerHTML=el.revisionBlock();el.bindRevisions()};el.draw()}""")
+   page.locator('#revision-load').click();page.get_by_text('Původní',exact=True).wait_for()
+   page.locator('#revision-id').fill('1');page.locator('[data-restore-group=battery]').check();page.locator('#revision-preview').click()
+   page.get_by_text('Náhled obnovy revize 1').wait_for()
+   self.assertTrue(page.locator('#revision-restore').is_disabled())
+   page.locator('#revision-recalc').check();page.locator('#revision-confirm').check();page.locator('#revision-restore').click()
+   page.get_by_text('Obnovena revize 3 · přepočet candidate').wait_for()
+   call=page.evaluate('calls.at(-1)');self.assertEqual(call['groups'],['battery']);self.assertEqual(call['expected'],2);self.assertTrue(call['recalculate'])
+   self.assertFalse(errors,errors);browser.close()

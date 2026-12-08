@@ -73,3 +73,49 @@ class StorageDiagnostics(unittest.TestCase):
  def test_declining_payload_not_projected(self):
   points=[dict(ts=self.t+i*DAY,packed_bytes=300-i*100) for i in range(3)]
   a=trend(points,self.t+2*DAY);self.assertEqual(a['bytes_per_day'],-100);self.assertEqual(a['projection'],{})
+
+
+from energie_ai_sim.journal import Journal
+from energie_ai_sim.storage_runtime import activate,encode_config
+from energie_ai_sim.live import DEFAULT
+from energie_ai_sim.mode_coordinator import DEFAULT as MODES
+from energie_ai_sim import revision_runtime as revisions
+from energie_ai_sim.planning_history import write_run
+
+class RevisionDiagnostics(unittest.TestCase):
+ def setUp(self):
+  self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
+  self.j=Journal(self.tmp.name,{'paired':False})
+  self.settings,self.modes,self.first=activate(self.j,DEFAULT,MODES)
+  config=encode_config(dict(DEFAULT,kapacita=80,nakup_cena=4),MODES,self.j.options)
+  self.second=self.j.revisions.save(config,expected=self.first,source='test')
+  self.j.config_cache=config;self.j.config_revision=self.second
+ def test_selective_restore_and_stale_preview(self):
+  j=self.j;p=revisions.preview(j,self.first,['battery'],self.second)
+  self.assertTrue(any(x['field']=='setting:kapacita' for x in p['changes']))
+  self.assertFalse(any(x['field']=='setting:nakup_cena' for x in p['changes']))
+  body=dict(revision=self.first,groups=['battery'],expected=self.second,token=p['token'],confirm='revision_restore')
+  state=dict(mode='STOP',phase='idle',snapshot={},pending=None,plan={'windows':[1]},unrelated='preserved')
+  result=revisions.restore_local(j,body,state,j.folder/'live_state.json')
+  self.assertEqual(result['data']['settings']['kapacita'],DEFAULT['kapacita'])
+  self.assertEqual(result['data']['settings']['nakup_cena'],4)
+  self.assertEqual(result['data']['mode'],'STOP');self.assertEqual(result['data']['plan'],{});self.assertEqual(result['data']['unrelated'],'preserved')
+  self.assertEqual(j.config_revision,result['revision']);self.assertEqual(j.revisions.get(self.second)['config']['battery']['setting:kapacita'],80)
+  with self.assertRaises(ValueError):revisions.restore_local(j,body,state,j.folder/'live_state.json')
+ def test_no_restore_active_or_tampered(self):
+  p=revisions.preview(self.j,self.first,['battery'],self.second)
+  body=dict(revision=self.first,groups=['battery'],expected=self.second,token=p['token'],confirm='revision_restore')
+  for state in (dict(mode='LIVE'),dict(mode='STOP',snapshot={'x':1}),dict(mode='STOP',pending={'x':1})):
+   with self.assertRaises(ValueError):revisions.restore_local(self.j,body,state,self.j.folder/'live_state.json')
+  with self.assertRaises(ValueError):revisions.restore_local(self.j,dict(body,token='wrong'),dict(mode='STOP'),self.j.folder/'live_state.json')
+  self.assertEqual(self.j.revisions.current()['id'],self.second)
+ def test_history_names_diff_and_run_detail(self):
+  j=self.j;revisions.label(j,self.second,'Test změny')
+  with j.storage.transaction(write=True) as db:
+   for i in range(53):
+    write_run(db,dict(calculation_id='run-'+str(i),now=100+i,mode='SIM' if i%2 else 'LIVE',trigger='test',config_revision=self.second,inputs={'test':i},status='rejected',reason='test'))
+  h=revisions.history(j);self.assertEqual(h['revisions'][0]['label'],'Test změny');self.assertEqual(len(h['runs']),50)
+  older=revisions.history(j,run_before=h['run_before']);self.assertEqual(len(older['runs']),3)
+  self.assertTrue(all(x['mode']=='SIM' for x in revisions.history(j,mode='SIM')['runs']))
+  self.assertIn('"test": 52',revisions.detail(j,'run-52')['detail'])
+  self.assertEqual(revisions.revision_detail(j,self.second)['parent_id'],self.first)

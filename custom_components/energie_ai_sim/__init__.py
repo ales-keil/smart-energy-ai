@@ -450,6 +450,24 @@ class ControlView(HomeAssistantView):
                 except Exception as exc:
                     result['mapping_status']={'error':str(exc)}
                 return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
+            if cmd in ('revision_history','revision_detail','revision_label','revision_preview','revision_restore','plan_run_detail'):
+                from . import revision_runtime as revisions
+                if cmd=='revision_history':
+                    result=await self.hass.async_add_executor_job(revisions.history,co.journal,body.get('before'),body.get('run_before'),body.get('mode',''),body.get('status',''))
+                elif cmd=='revision_detail':
+                    result=await self.hass.async_add_executor_job(revisions.revision_detail,co.journal,body.get('revision'))
+                elif cmd=='plan_run_detail':
+                    result=await self.hass.async_add_executor_job(revisions.detail,co.journal,body.get('run_id'))
+                elif cmd=='revision_label':
+                    async with co.live.gate:
+                        if co.closed or co.live.closing or co.live.backup_busy:raise ValueError('Probíhá jiná operace')
+                        result=await self.hass.async_add_executor_job(revisions.label,co.journal,body.get('revision'),body.get('label'))
+                        await co.audit.record(self.hass,'revision_label',revision=result['id'],label=result['label'])
+                elif cmd=='revision_preview':
+                    result=await self.hass.async_add_executor_job(revisions.preview,co.journal,body.get('revision'),body.get('groups'),body.get('expected'))
+                else:
+                    result=await revisions.apply(co.live,body)
+                return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
             if cmd=='layout_save':
                 from .storage_runtime import save_layout
                 async with co.live.gate:
