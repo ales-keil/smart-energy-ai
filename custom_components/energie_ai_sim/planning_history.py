@@ -30,24 +30,112 @@ def new_id():
     return uuid.uuid4().hex
 
 def own_timeline(cfg,hdo,plan,t,active=None):
-    rows=[]
-    def add(owner,action,start,end,status,power=None):
-        if end is not None and end<=max(start,t):return
-        rows.append(dict(owner=owner,action=action,start=max(start,t),end=end,status=status,power=power,condition='Podmíněno skutečnými vstupy a bezpečnostními branami'))
+    """Own mode settings and observed controller ownership, never legacy helpers.
+    Future windows are conditional intentions, not physical confirmations.
+    """
+    from .priority_matrix import resolve
+    rows=[];active=active or {}
     enabled=cfg['enabled'];p=cfg['parameters']
+    labels={'manual_charge':'Baterie manuál','manual_sale':'Prodej manuál','battery_ai':'Baterie AI','auto_nt':'Auto NT','house_nt':'Domácnost NT','auto_fve':'Auto FVE','auto_grid':'Auto Grid'}
+    def add(key,action,start,end,status,power=None):
+        if end is not None and end<=max(start,t):return
+        rows.append(dict(mode=key,owner=labels[key],action=action,start=max(start,t),end=end,status=status,power=power,condition='Podmíněno skutečnými vstupy a bezpečnostními branami'))
     if enabled['manual_charge']:
-        add('Baterie manuál','nabíjení',p['charge_from'],p['charge_to'],'povolené okno',p['charge_kw'])
+        add('manual_charge','nabíjení',p['charge_from'],p['charge_to'],'povolené okno',p['charge_kw'])
     if enabled['manual_sale']:
-        add('Prodej manuál','prodej',p['sale_from'] if p['sale_window'] else t,p['sale_to'] if p['sale_window'] else None,'podmíněný požadavek',p['sale_power']/1000)
+        add('manual_sale','prodej',p['sale_from'] if p['sale_window'] else t,p['sale_to'] if p['sale_window'] else None,'podmíněný požadavek',p['sale_power']/1000)
     for w in plan.get('windows',[]):
         if w['mode'] in ('charge','sell'):
-            add('Baterie AI','nabíjení' if w['mode']=='charge' else 'prodej',w['start'],w['end'],'podmíněný plán' if w.get('conditional') else 'návrh' if not enabled['battery_ai'] else 'plán',w.get('power'))
-    for w in hdo.get('windows',[]):
-        if enabled['auto_nt']:add('Auto NT','nabíjení',w['start'],w['end']-60*p['auto_nt_stop'],'povolené okno')
-        if enabled['house_nt']:add('Domácnost NT','ochrana baterie',w['start'],w['end']-300,'povolené okno')
-    for key,label in (('auto_fve','Auto FVE'),('auto_grid','Auto Grid')):
-        if enabled[key]:add(label,'nabíjení',t,None,'podmíněný požadavek')
+            add('battery_ai','nabíjení' if w['mode']=='charge' else 'prodej',w['start'],w['end'],'podmíněný plán' if w.get('conditional') else 'návrh' if not enabled['battery_ai'] or not active.get('approved') else 'schválený plán',w.get('power'))
+    windows=list(hdo.get('windows',[]))
+    if hdo.get('nt') and hdo.get('current_end') and not any(w['start']<=t<w['end'] for w in windows):
+        windows.insert(0,dict(start=t,end=hdo['current_end']))
+    for w in windows:
+        if enabled['auto_nt']:add('auto_nt','nabíjení',w['start'],w['end']-60*p['auto_nt_stop'],'povolené okno')
+        if enabled['house_nt']:add('house_nt','ochrana baterie',w['start'],w['end']-300,'povolené okno')
+    for key in ('auto_fve','auto_grid'):
+        if enabled[key]:add(key,'nabíjení',t,None,'podmíněný požadavek')
+    owners=set(active.get('owners',[]))
+    current=[r for r in rows if r['start']<=t and (r['end'] is None or t<r['end'])]
+    requested={r['mode']:True for r in current if enabled[r['mode']]}
+    rank=resolve(requested)
+    for r in current:
+        key=r['mode']
+        if key in owners:
+            phase=active.get('phase')
+            r['status']=('SIM – hypoteticky běží' if active.get('mode')=='SIM' else 'PRODUKCE – řadič běží') if phase=='run' else 'Obnova' if phase=='restore' else 'Příprava / potvrzení'
+        elif key in rank['deferred']:
+            r['condition']='Při současném požadavku: '+rank['deferred'][key]
+        if active.get('mode')=='STOP':
+            r['status']='STOP – bez nového řízení'
+    for r in rows:
+        if r['mode']!='manual_sale' and any(x['mode']=='manual_sale' and x['end'] is not None and x['start']<(r['end'] if r['end'] is not None else float('inf')) and x['end']>r['start'] for x in rows):
+            r['condition']+='; překryv s ručním prodejem – prodej má přednost'
     return sorted(rows,key=lambda x:(x['start'],x['owner']))
+
+
+def slice_windows(windows,start,end):
+    """Clipped forecast, never a measured value; no invented boundary SOC."""
+    import copy
+    out=[]
+    for w in windows:
+        a=max(start,w['start']);b=min(end,w['end'])
+        if b<=a:continue
+        row=copy.deepcopy(w);row.update(start=a,end=b)
+        if b!=w['end']:row.pop('end_soc',None)
+        if a!=w['start']:row.pop('start_soc',None)
+        # Preserve source quantities without implying a clipped total is exact.
+        if a!=w['start'] or b!=w['end']:
+            row['clipped']=True
+            for key in ('kwh','energy','cost','revenue','net','delta_soc','delta_kwh'):row.pop(key,None)
+        out.append(row)
+    return sorted(out,key=lambda w:w['start'])
+
+
+def day_history(db,day,t,sources,measured_row):
+    """Incremental per-civil-day presentation, independent of executable plans.
+    The original revision never changes. Actuals are samples, not interpolation.
+    """
+    import copy
+    from .monitoring import get,put
+    key='plan_day:'+day['date'];a,b=day['start'],day['end']
+    history=get(db,key,{'date':day['date'],'start':a,'end':b,'sources':{},'observations':{}})
+    if history['start']!=a or history['end']!=b:raise ValueError('Calendar history boundary changed')
+    for name,item in sources.items():
+        plan=item.get('plan') or {};ident=item.get('id');available=bool(item.get('available'))
+        state=history['sources'].get(name)
+        windows=slice_windows(plan.get('windows',[]),a,b)
+        if windows and ident and (state is None or state['latest']['id']!=ident):
+            revision=dict(id=ident,created=plan.get('created'),adopted_at=t,windows=windows)
+            if state is None:
+                state={'original':copy.deepcopy(revision),'latest':revision,'elapsed':slice_windows(plan.get('elapsed_plan',[]),a,min(t,b))}
+                history['sources'][name]=state
+            else:
+                last=state['latest']
+                cutoff=min(t,b)
+                start=max(a,last['adopted_at'],state['elapsed'][-1]['end'] if state['elapsed'] else a)
+                if cutoff>start:
+                    state['elapsed']+=slice_windows(last['windows'],start,cutoff)
+                state['latest']=revision
+        if state is not None:
+            state['available']=available and bool(windows) and state['latest']['id']==ident
+    if a<=t<b:
+        sample={'at':t}
+        for field in ('soc','battery','grid','house','pv','car'):
+            age=measured_row.get('soc_age') if field=='soc' else measured_row.get('measured_ages',{}).get(field)
+            sample[field]=measured_row.get(field) if age is not None and 0<=age<=300 else None
+        slot=str(int(t//900)*900)
+        old=history['observations'].get(slot)
+        if old is None or t>=old['at']:
+            history['observations'][slot]=sample
+    put(db,key,history)
+    result=copy.deepcopy(history)
+    for state in result['sources'].values():
+        latest=state['latest'];cutoff=max(a,min(b,latest['adopted_at']))
+        state['display_windows']=state['elapsed']+slice_windows(latest['windows'],cutoff,b)
+        state['stale']=not state['available']
+    result['observations']=[history['observations'][k] for k in sorted(history['observations'],key=int)]
+    return result
 
 def replay(record):
     """Pure offline replay from stored inputs. Never touches HA or controller."""

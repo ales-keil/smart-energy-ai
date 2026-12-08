@@ -91,3 +91,35 @@ class Extension(unittest.TestCase):
   self.assertEqual(p.extension_target({},s,epoch(14))[0],None)
   due,target=p.extension_target({},s,epoch(15))
   self.assertEqual(p.extension_target({'extension_pending_day':due},s,epoch(0)+86400+60),(due,target))
+
+class DayHistory(unittest.TestCase):
+ def test_original_and_elapsed_survive_restart_and_stale(self):
+  import tempfile,sqlite3
+  from contextlib import closing
+  from pathlib import Path
+  from energie_ai_sim.journal import Journal
+  from energie_ai_sim.planning_history import day_history
+  t=epoch(2);day=calendar_days(t,{})[0]
+  original={'created':t,'windows':[dict(start=t,end=t+1800,mode='charge',power=2,end_soc=70)]}
+  updated={'created':t+900,'windows':[dict(start=t+900,end=t+1800,mode='hold',power=0,end_soc=55)]}
+  def src(ident,plan,available=True):return {'candidate':dict(id=ident,plan=plan,available=available),'SIM':dict(id=None,plan={},available=False),'LIVE':dict(id=None,plan={},available=False)}
+  with tempfile.TemporaryDirectory() as d:
+   j=Journal(d,{})
+   with closing(j.connect()) as db,db:
+    day_history(db,day,t,src('first',original),dict(soc=40,soc_age=0,battery=-2,measured_ages={'battery':0}))
+    day_history(db,day,t+900,src('second',updated),dict(soc=50,soc_age=0,battery=0,measured_ages={'battery':0}))
+   reopened=Journal(d,{})
+   with closing(reopened.connect()) as db,db:
+    history=day_history(db,day,t+901,src(None,{},False),dict(soc=99,soc_age=-1,battery=100,measured_ages={'battery':301}))
+   candidate=history['sources']['candidate']
+   self.assertEqual(candidate['original']['id'],'first');self.assertEqual(candidate['latest']['id'],'second');self.assertTrue(candidate['stale'])
+   self.assertEqual([w['mode'] for w in candidate['display_windows']],['charge','hold'])
+   self.assertNotIn('end_soc',candidate['display_windows'][0])
+   self.assertEqual(history['observations'][0]['soc'],40)
+   self.assertIsNone(history['observations'][-1]['soc']);self.assertIsNone(history['observations'][-1]['battery'])
+ def test_timeline_uses_controller_owner_and_stop(self):
+  cfg=copy.deepcopy(DEFAULT);cfg['enabled']['auto_grid']=True
+  t=epoch(2)
+  rows=own_timeline(cfg,{}, {},t,dict(mode='SIM',phase='run',owners=['auto_grid']))
+  self.assertEqual(next(r for r in rows if r['mode']=='auto_grid')['status'],'SIM – hypoteticky běží')
+  self.assertTrue(all(r['status']=='STOP – bez nového řízení' for r in own_timeline(cfg,{}, {},t,dict(mode='STOP'))))

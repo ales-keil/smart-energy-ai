@@ -300,15 +300,28 @@ class Journal:
                 presentation={'bms':limits,'forecast':copy.deepcopy(model.get('forecast_status',{})),'registers':registers,'history':model.get('history_status')}
             except (ValueError,TypeError,KeyError,AttributeError):
                 LOG.exception('Doplňující údaje přehledu nedostupné')
-            from .planning_history import calendar_days,own_timeline
+            from .planning_history import calendar_days,own_timeline,day_history
+            from .live import valid_plan
             calendar=calendar_days(t,prices,h)
             if p:
                 self.last_candidate=copy.deepcopy(p)
-                put(c,'last_candidate_plan',self.last_candidate)
+                if get(c,'last_candidate_id')!=getattr(self,'sid',None):
+                    put(c,'last_candidate_plan',self.last_candidate)
+                    put(c,'last_candidate_id',getattr(self,'sid',None))
             elif not hasattr(self,'last_candidate'):
                 self.last_candidate=get(c,'last_candidate_plan',{})
-            return dict(calendar_days=calendar,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
-                        timeline=own_timeline(self.mode_config,h,p,t) if not self.options.get('paired',True) else timeline.build(s,h,p,t) if p else [],prices=prices,nt=h.get('windows',[]),
+            sim=self.simulation_context if self.runtime_mode=='SIM' else {}
+            sim_plan=sim.get('plan') or {};live_plan=(approved or {}).get('plan') or {}
+            sim_ok=bool(sim.get('hypothetical_mode')=='LIVE' and not sim.get('error') and valid_plan(sim_plan,t))
+            live_ok=bool(live.get('mode')=='LIVE' and not live.get('error') and approved and approved['id']==live.get('plan_id') and valid_plan(live_plan,t))
+            sources={'candidate':{'id':get(c,'last_candidate_id') or (digest(self.last_candidate) if self.last_candidate else None),'plan':self.last_candidate,'available':bool(p)},
+                     'SIM':{'id':sim.get('plan_id'),'plan':sim_plan,'available':sim_ok},
+                     'LIVE':{'id':(approved or {}).get('id'),'plan':live_plan,'available':live_ok}}
+            history=[day_history(c,day,t,sources,r) for day in calendar]
+            active={'mode':self.runtime_mode,'owners':sim.get('selected',[]) if self.runtime_mode=='SIM' else live.get('owners',[]),'phase':sim.get('phase') if self.runtime_mode=='SIM' else live.get('phase'),'approved':sim_ok or live_ok}
+            timeline_plan=sim_plan if sim_ok else live_plan if live_ok else p
+            return dict(calendar_days=calendar,plan_history=history,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
+                        timeline=own_timeline(self.mode_config,h,timeline_plan,t,active) if not self.options.get('paired',True) else timeline.build(s,h,p,t) if p else [],prices=prices,nt=h.get('windows',[]),
                         recent=[{k:x.get(k) for k in ('ts','soc','battery','grid','sim','legacy','match','status','execution','phase')} for x in recent[:60]],
                         series=[[x['ts'],x['soc']] for x in reversed(recent[::6])])
     def delivered(self,ids):
