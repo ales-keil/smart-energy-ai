@@ -3,6 +3,7 @@ import time
 """Local energy scheduling, bounded learning and confirmed-flow accounting. No inverter I/O."""
 import datetime as dt, json, math, sqlite3, statistics, time
 from . import energy_forecast, energy_timeline, energy_charge
+from .learning_quality import physical,coherent
 from pathlib import Path
 from zoneinfo import ZoneInfo
 TZ=ZoneInfo('Europe/Prague')
@@ -45,13 +46,13 @@ def history(root,model,now):
 def learning(model,s,now):
  if now-model.get('live_at',0)<1800:return
  load=val(s,P+'load_ups_power');car_e='sensor.myenergi_wallbox1_power_charging';car=val(s,car_e)
- car_valid=fresh(s,car_e,now) and car is not None and 0<=car<=100000
+ car_valid=physical(s,car_e,now,('W',),0,100000) is not None
  measured=False
- if fresh(s,P+'load_ups_power',now) and load is not None and 0<=load<=100000 and (car_valid or s.get('__house_aggregate__')):
+ if physical(s,P+'load_ups_power',now,('W',),0,100000) and (s.get('__house_aggregate__') or coherent(physical(s,P+'load_ups_power',now,('W',),0,100000),physical(s,car_e,now,('W',),0,100000))):
   demand=load if s.get('__house_aggregate__') else max(0,load-car)
   learn_sample(model,dt.datetime.fromtimestamp(now,TZ).hour,demand/1000);measured=True
  bp=val(s,P+'battery_power');grid=val(s,P+'external_power');pv=val(s,P+'pv_power')
- if all(fresh(s,P+k,now) for k in ['battery_power','external_power','pv_power']) and bp is not None and grid is not None and abs(bp)<=100000 and abs(grid)<=100000 and pv is not None and 0<=pv<=50:
+ if coherent(*(physical(s,P+k,now,('W',),-100000 if k!='pv_power' else 0,50 if k=='pv_power' else 100000) for k in ('battery_power','external_power','pv_power'))):
   if bp < -500 and car_valid and car<=100 and s.get('binary_sensor.energie_auto_rezerva',{}).get('state')!='on' and s.get('input_boolean.nabijeni_auta_nizky_tarif',{}).get('state')!='on':
    old=model.get('observed_charge_kw',-bp/1000);model['observed_charge_kw']=.9*old+.1*(-bp/1000);measured=True
   if bp > 500 and grid < -500:
@@ -68,17 +69,18 @@ def capacity_sample(model,s,now):
  valid=valid and s.get(P+'battery',{}).get('attributes',{}).get('unit_of_measurement')=='%' and s.get(P+'battery_power',{}).get('attributes',{}).get('unit_of_measurement')=='W'
  if not valid:model.pop('capacity_segment',None);model.pop('capacity_sample',None);return
  report=num(s[P+'battery_power'].get('reported'));soc_report=num(s[P+'battery'].get('reported'))
- if report is None or soc_report is None or abs(report-soc_report)>30:return
+ if report is None or soc_report is None or abs(report-soc_report)>30:
+  model.pop('capacity_segment',None);model.pop('capacity_sample',None);return
  if old and (report<=old.get('reported',old['time']) or now<=old['time']):return
  direction=1 if power>200 else -1 if power<-200 else 0
  now=report
- model['capacity_sample']=dict(time=now,reported=report,soc=soc,power=power,direction=direction)
+ model['capacity_sample']=dict(time=now,reported=report,soc_reported=soc_report,soc=soc,power=power,direction=direction)
  seg=model.get('capacity_segment')
  if not old or direction==0 or old['direction']!=direction or not 0<now-old['time']<=90:
   model['capacity_segment']=dict(soc=soc,energy=0,direction=direction);return
  if not seg or seg['direction']!=direction:seg=dict(soc=old['soc'],energy=0,direction=direction);model['capacity_segment']=seg
  # Reject a SOC reset/jump or movement opposite to power rather than learning it.
- if abs(soc-old['soc'])>2 or (soc-old['soc'])*direction>1:
+ if abs(soc-old['soc'])>2 or (soc-old['soc'])*direction>1 or soc!=old['soc'] and soc_report<=old.get('soc_reported',old['time']):
   model['capacity_segment']=dict(soc=soc,energy=0,direction=direction);return
  seg['energy']+=(abs(old['power'])+abs(power))/2*(now-old['time'])/3600000
  delta=(seg['soc']-soc)*direction
@@ -90,7 +92,10 @@ def capacity_sample(model,s,now):
   model['capacity_segment']=dict(soc=soc,energy=0,direction=direction)
 
 def usable_capacity(s,model):
- return model.get('capacity_kwh',cfg(s,'kapacita',50)) if len(model.get('capacity_estimates',[]))>=3 else cfg(s,'kapacita',50)
+ nominal=cfg(s,'kapacita',50);samples=model.get('capacity_estimates',[])
+ valid=[num(x) for x in samples] if isinstance(samples,list) else []
+ valid=[x for x in valid if x is not None and .5*nominal<=x<=1.5*nominal]
+ return round(statistics.median(valid),2) if len(valid)>=3 else nominal
 
 def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sale=True,cash_only=False,include_boost=True,charge_bias=0.,blocked_trade=(),flex_boost=False,blocked_sale_days=(),max_nt=False):
  """Finite-horizon dynamic program; 15-min steps, minimum 30-min sale, switching penalty.

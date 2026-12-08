@@ -111,6 +111,8 @@ def update(l,s,now,mode,cap=50):
    add(l,dc,cost)
    if confirmed:
     eff=l.setdefault('efficiency',dict(charge_ac=0,charge_dc=0,discharge_ac=0,discharge_dc=0));eff['charge_ac']+=ac;eff['charge_dc']+=dc
+    if .65<=dc/ac<=1:
+     verified=l.setdefault('physical_efficiency',dict(charge_ac=0.,charge_dc=0.,discharge_ac=0.,discharge_dc=0.));verified['charge_ac']+=ac;verified['charge_dc']+=dc
     r['buy_kwh']+=ac;r['cost']+=cost;r['confirmed_seconds']+=seconds
    elif mode=='charge':
     if physical:r['unvalued_buy_kwh']+=ac
@@ -120,6 +122,8 @@ def update(l,s,now,mode,cap=50):
    physical=no_pv and steady and mode=='sell' and grid<-100 and house>=0 and .65<=(-grid+house)/bp<=1.05
    if physical and price is not None:
     eff=l.setdefault('efficiency',dict(charge_ac=0,charge_dc=0,discharge_ac=0,discharge_dc=0));eff['discharge_dc']+=dc;eff['discharge_ac']+=(-grid+house)*h/1000
+    if .65<=(-grid+house)/bp<=1:
+     verified=l.setdefault('physical_efficiency',dict(charge_ac=0.,charge_dc=0.,discharge_ac=0.,discharge_dc=0.));verified['discharge_dc']+=dc;verified['discharge_ac']+=(-grid+house)*h/1000
     export=-grid*h/1000;share=-grid/(-grid+house);known_fraction=consumed['known']/dc if dc else 0
     matched=export*known_fraction
     r['sell_kwh']+=export;r['revenue']+=export*price;r['matched_sell_kwh']+=matched;r['matched_revenue']+=matched*price

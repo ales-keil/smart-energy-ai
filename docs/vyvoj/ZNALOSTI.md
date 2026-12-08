@@ -78,3 +78,5 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 - K19: finanční kalendářní tok a obchodní den mají jinou alokaci nákupů; UI je odděluje. Neznámé částky null, známé subtotály samostatně, žádný součet přípojky a obchodu. Nový denní finanční detail pouze ze stejného ID plánu, ne z aktuální ceny. Viz STABILIZACE_18_FINANCE_UI.md. Čeká CI.
 
 - K20: blok 06 funkčně uzavřen 599e708, všechny CI success, 299/263 OK/36 skipped. 1.3.6 číslovací CI ověř dle HEAD. Reference 2.6.4 energie_bilance_site.py měla Recorder backfill; neprovádět automatický přepočet staré historie aktuálním tarifem. Přesná fakturační bilance není garantována, chybějící historická data zůstávají neznámá. Dále 19 až na pokyn uživatele.
+
+- K21: fyzické AC/DC přírůstky dříve nebyly přímo využity pro model účinnosti; 19 nová měřená evidence, min 5 kWh oběma směry, reset bez reimportu, čerstvé jednotky/teploty/SOC. Žádné hypotetické potvrzení pro učení. CI čeká.

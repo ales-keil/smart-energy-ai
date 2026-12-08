@@ -178,10 +178,18 @@ class Journal:
                 try:
                     from .recorder_learning import update_history
                     update_history(self.base,model,t,self.options)
-                    learning={**(physical or {}),**planning}
+                    # Only physical meter values and local configuration. Extra
+                    # register readings must not resurrect rejected mapped sensors.
+                    learning={**{k:v for k,v in (physical or {}).items() if k.startswith(('number.','select.','switch.'))},**planning}
                     ai_engine.learning(model,learning,t);energy_forecast.update(model,learning,t);ai_engine.capacity_sample(model,learning,t)
                     # Passive charging observations must come from real measured power, never SIM commands.
-                    confirmed=(state(s,n.NT)=='on' and measured(s,n.BP,t) is not None and measured(s,n.BP,t)<-100 and s.get(n.BP,{}).get('attributes',{}).get('unit_of_measurement')=='W')
+                    from .engine.learning_quality import physical as reading
+                    bp=reading(s,n.BP,t,('W',),-100000,-100)
+                    tariff=raw.get(n.NT,{})
+                    confirmed=(tariff.get('state')=='on' and 0<=t-n.number(tariff.get('reported'),-1e20)<=180 and state(s,n.NT)=='on' and bp is not None)
+                    if self.runtime_mode=='SIM' and not self.options.get('paired',True):
+                        # Standalone hypothetical FAST/charge never qualifies as physical control.
+                        confirmed=False
                     energy_charge.observe(model,learning,t,confirmed)
                     energy_charge.test_observe(model,learning,t,confirmed)
                     if self.storage is not None:
@@ -281,7 +289,15 @@ class Journal:
                 if mode=='charge_car':mode='charge'
                 if mode not in ('charge','sell'):mode='idle'
                 # During non-LIVE periods track inventory as unknown cost basis, not trade revenue.
+                previous_eff=copy.deepcopy(energy.get('physical_efficiency',{}))
                 energy_accounts.update(energy,planning,t,mode,cap=ai_engine.cfg(planning,'kapacita',50));put(c,'live_ledger',energy)
+                if mode in ('charge','sell') and self.runtime_mode=='LIVE' and not self.options.get('paused') and 'bez přepsání' not in source:
+                    from .engine.learning_quality import efficiency_update
+                    if efficiency_update(model,previous_eff,energy.get('physical_efficiency',{}),t):
+                        if self.storage is not None:
+                            from .storage_runtime import store_model
+                            store_model(self.storage,model,c)
+                        else:atomic(self.model_path,model)
             except (ValueError,TypeError,KeyError,OverflowError):LOG.exception('Výpočet samostatné bilance selhal')
             r['mode']=self.runtime_mode
             r['site_stats']=site_stats.summary(site,t)

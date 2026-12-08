@@ -31,3 +31,5 @@ Fyzický Deye/Zappi, fakturační přesnost bilance a přímý Marketplace upgra
 
 ## Aktualizace předání
 Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a CI, blokery a další krok; staré záznamy ponech v kumulativním deníku plánu. Dokumentace nemá vydávat verzi. Nepřidávej vymyšlené výsledky ani soukromé podklady.
+
+1.3.6 závěrečná CI 7e350be success (48051075798/48051075698/48051075877). 19 implementován, viz [učení](../STABILIZACE_19_LEARNING.md), ověř CI HEAD. Poté 20 historie/předpovědi. Manifest 1.3.6, bez release.
