@@ -35,3 +35,5 @@ Po každém úseku/pozastavení přepiš aktuální stav, konkrétní commit a C
 1.3.6 závěrečná CI 7e350be success (48051075798/48051075698/48051075877). 19 implementován, viz [učení](../STABILIZACE_19_LEARNING.md), ověř CI HEAD. Poté 20 historie/předpovědi. Manifest 1.3.6, bez release.
 
 19 94acf17 všechny CI success (305/269 OK/36 skipped). 20 implementace predikce/historie, [doklad](../STABILIZACE_20_FORECAST.md). CI aktuálního HEAD čeká, poté 21 strategie a UI. Bez release.
+
+20 1518644 všechny CI success (312/276 OK/36 skipped). 21 implementace strategie/adaptivita/odchylky/model UI, [doklad](../STABILIZACE_21_ADAPTIVE.md), CI HEAD čeká. Po úspěchu sjednotit 1.3.7, bez release.

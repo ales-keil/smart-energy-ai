@@ -25,6 +25,7 @@ Povinně načti [PREDANI](docs/vyvoj/PREDANI.md), [POSTUP](docs/vyvoj/POSTUP.md)
 - [x] 17: uchování historie, skutečná bilance, FIFO a nové reporty; f195b76, CI 48049606212/48049606253/48049606187 success.
 - [x] 18: finance dnes/zítra, skutečnost/odhad, historie revizí, gate a FIFO, 599e708, CI 48050448339/48050448282/48050448259 success; 299/263 OK/36 skipped.
 - [x] 19: fyzické učení, kapacita, BMS, teplota, účinnost; 94acf17, CI 48055227709/48055227638/48055227520 success (305/269 OK/36 skipped).
+- [x] 20: Recorder, skutečné profily, původ dat, předpovědi a backtest; 1518644, CI 48056102421/48056102494/48056102603 success (312/276 OK/36 skipped).
 - Bloky 01–06 (01–18) technicky přijaty dle funkčních testů. 18/30 (60 %). Manifest vývojové větve 1.3.6, kontrolní CI číslovacího commitu čeká. Publikovaný release stále v1.3.0. Fyzické/fakturační ověření a přímý Marketplace upgrade zůstávají otevřené.
 - Při zahájení dalšího chatu načíst tento plán, AGENTS.md, deník níže, inventuru, aktuální head vývojové větve, manifest, relevantní zdroje, Actions a Releases. Pokud nejsou dostupné, netvrdit, že byly přečteny. Ověřit referenční ZIP 2.6.4 FINAL OPRAVENO, nikoli odhad podle názvu souboru; chybí-li, označit srovnání jako neověřené.
 - Po každém úseku aktualizovat deník i stav; uvést commit/PR, soubory, testy skutečně provedené, výsledky, blokery, další krok. Udržovat checksum manifest a dokumentaci. Číslované verze 1.3.1–1.3.10 pouze na dokončení bloku, bez RC přípon; žádná automatická publikace ani změna tagu bez výslovného souhlasu. Průběžné commity na stabilization-1.3.x, PR a sloučení do main až po kontrole a autorizaci vydání. Při potřebě upravit rozcestník main pouze dokumentační commit.
@@ -176,3 +177,5 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 - 2026-12-08 — 1.3.6 závěrečný commit 7e350be, CI 48051075798/48051075698/48051075877 success. 19 implementace kvality fyzických vzorků, DC kapacity, BMS/teploty a přírůstkové účinnosti z potvrzeného LIVE ledgeru. Testy PhysicalLearning, docs/STABILIZACE_19_LEARNING.md. CI čeká; 20 po ověření. Bez release.
 
 - 2026-12-08 — 19 všechny CI success; 20 implementace skutečné historie, distinct reports, epoch evidence DST, archivace mapování, Recorder změny car, predikce a walk-forward backtest. Testy ForecastLearning, docs/STABILIZACE_20_FORECAST.md; CI čeká. 21 nezačínat před kontrolou.
+
+- 2026-12-08 — 20 všechny CI success; 21 měřené AC odchylky, čerstvé SOC hranice, pasivní test a jeho adaptivní trigger, fyzické 95 %, testy strategií a zobrazení kvality učení. Dokumentace STABILIZACE_21_ADAPTIVE.md; CI čeká. Teprve po akceptaci 1.3.7. Bez release.

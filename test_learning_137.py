@@ -129,3 +129,111 @@ class ForecastLearning(unittest.TestCase):
     db.executemany('INSERT INTO states VALUES(?,?,?,1)',[(2,x,'0' if (x-start)%120==0 else '1000') for x in range(int(start),int(t)+1,60)])
    m={};update_history(root,m,t,{'wallbox':True,'entities':{'house':'sensor.ups','car':'sensor.car'}})
    self.assertAlmostEqual(m['profiles']['house']['2026-12-07']['15'],1.5)
+
+
+from energie_ai_sim.engine import energy_adaptive as adapt,energy_plan_policy as policy
+from energie_ai_sim.live import own_states,trusted_prices,SELECT
+from energie_ai_sim.learning_view import summary as learn_summary
+
+class AdaptiveQuality(unittest.TestCase):
+ def measured(self,t,ac=1):
+  s,_=fixtures(t);s[n.BP]['state']=str(-ac*900);s[POWER['grid']]['state']=str(700+ac*1000)
+  return s
+ def test_power_deviation_debounce_missing_and_return(self):
+  t=epoch(2);db={};plan={'windows':[dict(mode='charge',start=t,end=t+1800,power=3,end_soc=70)]}
+  action={'kind':'charge','owners':['battery_ai']}
+  for offset in (0,30,60,90):
+   self.assertIsNone(adapt.observe_power(db,self.measured(t+offset),plan,t+offset,action,'run'))
+  row=adapt.observe_power(db,self.measured(t+120),plan,t+120,action,'run')
+  self.assertEqual(row['actual_kw'],1);self.assertEqual(row['planned_kw'],3)
+  first=db['power_notice']['last_deviation']
+  bad=self.measured(t+150,3);bad[POWER['pv']]['state']='3000'
+  self.assertIsNone(adapt.observe_power(db,bad,plan,t+150,action,'run'))
+  self.assertNotIn('return_at',db['power_notice'])
+  self.assertIsNone(adapt.observe_power(db,self.measured(t+180,3),plan,t+180,action,'run'))
+  self.assertEqual(db['power_notice']['return_at'],t+180)
+  self.assertEqual(db['power_notice']['last_deviation'],first)
+ def test_power_no_fabricated_zero_or_duplicate(self):
+  t=epoch(2);db={};plan={'windows':[dict(mode='charge',start=t,end=t+1800,power=3)]}
+  action={'kind':'charge','owners':['battery_ai']};s=self.measured(t)
+  for offset in (0,30,60,90,120):self.assertIsNone(adapt.observe_power(db,s,plan,t+offset,action,'run'))
+  self.assertNotIn('last_deviation',db['power_notice'])
+  s=self.measured(t+150);s[POWER['grid']]['attributes']['unit_of_measurement']='kW'
+  self.assertIsNone(adapt.observed_power(s,t+150,'charge'))
+ def test_soc_boundary_needs_new_report(self):
+  t=epoch(2);s=self.measured(t);s[policy.ENABLE]={'state':'on'};s[policy.STOP]={'state':'off'}
+  plan={'windows':[dict(mode='charge',start=t-900,end=t+30,end_soc=50)]};m={}
+  self.assertIsNone(adapt.soc_observe(m,s,plan,t+30))
+  s[n.SOC]['reported']=t+30
+  self.assertEqual(adapt.soc_observe(m,s,plan,t+30)['error'],-10)
+  self.assertIsNone(adapt.soc_observe(m,s,plan,t+31))
+ def test_actual_registers_not_shadow_and_weekly(self):
+  t=epoch(2);s=self.measured(t);s['input_number.nt_baterie_nabijeni_kw']={'state':'1'}
+  reg='select.deye_stridac_program_1_charging'
+  s[reg]['state']='Grid'
+  self.assertTrue(ch.physical_grid_charge(s,t))
+  s[reg]['hypothetical_register']=True
+  self.assertFalse(ch.physical_grid_charge(s,t))
+  s[ch.WEEK]={'state':'on'};s[n.SOC]['state']='95';m={}
+  self.assertTrue(ch.estimate(s,{'last_soc95':t+100},t,3)['weekly_due'])
+  ch.observe(m,s,t);self.assertFalse(ch.estimate(s,m,t,3)['weekly_due'])
+  s[n.SOC]['reported']=t+7*86400-1
+  self.assertTrue(ch.estimate(s,m,t+7*86400,3)['weekly_due'])
+ def test_passive_test_distinct_five_minutes(self):
+  t=epoch(2);m={}
+  for offset in range(0,301,60):
+   s=self.measured(t+offset);s[pref.TEST]={'state':'on'};s[pref.CHARGE]={'state':pref.MAX_SALE};s[policy.STOP]={'state':'off'}
+   result=ch.test_observe(m,s,t+offset,True)
+   self.assertEqual(result,offset==300)
+  self.assertEqual(m['charge_test_last']['samples'],5)
+  self.assertAlmostEqual(m['charge_test_last']['kw'],.9)
+ def test_model_summary_preserves_unknown(self):
+  t=epoch(2);s=self.measured(t);v=learn_summary({},s,t,ch.estimate(s,{},t,3))
+  self.assertEqual(v['capacity']['samples'],0)
+  self.assertEqual(v['capacity']['source'],'nastavená kapacita')
+  self.assertIsNone(v['efficiency']['charge_ac']);self.assertEqual(v['errors'],{})
+  self.assertFalse(v['efficiency']['qualified'])
+
+class StrategyMatrix(unittest.TestCase):
+ def test_each_existing_strategy_keeps_nonoverlap_and_reserve(self):
+  t=epoch(5);raw,opts=fixtures(t)
+  opts['paired']=False
+  settings=dict(DEFAULT,kapacita=10,nabijeni_kw=3,prodej_kw=2,nt_do99=False,tyden95=False)
+  s=own_states(raw,t,opts,settings)
+  h=n.hdo_info(s,t);prices={k:v for k,v in trusted_prices(s,t).items() if t<=dt.datetime.fromisoformat(k).timestamp()<t+3*3600}
+  mapping={'ekonomika':policy.ECON,'vykon_rezim':pref.POWER,'strategie_nabijeni':pref.CHARGE,'strategie_prodeje':pref.SALE,'rezerva_rezim':pref.RESERVE,'spotreba_rezim':pref.LOAD,'odchylka_rezim':pref.DEVIATION}
+  for name,key in mapping.items():
+   for value in SELECT[name]:
+    with self.subTest(name=name,value=value):
+     q=policy.commercial_plan(dict(s,**{key:{'state':value}}),h,prices,{},t)
+     windows=q['windows']
+     self.assertTrue(windows)
+     self.assertTrue(all(a['end']<=b['start'] for a,b in zip(windows,windows[1:])))
+     self.assertTrue(all(w['end']>w['start'] and w['end_soc']<=99.1 for w in windows))
+     self.assertTrue(all(w['end_soc']>=q['sale_floor']-.051 and w['end']-w['start']>=1800 for w in windows if w['mode']=='sell'))
+     if name=='ekonomika' and policy.strict({key:{'state':value}}):self.assertTrue(q['economics']['ok'])
+ def test_weekly_goal_and_night_phase_not_actual_confirmation(self):
+  t=epoch(2);raw,opts=fixtures(t);raw[n.SOC]['state']='90'
+  s=own_states(raw,t,opts,dict(DEFAULT,kapacita=10,nabijeni_kw=3,tyden95=True,nt_do99=False,spotreba_kw=.1,vykon_rezim=pref.FIXED))
+  h=n.hdo_info(s,t);prices=trusted_prices(s,t)
+  p=ai.optimize(s,h,prices,{},t,allow_sale=False,include_boost=False)
+  self.assertTrue(p['weekly95']['due']);self.assertTrue(p['weekly95']['planned'])
+  self.assertIsNone(p['weekly95']['last_reached'])
+  raw[n.SOC]['state']='40'
+  s=own_states(raw,t,opts,dict(DEFAULT,kapacita=10,nabijeni_kw=3,prodej_kw=2,tyden95=False,nt_do99=False,nocni_dve_faze=True,spotreba_kw=.1,vykon_rezim=pref.FIXED))
+  p=ai.optimize(s,n.hdo_info(s,t),trusted_prices(s,t),{},t,include_boost=False)
+  self.assertTrue(p['night_priority'])
+  self.assertTrue(any(w['night_stage']=='první' for w in p['windows']))
+  self.assertTrue(all(w['night_stage'] in ('','první','dobití') for w in p['windows']))
+
+class NotificationQuality(unittest.IsolatedAsyncioTestCase):
+ async def test_power_notifications_deduplicated_and_opt_in(self):
+  from energie_ai_sim.adaptive_runtime import publish_power_notice
+  class Fake:
+   def __init__(self):self.data={};self.events=[];self.phone=[]
+   async def persist(self):pass
+   async def event(self,key,**data):self.events.append(key)
+   async def notify_phone(self,*args):self.phone.append(args)
+  a=Fake();ctx={'power_notice':{'last_deviation':dict(at=1,planned_kw=3,actual_kw=1),'return_at':2}}
+  for _ in range(2):await publish_power_notice(a,ctx,dict(notify_odchylka=True,notify_navrat=False))
+  self.assertEqual(a.events,['power_deviation','power_return']);self.assertEqual(len(a.phone),1)

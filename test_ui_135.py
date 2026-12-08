@@ -138,3 +138,19 @@ class FinancialBrowser(unittest.TestCase):
    self.assertTrue(page.get_by_text('Změna zásoby DC kWh',exact=True).is_visible())
    page.set_viewport_size({'width':390,'height':844});self.assertTrue(page.get_by_text('Předpokládaný denní výsledek – dnes a zítra',exact=True).is_visible())
    self.assertFalse(errors,errors);browser.close()
+
+
+class LearningBrowser(unittest.TestCase):
+ def test_model_quality_visible_unknown_and_measured(self):
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+   page=browser.new_page(viewport={'width':1450,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.set_content('<energie-ai-sim-panel-v136></energie-ai-sim-panel-v136>')
+   page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+   page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v136');el.d={presentation:{learning:{capacity:{configured:50,used:49,samples:3,source:'medián DC/SOC'},efficiency:{configured:85,used:81,source:'fyzicky měřené LIVE přírůstky'},forecast:{pv_kw:0,pv_source:'bez historie – konzervativní odhad 0',house_kw:2},backtest:{through:'2026-12-07',days:14,errors:{pv:{n:4,mae:0.5}}}}}};el.q('#body').innerHTML=el.learningBlock()}""")
+   self.assertTrue(page.get_by_text('medián DC/SOC',exact=True).is_visible())
+   self.assertTrue(page.get_by_text('fyzicky měřené LIVE přírůstky',exact=True).is_visible())
+   self.assertTrue(page.get_by_text('Historický backtest bez budoucích dat',exact=True).is_visible())
+   self.assertIn('—',page.get_by_text('AC vstup nabití / DC přírůstek',exact=True).locator('..').inner_text())
+   page.set_viewport_size({'width':390,'height':844});self.assertTrue(page.get_by_text('Učení a předpověď',exact=True).is_visible())
+   self.assertFalse(errors,errors);browser.close()

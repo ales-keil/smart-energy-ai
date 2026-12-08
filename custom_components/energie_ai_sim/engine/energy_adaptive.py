@@ -8,6 +8,7 @@ import math
 from . import energy_plan_policy as policy
 from . import energy_charge
 from . import energy_preferences as pref
+from .learning_quality import physical,coherent
 
 DURING='input_boolean.nt_baterie_prepocet_behem'
 AFTER='input_boolean.nt_baterie_prepocet_po'
@@ -20,11 +21,10 @@ def interval(s):
  return max(5,min(60,policy.num(policy.state(s,INTERVAL),15)))*60
 
 def live_charge(s,now):
- return (energy_charge.fresh(s,BP,now,180) and policy.num(policy.state(s,BP),0)<-100)
+ return physical(s,BP,now,('W',),-100000,-100.000001) is not None
 
 def fresh_soc(s,now):
- v=policy.num(policy.state(s,SOC),None)
- return v is not None and 0<=v<=100 and energy_charge.fresh(s,SOC,now,180)
+ return physical(s,SOC,now,('%',),0,100) is not None
 
 def hdo_block(s,hdo):
  """Never approve a new automatic plan with conflicting/unavailable tariff data."""
@@ -44,6 +44,63 @@ def charge_still_needed(plan,s,now):
  if w.get('mode')!='charge':return False
  target=policy.num(w.get('end_soc'),None)
  return target is None or not fresh_soc(s,now) or policy.num(policy.state(s,SOC),-1)<math.ceil(target)
+
+def observed_power(s,now,mode):
+ """Attributable AC power only. PV-mixed or inconsistent measurements are unknown."""
+ prefix='sensor.deye_stridac_'
+ rows=[physical(s,prefix+k,now,('W',),lo,hi) for k,lo,hi in (
+  ('battery_power',-100000,100000),('external_power',-100000,100000),
+  ('load_ups_power',0,100000),('pv_power',0,100))]
+ if not coherent(*rows):return None
+ bp,grid,house,pv=(r[0] for r in rows)
+ if mode=='charge':
+  ac=grid-house
+  if bp<-100 and ac>0 and .65<=-bp/ac<=1.05:kw=ac/1000
+  elif bp>=-100 and ac<=100:kw=0.
+  else:return None
+ elif mode=='sell':
+  ac=max(0,-grid)
+  if bp>100 and .65<=(ac+house)/bp<=1.05:kw=ac/1000
+  elif bp<=100 and grid>=-100:kw=0.
+  else:return None
+ else:return None
+ return kw,tuple(r[1] for r in rows)
+
+def observe_power(db,s,p,now,action,phase):
+ """Compare measurements with the active AI plan, not with invented readback.
+ Two-minute debounce on new reports; missing data never proves recovery.
+ """
+ notice=db.setdefault('power_notice',{})
+ w=policy.active(p,now);mode=w.get('mode')
+ db.pop('plan_deviation',None)
+ eligible=bool(action and phase=='run' and 'battery_ai' in action.get('owners',[]) and not w.get('manual') and mode in ('charge','sell') and action.get('kind') in (('charge','charge_car') if mode=='charge' else ('sell',)))
+ key=str(w.get('start'))+':'+str(w.get('end'))+':'+str(mode) if eligible else None
+ if notice.get('key')!=key:
+  for k in ('since','reports','sample_at','active'):notice.pop(k,None)
+  notice['key']=key
+ actual=observed_power(s,now,mode) if eligible else None
+ planned=policy.num(w.get('power'),None)
+ if actual is None or planned is None or planned<=0:
+  notice['quality']='neznámé nebo nepřiřaditelné měření'
+  if not notice.get('active'):notice.pop('since',None)
+  return None
+ kw,reports=actual;stamp=max(reports);previous=notice.get('reports')
+ notice['quality']='skutečné AC měření'
+ if previous and not all(a>b for a,b in zip(reports,previous)):
+  if now-notice.get('sample_at',now)>90 and not notice.get('active'):notice.pop('since',None)
+  return None
+ if stamp-notice.get('sample_at',stamp)>90 and not notice.get('active'):notice.pop('since',None)
+ notice.update(reports=list(reports),sample_at=stamp,actual_kw=round(kw,4),planned_kw=planned)
+ if planned-kw>=max(.5,planned*.15):
+  since=notice.setdefault('since',stamp)
+  if stamp-since>=120 or notice.get('active'):
+   row=dict(at=now,reported=stamp,code='power',mode=mode,start=w['start'],end=w['end'],planned_kw=planned,actual_kw=round(kw,4),notified=True,source='AC',owners=list(action['owners']))
+   if not notice.get('active'):notice['last_deviation']=row
+   notice['active']=True;db['plan_deviation']=row;return row
+ else:
+  notice.pop('since',None)
+  if notice.pop('active',False):notice['return_at']=now
+ return None
 
 def observe(db,s,now,command,hdo=None):
  """Persistent session marker; detect end only after the hardware restore phase.
@@ -89,7 +146,7 @@ def observe(db,s,now,command,hdo=None):
    a['last_deviation_attempt']=now;return 'during'
  if phase=='idle' and a.get('pending_after') is not None:
   if policy.state(s,AFTER)!='on':a.pop('pending_after',None);return None
-  if now-a['pending_after']>3600:a.pop('pending_after',None);return None
+  if not 0<=now-a['pending_after']<=3600:a.pop('pending_after',None);return None
   if charge_still_needed(db.get('ai_cache',{}).get('plan',{}),s,now):
    a['status']='Čekám na pokračování platného nabíjecího okna';return None
   if now-a.get('last_after_attempt',0)<300:return None
@@ -199,7 +256,8 @@ def soc_observe(model,s,p,now):
  """Measure forecast error once at a real boundary, not a fictional earlier plan."""
  if not fresh_soc(s,now):return None
  if policy.state(s,policy.ENABLE)!='on' or policy.state(s,policy.STOP)=='on':return None
- ended=[w for w in p.get('windows',[]) if w.get('mode') in ('charge','sell') and not w.get('manual') and 0<=now-w['end']<=90 and w.get('end_soc') is not None]
+ report=physical(s,SOC,now,('%',),0,100)[1]
+ ended=[w for w in p.get('windows',[]) if w.get('mode') in ('charge','sell') and not w.get('manual') and 0<=now-w['end']<=90 and w['end']<=report<=now and w.get('end_soc') is not None]
  if not ended:return None
  w=max(ended,key=lambda q:q['end']);key=str(w['end'])+':'+str(w['mode'])
  if model.get('last_soc_error_key')==key:return None

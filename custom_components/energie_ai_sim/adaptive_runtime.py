@@ -53,6 +53,11 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None
     ctx['charge_owner']='ai' if is_charge else None
     if is_charge:ctx['timer_window']=[t,active_action['end']]
     else:ctx.pop('timer_window',None)
+    adapt.observe_power(ctx,s,old,t,active_action,phase)
+    tested=model.get('charge_test_last',{})
+    tested_at=policy.num(tested.get('at'),None)
+    if is_charge and phase=='run' and settings.get('test_nabijeni') and tested_at is not None and 0<=t-tested_at<=300 and tested_at!=ctx.get('seen_charge_test') and tested.get('samples',0)>=4:
+        ctx['seen_charge_test']=tested_at;ctx['charge_test_replan']=True
     reason=adapt.observe(ctx,s,t,'tick',h)
     manual=ctx.get('manual_request')
     if manual is not None and not 0<=t-manual<=3600:
@@ -65,16 +70,18 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None
             ctx['last_inputs_attempt']=t;reason=reason or 'inputs'
     elif manual is not None and not reason:return None,'Ruční přepočet čeká na ukončení aktivní transakce'
     # Detect actual SOC deviation once at a completed, measured boundary.
-    a=ctx.setdefault('adaptive',{});notice=ctx.setdefault('soc_notice',{});soc=measured(s,n.SOC,t)
-    if not active_action and soc is not None:
-        ended=[w for w in old['windows'] if 0<=t-w['end']<=90 and w.get('mode') in ('charge','sell') and w.get('end_soc') is not None and not w.get('manual')]
+    from .engine.learning_quality import physical
+    a=ctx.setdefault('adaptive',{});notice=ctx.setdefault('soc_notice',{});reading=physical(s,n.SOC,t,('%',),0,100)
+    if not active_action and phase=='idle' and reading is not None:
+        soc,reported=reading
+        ended=[w for w in old['windows'] if 0<=t-w['end']<=90 and w['end']<=reported<=t and w.get('mode') in ('charge','sell') and w.get('end_soc') is not None and not w.get('manual')]
         if ended:
             w=max(ended,key=lambda q:q['end']);key=str(w['end'])+':'+w['mode']
             if key!=notice.get('deviation_seen'):
                 notice['deviation_seen']=key;error=soc-w['end_soc']
                 if abs(error)>=settings['odchylka_soc']:
                     notice['deviation_active']=True
-                    notice['last_deviation']={'at':t,'error':error,'actual':soc,'planned':w['end_soc'],'mode':w['mode']}
+                    notice['last_deviation']={'at':t,'error':error,'actual':soc,'planned':w['end_soc'],'mode':w['mode'],'reported':reported}
                     if settings['odchylka_rezim'] in (pref.REPLAN,pref.MAJOR) and (w['mode']=='sell' or adapt.soc_replan_ready(ctx,{'mode':'charge','at':t},t)):
                         reason=reason or 'soc_deviation'
                 elif notice.pop('deviation_active',False):notice['return_at']=t
@@ -158,6 +165,20 @@ async def request_manual(live,t,request_id=None):
     live.data['adaptive_status']='Ruční přepočet čeká na bezpečný okamžik'
     return True
 
+
+async def publish_power_notice(live,ctx,settings):
+    """Persist dedupe before notification; the shared SIM adapter logs only."""
+    d=live.data;notice=ctx.get('power_notice',{});deviation=notice.get('last_deviation')
+    if deviation and deviation.get('at')!=d.get('last_notified_power'):
+        d['last_notified_power']=deviation['at'];await live.persist()
+        await live.event('power_deviation',deviation=deviation)
+        if settings['notify_odchylka']:
+            await live.notify_phone('Odchylka výkonu',f"Plán {deviation['planned_kw']:.2f} kW AC, měřeno {deviation['actual_kw']:.2f} kW AC.")
+    returned=notice.get('return_at')
+    if returned and returned!=d.get('last_notified_power_return'):
+        d['last_notified_power_return']=returned;await live.persist()
+        await live.event('power_return',at=returned)
+        if settings['notify_navrat']:await live.notify_phone('Návrat výkonu k plánu','Nové skutečné měření výkonu je opět v toleranci.')
 
 async def update(live,raw,t):
     d=live.data;cfg=live.mode_config();settings=live.settings()
@@ -243,6 +264,9 @@ async def update(live,raw,t):
             except Exception:await live.event('manual_recalculate_finalize_error',request_id=request_id)
         if ctx.get('manual_request') is not None and ctx.get('last_manual_attempt')==t:
             await live.event('live_recalculate_deferred',reason=why)
+    # If audit/adoption rolled context back, do not publish a rejected transition.
+    ctx=d.get('adaptive_runtime',{})
+    await publish_power_notice(live,ctx,settings)
     deviation=ctx.get('soc_notice',{}).get('last_deviation')
     if deviation and deviation.get('at')!=d.get('last_notified_soc'):
         d['last_notified_soc']=deviation['at'];await live.persist();await live.event('soc_deviation',deviation=deviation)

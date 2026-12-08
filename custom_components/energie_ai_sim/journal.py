@@ -187,9 +187,9 @@ class Journal:
                     bp=reading(s,n.BP,t,('W',),-100000,-100)
                     tariff=raw.get(n.NT,{})
                     confirmed=(tariff.get('state')=='on' and 0<=t-n.number(tariff.get('reported'),-1e20)<=180 and state(s,n.NT)=='on' and bp is not None)
-                    if self.runtime_mode=='SIM' and not self.options.get('paired',True):
-                        # Standalone hypothetical FAST/charge never qualifies as physical control.
-                        confirmed=False
+                    # Real charge observations in SIM are permitted only when
+                    # actual physical reports and registers independently prove the flow.
+                    confirmed=confirmed and energy_charge.physical_grid_charge(learning,t)
                     energy_charge.observe(model,learning,t,confirmed)
                     energy_charge.test_observe(model,learning,t,confirmed)
                     if self.storage is not None:
@@ -262,6 +262,13 @@ class Journal:
             approved=self.live_plan
             if approved and approved['id']==live.get('plan_id'):
                 c.execute('INSERT OR IGNORE INTO snapshots VALUES(?,?,?)',(approved['id'],t,pack(dict(approved_live=approved))))
+                if self.runtime_mode=='LIVE' and live.get('mode')=='LIVE' and not self.options.get('paused') and 'bez přepsání' not in source:
+                    from .engine.energy_adaptive import soc_observe
+                    if soc_observe(model,planning,approved.get('plan',{}),t) is not None:
+                        if self.storage is not None:
+                            from .storage_runtime import store_model
+                            store_model(self.storage,model,c)
+                        else:atomic(self.model_path,model)
                 for w in approved.get('plan',{}).get('windows',[]):
                     if n.number(w.get('end_soc')) is not None and w['end']>t:
                         c.execute('INSERT OR IGNORE INTO forecasts VALUES(?,?,?,?,NULL,NULL)',(approved['id']+':'+str(w['end']),t,w['end'],w['end_soc']))
@@ -358,7 +365,8 @@ class Journal:
                     st=readings.get(key,{})
                     registers.append({'label':label,'entity':mapped.get(key,key) if st else None,'value':st.get('state'),'unit':st.get('attributes',{}).get('unit_of_measurement'),'reported':st.get('reported')})
                 limits=energy_charge.estimate(planning,model,t,n.number(state(planning,'input_number.nt_baterie_nabijeni_kw'),0))
-                presentation={'bms':limits,'forecast':copy.deepcopy(model.get('forecast_status',{})),'registers':registers,'history':model.get('history_status')}
+                from .learning_view import summary as learning_summary
+                presentation={'bms':limits,'forecast':copy.deepcopy(model.get('forecast_status',{})),'registers':registers,'history':model.get('history_status'),'learning':learning_summary(model,planning,t,limits)}
             except (ValueError,TypeError,KeyError,AttributeError):
                 LOG.exception('Doplňující údaje přehledu nedostupné')
             from .planning_history import calendar_days,own_timeline,day_history

@@ -38,9 +38,29 @@ def quiet_inputs(s,now):
  pv=physical(s,P+'pv_power',now,('W',),0,100)
  car=physical(s,'sensor.myenergi_wallbox1_power_charging',now,('W',),0,100)
  return pv is not None and (bool(s.get('__house_aggregate__')) or coherent(pv,car))
+def physical_grid_charge(s,now):
+ """Actual meter evidence plus fresh real registers, not a plan or shadow command."""
+ rows=[physical(s,P+k,now,('W',),lo,hi) for k,lo,hi in (
+  ('battery_power',-100000,-100),('external_power',0,100000),
+  ('load_ups_power',0,100000),('pv_power',0,100))]
+ if not coherent(*rows) or not quiet_inputs(s,now):return False
+ bp,grid,house,pv=(r[0] for r in rows);ac=grid-house
+ if ac<=0 or not .65<=-bp/ac<=1.05:return False
+ active=False
+ for i in range(1,7):
+  key=f'select.deye_stridac_program_{i}_charging';row=s.get(key,{})
+  if row.get('hypothetical_register') or not fresh(s,key,now,300) or state(s,key) not in ('Disabled','Grid','Generator','Both'):return False
+  if state(s,key) in ('Grid','Both'):
+   power=f'number.deye_stridac_program_{i}_power'
+   if s.get(power,{}).get('hypothetical_register') or not fresh(s,power,now,300) or number(state(s,power),-1)<cfg(s,'nabijeni_kw',3)*1000-100:return False
+   active=True
+ return active
+
 def observe(model,s,now,charging=False):
  r=read(s,now);hist=model.setdefault('charge_characteristic',{})
- if r['fresh'] and r['soc'] is not None and 95<=r['soc']<=100 and number(s[P+'battery'].get('reported'),0)>model.get('last_soc95',0):model['last_soc95']=number(s[P+'battery'].get('reported'),0)
+ if r['fresh'] and r['soc'] is not None and 95<=r['soc']<=100:
+  old=number(model.get('last_soc95'),0);stamp=number(s[P+'battery'].get('reported'),0)
+  if old>now or stamp>old:model['last_soc95']=stamp
  report=number(s.get(P+'battery',{}).get('reported'))
  if r['bms_kw'] is not None and report is not None and report>model.get('last_bms_at',0):
   model['last_bms_kw']=r['bms_kw'];model['last_bms_at']=report
@@ -70,7 +90,9 @@ def estimate(s,model,now,requested,soc=None):
    test=model.get('charge_test_last',{})
    if test.get('samples',0)>=4 and 0<=now-test.get('at',0)<3600 and test.get('soc') is not None and bucket(q,r['temperature_c'])==bucket(test['soc'],test.get('temperature_c')) and b is not None and test.get('bms_kw') is not None and b<=test['bms_kw']*1.15:
     limit=min(limit,test['kw']);source+=' + pětiminutové měření'
- r.update(requested_kw=requested,available_kw=round(max(0,limit),3),source=source,last_soc95=model.get('last_soc95'),weekly_due=enabled(s,WEEK) and now-model.get('last_soc95',0)>=7*86400)
+ last95=number(model.get('last_soc95'))
+ if last95 is not None and not 0<last95<=now:last95=None
+ r.update(requested_kw=requested,available_kw=round(max(0,limit),3),source=source,last_soc95=last95,weekly_due=enabled(s,WEEK) and (last95 is None or now-last95>=7*86400))
  return r
 
 def time_layout(start,end,now):
@@ -100,10 +122,17 @@ def test_observe(model,s,now,charging):
   model.pop('charge_test_session',None);return False
  if model.get('charge_test_last',{}).get('at',0)>now-3600:return False
  a=model.setdefault('charge_test_session',dict(start=now,rows=[]))
- if a['rows'] and now-a['rows'][-1]['at']>90:a.update(start=now,rows=[])
  reported=number(s.get(P+'battery_power',{}).get('reported'),0)
- if not a['rows'] or reported>a['rows'][-1]['reported']:a['rows'].append(dict(at=now,reported=reported,**r))
- if now-a['start']<300 or len(a['rows'])<5:return False
+ if a['rows']:
+  last=a['rows'][-1]
+  if reported<=last['reported']:
+   if now-last['reported']>90:model.pop('charge_test_session',None)
+   return False
+  if reported-last['reported']>90 or bucket(r['soc'],r['temperature_c'])!=bucket(last['soc'],last.get('temperature_c')) or abs(r['bms_kw']-last['bms_kw'])>max(.1,.15*last['bms_kw']):
+   a.update(start=reported,rows=[])
+ if not a['rows']:a['start']=reported
+ a['rows'].append(dict(at=now,reported=reported,**r))
+ if reported-a['start']<300 or len(a['rows'])<5:return False
  rows=a['rows'][1:];kw=statistics.median(x['measured_kw'] for x in rows)
  model['charge_test_last']=dict(at=now,start=a['start'],kw=kw,samples=len(rows),soc=r['soc'],temperature_c=r['temperature_c'],bms_kw=r['bms_kw'],rows=rows)
  model.pop('charge_test_session',None);return True

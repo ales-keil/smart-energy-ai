@@ -224,7 +224,12 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  weekly_slots=[i for i,x in enumerate(slots) if x['nt'] and not x['manual'] and not x['trade_blocked']]
  # First available contiguous NT block; if impossible report deficit and try again after new plan.
  if weekly_slots:
-  first=weekly_slots[0];weekly_slots=[i for i in weekly_slots if i-first==weekly_slots.index(i)]
+  contiguous=[weekly_slots[0]]
+  for i in weekly_slots[1:]:
+   previous=contiguous[-1]
+   if i!=previous+1 or slots[i]['charge_start']>slots[previous]['charge_end']+1:break
+   contiguous.append(i)
+  weekly_slots=contiguous
  weekly_end=weekly_slots[-1] if weekly and weekly_slots else -1
  for i,x in enumerate(slots):
   x['weekly']=weekly and i in weekly_slots
@@ -332,7 +337,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  if max_nt:result['reason']='Maximální využití NT a výhodného prodeje; zbývající zásoba má hodnotu úspory VT';result['strategy']='max_nt';result['vt_value']=vt
  if manual:result['reason']+='; po ručním režimu je plán podmíněný skutečným SOC'
  if boost:result['reason']+='; dobíjení NT bez prodeje až na 99 %'
- result['objective_score']=round(score,4);result['preferences']=dict(charge=charge_strategy,sale=sale_strategy,reserve=pref.state(s,pref.RESERVE),load=pref.state(s,pref.LOAD));result['weekly95']=dict(due=weekly,last_reached=charge_info['last_soc95'],planned=any(w.get('end_soc',0)>=95 and w['mode']=='charge' for w in windows),target=95)
+ result['objective_score']=round(score,4);result['preferences']=dict(charge=charge_strategy,sale=sale_strategy,reserve=pref.state(s,pref.RESERVE),load=pref.state(s,pref.LOAD));result['weekly95']=dict(due=weekly,last_reached=charge_info['last_soc95'],planned=any(w.get('end_soc',0)>=95 and w['mode']=='charge' for w in windows),target=95,eligible_nt_hours=round(sum(slots[i]['charge_h'] for i in weekly_slots),3) if weekly else None)
  result['nt_notes']=[]
  for w in sorted(nt_windows,key=lambda w:w['start']):
   a,b=w['start'],w['end']

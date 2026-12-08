@@ -82,3 +82,5 @@ Datum, ID, fakt nebo hypotéza, zdroj (soubor/commit/test či požadavek uživat
 - K21: fyzické AC/DC přírůstky dříve nebyly přímo využity pro model účinnosti; 19 nová měřená evidence, min 5 kWh oběma směry, reset bez reimportu, čerstvé jednotky/teploty/SOC. Žádné hypotetické potvrzení pro učení. CI čeká.
 
 - K22: forecast polling nesmí navyšovat pokrytí; epoch evidence odděluje podzimní fold, zdroje při změně mapování archivovat. Recorder nesmí extrapolovat wallbox přes nový report/platnost. Chyby obou veličin a walk-forward z minulých dnů, bez aktuálního trendu v backtestu. CI čeká.
+
+- K23: odchylku výkonu neodvozovat z neporovnatelných AC/DC nebo starého reportu. 21 skutečný AC tok a debounce, návrat jen novým reportem, SOC na/po konci okna. Pasivní 5min test z fyzických registrů, nový trigger jednou, strategie zachovány. Learning UI uvádí zdroj a kvalitu. CI čeká.
