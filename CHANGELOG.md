@@ -282,3 +282,5 @@
 - Čistě pozorovací SIM integrace, porovnání s plánem 2.x, vyhodnocení toku, odchylek SOC, přechodů plánu a export SQLite/CSV/JSONL.
 - Konfigurační průvodce, volitelné senzory auta, bateriových modulů a letního režimu; žádné zápisy do měniče.
 - Historická dokumentace v `docs/historie_1_0_1/`. Datum nebylo ve vstupních podkladech jednoznačně doloženo, nevymýšlí se.
+
+- 2026-12-08 — N14-05 oprava 54fb0587ac06f11c5f19a6bf6871dd1848f8ffbd: full 48175193197 success (376/340 OK/36 skipped), Core 48175193052, storage 48175193279, load 48175193409 success; katalog 48175193233 failure. Nadlimitní transport STOP/restore, původní audit-failure regrese na platných 4600 W a samostatný test 4601 W prošly. N14-05 technicky přijat s výhradami. N14-06 implementován offline baseline replay, bez změny solveru/řízení; soukromý provozní ZIP nedostupný, syntetická data. CI nového SHA čeká. Doklad N14_06_PEAK_REPLAY.md. Stav 6/24 implementováno, 5/24 technicky přijato, blok 02 čeká CI; blok 03 nezahájen.
