@@ -2,7 +2,7 @@
 
 ## Rozsah a stav
 
-30/30 pracovních úseků implementováno; 29/30 technicky přijato s výhradami. Finální CI 1.3.10 musí proběhnout na přesném SHA. Vývojová větev stabilization-1.3.x, vydaný tag v1.3.0 zůstává ba81d2fe3e5c54a2506aab90b275247cc54b7a68. Žádné sloučení do main ani publikace. Verze je kandidát pro SIM, ne potvrzené produkční řízení.
+30/30 pracovních úseků implementováno a technicky přijato s výhradami. Finální technické CI ověřeny na 3aca2d3; katalog 8/10, viz níže. Vývojová větev stabilization-1.3.x, vydaný tag v1.3.0 zůstává ba81d2fe3e5c54a2506aab90b275247cc54b7a68. Žádné sloučení do main ani publikace. Verze je kandidát pro SIM, ne potvrzené produkční řízení.
 
 ## Důkazy před finální CI
 
@@ -18,7 +18,7 @@
 
 | Brána | Stav před finální CI |
 |---|---|
-| Integrita a cílené | 48081570520 success, 132/132; plná CI 48081570944 dosud běží (výsledek neověřen) |
+| Integrita a cílené | 48081570520 success, 132/132; plná CI 48081570944 success (354 celkem, 318 OK, 36 skipped, 0 chyb, bez SQLite ResourceWarning) |
 | Skutečný Core 2026.11.0 a 2026.12.0, v1.3.0 -> 1.3.10 | 48081570393 oba success |
 | Zátěž, integrita záloh a SQLite warning gate | 48081570506 success |
 | Hassfest a veřejný katalog | 48081570382: Hassfest success; katalog failure pouze license/topics |
@@ -33,4 +33,9 @@
 - Ruční SIM release až po schválení uživatele a opakované kontrole přesného main SHA. Publikační workflow vyžaduje potvrzení, numerickou verzi a úspěšné technické brány; existující tag se nemění. Před nasazením záloha HA, bezpečný STOP a potvrzená původní recovery. Po instalaci nejprve SIM.
 
 
-- 2026-12-08 — Finální funkční SHA 3aca2d3e30d6352578f416a9e50635eaf9558346: storage 48081570520 success (132/132, test_damaged_compressed_log_still_exports_valid_evidence OK, SHA256 OK); Core 48081570393 oba success (2026.11.0/2026.12.0, skutečný v1.3.0 -> 1.3.10, 117 entit, 41 importovaných událostí, ověřená záloha, model/mapování/historie zachovány, restart bez duplicit); load 48081570506 success (141922304 B DB, 32000 -> 32050 logů, 64+64 revizí, 1000 plánů, raw 135641856 B, packed 78947294 B, backup 14.248 s, ZIP logů 15.393 s, extract 1.853 s, integrity 1.057 s, filtered 0.008 s, bounded 3.001 s/7146 řádků, report 0.105 s, writer 0.045 s, restart 0.008 s); Hassfest success v 48081570382, katalog 8/10 (failure pouze license/topics), plná CI 48081570944 dosud běží (výsledek neověřen). 30/30 implementováno, 29/30 technicky přijato s výhradami. Úsek 30 neuzavírat, dokud není plná CI 48081570944 doložena; při selhání analyzovat, opravit a znovu ověřit. Žádné vydání ani merge.
+- 2026-12-08 — Finální funkční SHA 3aca2d3e30d6352578f416a9e50635eaf9558346: storage 48081570520 success (132/132, test_damaged_compressed_log_still_exports_valid_evidence OK, SHA256 OK); Core 48081570393 oba success (2026.11.0/2026.12.0, skutečný v1.3.0 -> 1.3.10, 117 entit, 41 importovaných událostí, ověřená záloha, model/mapování/historie zachovány, restart bez duplicit); load 48081570506 success (141922304 B DB, 32000 -> 32050 logů, 64+64 revizí, 1000 plánů, raw 135641856 B, packed 78947294 B, backup 14.248 s, ZIP logů 15.393 s, extract 1.853 s, integrity 1.057 s, filtered 0.008 s, bounded 3.001 s/7146 řádků, report 0.105 s, writer 0.045 s, restart 0.008 s); Hassfest success v 48081570382, katalog 8/10 (failure pouze license/topics), plná CI 48081570944 success (354 celkem, 318 OK, 36 skipped, 0 chyb, bez SQLite ResourceWarning). 30/30 implementováno a technicky přijato s výhradami. Žádné vydání ani merge.
+
+
+## Konečný stav
+
+2026-12-08 — finální funkční commit 3aca2d3e30d6352578f416a9e50635eaf9558346, úplná CI 48081570944 success (354 celkem, 318 OK, 36 skipped, 0 chyb, bez SQLite ResourceWarning). Storage 48081570520 132/132, Core 48081570393 oba success, load 48081570506 success, Hassfest 48081570382 success, veřejný katalog 8/10 (failure pouze licence/topics; rozhodnutí vlastníka zachováno). Všechny technické brány kandidáta pro SIM splněny; 30/30 implementováno a technicky přijato s výhradami. Fyzické LIVE, skutečný Marketplace UI, soukromé regresní podklady a výhrady v dokladu 30 zůstávají. Žádné vydání ani merge; samostatný souhlas a kontrola přesného main SHA před SIM release. Tento následný commit mění pouze dokumentaci a její SHA256, jeho vlastní CI ještě není doložena.
