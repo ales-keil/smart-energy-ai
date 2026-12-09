@@ -345,18 +345,19 @@ class Journal:
             def info(e):return s.get(e,{})
             site=get(c,'site_ledger',{})
             energy=get(c,'live_ledger',{})
-            from .actual_energy import observation,update_flows,statistics as energy_statistics
+            from .actual_energy import observation,update_flows,tariff_source,statistics as energy_statistics
             observed=observation(s,t,self.options,live,approved,self.runtime_mode)
             r['actual_energy']=observed
             try:
                 sample=dict(time=t,energy_evidence=observed,grid_w=state(s,POWER['grid']),grid_unit=info(POWER['grid']).get('attributes',{}).get('unit_of_measurement'),grid_reported=info(POWER['grid']).get('reported'),tariff=state(s,n.NT),tariff_reported=info(n.NT).get('reported'),tariff_changed=info(n.NT).get('changed'),schedule=info(n.HDO_SCHEDULE).get('attributes',{}).get('schedule'),schedule_expiry=state(s,n.HDO_VALID),nt=state(planning,'input_number.nt_baterie_nakup_cena'),vt=state(planning,'input_number.energie_bilance_cena_vt'),sell=state(s,PRICE),sell_unit=info(PRICE).get('attributes',{}).get('unit_of_measurement'),sell_reported=info(PRICE).get('reported'),sell_attrs=dict(prices,unit_of_measurement='Kč/MWh'))
-                update_flows(site,observed)
-                site_stats.update(site,sample)
                 tariff_evidence=site_stats.sample(sample)
                 observed['tariff']={'on':'NT','off':'VT'}.get(tariff_evidence['tariff'])
+                observed['tariff_source']=tariff_source(raw,tariff_evidence,self.options)
                 observed['spot_kc_kwh']=tariff_evidence['sell']
+                update_flows(site,observed)
+                site_stats.update(site,sample)
                 put(c,'site_ledger',site)
-                mode=live.get('action') if live.get('mode')=='LIVE' and live.get('phase')=='run' and live.get('run_id') else 'idle'
+                mode=live.get('action') if self.runtime_mode=='LIVE' and live.get('mode')=='LIVE' and live.get('phase')=='run' and live.get('run_id') and not live.get('error') else 'idle'
                 if mode=='charge_car':mode='charge'
                 if mode not in ('charge','sell'):mode='idle'
                 # During non-LIVE periods track inventory as unknown cost basis, not trade revenue.

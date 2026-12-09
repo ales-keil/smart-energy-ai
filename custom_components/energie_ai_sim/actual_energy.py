@@ -41,6 +41,7 @@ def scalar(states,key,t,entity,kind):
     elif kind=='temperature':
         v=number(v) if x.get('attributes',{}).get('unit_of_measurement') in ('°C','C') else None
         if v is not None and not -40<=v<=125:v=None
+    elif kind=='text':v=v if isinstance(v,str) and v not in ('','unknown','unavailable') else None
     elif kind=='soc':
         v=number(v) if x.get('attributes',{}).get('unit_of_measurement')=='%' else None
         if v is not None and not 0<=v<=100:v=None
@@ -67,15 +68,19 @@ def observation(states,t,options,live,approved,runtime_mode):
     status={}
     for role,enabled,kind in (('water',summer,'temperature'),('water2',tuv,'temperature'),
                               ('heater_switch',summer,'switch'),('pump_switch',tuv,'switch'),
-                              ('carsoc',bool(options.get('vehicle')),'soc'),('soc',True,'soc')):
+                              ('carsoc',bool(options.get('vehicle')),'soc'),('soc',True,'soc'),
+                              ('plug',wallbox,'text'),('wallstatus',wallbox,'text')):
         source=ent.get(role) if enabled else None
         status[role]=scalar(states if source else {},MAPPED[role],t,source,kind)
     # Sole battery AI ownership and a confirmed run phase; no inferred
     # attribution from SIM, candidate, manual charge, PV or ambiguous owners.
+    # The normal LIVE run intentionally holds a recovery snapshot throughout
+    # the transaction. recovery_pending alone is therefore NOT a restore phase;
+    # only a confirmed run phase without an error may provide purpose context.
     purpose=None
     if (runtime_mode=='LIVE' and live.get('mode')=='LIVE' and live.get('phase')=='run'
         and live.get('action')=='charge' and live.get('run_id') and live.get('owners')==['battery_ai']
-        and not live.get('error') and not live.get('recovery_pending') and not options.get('paused')
+        and not live.get('error') and not options.get('paused')
         and approved and approved.get('id')==live.get('plan_id')):
         windows=(approved.get('plan') or {}).get('windows',[])
         active=[w for w in windows if w.get('mode')=='charge' and w['start']<=t<w['end'] and not w.get('manual') and not w.get('conditional')]
@@ -129,8 +134,36 @@ def update_flows(ledger,obs):
                 entry=flow.setdefault(key,dict(kwh=0.,seconds=0.))
                 entry['kwh']+=energy;entry['seconds']+=end-start
 
+def tariff_source(raw,confirmed,options):
+    """Differentiate physical tariff evidence from an inferred schedule."""
+    if confirmed.get('tariff') not in ('on','off'):return 'unknown'
+    from .engine import nt_baterie as n
+    measured=raw.get(n.NT,{})
+    if options.get('entities',{}).get('nt') and measured.get('state')==confirmed['tariff'] and site.fresh(confirmed['t'],measured.get('reported'),180):return 'measured'
+    return 'manual_schedule' if options.get('hdo_source')=='manual' else 'schedule'
+
 def purpose_blank(previous_import=0.):
     return dict(automation=0.,reserve=0.,other=0.,unknown=previous_import)
+
+def purpose_cost_blank(row):
+    # Legacy totals are retained, but do not attribute any historic money
+    # to a purpose merely because a modern controller uses that purpose.
+    return dict(legacy=row.get('cost',0.),**{k:dict(cost=0.,priced_kwh=0.) for k in PURPOSES})
+
+def tariff_source_blank(previous_import=0.):
+    return dict(measured=0.,schedule=0.,manual_schedule=0.,unknown=0.,legacy=previous_import)
+
+def tariff_segment_source(old,new,tariff):
+    if tariff not in ('on','off'):return 'unknown'
+    a=(old.get('evidence') or {}).get('tariff_source')
+    b=(new.get('evidence') or {}).get('tariff_source')
+    if a=='measured' and b=='measured':
+        if old.get('tariff')==new.get('tariff')==tariff:return 'measured'
+        changed=new.get('tariff_changed')
+        if old.get('tariff')!=new.get('tariff') and changed is not None and old['t']<=changed<=new['t']:return 'measured'
+    if 'manual_schedule' in (a,b):return 'manual_schedule'
+    if a in ('measured','schedule') or b in ('measured','schedule'):return 'schedule'
+    return 'legacy'
 
 def tariff_blank(previous_cost=0.):
     # Old money remains known in aggregate but unallocated to a tariff.
@@ -171,7 +204,12 @@ def account_segment(row,old,new,start,end,imp,tariff,rate):
     # carried as unknown/legacy, never reclassified from today's settings.
     purpose=row.setdefault('import_purpose',purpose_blank(row['import_kwh']))
     costs=row.setdefault('tariff_costs',tariff_blank(row['cost']))
-    for k,v in allocations(old,new,start,end,imp).items():purpose[k]+=v
+    pc=row.setdefault('purpose_costs',purpose_cost_blank(row))
+    sources=row.setdefault('tariff_sources',tariff_source_blank(row['import_kwh']))
+    sources[tariff_segment_source(old,new,tariff)]+=imp
+    for k,v in allocations(old,new,start,end,imp).items():
+        purpose[k]+=v
+        if rate is not None:pc[k]['cost']+=v*rate;pc[k]['priced_kwh']+=v
     if rate is not None:
         key='nt' if tariff=='on' else 'vt' if tariff=='off' else 'unknown'
         costs[key]+=imp*rate
@@ -200,6 +238,15 @@ def period(rows,span):
                                   complete=bool(q['available'] and abs(energy-priced)<=1e-8),
                                   unpriced_kwh=round(max(0,energy-priced),4) if q['available'] else None)
     q['tariff_cost']['legacy_unallocated']=round(tc['legacy']+tc['unknown'],2) if q['available'] else None
+    pc=[r.get('purpose_costs',purpose_cost_blank(r)) for r in rows]
+    q['purpose_cost']={}
+    for k in PURPOSES:
+        priced=sum(v[k]['priced_kwh'] for v in pc)
+        q['purpose_cost'][k]=dict(known=round(sum(v[k]['cost'] for v in pc),2) if q['available'] and (priced>0 or purposes[k]<=1e-8) else None,
+                                  complete=bool(q['available'] and abs(purposes[k]-priced)<=1e-8),
+                                  unpriced_or_unallocated_kwh=round(max(0,purposes[k]-priced),4) if q['available'] else None)
+    q['purpose_cost']['legacy_unallocated']=round(sum(v['legacy'] for v in pc),2) if q['available'] else None
+    q['tariff_sources']={k:round(sum(r.get('tariff_sources',tariff_source_blank(r.get('import_kwh',0))).get(k,0) for r in rows),4) if q['available'] else None for k in tariff_source_blank()}
     q['flows']=flows
     return q
 
@@ -213,7 +260,7 @@ def statistics(ledger,trade,t,obs=None):
            ('celkem','Celkem bez dneška',list(closed.values()),site.midnight(today)-site.midnight(first),site.midnight(first),site.midnight(today))]
     for ident,label,rows,span,start,end in specs:
         value=period(rows,span)
-        tag={'dnes':'dnes','7':'7dni','30':'30dni','celkem':'celkem'}.get(ident)
+        tag={'dnes':'dnes','1':'1den','7':'7dni','30':'30dni','60':'60dni','celkem':'celkem'}.get(ident)
         value['trade']={k[len(tag)+1:]:v for k,v in trade.items() if k.startswith(tag+'_')} if tag else {}
         periods.append(dict(id=ident,label=label,start=start,end=end,span_seconds=span,**value))
     roles=dict(ledger.get('energy_roles',{}))

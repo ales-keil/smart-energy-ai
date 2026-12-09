@@ -19,7 +19,7 @@ def meter(w,t,scope='x'):
 
 def obs(t,grid=3000,battery=-1800,house=1000,pv=0,car=500,heater=700,pump=20,purpose=None):
     values=dict(grid=grid,battery=battery,house=house,pv=pv,car=car,heater=heater,pump_power=pump)
-    return dict(ts=t,meters={k:meter(v,t,k) for k,v in values.items()},roles={k:True for k in values},purpose=purpose)
+    return dict(ts=t,meters={k:meter(v,t,k) for k,v in values.items()},roles={k:True for k in values},purpose=purpose,tariff_source='measured')
 
 def raw(t,e,tariff='on',changed=None,price=-500):
     return dict(time=t,grid_w=e['meters']['grid']['w'],grid_unit='W',grid_reported=t,
@@ -46,6 +46,9 @@ class ActualEnergy(unittest.TestCase):
         self.assertAlmostEqual(day['cost'],.05*3.5+.025*6)
         self.assertAlmostEqual(day['tariff_costs']['nt'],.175)
         self.assertAlmostEqual(day['tariff_costs']['vt'],.15)
+        self.assertAlmostEqual(sum(x['cost'] for k,x in day['purpose_costs'].items() if k!='legacy'),day['cost'])
+        self.assertAlmostEqual(day['purpose_costs']['automation']['cost'],(.05*3.5+.025*6)*2/3)
+        self.assertAlmostEqual(day['tariff_sources']['measured'],.075)
         self.assertAlmostEqual(day['flows']['house_kwh']['kwh'],.025)
         self.assertAlmostEqual(day['flows']['car_kwh']['kwh'],.0125)
         self.assertAlmostEqual(day['flows']['battery_charge_dc_kwh']['kwh'],.045)
@@ -96,6 +99,9 @@ class ActualEnergy(unittest.TestCase):
         self.assertEqual(q['purpose']['unknown'],10)
         self.assertIsNone(q['tariff_cost']['nt']['known'])
         self.assertEqual(q['tariff_cost']['legacy_unallocated'],35)
+        self.assertEqual(q['purpose_cost']['legacy_unallocated'],35)
+        self.assertIsNone(q['purpose_cost']['unknown']['known'])
+        self.assertEqual(q['tariff_sources']['legacy'],10)
         self.assertIsNone(q['flows']['house_kwh']['kwh'])
         self.assertEqual(q['net'],-31)
         self.assertNotIn('import_purpose',old)
@@ -110,7 +116,7 @@ class ActualEnergy(unittest.TestCase):
         states[MAPPED['heater']]=dict(state='1.5',reported=t,attributes={'unit_of_measurement':'kW'})
         states[MAPPED['pump_switch']]=dict(state='on',reported=t,attributes={})
         approved={'id':'p','plan':{'windows':[{'mode':'charge','start':t-60,'end':t+60,'reserve_charge':True}]}}
-        live=dict(mode='LIVE',phase='run',action='charge',run_id='r',plan_id='p',owners=['battery_ai'])
+        live=dict(mode='LIVE',phase='run',action='charge',run_id='r',plan_id='p',owners=['battery_ai'],recovery_pending=True)
         a=observation(states,t,opts,live,approved,'SIM')
         self.assertIsNone(a['purpose'])
         self.assertEqual(a['meters']['heater']['w'],1500)
@@ -118,8 +124,57 @@ class ActualEnergy(unittest.TestCase):
         self.assertEqual(a['states']['pump_switch']['value'],'on')
         b=observation(states,t,opts,live,approved,'LIVE')
         self.assertEqual(b['purpose']['category'],'reserve')
+        self.assertIsNone(observation(states,t,opts,dict(live,phase='restore'),approved,'LIVE')['purpose'])
+        self.assertIsNone(observation(states,t,opts,dict(live,error='fault'),approved,'LIVE')['purpose'])
         live['owners'].append('auto_nt')
         self.assertIsNone(observation(states,t,opts,live,approved,'LIVE')['purpose'])
+
+    def test_actual_live_run_with_recovery_snapshot(self):
+        from energie_ai_sim.monitoring import get
+        with tempfile.TemporaryDirectory() as d:
+            t=epoch(2);states,opts=fixtures(t);opts['paired']=False
+            j=Journal(d,opts);j.local_settings,j.mode_config,_=activate(j,DEFAULT,MODES)
+            j.runtime_mode='LIVE'
+            j.live_context=dict(mode='LIVE',phase='run',action='charge',run_id='r',plan_id='p',
+                                owners=['battery_ai'],recovery_pending=True)
+            j.live_plan=dict(id='p',plan=dict(windows=[dict(start=t-30,end=t+900,mode='charge',reserve_charge=True)]))
+            for key,w in (('grid',3000),('battery',-1800),('house',1000),('pv',0)):
+                self.assertIn(key,opts['entities'])
+                states[POWER[key]]=dict(state=str(w),reported=t,attributes={'unit_of_measurement':'W'})
+            j.tick(copy.deepcopy(states),t)
+            for x in states.values():x['reported']=t+30
+            result=j.tick(copy.deepcopy(states),t+30)
+            self.assertEqual(result['row']['actual_energy']['purpose']['category'],'reserve')
+            with j.storage.transaction() as db:
+                row=get(db,'site_ledger',{})['days'][site.local_day(t).isoformat()]
+                self.assertAlmostEqual(row['import_purpose']['reserve'],1/60)
+                self.assertAlmostEqual(row['import_purpose']['other'],1/120)
+                self.assertAlmostEqual(sum(row['import_purpose'].values()),row['import_kwh'])
+            # Same stale LIVE context in STOP must not classify a new interval.
+            j.runtime_mode='STOP'
+            for x in states.values():x['reported']=t+60
+            result=j.tick(copy.deepcopy(states),t+60)
+            self.assertIsNone(result['row']['actual_energy']['purpose'])
+            with j.storage.transaction() as db:
+                row=get(db,'site_ledger',{})['days'][site.local_day(t).isoformat()]
+                self.assertAlmostEqual(row['import_purpose']['unknown'],.025)
+
+    def test_tariff_source_manual_and_physical(self):
+        from energie_ai_sim.actual_energy import tariff_source
+        from energie_ai_sim.engine import nt_baterie as n
+        t=epoch(2)
+        raw_state={n.NT:dict(state='on',reported=t)}
+        confirmed=dict(t=t,tariff='on')
+        self.assertEqual(tariff_source(raw_state,confirmed,{'entities':{'nt':'binary_sensor.test'}}),'measured')
+        self.assertEqual(tariff_source(raw_state,confirmed,{'hdo_source':'manual'}),'manual_schedule')
+        self.assertEqual(tariff_source(raw_state,confirmed,{}),'schedule')
+        self.assertEqual(tariff_source(raw_state,dict(confirmed,tariff=None),{}),'unknown')
+        l={};a=obs(t);b=obs(t+30)
+        a['tariff_source']=b['tariff_source']='manual_schedule'
+        feed(l,t,a);feed(l,t+30,b)
+        q=statistics(l,{},t+30)['periods'][0]
+        self.assertEqual(q['tariff_sources']['manual_schedule'],.025)
+        self.assertEqual(q['tariff_sources']['measured'],0.)
 
     def test_journal_stop_low_restart_and_export(self):
         from energie_ai_sim.monitoring import get
@@ -154,6 +209,8 @@ class ActualEnergy(unittest.TestCase):
         self.assertEqual(q['dnes_buy_kwh'],1)
         self.assertEqual(q['30dni_buy_kwh'],2)
         self.assertEqual(q['celkem_buy_kwh'],14)
+        self.assertIsNone(q['1den_buy_kwh'])
+        self.assertEqual(q['60dni_buy_kwh'],6)
 
 class ActualEnergyBrowser(unittest.TestCase):
     def test_single_table_and_configured_optional_columns(self):
@@ -167,6 +224,11 @@ class ActualEnergyBrowser(unittest.TestCase):
                 page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
                 t=epoch(2);l={};feed(l,t,obs(t));feed(l,t+30,obs(t+30));data=statistics(l,{},t+30)
                 page.evaluate("""s=>{const el=document.querySelector('energie-ai-sim-panel-v1400');el.q('#body').innerHTML=el.energyStatistics(s)}""",data)
+                self.assertEqual(page.locator('.energy-stats-table').count(),1)
+                # Integrated financial rendering must not append the old actual cards.
+                page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v1400');el.q('#body').insertAdjacentHTML('beforeend',el.financialBlocks({actual_days:[],periods:{},total:{},trade_today:{},estimates:[],gates:[]},{},true))}""")
+                self.assertEqual(page.get_by_text('Skutečná bilance přípojky – dnes a zítra',exact=True).count(),0)
+                self.assertEqual(page.get_by_text('Skutečné obchodování baterie – dnes',exact=True).count(),0)
                 self.assertEqual(page.locator('.energy-stats-table').count(),1)
                 self.assertEqual(page.locator('.energy-stats-table tbody tr').count(),6)
                 self.assertTrue(page.get_by_role('columnheader',name='Čerpadlo',exact=True).is_visible())
