@@ -1,6 +1,4 @@
-"""Characterization of the issued 1.4.0 baseline, not acceptance of FIX-140-01.
-
-Replace the old 5->1 characterization when block 03 changes generation.
+"""Regression of the issued 1.4.0 baseline, updated for FIX-140-01.
 Only the *economic HDO input* is made incomplete; the real candidate and DP
 are not replaced. This synthetic input is not the owner's private HA data.
 """
@@ -21,7 +19,7 @@ from energie_ai_sim.variant_generation import generate
 
 
 class Baseline140(unittest.TestCase):
-    def test_known_five_to_one_real_solver_incomplete_economic_coverage(self):
+    def test_real_solver_continues_with_incomplete_economic_coverage(self):
         raw, t, opts, cfg = setup_frame('battery_ai')
         from energie_ai_sim.engine import nt_baterie as n
         raw[n.SOC]['state'] = '95'
@@ -38,16 +36,21 @@ class Baseline140(unittest.TestCase):
             h = dict(h, calendar_intervals=[])
             return b, h, prices, spot, errors
 
-        with patch.object(planning_runtime, 'inputs',
-                          side_effect=without_common_economic_coverage):
-            result, attempts = generate(snap, 5)
-        self.assertEqual(snap, before)
-        self.assertEqual(result['requested'], 5)
-        self.assertEqual(result['count'], 1, result['reason'])
-        self.assertFalse(result['complete'])
-        self.assertEqual(len(attempts), 1)
-        self.assertIsNone(economic_projection.rank(result['candidates'][0]['plan']))
-        self.assertIn('Neúplná společná ekonomika', result['reason'])
+        for count in (1,5,10):
+            with self.subTest(count=count),patch.object(planning_runtime, 'inputs',
+                              side_effect=without_common_economic_coverage):
+                result, attempts = generate(snap, count)
+            self.assertEqual(snap, before)
+            self.assertEqual(result['requested'], count)
+            self.assertGreaterEqual(result['count'],1,result['reason'])
+            self.assertLessEqual(result['count'],count)
+            if count>1:
+                self.assertGreater(len(attempts),1)
+                self.assertGreater(result['count'],1,[x.get('reason') for x in attempts])
+            self.assertEqual(len({x['fingerprint'] for x in result['candidates']}),result['count'])
+            self.assertIsNone(economic_projection.rank(result['candidates'][0]['plan']))
+            self.assertIn('Neúplná společná ekonomika', result['reason'])
+            self.assertTrue(all(x['metrics']['total_value_kc'] is None for x in result['candidates'] if not x['metrics']['complete']))
 
     def test_existing_samples_index_and_read_only_missing_values(self):
         with tempfile.TemporaryDirectory() as root:

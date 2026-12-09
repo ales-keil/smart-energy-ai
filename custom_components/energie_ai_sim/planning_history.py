@@ -165,10 +165,11 @@ def replay(record):
         return joint(r['states'],r['now'],r['options'],r['mode_config'],r['model'],r['hdo'],r['prices'],r['previous_plan'],r['observation'],r['stable_seconds'],r.get('tuv_control'),r.get('tuv_learning'))
     if r.get('trigger')=='variant_generation':
         from .preference_runtime import attach
+        from .charge_preference import attach as attach_interval
         rec=next((x for x in r.get('stored_variants',[]) if x.get('recommended') and x.get('status')=='candidate'),None)
         if r.get('status')!='completed' or rec is None:raise ValueError('Sada bez dokončeného doporučení')
         return candidate(r['inputs'],r['now'],r['options'],r['mode_config'],r['settings'],
-                         attach(r['model'],r.get('preference_evidence')),**rec.get('search',{}))[0]
+                         attach_interval(attach(r['model'],r.get('preference_evidence')),r.get('interval_preference')),**rec.get('search',{}))[0]
     if r.get('trigger')=='variant_selection':
         if r.get('status')!='accepted' or not (r.get('stored_result') or {}).get('plan'):
             raise ValueError('Výběr nebyl přijat')
@@ -194,6 +195,8 @@ def write_run(db,record):
             # The input copy includes separate user-choice evidence, but the
             # physical model must keep its original content-addressed FK.
             r['_planning_preference']=model.pop(KEY)
+        from .charge_preference import MODEL_KEY
+        if MODEL_KEY in model:r['_planning_interval']=model.pop(MODEL_KEY)
         from .storage import canonical
         model_hash=hashlib.sha256(canonical(model)).hexdigest()
         match=db.execute('SELECT id FROM model_revisions WHERE payload_hash=? ORDER BY id DESC LIMIT 1',(model_hash,)).fetchone()
@@ -245,6 +248,9 @@ def read_runs(db,run_id=None):
         if '_planning_preference' in record:
             from .preference_runtime import attach
             record['model']=attach(record.get('model') or {},record.pop('_planning_preference'))
+        if '_planning_interval' in record:
+            from .charge_preference import attach as attach_interval
+            record['model']=attach_interval(record.get('model') or {},{'preference':record.pop('_planning_interval')})
         if record.pop('_old_ref',False):record['previous_plan']=Storage.get(db,old_hash)
         if record.pop('_variants_ref',False):record['variants']=record['stored_variants']
         yield record

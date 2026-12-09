@@ -1,6 +1,6 @@
 """Bounded manual plan comparison; never adopts a plan or writes an actuator.
 
-Only the existing solver's soft sale objectives are varied. A common frozen
+Only soft charge/sale objectives are varied. A common frozen
 snapshot and original hard constraints are used for every attempt.
 """
 import asyncio
@@ -21,7 +21,7 @@ from .planning_history import new_id, read_runs, write_run, finish_run
 MAX_COUNT = 10
 DEFAULT_COUNT = 5
 BUDGET_SECONDS = 45.
-MAX_ATTEMPTS = 12
+MAX_ATTEMPTS = 20
 
 def controller_state(controller):
     """Include completed transaction history, not only the current phase."""
@@ -72,24 +72,82 @@ def metrics(plan):
     q['charge_kwh']=round(sum((w['end']-w['start'])*w['power']/3600
                             for w in ws if w['mode']=='charge' and not w.get('manual')),6)
     soc=[w['end_soc'] for w in ws if type(w.get('end_soc')) in (int,float)]
+    cap=plan.get('capacity_kwh');through=q.get('battery_throughput_dc_kwh')
     q.update(soc_min=min(soc) if soc else None,soc_max=max(soc) if soc else None,
-             soc_end=ws[-1].get('end_soc') if ws else None,model_only=True)
+             soc_end=ws[-1].get('end_soc') if ws else None,model_only=True,
+             efc=round(through/(2*cap),5) if finite(through) and finite(cap) and cap>0 else None)
+    if rank(plan) is None:
+        q['complete']=False
+        # A partial projection must never appear to be a common valuation.
+        q['total_value_kc']=None
+    labels={'all_purchase_cost_kc':'celkový oceněný nákup',
+            'revenue_kc':'oceněný prodej','house_avoided_kc':'ocenění spotřeby domu / HDO',
+            'inventory_delta_kc':'změna hodnoty zásoby','battery_throughput_dc_kwh':'průtok DC',
+            'total_value_kc':'společná ekonomická hodnota'}
+    q['missing']=[label for key,label in labels.items() if not finite(q.get(key))]
     return q
 
+def finite(x):
+    return type(x) in (float,int) and math.isfinite(x)
+
+def readiness(base,p):
+    """Missing money is not a physical blocker. Preserve known readiness.
+    For complete valuations keep the existing stricter comparison unchanged.
+    """
+    if rank(base) is not None and rank(p) is not None:
+        return preserves_readiness(base,p)
+    old=base.get('night_readiness') or {};new=p.get('night_readiness') or {}
+    checkpoints={r['end']:r.get('soc') for r in new.get('checkpoints',[])}
+    for row in old.get('checkpoints',[]):
+        a,b=row.get('soc'),checkpoints.get(row['end'])
+        if finite(a) and (not finite(b) or b+1e-6<a):return False
+    if base.get('weekly95',{}).get('planned') and not p.get('weekly95',{}).get('planned'):return False
+    # Compare stock and physical house energy when available; do not infer
+    # money or zero from a missing tariff valuation.
+    for field in ('closing_usable_dc_kwh','house_ac_kwh','house_avoided_kc'):
+        a=(base.get('economic_projection') or {}).get(field)
+        b=(p.get('economic_projection') or {}).get(field)
+        if finite(a) and finite(b) and b+1e-6<a:return False
+    return True
+
+def settings_evidence(snapshot,trial,plan):
+    from .mode_coordinator import battery_settings
+    baseline=battery_settings(snapshot['settings'],snapshot['mode_config'])
+    keys=('strategie_nabijeni','strategie_prodeje','rezerva_rezim','spotreba_rezim',
+          'ekonomika','battery_saving','battery_saving_budget','sale_duration')
+    configured={k:baseline.get(k) for k in keys}
+    effective=dict(configured)
+    if trial.get('charge_strategy') is not None:effective['strategie_nabijeni']=trial['charge_strategy']
+    if trial.get('sale_preference') is not None:effective['strategie_prodeje']=trial['sale_preference']
+    actual=plan.get('preferences') or {}
+    for key,name in (('charge','strategie_nabijeni'),('sale','strategie_prodeje'),('reserve','rezerva_rezim'),('load','spotreba_rezim')):
+        if actual.get(key) is not None:effective[name]=actual[key]
+    if plan.get('ai_sale_preference'):effective['strategie_prodeje']=plan['ai_sale_preference']
+    return dict(configured=configured,effective=effective,
+                differences={k:dict(before=configured[k],after=v) for k,v in effective.items() if configured[k]!=v},
+                search=dict(trial),effective_sale_duration='30 min',
+                limits={k:snapshot['settings'].get(k) for k in ('nabijeni_kw','prodej_kw','min_soc','min_cena','pred_koncem_nt')},
+                changes_global_settings=False)
+
 def searches():
-    yield ('Doporučení AI',None,0.,True)
+    yield ('Doporučení AI',None,None,0.,True)
+    # Do not change economic mode, hard reserve, power ceilings or consents.
+    for name in (pref.MAX_NT,pref.NEEDED,pref.SMART,pref.MAX_SALE):
+        yield (name,None,name,0.,True)
     for name in (pref.PEAK,pref.CONT,pref.MIX,pref.LEGACY):
-        yield (name,name,0.,True)
+        yield (name,name,None,0.,True)
+    yield ('Bez obchodního prodeje',None,None,0.,False)
     # Search weights only; not a new battery setting, wear price or budget.
     for bias in (.10,.30,.75,1.50,3.,6.):
-        yield ('Menší obchodní průtok',None,bias,True)
-    yield ('Bez obchodního prodeje',None,0.,False)
+        yield ('Menší obchodní průtok',None,None,bias,True)
+    for sale,charge in ((pref.PEAK,pref.MAX_NT),(pref.CONT,pref.NEEDED),(pref.MIX,pref.SMART)):
+        yield (charge+' / '+sale,sale,charge,0.,True)
 
 def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
     """Return exact server candidates plus compact audit of failed attempts.
 
-    Unknown/common-incomplete economics allows the normal AI plan only, not
-    a misleading ranking. An incomplete/timeout search never invents N rows.
+    Incomplete common economics is disclosed, not a reason to stop the
+    search. No alternative is invented or ranked by an unknown metric.
     """
     count=count_checked(count)
     frozen=copy.deepcopy(snapshot)
@@ -98,18 +156,19 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
     rows=[];offered=[];seen=set();base=None;reason='Vyčerpány přípustné alternativy'
     excluded=set(excluded)
     from .preference_runtime import attach
+    from .charge_preference import attach as attach_interval
     cancelled=lambda: cancel is not None and cancel.is_set()
-    for i,(label,sale,bias,allow_sale) in enumerate(searches()):
+    for i,(label,sale,charge,bias,allow_sale) in enumerate(searches()):
         if i>=MAX_ATTEMPTS:break
         if cancelled():reason='Generování zrušeno';break
         if time.monotonic()>=deadline:reason='Vyčerpán časový rozpočet';break
         if len(offered)>=count:reason='Požadovaný počet dosažen';break
-        trial=dict(sale_preference=sale,variant_bias=bias,allow_sale=allow_sale)
+        trial=dict(sale_preference=sale,charge_strategy=charge,variant_bias=bias,allow_sale=allow_sale)
         entry=dict(variant=label,search=trial,status='rejected')
         try:
             p,_=candidate(copy.deepcopy(frozen['inputs']),frozen['now'],
                           copy.deepcopy(frozen['options']),copy.deepcopy(frozen['mode_config']),
-                          copy.deepcopy(frozen['settings']),attach(frozen['model'],frozen.get('preference_evidence') if i==0 else None),
+                          copy.deepcopy(frozen['settings']),attach_interval(attach(frozen['model'],frozen.get('preference_evidence') if i==0 else None),frozen.get('interval_preference')),
                           deadline=deadline,cancel=cancelled,**trial)
         except TimeoutError:
             rows.append(dict(entry,status='incomplete',reason='Časový rozpočet nebo zrušení'))
@@ -127,9 +186,7 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
         if failure is None and base is not None:
             if p.get('horizon_end')!=base.get('horizon_end') or p['windows'][0]['start']!=base['windows'][0]['start']:
                 failure='Nesrovnatelný horizont'
-            elif rank(p) is None or rank(base) is None:
-                failure='Neúplná společná ekonomická metrika'
-            elif not preserves_readiness(base,p):
+            elif not readiness(base,p):
                 failure='Nižší připravenost, koncová zásoba nebo úspora domu'
         if failure:
             rows.append(dict(entry,reason=failure))
@@ -143,17 +200,23 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
         if i==0:base=p
         ident=digest([snapshot_id,p])
         item=dict(entry,id=ident,fingerprint=key,status='candidate',recommended=i==0,
-                  plan=p,metrics=metrics(p),reason=p.get('reason',''))
+                  plan=p,metrics=metrics(p),settings_evidence=settings_evidence(frozen,trial,p),
+                  reason=p.get('reason',''))
         rows.append(item);offered.append(item)
-        if i==0 and rank(p) is None:
-            reason='Neúplná společná ekonomika; pouze běžné doporučení AI'
-            break
     if cancelled():
         reason='Generování zrušeno'
         offered=[]
     elif len(offered)==count:
         reason='Požadovaný počet dosažen'
+    incomplete=any(not x['metrics']['complete'] for x in offered)
+    if incomplete:reason+='; Neúplná společná ekonomika – bez pořadí podle neznámých hodnot'
+    search_summary=dict(attempted=len(rows),available=min(MAX_ATTEMPTS,len(list(searches()))),
+                        unsearched=max(0,min(MAX_ATTEMPTS,len(list(searches())))-len(rows)),
+                        duplicates=sum(x['status']=='duplicate' for x in rows),
+                        rejected=sum(x['status']=='rejected' for x in rows),
+                        reasons=list(dict.fromkeys(x.get('reason','') for x in rows if x['status']!='candidate'))[:12])
     return dict(snapshot_id=snapshot_id,requested=count,count=len(offered),
+                economics_incomplete=incomplete,search_summary=search_summary,
                 status='cancelled' if cancelled() else 'completed' if offered else 'rejected',
                 complete=len(offered)==count,reason=reason,
                 candidates=offered,reference=copy.deepcopy(frozen.get('reference') or {}),
@@ -179,7 +242,9 @@ def generate_audited(journal,snapshot,count,job_id,cancel,previous_run=None):
         if 'bez přepsání' in source:raise ValueError(source)
         from .preference_runtime import planning_evidence
         evidence=planning_evidence(db,snapshot['settings'],snapshot['options'],snapshot['mode_config'],snapshot['now'])
-        snapshot=copy.deepcopy(dict(snapshot,model=model,preference_revision=evidence['revision'],preference_evidence=evidence))
+        from .charge_preference import snapshot as interval_snapshot
+        interval=interval_snapshot(db,snapshot['options'],snapshot['mode_config'],snapshot['now'])
+        snapshot=copy.deepcopy(dict(snapshot,model=model,preference_revision=evidence['revision'],preference_evidence=evidence,interval_preference=interval))
         prior=next(read_runs(db,previous_run),None) if previous_run else None
         if previous_run and (not prior or prior.get('trigger')!='variant_generation' or prior.get('mode')!=snapshot['mode']):
             raise ValueError('Předchozí sada neexistuje v tomto režimu')
@@ -192,7 +257,7 @@ def generate_audited(journal,snapshot,count,job_id,cancel,previous_run=None):
                   options=snapshot['options'],model=snapshot['model'],
                   previous_plan=snapshot.get('reference'),controller=snapshot.get('controller'),
                   requested=count,previous_run_id=previous_run,snapshot_id=digest(snapshot),
-                  preference_revision=snapshot['preference_revision'],preference_evidence=snapshot['preference_evidence'])
+                  preference_revision=snapshot['preference_revision'],preference_evidence=snapshot['preference_evidence'],interval_preference=snapshot['interval_preference'])
     def ready():
         if journal.storage is not storage or journal.storage_fault or journal.restore_fault or (journal.folder/'restore_pending.json').exists():
             raise ValueError('Úložiště se změnilo během generování')

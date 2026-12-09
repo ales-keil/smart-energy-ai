@@ -532,6 +532,23 @@ class ControlView(HomeAssistantView):
                         if result['changed']:
                             co.variant_batch=None;co.live.preview=None;co.live.generation+=1
                 return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
+            if cmd in ('charge_preference_status','charge_preference_set','charge_preference_cancel'):
+                from .charge_preference import status,configure
+                async with co.live.gate:
+                    if co.closed or co.live.closing or co.live.backup_busy or co.live.corrupt or co.live.error or getattr(co,'configuration_pending',False):
+                        raise ValueError('Řadič nebo úložiště není připraveno')
+                    cfg=co.live.mode_config();now=time.time()
+                    if cmd=='charge_preference_status':
+                        result=await self.hass.async_add_executor_job(status,co.journal,cfg,now)
+                    else:
+                        action='set' if cmd=='charge_preference_set' else 'cancel'
+                        result=await self.hass.async_add_executor_job(configure,co.journal,cfg,dict(body,action=action),now,co.live.data['mode'])
+                        co.variant_batch=None;co.live.preview=None;co.live.generation+=1;co.journal.force=True
+                    active=co.live.simulator if co.live.data['mode']=='SIM' else co.live if co.live.data['mode']=='LIVE' else None
+                    report=(active.data.get('plan') or {}).get('charge_interval_preference') if active else None
+                    if result.get('status')=='active' and report and report.get('id')==result['preference']['id']:
+                        result['plan_report']=report
+                return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
             if cmd=='tuv_parameters':
                 from .tuv_parameters import update
                 result=await update(co.live,body)

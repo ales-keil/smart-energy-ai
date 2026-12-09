@@ -25,6 +25,9 @@ def check_revision(j,db,record):
     from .preference_runtime import load as load_preferences
     if record.get('preference_revision',0)!=load_preferences(db)['revision']:
         raise ValueError('Změnil se model uživatelských preferencí; přegeneruj varianty')
+    from .charge_preference import snapshot as interval_snapshot
+    if record.get('interval_preference',dict(revision=0,preference=None))!=interval_snapshot(db,record['options'],record['mode_config'],time.time()):
+        raise ValueError('Změnila se nebo vypršela preference nabíjení; přegeneruj varianty')
     model,source=j.model(db)
     if 'bez přepsání' in source or digest(model)!=digest(record.get('model')):
         raise ValueError('Změnil se model nebo je nedostupný')

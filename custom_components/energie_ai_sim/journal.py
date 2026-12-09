@@ -119,7 +119,8 @@ class Journal:
         with self.storage.transaction() as db:
             physical,source=self.model(db)
             evidence=safe_evidence(db,settings,self.options if opts is None else opts,cfg,t)
-            return attach(physical,evidence),source
+            from .charge_preference import snapshot,attach as attach_interval
+            return attach_interval(attach(physical,evidence),snapshot(db,self.options if opts is None else opts,cfg,t)),source
 
     def record_calculation(self,record):
         """Independent transaction; not called by read-only preview."""
@@ -223,6 +224,8 @@ class Journal:
             if self.storage is not None:
                 from .preference_runtime import safe_evidence,attach
                 planning_model=attach(model,safe_evidence(c,self.local_settings,self.options,self.mode_config,t))
+                from .charge_preference import snapshot as interval_snapshot,attach as attach_interval
+                planning_model=attach_interval(planning_model,interval_snapshot(c,self.options,self.mode_config,t))
             # Observe real inputs in both SIM and LIVE; never learn from a fictitious simulation action.
             if self.runtime_mode!='STOP' and not self.options.get('paused') and 'bez přepsání' not in source:
                 try:

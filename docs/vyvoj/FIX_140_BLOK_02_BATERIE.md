@@ -14,3 +14,6 @@ SHA d2b6b432e5f1dba508d4c908fda8c8d91360e358: [full](https://github.com/ales-kei
 
 ## Druhé CI a korekce
 SHA c2d92da44904a7bb7e8832f30cbbd14734af30eb: full 48334153735, 473 testů / 436 OK / 36 skipped / 1 error, všech 6 nových OK a aktivní disable/recovery OK. Integrovaný browser timeout: redraw v průběhu control() vykreslil slider disabled, po finally jej již nezapnul. Opraveno: disabled pouze po dobu vlastního příkazu; při konkurenčním příkazu návrat potvrzené hodnoty, při odmítnutí reset. Zpřísněno porovnání manifestu zálohy: doplní pouze nový klíč, nepřijímá jiné chybějící hodnoty. Storage 48334153728 a load 48334153734 OK; Core 48334154838 zatím běží; marketplace failure. Třetí CI nutno ověřit, blok není uzavřen.
+
+## Třetí CI — technicky uzavřeno
+SHA 1221259e0833d5efed624bc50f45c6e74ee7be08: [full](https://github.com/ales-keil/smart-energy-ai/actions/runs/48334926683) 473 testů / 437 OK / 36 skipped / 0 chyb, včetně původního browser timeoutu, všech nových a obnovy. Core 48334926636 oba OK, storage 48334926769 a load 48334926730 OK, katalog 48334926710 failure (známé license/topics). Fyzická akceptace chybí. Vlastník povolil 03.

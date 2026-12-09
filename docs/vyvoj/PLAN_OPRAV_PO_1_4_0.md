@@ -1,5 +1,5 @@
 # Realizační plán oprav po 1.4.0 — uzavřené zadání vlastníka
-Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x, HEAD před uzavřením zadání aff5d33b1f63c7c23fe2d46325150d1fc72da1b5. Číslo další verze stanoví vlastník až při vydání. Stav 1/10 bloků uzavřen s výhradami (přípravný audit), 0/11 FIX požadavků implementováno v rámci tohoto plánu. Evidence zadání a vizuální schválení dokončeny; to není implementace. Starší plány 1.3.x a 1.4.0 jsou historický kontext. Pracovat po jednom vyžádaném bloku; nezahajovat automaticky další a nevydávat bez pokynu.
+Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x, HEAD před uzavřením zadání aff5d33b1f63c7c23fe2d46325150d1fc72da1b5. Číslo další verze stanoví vlastník až při vydání. Stav 2/10 bloků technicky uzavřeno s výhradami (01 audit, 02 Baterie AI), 03 implementace čeká na CI; fyzická akceptace nezjištěna. Evidence zadání a vizuální schválení dokončeny; to není implementace. Starší plány 1.3.x a 1.4.0 jsou historický kontext. Pracovat po jednom vyžádaném bloku; nezahajovat automaticky další a nevydávat bez pokynu.
  
 ## Povinné vstupy v pořadí
 1. [AGENTS.md](../../AGENTS.md) a [PREDANI.md](PREDANI.md).
@@ -11,8 +11,8 @@ Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x,
 | Blok | Obsah | Závazné ID | Stav |
 |---|---|---|---|
 | 01 | Výchozí audit, inventura dat a testů, návrh kompatibilních schémat | všechny | UZAVŘENO — technicky ověřeno s výhradami |
-| 02 | Baterie AI Vypnuto / Manuál / AI, autonomie backendu | 02 | ROZPRACOVÁNO — implementace a testy čekají na CI |
-| 03 | Skutečné varianty plánu, ekonomická neúplnost, výběr, preference | 01, 09 část | ČEKÁ |
+| 02 | Baterie AI Vypnuto / Manuál / AI, autonomie backendu | 02 | UZAVŘENO — technické CI ověřeno s výhradami |
+| 03 | Skutečné varianty plánu, ekonomická neúplnost, výběr, preference | 01, 09 část | ROZPRACOVÁNO — implementace a testy čekají na CI |
 | 04 | Rozložení, samostatné napojení, test a filtry | 03, 04 | ČEKÁ |
 | 05 | Diagnostika LOW/MED/HIGH/DEBUG, stručnost, sloučení nástrojů | 05, 06 | ČEKÁ |
 | 06 | Energetická evidence a jednotná statistika | 08, 07/11 data | ČEKÁ |
@@ -68,3 +68,6 @@ Po každém bloku zaznamenat přesné soubory, testy a výsledky, SHA/CI, stav F
 | 2026-12-09 | 01 | Uzavřeno s výhradami | SHA 1521ab7: full 48329813190 (466/430 OK/36 skipped/0 chyb), oba nové testy OK; Core 48329813233 oba OK, storage 48329813151 a load 48329813095 OK, Hassfest OK, katalog 48329813134 failure. 1/10 bloků, 0/11 FIX. Další 02 jen na pokyn. |
 
 | 2026-12-09 | 02 | Implementace předána do CI | Tři polohy, kompatibilní uložení strategie, účinné strategie a existující bezpečnostní brány. Viz FIX_140_BLOK_02_BATERIE.md. Bez release; uzavření až po ověření. |
+
+| 2026-12-09 | 02 | Technicky uzavřeno | SHA 1221259: full 48334926683 (473/437 OK/36 skipped/0 chyb), Core 48334926636 oba OK, storage 48334926769 a load 48334926730 OK, katalog 48334926710 failure. Fyzické ověření chybí. |
+| 2026-12-09 | 03 | Implementace předána do CI | [FIX_140_BLOK_03_VARIANTY.md](FIX_140_BLOK_03_VARIANTY.md), nové hledání a preference. Neuzavřeno do ověření; žádný release. |
