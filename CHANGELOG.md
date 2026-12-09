@@ -1,6 +1,7 @@
 # Historie verzí – Smart Energy AI
 
 ## Rozpracováno — 1.4 (vývojová větev, nevydáno)
+- N14-14: společný dialog ručního přepočtu, jeden graf Dnes/Zítra, karty a auditní přegenerování; uložení teprve N14-15. CI čeká.
 - N14-13: omezené ruční generování variant s auditní sadou, deduplikací, zrušením a společnou metrikou; bez aktivace. CI čeká.
 - N14-05: strop nových exportních povelů 4600 W a trvalé upozornění na skutečné překročení, konfigurace zachována. CI čeká.
 - N14-04 korekce: automatické učení tolerance, ruční fallback v pokročilém, audit dopadu a upozornění na nevyřešenou potřebu přepočtu. CI čeká.
