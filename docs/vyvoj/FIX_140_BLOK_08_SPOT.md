@@ -18,3 +18,6 @@ SHA 05b9876d20d6da7f779e549a67acb7e0e18a618f: full 48383745982 508 / 472 OK / 36
 
 ## Třetí CI — technická chyba výstupu testu
 SHA a728b4e9f20a54130ff3dd1471a531d004294212: full 48384332567 508 / 471 OK / 36 skipped / 1 error (62,736 s); test_spot_post140 na řádku 122 BlockingIOError při tisku JPEG do neblokujícího stdout, po PC funkční kontrole změny revize. Core 48384332487, storage 48384332697 a load 48384332520 OK, katalog 48384332490 failure. Oprava výhradně v testu: kompletní řádky s retry při backpressure, žádná změna runtime. Vlastník povolil 09, nejprve uzavřít poslední CI 08.
+
+## Poslední regrese a obrazové důkazy
+SHA 8cc8afb606d8984d27865f4688f5bf40c3aac9f1: full 48389297194 — 508/472 OK/36 skipped/0 chyb (44,248 s), storage 48389297029/load 48389296856 OK, Core 48389297363 success (identický runtime Core 48384332487 OK), katalog 48389296678 failure. Oba skutečné snímky syntetických dat viz [PC](ui-navrhy/spot-blok-08-pc-ci.jpg) a [mobil](ui-navrhy/spot-blok-08-mobil-ci.jpg), vizuálně zkontrolovány, bez zastaralé hlášky. Fyzická akceptace chybí. 08 technicky uzavřen s výhradami, vlastník povolil 09.
