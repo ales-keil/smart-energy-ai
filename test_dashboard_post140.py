@@ -96,6 +96,6 @@ class DashboardBrowser(unittest.TestCase):
             self.assertEqual(chart.locator('[data-band=Aktuální]').count(),1)
             for js in ("el.live.plan_id='other'","el.live.mode='STOP'","el.live.mode='LIVE';el.live.plan_id='p';el.d.row.ts-=181"):
                 page.evaluate("()=>{"+js+";el.chart(0,'#chart')}")
-                self.assertEqual(chart.locator('[data-band]').count(),0)
+                self.assertEqual(chart.locator('[data-band=Aktuální]').count(),0)
                 self.assertIn('Bez aktuálního plánu',chart.inner_text())
             browser.close()

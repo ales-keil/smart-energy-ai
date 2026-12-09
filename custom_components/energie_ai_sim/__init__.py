@@ -402,6 +402,11 @@ class ControlView(HomeAssistantView):
                 payload['preference_learning']=await self.hass.async_add_executor_job(status,co.journal,co.live.settings(),co.live.mode_config(),time.time())
             except Exception:
                 payload['preference_learning']={'available':False,'reason':'Přehled preferencí není dostupný'}
+            try:
+                from .charge_preference import status as charge_status
+                payload['charge_preference']=await self.hass.async_add_executor_job(charge_status,co.journal,co.live.mode_config(),time.time())
+            except Exception:
+                payload['charge_preference']={'status':'unavailable','reason':'Evidence preference nabíjení není dostupná'}
         except Exception as exc:
             LOG.exception('Čtení stavu řadiče selhalo')
             await co.audit.record(self.hass,'control_read_error','ERROR',error=str(exc),traceback=traceback.format_exc())
