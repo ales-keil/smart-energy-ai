@@ -66,3 +66,50 @@ class Preference(unittest.TestCase):
         for i in range(5,9):
             s['samples'].append(dict(context='ctx',at=t+i*86400,day=str(i),votes={'value':1.}))
         self.assertIsNone(summarize(s,'ctx',t+8*86400)['learned'])
+
+class PreferenceApplication(unittest.TestCase):
+    def make_plan(self,through,blocks,value=20,reserve=10):
+        return dict(windows=[dict(start=0,end=1800,mode='sell',power=2)],horizon_end=3600,
+                    economic_projection=dict(metrics(value,through,blocks,reserve),house_avoided_kc=4,sale_setpoints=blocks),
+                    economics=dict(ok=True,net=value))
+    def test_holdout_and_hard_guards(self):
+        from energie_ai_sim.engine.user_preferences import KEY,select
+        from energie_ai_sim.engine import energy_preferences as pref
+        base=('původní',self.make_plan(10,2))
+        alt=('šetrnější',self.make_plan(4,2))
+        settings={pref.SALE:{'state':pref.AI}}
+        s=empty();t=epoch(2)
+        for i in range(5):s['samples'].append(dict(context='ctx',at=t+i*86400,day=str(i),votes={'throughput':1.}))
+        evidence=dict(summarize(s,'ctx',t+5*86400),enabled=True)
+        learned={KEY:evidence}
+        picked,info=select(base,[base,alt],learned,settings,True,True)
+        self.assertEqual(picked,alt);self.assertTrue(info['applied'])
+        for bad in (self.make_plan(4,2,19),self.make_plan(4,2,20,9),dict(alt[1],analysis_only=True),dict(alt[1],economics={'ok':False,'net':20}),dict(alt[1],windows=[dict(start=0,end=1800,mode='sell',power=4.61)])):
+            self.assertEqual(select(base,[base,('bad',bad)],learned,settings,True,True)[0],base)
+        self.assertEqual(select(base,[base,alt],learned,{pref.SALE:{'state':pref.PEAK}},True,True)[0],base)
+        self.assertEqual(select(base,[base,alt],learned,settings,True,False)[0],base)
+        self.assertEqual(select(base,[base,alt],{KEY:dict(evidence,enabled=False)},settings,True,True)[0],base)
+        for key,value in [('input_select.nt_baterie_ai_autonomy','LOW'),('input_select.nt_baterie_battery_saving','HIGH')]:
+            self.assertEqual(select(base,[base,alt],learned,dict(settings,**{key:{'state':value}}),True,True)[0],base)
+    def test_reset_preserves_physical_and_audit(self):
+        from energie_ai_sim.preference_runtime import configure,status,attach,planning_evidence
+        from energie_ai_sim.planning_history import read_runs
+        with tempfile.TemporaryDirectory() as d:
+            j=Journal(d,{'paired':False})
+            settings,cfg,_=activate(j,DEFAULT,MODES)
+            physical=copy.deepcopy(j.model()[0])
+            at=epoch(2)
+            with j.storage.transaction(write=True) as db:
+                r=record(at);r.update(settings=settings,options=j.options,mode_config=cfg)
+                feedback(db,r,dict(run_id='r',snapshot_id='s',candidate_id='b'),'',at)
+                evidence=planning_evidence(db,settings,j.options,cfg,at)
+                self.assertEqual(evidence['samples'],1)
+                self.assertNotEqual(attach(physical,evidence),physical)
+            first=status(j,settings,cfg,at)
+            out=configure(j,settings,cfg,dict(action='enabled',enabled=False,expected=first['revision']),at,'SIM')
+            self.assertFalse(out['enabled'])
+            with self.assertRaises(ValueError):configure(j,settings,cfg,dict(action='reset',confirm='reset_preferences',expected=first['revision']),at,'SIM')
+            out=configure(j,settings,cfg,dict(action='reset',confirm='reset_preferences',expected=out['revision']),at,'SIM')
+            self.assertEqual(out['samples'],0);self.assertEqual(out['total'],1)
+            self.assertEqual(j.model()[0],physical)
+            with j.storage.transaction() as db:self.assertEqual(len([r for r in read_runs(db) if r.get('trigger')=='preference_config']),2)

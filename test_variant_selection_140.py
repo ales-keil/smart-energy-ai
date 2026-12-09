@@ -49,6 +49,11 @@ class Selection(unittest.IsolatedAsyncioTestCase):
             rows=[r for r in read_runs(db) if r.get('trigger')=='variant_selection']
         self.assertEqual(len(rows),1);self.assertTrue(rows[0]['adopted'])
         self.assertEqual(rows[0]['stored_result']['plan'],self.plan)
+        f=rows[0]['stored_result']['preference_feedback']
+        self.assertEqual(f['selected_id'],body['candidate_id'])
+        self.assertFalse(f['informative'])
+        from energie_ai_sim.preference_runtime import load
+        with self.co.journal.storage.transaction() as db:self.assertEqual(load(db)['total'],1)
     async def test_stale_soc_model_and_token(self):
         body=self.batch()
         self.co.s[n.SOC]['state']='90'
