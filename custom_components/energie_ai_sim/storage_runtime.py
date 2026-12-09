@@ -247,8 +247,10 @@ def archive_configuration(stage,manifest):
         for key,value in NEW_DEFAULTS.items():
             if key not in manifest_settings and 'setting:'+key not in current['config']['adaptive']:
                 manifest_settings[key]=value
-        from .mode_coordinator import clean as clean_modes
-        if canonical(settings)!=canonical(manifest_settings) or canonical(modes)!=canonical(clean_modes(manifest['mode_config'])) or canonical(options)!=canonical(manifest['options']):
+        manifest_modes=deepcopy(manifest['mode_config'])
+        if isinstance(manifest_modes,dict) and isinstance(manifest_modes.get('parameters'),dict):
+            manifest_modes['parameters'].setdefault('battery_ai_policy','manual')
+        if canonical(settings)!=canonical(manifest_settings) or canonical(modes)!=canonical(manifest_modes) or canonical(options)!=canonical(manifest['options']):
             raise ValueError('Manifest neodpovídá konfiguraci SQLite')
         if manifest.get('config_revision') is not None and current['id']!=manifest['config_revision']:
             raise ValueError('Nesouhlasí revize konfigurace')
