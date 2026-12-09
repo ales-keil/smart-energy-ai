@@ -2,7 +2,10 @@
 
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
-## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 10 zahájen
+## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 10, přímý upgrade ověřen
+- SHA dffe177d04388a8967dae9b737125fc7bc5d6dc1 full 48405955996 514/478 OK/36 skipped/0 chyb; Core 48405955974 oba skutečné HA PASS včetně 1.4.0; storage/load OK, katalog failure. [Doklad 10](FIX_140_BLOK_10_FINAL.md) doplněn maticí FIX/R. Přidán souhrnný browser test celého dashboardu PC/mobil; ověřit CI a snímky před uzavřením. Bez release.
+
+## Historie — blok 10 zahájen
 - Výchozí HEAD ba58ab42f3a96be2dfb716ca075c08d3969c5ac7, full 48393255544 514/478 OK/36 skipped/0 chyb, Core 48393255469 oba OK (jen 1.3.0/1.3.10), storage/load/Hassfest OK, katalog licence/topics failure. [Doklad 10](FIX_140_BLOK_10_FINAL.md): doplněn přímý Core upgrade z přesného tagu 1.4.0, čeká na CI. Další krok ověřit nové CI a dokončit souhrnnou akceptaci. Bez release.
 
 ## Historie — blok 09 technicky uzavřen

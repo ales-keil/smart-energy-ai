@@ -264,3 +264,82 @@ class HistoryBrowser(unittest.TestCase):
                                 time.sleep(.02)
                     self.assertFalse(errors,errors);page.close()
                 browser.close()
+
+    def test_complete_dashboard_pc_mobile(self):
+        """Full real draw, populated energy ledger and SQLite history, no write API."""
+        from test_actual_energy_post140 import feed,statistics
+        from energie_ai_sim.planning_history import calendar_days,TZ
+        import base64,sys,time,hashlib
+        with tempfile.TemporaryDirectory() as folder:
+            j=new_journal(folder)
+            now=int(time.time())
+            start=int(dt.datetime.combine(dt.datetime.fromtimestamp(now,TZ).date(),dt.time(),TZ).timestamp())
+            tomorrow=int(dt.datetime.combine(dt.datetime.fromtimestamp(now,TZ).date()+dt.timedelta(days=1),dt.time(),TZ).timestamp())
+            end=int(dt.datetime.combine(dt.datetime.fromtimestamp(now,TZ).date()+dt.timedelta(days=2),dt.time(),TZ).timestamp())
+            past=start-86400
+            rows=[sample(past+i*60,soc=50+12*math.sin(i/1440*2*math.pi),grid=round(1500*math.cos(i/1440*4*math.pi)),battery=round(-2000*math.cos(i/1440*4*math.pi))) for i in range(1440) if not 400<=i<430]
+            add(j,rows)
+            ledger={}
+            for t in (now-60,now-30,now):
+                feed(ledger,t,obs(t,grid=-1000,battery=-1800,house=700,pv=3500,car=0,heater=1500,pump=20))
+            stats=statistics(ledger,{},now)
+            prices={dt.datetime.fromtimestamp(t,TZ).isoformat():round(3200+2200*math.sin((t-start)/86400*4*math.pi)) for t in range(start,end,900)}
+            intervals=[]
+            for a,b in ((start,tomorrow),(tomorrow,end)):
+                cuts=[a,a+6*3600,a+12*3600,a+14*3600,a+22*3600,b]
+                intervals.extend(dict(start=x,end=y,tariff='NT' if i%2==0 else 'VT') for i,(x,y) in enumerate(zip(cuts,cuts[1:])))
+            days=calendar_days(now,prices,{'calendar_intervals':intervals})
+            a=sample(now,soc=72,grid=-1000,battery=-1800,heater=1500,pump=20)['actual_energy']
+            a['meters']['pv']['w']=3500
+            a['meters']['house']['w']=700
+            a['states']['carsoc']={'value':58,'reported':now,'configured':True}
+            a.update(tariff='VT',tariff_source='measured')
+            plan={'created':now-60,'horizon_end':end,'windows':[dict(start=tomorrow,end=tomorrow+6*3600,mode='charge',power=5,end_soc=99),dict(start=tomorrow+7*3600,end=tomorrow+9*3600,mode='sell',power=4.6)]}
+            payload=dict(row=dict(ts=now,status='SIMULACE',notes=[],stop='samostatný profil',tariff='VT',price=3.2,actual_energy=a),energy_statistics=stats,calendar_days=days,dashboard=dict(active_plan=dict(available=True,mode='SIM',id='p',plan=plan),timeline=[dict(mode='auto_nt',start=tomorrow,end=tomorrow+5*3600,status='povolené okno')],bms=dict(charge_kw=5,discharge_kw=10,reported=now),high_soc=dict(target=99,enabled=True,next_due=tomorrow)))
+            ctrl=dict(mode='SIM',settings={},mode_config=dict(enabled=dict(battery_ai=True,auto_nt=True)),simulation=dict(plan=plan,plan_id='p'),charge_preference=dict(revision=0,preference=None,status='none'))
+            def read(url):
+                params=parse_qs(urlparse(url).query)
+                return query(j,params['date'][0],int(params['start'][0]) if 'start' in params else None,int(params['end'][0]) if 'end' in params else None,now)
+            with sync_playwright() as pw:
+                browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+                for width in (1600,390):
+                    page=browser.new_page(viewport={'width':width,'height':1000},has_touch=width==390,is_mobile=width==390)
+                    errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+                    page.set_content('<meta name="viewport" content="width=device-width, initial-scale=1"><energie-ai-sim-panel-v1400></energie-ai-sim-panel-v1400>')
+                    page.expose_function('readHistory',read)
+                    page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+                    page.evaluate("""args=>{const el=document.querySelector('energie-ai-sim-panel-v1400');window.el=el;window.posts=[];el.d=args.payload;el.live=args.ctrl;el.page=1;el.historyDate=args.date;el.h={callApi:async(m,u,b)=>{if(m==='POST'){posts.push(b);throw Error('unexpected write')}if(u.startsWith('energie_ai_sim/history?'))return await window.readHistory(u);return u.endsWith('health')?{stages:{}}:u.endsWith('control')?args.ctrl:args.payload}};el.draw()}""",dict(payload=payload,ctrl=ctrl,date=day(past)))
+                    page.locator('#history-graph').wait_for()
+                    self.assertEqual(page.locator('.flow-map svg:visible').count(),1)
+                    self.assertEqual(page.locator('.flow-map svg:visible [data-flow-node]').count(),8)
+                    self.assertEqual(page.locator('.energy-stats-table').count(),1)
+                    self.assertEqual(page.locator('.energy-stats-table tbody tr').count(),6)
+                    self.assertEqual(page.locator('#chart-tomorrow [data-band=Aktuální]').count(),2)
+                    self.assertGreater(page.locator('#chart-tomorrow [data-band=NT]').count(),0)
+                    self.assertEqual(page.locator('#chart-tomorrow [data-band=Auto]').count(),1)
+                    self.assertEqual(page.locator('.history-dashboard svg').count(),1)
+                    self.assertEqual(page.locator('.layout-grid > article').last.locator('h2').inner_text(),'Historie energie – skutečný průběh')
+                    self.assertEqual(page.locator('.spot-dashboard input[type=range], .history-dashboard input[type=range]').count(),0)
+                    page.locator('#chart-tomorrow svg').press('Home')
+                    page.locator('#chart-tomorrow svg').press('Shift+ArrowRight')
+                    page.locator('#history-graph').press('Home')
+                    page.wait_for_function("el.historyDetail && !el.historyLoading")
+                    self.assertEqual(page.evaluate('posts'),[])
+                    self.assertFalse(errors,errors)
+                    # Preserve full dashboard and separate evidence at native viewport.
+                    # Emit chunks with hash; no synthetic image reconstruction.
+                    for name,locator in (('full',page.locator('#body')),('stats',page.locator('.energy-stats-scroll')),('flow',page.locator('.flow-dashboard'))):
+                        jpg=locator.screenshot(type='jpeg',quality=45,animations='disabled')
+                        encoded=base64.b64encode(jpg).decode('ascii')
+                        print('FIX140_FINAL_META',width,name,len(encoded),hashlib.sha256(jpg).hexdigest(),flush=True)
+                        for i in range(0,len(encoded),1200):
+                            data=f'FIX140_FINAL_JPEG {width} {name} {i//1200} {encoded[i:i+1200]}\n'.encode('ascii')
+                            deadline=time.monotonic()+15
+                            while data:
+                                try:count=os.write(sys.stdout.fileno(),data);data=data[count:]
+                                except BlockingIOError:
+                                    if time.monotonic()>deadline:raise
+                                    time.sleep(.02)
+                    self.assertFalse(errors,errors)
+                    page.close()
+                browser.close()

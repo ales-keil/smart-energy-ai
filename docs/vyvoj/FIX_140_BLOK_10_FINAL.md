@@ -14,3 +14,27 @@ Rozšířit existující Core testy na přesný tag 1.4.0 v obou Core verzích. 
  
 ## Další přesný krok
 Ověřit CI nového SHA, případnou chybu testu/runtime analyzovat, dokončit celkovou matici FIX a R01–R19, mobilní/integrované vizuální ověření, zachování úplné zálohy a dokumentaci. Číslo další verze určí vlastník, žádné automatické vydání. TUV-NEXT-01 odložen, 15min fyzický prodej bez potvrzení neuvolňovat.
+
+## 2026-12-09 — výsledky přímého upgrade a souhrnná matice
+SHA dffe177d04388a8967dae9b737125fc7bc5d6dc1, Core [48405955974](https://github.com/ales-keil/smart-energy-ai/actions/runs/48405955974) oba skutečné HA 2026.11.0 / 2026.12.0: logy obou jobů výslovně PASS pro čistou instalaci, 1.3.0, 1.3.10, 1.4.0, zachování 76 parametrů (NORMAL→MED), manuální policy, layout, sample, model, plán, variantu, audit, zrušení čekajícího plánu a idempotentní restart. Full 48405955996: 514/478 OK/36 skipped/0 chyb, 47.442 s; storage 48405955874, load 48405955990 success; katalog 48405955977 failure, historická metadata. Bez fyzických zařízení.
+ 
+| FIX | Technický důkaz (plná regrese výše) |
+|---|---|
+| 01 | test_variants_140, test_variant_selection_140, test_variant_ui_140, test_post140_baseline; skutečný solver, odlišné varianty a neúplná ekonomika, staleness a volba; N není garantováno při dedup/safety. |
+| 02 | test_battery_mode_post140; kompatibilita bool, oddělené nastavení, přepínač a SIM/LIVE gate. |
+| 03–04 | test_mapping_layout_post140; PC/mobil, pořadí, persistence, read-only mapping a filtry. |
+| 05–06 | test_diagnostic_levels_post140; čtyři log levels, reálné samples, NORMAL/backup/restore, UI skupiny. |
+| 07,10 | test_dashboard_post140; animované směry, moduly, BMS, vysoké SOC, výhradně aktivní plán; PC snímek a browser mobil. |
+| 08 | test_actual_energy_post140; NT/VT, účel, součty, pokrytí, DST, jeden řádek/období, sticky a scroll. |
+| 09 | test_spot_post140 + test_charge_preference_post140; NT pás, 23/25h, chybějící údaje, skutečná interakce a preference. |
+| 11 | test_history_post140; skutečné SQLite, interval, aktivita/unknown, limit a read-only, browser PC/mobil. |
+ 
+### Zachované R01–R19
+- R01–03: test_settings_140, test_battery_mode_post140, test_diagnostic_levels_post140 a původní adaptivní regrese; oddělené strategie/šetrnost a autonomie, tolerance není oprávnění k povelu.
+- R04–07: původní controller/planning a weekly/saving/noční testy v plné sadě; maximální povolený výkon, vysoké SOC podle HDO/BMS, nikoli fyzická záruka.
+- R08–10: test_economic_projection_140, původní peak/export/controller regrese; 4.6 kW guard, 15min jen modelová vrstva, neověřené fyzické řízení neuvolněno.
+- R11–12: test_variants_140, test_variant_selection_140, test_variant_ui_140 a preference; učení pouze po uložené informativní volbě. Nepředstírat 5/10 odlišných bezpečných alternativ při neexistenci.
+- R13–18: původní TUV regrese v plné sadě; B1, pumpa, teploty, interlock, souhlasy a učení. Samostatná B2 spirála výslovně odložena; fyzické potvrzení chybí.
+- R19: přímý Core upgrade všech doložených tagů, SQLite/backup/restore a Hassfest; STOP/SIM/LIVE zachováno. Nativní Marketplace UI/download a fyzický LIVE nebyly provedeny. 36 přeskočených testů zůstává transparentně mimo důkaz.
+ 
+Mobilní screenshoty spotu a historie vizuálně zkontrolovány: grafy pod sebou, mini souhrn, jeden skutečný graf. Přenos mobilního screenshotu živých toků z dosavadního logu poškozen; místo tvrzení o vizuálním přijetí přidán nový společný browser test `test_complete_dashboard_pc_mobile` s reálnou funkcí draw(), ledgerem, SQLite historií, ověřením všech panelů, výběrů a nulových POST. Emituje celé snímky PC/mobil a samostatnou statistiku/flow s SHA256. Čeká na CI, vizuální výsledek nepředjímat. Původní PNG se v aktuálním vyhledávání knihovny nepodařilo dohledat; SVG a závazná specifikace jsou referencí.
