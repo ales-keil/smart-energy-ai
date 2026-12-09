@@ -90,6 +90,9 @@ def validate(o, *, complete=None):
         raise ValueError('Duplicitní zdroj TUV')
     if any(not ent[k].startswith('switch.') for k in ('heater_switch','pump_switch')):
         raise ValueError('B1 a čerpadlo vyžadují oddělené switch entity')
+    from .device_profile import aliases
+    if {ent['heater_switch'],ent['pump_switch']} & set(aliases(o).values()):
+        raise ValueError('TUV relé nesmí být ovládací registr Deye/Zappi')
     if not out['tuv_house_includes'] or not out['tuv_hydraulic_confirmed']:
         raise ValueError('Nepotvrzená měřicí hranice nebo hydraulika')
     g=out.get

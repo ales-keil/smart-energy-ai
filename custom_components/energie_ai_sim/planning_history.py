@@ -162,7 +162,7 @@ def replay(record):
         return initial_plan(r['inputs'],r['now'],r['options'],r['mode_config'],r['settings'],r['model'])
     if r.get('trigger')=='tuv_simulation':
         from .tuv_simulation import joint
-        return joint(r['states'],r['now'],r['options'],r['mode_config'],r['model'],r['hdo'],r['prices'],r['previous_plan'],r['observation'],r['stable_seconds'])
+        return joint(r['states'],r['now'],r['options'],r['mode_config'],r['model'],r['hdo'],r['prices'],r['previous_plan'],r['observation'],r['stable_seconds'],r.get('tuv_control'),r.get('tuv_learning'))
     if r.get('trigger')=='variant_generation':
         from .preference_runtime import attach
         rec=next((x for x in r.get('stored_variants',[]) if x.get('recommended') and x.get('status')=='candidate'),None)

@@ -532,6 +532,10 @@ class ControlView(HomeAssistantView):
                         if result['changed']:
                             co.variant_batch=None;co.live.preview=None;co.live.generation+=1
                 return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
+            if cmd=='tuv_parameters':
+                from .tuv_parameters import update
+                result=await update(co.live,body)
+                return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
             if cmd=='tuv_control':
                 from .tuv_control import command
                 result=await command(co.live,body)

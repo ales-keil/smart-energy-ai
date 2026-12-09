@@ -235,10 +235,17 @@ def thermal(q,s,now,model,baseline,observation,stable_seconds=0):
                 pump_start_c=pump_start,pump_stop_c=pump_stop,
                 flags=sorted(flags),reason='Modelový plán z FVE; termín není zaručen')
 
-def joint(s,now,o,cfg,model,h,prices,baseline,observation,stable_seconds=0):
+def joint(s,now,o,cfg,model,h,prices,baseline,observation,stable_seconds=0,control=None,learned=None):
     from .compare import calculate
     q=validate(o)
+    if control is not None:
+        if not control.get('b1_enabled'):return dict(complete=False,forecast_only=True,reason='B1 vypnut',slots=[])
+        q=dict(q,tuv_b2_enabled=control.get('b2_mode') in ('AI','Teploty'))
+    from .tuv_learning import effective
+    q=effective(q,learned,(control or {}).get('b2_mode','AI' if q['tuv_adaptive'] else 'Teploty'))
     result=thermal(q,s,now,model,baseline,observation,stable_seconds)
+    result['effective_thermal_parameters']={k:q[k] for k in ('tuv_transfer_kw','tuv_pump_start_below_max','tuv_pump_stop_below_max')}
+    if learned and learned.get('enabled') and learned.get('transfer',{}).get('value') is not None and (control or {}).get('b2_mode')=='AI':result['thermal_model']='AI: odhad přenosu ze skutečných intervalů; ostatní parametry ruční'
     if not result.get('complete'):return result
     planning=copy.deepcopy(s)
     planning['__tuv_forecast__']=result.pop('overlay')
@@ -271,6 +278,10 @@ def refresh(j,db,s,now,o,cfg,model,h,prices,baseline):
         j.tuv_cache=None;j.tuv_stability=None
         return dict(enabled=True,available=False,reason=ob['reason'] if not ob['available'] else 'Chybí platný plán baterie',observation=ob)
     q=validate(o)
+    control=(getattr(j,'tuv_control_context',{}) or {}).get('control')
+    learned=getattr(j,'tuv_learning_cache',None)
+    if control is not None and not control.get('b1_enabled'):
+        j.tuv_cache=None;return dict(enabled=True,available=False,reason='B1 vypnut',observation=ob)
     prior=getattr(j,'tuv_stability',None) or {}
     margin=q['tuv_power_hysteresis_w']/1000
     thresholds=dict(b1=q['heater_kw']+margin,pump=q['tuv_pump_w']/1000+margin,
@@ -284,19 +295,20 @@ def refresh(j,db,s,now,o,cfg,model,h,prices,baseline):
     j.tuv_stability=tracking
     ob['stable_seconds']=stable
     ht=q['tuv_temp_hysteresis'];pw=max(.001,q['tuv_power_hysteresis_w']/1000)
-    sig=digest([q,cfg,prices,baseline.get('horizon_end'),[(w['mode'],int(w['start']//900),int(w['end']//900),w.get('power'),w.get('manual'),w.get('end_soc')) for w in baseline['windows']],
+    evidence={k:learned.get(k) for k in ('enabled','context','transfer','cooling','revision')} if learned else None
+    sig=digest([q,control,evidence,cfg,prices,baseline.get('horizon_end'),[(w['mode'],int(w['start']//900),int(w['end']//900),w.get('power'),w.get('manual'),w.get('end_soc')) for w in baseline['windows']],
                 n.number(state(s,n.SOC)),int(ob['t1']/ht),int(ob['t2']/ht),int(ob['available_kw']/pw),int(ob['car_kw']/pw),
                 int(ob['base_house_kw']/pw),int(ob['pv_kw']/pw),ob['heater_on'],ob['pump_on'],ob['car_pending'],{k:v>=q['tuv_power_confirm_s'] for k,v in stable.items()}])
     cached=getattr(j,'tuv_cache',None)
     if not cached or cached['signature']!=sig or not 0<=now-cached['created']<q['tuv_replan_min']*60:
-        result=joint(s,now,o,cfg,model,h,prices,baseline,ob,stable)
+        result=joint(s,now,o,cfg,model,h,prices,baseline,ob,stable,control,evidence)
         if j.storage is not None:
             from .planning_history import write_run,new_id
             from .runtime_audit import redact
             ident=new_id()
             write_run(db,redact(dict(calculation_id=ident,trigger='tuv_simulation',now=now,mode='SIM',
                       config_revision=j.config_revision,states=s,options=o,mode_config=cfg,model=model,
-                      previous_plan=baseline,observation=ob,stable_seconds=stable,hdo=h,prices=prices,
+                      previous_plan=baseline,observation=ob,stable_seconds=stable,tuv_control=control,tuv_learning=evidence,hdo=h,prices=prices,
                       result=result,status='candidate' if result.get('joint_complete') else 'rejected',reason=result['reason'])))
             result['run_id']=ident
         cached=dict(signature=sig,created=now,result=result)

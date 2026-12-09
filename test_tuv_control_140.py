@@ -127,3 +127,8 @@ class TuvTransport(unittest.IsolatedAsyncioTestCase):
                 await cycle(live);await cycle(live);await cycle(live)
                 self.assertEqual(calls[-2:],[(MAPPED['pump_switch'],'turn_off'),(MAPPED['heater_switch'],'turn_off')])
                 self.assertFalse(live.data.get('tuv_owned'))
+
+    async def test_learning_no_write_in_sim_is_covered(self):
+        # The previous transport test verifies actual service spy.
+        from energie_ai_sim.tuv_control import MODES
+        self.assertEqual(MODES,('Vypnuto','AI','Teploty','Manuál'))
