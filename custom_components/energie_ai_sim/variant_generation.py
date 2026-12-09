@@ -23,6 +23,13 @@ DEFAULT_COUNT = 5
 BUDGET_SECONDS = 45.
 MAX_ATTEMPTS = 12
 
+def controller_state(controller):
+    """Include completed transaction history, not only the current phase."""
+    d=controller.data if controller is not None else {}
+    return dict(plan_id=d.get('plan_id'),run_id=d.get('run_id'),phase=d.get('phase'),
+                action=copy.deepcopy(d.get('action')),done=copy.deepcopy(d.get('done',[])),
+                snapshot=bool(d.get('snapshot')),pending=bool(controller.pending) if controller is not None else False)
+
 def count_checked(count):
     if type(count) is not int or not 1 <= count <= MAX_COUNT:
         raise ValueError('Počet variant musí být celé číslo 1–10')
@@ -231,9 +238,7 @@ async def start(co,body):
         snapshot=copy.deepcopy(dict(now=time.time(),mode=mode,inputs=co.collect(extra=True),
                    options=co.journal.options,settings=live.settings(),mode_config=live.mode_config(),
                    config_revision=co.journal.config_revision,reference=data.get('plan') or {},
-                   controller=dict(plan_id=data.get('plan_id'),phase=data.get('phase'),
-                                   action=data.get('action'),snapshot=bool(data.get('snapshot')),
-                                   pending=bool(controller.pending) if controller is not None else False)))
+                   controller=controller_state(controller)))
         job=dict(id=ident,cancel=threading.Event())
         co.variant_job=job
         co.variant_latest_job=job

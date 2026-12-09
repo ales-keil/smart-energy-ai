@@ -9,7 +9,7 @@ from .mode_coordinator import inject
 from .monitoring import validity
 from .native_runtime import errors
 from .adaptive_runtime import input_snapshot
-from .variant_generation import job_checked,admissible
+from .variant_generation import job_checked,admissible,controller_state
 from .planning_history import read_runs,write_run,finish_run
 
 MAX_AGE=300
@@ -45,11 +45,6 @@ def read_selection(j,storage,ids,mode,ident):
             raise ValueError('Varianta neexistuje nebo nesouhlasí její obsah')
         check_revision(j,db,r)
         return (r,copy.deepcopy(rows[0]['plan'])),None
-
-def controller_state(controller):
-    d=controller.data if controller is not None else {}
-    return dict(plan_id=d.get('plan_id'),phase=d.get('phase'),action=d.get('action'),
-                snapshot=bool(d.get('snapshot')),pending=bool(controller.pending) if controller is not None else False)
 
 def validate(co,record,plan,mode,token,now):
     live=co.live

@@ -86,3 +86,28 @@ class Selection(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(OSError):await save(self.co,body)
         self.assertIsNone(self.live.simulator)
         self.assertFalse(self.co.hass.services.calls)
+
+    async def test_restart_does_not_reactivate_selection(self):
+        await self.live.persist()
+        body=self.batch()
+        first=await save(self.co,body)
+        self.assertTrue(first['applied_now'])
+        self.co.live=Live(self.co,self.co.journal.folder)
+        self.co.variant_batch=None
+        again=await save(self.co,body)
+        self.assertTrue(again['already_saved'])
+        self.assertFalse(again['applied_now'])
+        self.assertIsNone(self.co.live.simulator)
+        self.assertEqual(self.co.live.data['mode'],'SIM')
+        self.assertFalse(self.co.hass.services.calls)
+
+    async def test_transaction_completed_between_generation_and_save(self):
+        await self.live.command({'command':'preview'})
+        await self.live.command({'command':'arm','id':self.live.preview['id'],'confirm':'OSTRY PROVOZ','ack_exclusive':True,'ack_sale_risk':True})
+        body=self.batch()
+        old=copy.deepcopy(self.live.data['plan'])
+        self.live.data['done'].append('other-window:finished')
+        with self.assertRaisesRegex(ValueError,'transakce'):
+            await save(self.co,body)
+        self.assertEqual(self.live.data['plan'],old)
+        self.assertFalse(self.co.hass.services.calls)
