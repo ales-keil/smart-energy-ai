@@ -15,3 +15,6 @@ SHA d8cc2371497f7d52860fcbd14344deee967b0f34: full 48382839236 508 / 471 OK / 36
 
 ## Druhé CI a korekce stavové zprávy
 SHA 05b9876d20d6da7f779e549a67acb7e0e18a618f: full 48383745982 508 / 472 OK / 36 skipped / 0 chyb (50,079 s); storage 48383746006, load 48383746368 OK; katalog 48383745978 failure. Core první revize 48382839390 OK. Skutečné screenshoty z druhé regrese PC/mobil viz log job 148588458905. V syntetickém renderu po nové revizi preference zůstala stará hláška o zrušení, proto poslední korekce invaliduje potvrzovací text při změně revize GET, test simuluje externí změnu a snímá celý panel s vyšším viewportem. Ověřit poslední revizi před uzavřením.
+
+## Třetí CI — technická chyba výstupu testu
+SHA a728b4e9f20a54130ff3dd1471a531d004294212: full 48384332567 508 / 471 OK / 36 skipped / 1 error (62,736 s); test_spot_post140 na řádku 122 BlockingIOError při tisku JPEG do neblokujícího stdout, po PC funkční kontrole změny revize. Core 48384332487, storage 48384332697 a load 48384332520 OK, katalog 48384332490 failure. Oprava výhradně v testu: kompletní řádky s retry při backpressure, žádná změna runtime. Vlastník povolil 09, nejprve uzavřít poslední CI 08.

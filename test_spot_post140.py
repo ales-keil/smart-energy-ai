@@ -119,6 +119,17 @@ class SpotBrowser(unittest.TestCase):
                 else:self.assertGreater(b['y'],a['y']+a['height']-1)
                 jpg=page.locator('.spot-dashboard').screenshot(type='jpeg',quality=65,animations='disabled')
                 encoded=base64.b64encode(jpg).decode('ascii')
-                for i in range(0,len(encoded),1500):print('FIX140_SPOT_JPEG',width,i//1500,encoded[i:i+1500])
+                # CI stdout can be a nonblocking pipe. Write each complete
+                # line with retry on backpressure instead of losing the evidence.
+                import sys,time
+                sys.stdout.flush()
+                for i in range(0,len(encoded),1500):
+                    data=f'FIX140_SPOT_JPEG {width} {i//1500} {encoded[i:i+1500]}\n'.encode('ascii')
+                    deadline=time.monotonic()+15
+                    while data:
+                        try:count=os.write(sys.stdout.fileno(),data);data=data[count:]
+                        except BlockingIOError:
+                            if time.monotonic()>deadline:raise
+                            time.sleep(.02)
                 self.assertFalse(errors,errors);page.close()
             browser.close()
