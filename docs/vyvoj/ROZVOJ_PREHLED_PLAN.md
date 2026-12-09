@@ -1,4 +1,6 @@
 # Přehled a plán — zjednodušení po 1.4.0
+
+**NOVĚJŠÍ ZÁVAZNÉ DOPLNĚNÍ:** [ROZVOJ_PREHLED_DOPLNENI.md](ROZVOJ_PREHLED_DOPLNENI.md) má přednost v živých měřeních, statistice, grafech, historii a odstranění kandidáta. Starší návrh ponechán jako historie.
 2026-12-09 — další zadání vlastníka v aktuálním chatu. Stav EVIDOVÁNO / k implementaci po pokynu. Navazuje FIX-140-01..06. Výchozí SHA 2bf11b986e9ee9b22759d0472722d0040ae03b79. [Vizuální návrh](ui-navrhy/prehled-plan.svg) je ilustrační, nikoli nasazené UI. Dva screenshoty vlastníka ukazují stávající 6 dlaždic (SOC 41 %, baterie 0,81 kW vybíjení, síť 0,01 kW v klidu, dům/UPS 0,73 kW, FVE 0,08 kW, auto 0,00 kW) a spodní tři tabulky detailu plánu (NT, noční/týdenní fáze, nejbližší akce). Surové screenshoty z osobního HA do veřejného repo neukládáme; obrazový návrh reprodukuje strukturu a ilustrační hodnoty bez osobních identifikátorů.
 
 ## FIX-140-07 — živá měření a stručné stavové zprávy

@@ -71,3 +71,13 @@ Podrobné zadání, inventura a akceptace: [ROZVOJ_UI_DIAGNOSTIKA.md](ROZVOJ_UI_
 | FIX-140-09 | Aktuální spot zvýraznit nad grafy; kliknutí ukáže vybranou cenu nad grafem Dnes/Zítra, vysvětlit první/poslední plán. | OTEVŘENO |
 | FIX-140-10 | Stručný detail Baterie AI, zachovat tabulky ze screenshotu, společná časová osa bez duplicit a odstranit vyjmenované technické panely z hlavního přehledu. | OTEVŘENO |
 [Podrobné zadání a akceptace](ROZVOJ_PREHLED_PLAN.md), [obrazový návrh](ui-navrhy/prehled-plan.svg). Data, ochrany, audit a učení zachovat. Zatím žádná implementace ani vydání.
+
+## Novější korekce vlastníka — Přehled a plán (2026-12-09)
+| ID | Závazná aktualizace | Stav |
+|---|---|---|
+| FIX-140-07 | Dynamické živé měření podle konfigurace, zahrnout B1/B2, skrýt nenakonfigurované moduly. | OTEVŘENO |
+| FIX-140-08 | Statistika energie: řádky období, sloupce NT/VT, spotřeba, nákup pro automatizaci/rezervu, export, celkový náklad/tržba/rozdíl. | OTEVŘENO |
+| FIX-140-09 | Dva grafy Dnes/Zítra v jedné sekci; jen aktuální plán, také auto, výběr časového úseku, průměr/max a preference nabíjení. | OTEVŘENO |
+| FIX-140-10 | Kandidát plánovače odstranit z běžného UI, žádný fallback; explicitní výběr variant a interní audit zachovat. | OTEVŘENO |
+| FIX-140-11 | Historie skutečného průběhu, výběr dne/minuty/úseku, začátek/konec/průměry, výchozí poslední karta. | OTEVŘENO |
+**[Novější závazné doplnění](ROZVOJ_PREHLED_DOPLNENI.md)** má přednost před předchozími návrhy. [Nový obrazový návrh](ui-navrhy/prehled-plan-v2.svg). Chybějící historická data nevymýšlet; soft preference baterie je návrhová interpretace, nikoli nové povolení fyzického řízení. Žádná implementace ani vydání.
