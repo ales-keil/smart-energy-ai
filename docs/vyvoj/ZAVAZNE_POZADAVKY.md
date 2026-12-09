@@ -62,3 +62,12 @@ Zadání vlastníka v aktuálním chatu: „posuvnik abych si vybral jak se to m
 | FIX-140-05 | Nastavení diagnostiky první, LOW/MED/HIGH/DEBUG, integrovat Prohlížeč logů, Export pro rozbor, Správa modelu AI, Úplná záloha. | OTEVŘENO |
 | FIX-140-06 | Stručné souhrny s rozbalením, odstranit dlouhé samostatné tabulky z hlavního pohledu, zachovat data a funkce. | OTEVŘENO |
 Podrobné zadání, inventura a akceptace: [ROZVOJ_UI_DIAGNOSTIKA.md](ROZVOJ_UI_DIAGNOSTIKA.md); [obrazový návrh](ui-navrhy/rozlozeni-napojeni-diagnostika.svg). Ekonomika uvedena v zadání dvakrát, interpretace jedna stručná karta s detailem, bez duplicity. Přesné mapování úrovní logování je návrh, povinná bezpečnostní a učící data zachovat. Žádná implementace ani vydání.
+
+## Další připomínky vlastníka — Přehled a plán (2026-12-09)
+| ID | Požadavek | Stav |
+|---|---|---|
+| FIX-140-07 | Grafická živá měření s BMS, poslední a plánované vysoké SOC; stručný stav automatizací. | OTEVŘENO |
+| FIX-140-08 | Obchodování s baterií v jedné tabulce dnes/7/30/celkem; přípojka navíc 1 uzavřený den. | OTEVŘENO |
+| FIX-140-09 | Aktuální spot zvýraznit nad grafy; kliknutí ukáže vybranou cenu nad grafem Dnes/Zítra, vysvětlit první/poslední plán. | OTEVŘENO |
+| FIX-140-10 | Stručný detail Baterie AI, zachovat tabulky ze screenshotu, společná časová osa bez duplicit a odstranit vyjmenované technické panely z hlavního přehledu. | OTEVŘENO |
+[Podrobné zadání a akceptace](ROZVOJ_PREHLED_PLAN.md), [obrazový návrh](ui-navrhy/prehled-plan.svg). Data, ochrany, audit a učení zachovat. Zatím žádná implementace ani vydání.
