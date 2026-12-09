@@ -431,6 +431,7 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
             await stop_fault(live,'audit referenčního rozhodnutí nedostupný');return
     # Executor/IO may take time. Revalidate without replacing the originally
     # approved intent or taking a snapshot from changed register values.
+    weekly_plan=await live.weekly_plan(live.raw(),time.time())
     check=live.raw();now=time.time()
     existing=d.get('action') if d.get('snapshot') else None
     review_mem=copy.deepcopy(mem)
@@ -438,7 +439,7 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
     # must not silently start a second timer, nor commit the timer on failure.
     sale_start=review_mem.get('sale_started',t)
     if 'manual_sale' in action.get('owners',[]):review_mem['sale_started']=sale_start
-    frame=decision_frame(check,now,opts,cfg,live.settings(),await live.weekly_plan(check,now),review_mem,existing)
+    frame=decision_frame(check,now,opts,cfg,live.settings(),weekly_plan,review_mem,existing)
     candidate=frame['action']
     if (d['mode']!='LIVE' or live.health_errors() or not live.owns_device(check) or
         frame['blockers'] or not candidate or candidate['key']!=action['key'] or

@@ -397,6 +397,11 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  result['resource_estimates']=path_resources(slots,choices,initial,step,eta,minimum,cap,house_floor,hdo,buy,vt,sell)
  if experiment:result['analysis_only']=True
  result['objective_score']=round(score,4);result['preferences']=dict(charge=charge_strategy,sale=sale_strategy,reserve=pref.state(s,pref.RESERVE),load=pref.state(s,pref.LOAD));result['weekly95']=dict(weekly_config,planned=any(w.get('end_soc',0)>=weekly_target and w['mode']=='charge' and (weekly_config['mode']==weekly_charge.LEGACY or w.get('weekly_charge')) for w in windows),eligible_nt_hours=round(sum(slots[i]['charge_h'] for i in weekly_slots),3) if weekly else None,forecast_only=True)
+ weekly_windows=[w for w in windows if w.get('weekly_charge') and w['mode']=='charge']
+ result['weekly95'].update(planned_windows=[dict(start=w['start'],end=w['end'],end_soc=w['end_soc'],conditional=w.get('conditional',False)) for w in weekly_windows],
+  planned_charge_kwh=round(sum((w['end']-w['start'])*w['power']/3600 for w in weekly_windows),4),
+  upper_purchase_cost_kc=round(sum((w['end']-w['start'])*energy_charge.charge_cost_power(w)/3600*buy for w in weekly_windows),2),
+  cost_includes_other_purposes=True)
  result['nt_notes']=[]
  for w in sorted(nt_windows,key=lambda w:w['start']):
   a,b=w['start'],w['end']

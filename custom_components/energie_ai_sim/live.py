@@ -286,7 +286,7 @@ class Live:
   # rewrite the approved plan, never authorize new actions from the model.
   from .engine import weekly_charge
   plan=self.data.get('plan',{});w=policy.active(plan,t);settings=self.settings()
-  if not w.get('weekly_charge') or not w.get('reserve_charge') or settings.get('nt_do99',True) or settings.get('weekly_policy',weekly_charge.LEGACY)==weekly_charge.LEGACY:return plan
+  if not w.get('weekly_charge') or not w.get('reserve_charge') or settings.get('nt_do99',True) or (settings.get('weekly_policy',weekly_charge.LEGACY)==weekly_charge.LEGACY and not w.get('weekly_policy')):return plan
   s=own_states(raw,t,self.co.journal.options,settings);h=n.hdo_info(s,t)
   model,source=await self.hass.async_add_executor_job(self.co.journal.model)
   reason='Model týdenního SOC nedostupný' if 'bez přepsání' in source else weekly_charge.guard(w,s,model,t,h if self.co.journal.options.get('hdo_source')!='manual' else None)
@@ -611,6 +611,8 @@ class Live:
   if not audited and not restoring:
    self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle';self.status='STOP – nelze uložit audit před povelem'
    await self.persist();raise ValueError(self.status)
+  # Read optional model evidence before the final physical state re-read.
+  weekly_plan=await self.weekly_plan(self.raw(),time.time()) if not restoring else None
   # Re-read lock immediately before each native service call.
   check=self.raw();now=time.time()
   if not self.owns_device(check):raise ValueError('Vlastnictví se změnilo před zápisem')
@@ -628,7 +630,7 @@ class Live:
    if self.data.get('native'):
     if e not in self.data.get('action',{}).get('values',{}) or not equal(self.data['action']['values'][e],v):raise ValueError('Povel není součástí schválené akce')
     cfg=self.mode_config()
-    frame=native.decision_frame(check,now,self.co.journal.options,cfg,self.settings(),await self.weekly_plan(check,now),self.data.get('native_memory',{}),self.data.get('action'))
+    frame=native.decision_frame(check,now,self.co.journal.options,cfg,self.settings(),weekly_plan,self.data.get('native_memory',{}),self.data.get('action'))
     if frame['blockers']:raise ValueError('Bezpečnostní podmínky se změnily před zápisem')
     a=frame['action']
     if e==ZAPPI and v=='Fast' and self.data['action'].get('kind')=='car':
@@ -641,7 +643,7 @@ class Live:
      if not native.overlap_start_safe(check,now,self.data['action'],self.data.get('native_memory',{})):raise ValueError('FAST bez potvrzeného souběhu je zakázán')
    else:
     if safety(check,now,self.co.journal.options):raise ValueError('Bezpečnostní podmínky se změnily před zápisem')
-    normalized=own_states(check,now,self.co.journal.options,self.settings());a,_=action_for(await self.weekly_plan(check,now),normalized,check,now,self.settings())
+    normalized=own_states(check,now,self.co.journal.options,self.settings());a,_=action_for(weekly_plan,normalized,check,now,self.settings())
    if not a or a['key']!=self.data.get('action',{}).get('key'):raise ValueError('Platné okno se změnilo před zápisem')
    old=self.data['action']
    if (old.get('kw') is not None and (a.get('kw') or 0)+.1<old['kw']) or a['end']+5<old['end']:raise ValueError('Dostupný výkon nebo časové okno se zkrátilo před zápisem')

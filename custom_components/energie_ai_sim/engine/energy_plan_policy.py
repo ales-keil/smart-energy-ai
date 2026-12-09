@@ -246,7 +246,7 @@ def _saving_plan(s,hdo,prices,model,now,*,allow_sale=True):
  profile,budget=settings(s)
  base=dict(s);base.pop('__saving_trade_penalty__',None)
  plan=_commercial_plan(base,hdo,prices,model,now,allow_sale=allow_sale)
- candidates=[];complete=True
+ candidates=[];complete=profile=='LOW' or plan.get('economic_projection',{}).get('complete') is True
  if profile!='LOW' and allow_sale and plan.get('economic_projection',{}).get('complete') and any(w['mode']=='sell' for w in plan.get('windows',[])):
   deadline=min(s.get('__compute_deadline__',float('inf')),time.monotonic()+6)
   cases=[('bez obchodního prodeje',False,0)]
@@ -490,7 +490,7 @@ def extend_plan(old,s,hdo,prices,model,now):
  result.pop('sale_duration_comparison',None)
  # Prior purchase costs and retained windows alter the combined horizon.
  # Never label a segment estimate as the combined value.
- for field in ('economic_projection','resource_estimates','peak_summary','sale_comparison','sale_comparison_complete','night_readiness','battery_saving'):result.pop(field,None)
+ for field in ('economic_projection','resource_estimates','peak_summary','sale_comparison','sale_comparison_complete','night_readiness','battery_saving','weekly95'):result.pop(field,None)
  if q.get('sale_duration_comparison'):result['sale_duration_comparison']=copy.deepcopy(q['sale_duration_comparison'])
  result['reason']=old.get('reason','')+'; doplněn další den' if not old.get('extended_at') else old.get('reason','')
  result['nt_notes']=[w for w in old.get('nt_notes',[]) if w['end']>cutoff and w['start']<end]+[w for w in q.get('nt_notes',[]) if w['end']>start]

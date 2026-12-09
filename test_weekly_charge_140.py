@@ -46,3 +46,38 @@ class Weekly140(unittest.TestCase):
   self.assertFalse(any(x.get('weekly_charge') for x in p['windows']))
   with self.assertRaises(ValueError):clean_settings(dict(DEFAULT,weekly_policy=w.NIGHT,weekly_start_minute=360,weekly_end_minute=360))
   self.assertFalse(w.eligible(epoch(5,55),epoch(6,10),w.config(s)))
+
+ def test_inferred_hdo_and_changed_mode(self):
+  t=epoch(2);raw,o,c,s=self.frame(t,w.NIGHT);s[n.SOC]['state']='99'
+  h=n.hdo_info(s,t);s['__hdo_inferred__']={'state':'on'};m={}
+  charge.observe(m,s,t,hdo=h);self.assertTrue(w.status(s,m,t,h)['due'])
+  s.pop('__hdo_inferred__');self.assertFalse(w.status(s,m,t,h)['due'])
+  sample=dict(mode='charge',weekly_charge=True,reserve_charge=True,weekly_policy=w.NIGHT,weekly_target=99,weekly_window='1320:360',start=t,end=t+1800)
+  s[w.MODE]['state']=w.LEGACY
+  self.assertIn('nastavení',w.guard(sample,s,m,t,h))
+
+class WeeklySharedGate(unittest.IsolatedAsyncioTestCase):
+ async def test_persisted_evidence_blocks_only_weekly_reserve(self):
+  import tempfile,pathlib
+  from test_live_110 import FakeCo,Live
+  from energie_ai_sim.simulation_runtime import SimulatedLive
+  t=epoch(2)
+  with tempfile.TemporaryDirectory() as folder:
+   co=FakeCo(folder,t);live=Live(co,pathlib.Path(folder)/'energie_ai_sim_data')
+   settings=dict(DEFAULT,tyden95=True,weekly_policy=w.NIGHT,weekly_target_soc=97,nt_do99=False)
+   plan=make_plan('charge',t,t+1800);plan['windows'][0].update(weekly_charge=True,reserve_charge=True,weekly_policy=w.NIGHT,weekly_target=97,weekly_window='1320:360',end_soc=97)
+   live.data.update(settings=settings,plan=copy.deepcopy(plan))
+   before=copy.deepcopy(live.data['plan'])
+   model={w.KEY:dict(any={},night={'97':t-3600},night_window='1320:360')}
+   co.journal.model=lambda:(model,'Vlastní naučený model SQLite')
+   gated=await live.weekly_plan(co.s,t)
+   self.assertIn('dosažen',gated['__weekly_block__'])
+   shadow=SimulatedLive(live,plan,t)
+   self.assertEqual((await shadow.weekly_plan(shadow.raw(),t))['__weekly_block__'],gated['__weekly_block__'])
+   self.assertEqual(live.data['plan'],before)
+   self.assertFalse(co.hass.services.calls)
+   live.data['settings']['nt_do99']=True
+   self.assertNotIn('__weekly_block__',await live.weekly_plan(co.s,t))
+   live.data['settings']['nt_do99']=False
+   co.journal.model=lambda:({},'Vlastní model nedostupný – bez přepsání')
+   self.assertIn('nedostupný',(await live.weekly_plan(co.s,t))['__weekly_block__'])

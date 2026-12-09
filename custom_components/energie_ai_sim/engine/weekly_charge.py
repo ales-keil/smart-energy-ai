@@ -51,6 +51,7 @@ def verified(s,now):
     return physical(s,SOC,now,('%',),0,100)
 
 def night_report(s,now,hdo,stamp,c):
+    if s.get('__hdo_inferred__'):return False
     if not hdo or not hdo.get('valid') or hdo.get('conflict') or not hdo.get('nt') or not in_night(stamp,c):return False
     from . import nt_baterie as n
     tariff=s.get(n.NT,{});duration=s.get(n.DUR,{})
@@ -103,8 +104,10 @@ def guard(window,s,model,now,hdo):
     c=config(s)
     if not weekly_only(window,s):return ''
     if not c['enabled']:return 'Týdenní nabíjení vypnuto'
-    if c['mode']==LEGACY:return ''
+    if c['mode']==LEGACY:
+        return 'Změnilo se nastavení týdenního cíle; přepočítejte plán' if window.get('weekly_policy') else ''
     if window.get('weekly_policy')!=c['mode'] or window.get('weekly_target')!=c['target'] or window.get('weekly_window')!=window_key(c):return 'Změnilo se nastavení týdenního cíle; přepočítejte plán'
-    if not in_night(now,c) or not in_night(window['end']-0.001,c):return 'Mimo povolené noční okno'
+    end=window['end']
+    if end<=now or end-now>86400 or not all(in_night(t,c) for t in (now,end-.001,*range(int(now//60)*60+60,int(math.ceil(end)),60)) if t<end):return 'Mimo povolené noční okno'
     if not status(s,model,now,hdo)['due']:return 'Týdenní cíl již skutečně dosažen'
     return ''
