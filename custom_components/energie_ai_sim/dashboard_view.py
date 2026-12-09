@@ -21,7 +21,7 @@ def active_view(mode,sources,cfg,hdo,t,active,paired=False,weekly=None,observati
     """Only controller-approved plans, never fall back to a solver candidate.
     The separate existing history and candidate API remain unchanged."""
     enabled=cfg.get('enabled',{});entry=sources.get(mode,{}) if mode in ('SIM','LIVE') else {}
-    p=entry.get('plan') if entry.get('available') and enabled.get('battery_ai') else None
+    p=entry.get('plan') if entry.get('available') and entry.get('id') and enabled.get('battery_ai') else None
     selected=dict(available=bool(p),mode=mode,id=entry.get('id') if p else None,plan=p or {})
     context=dict(active,approved=bool(p))
     timeline=[] if mode=='STOP' else own_timeline(cfg,hdo,p or {},t,context)
@@ -35,11 +35,11 @@ def active_view(mode,sources,cfg,hdo,t,active,paired=False,weekly=None,observati
             if row['status']=='schválený plán':row['status']='SIM – hypotetický plán'
     w=weekly or {};target=num(w.get('target'));high=dict(w)
     high['planned_window']=None
-    if p and w.get('enabled') and target is not None:
+    if p and target is not None:
         for x in p.get('windows',[]):
-            if (x.get('mode')=='charge' and x.get('end',0)>t and x.get('weekly_charge')
+            if (x.get('mode')=='charge' and x.get('end',0)>t
                 and not x.get('manual') and not x.get('conditional')
                 and num(x.get('end_soc')) is not None and num(x['end_soc'])>=target):
-                high['planned_window']=dict(start=x['start'],end=x['end'],target=target,mode=mode)
+                high['planned_window']=dict(start=x['start'],end=x['end'],target=target,mode=mode,weekly=bool(x.get('weekly_charge')),projected_soc=x['end_soc'])
                 break
     return dict(active_plan=selected,timeline=timeline,high_soc=high)
