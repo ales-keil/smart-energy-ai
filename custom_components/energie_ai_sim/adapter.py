@@ -88,8 +88,8 @@ def prepare(s,t,o):
             s['__hdo_inferred__']={'state':'on'}
             inject(n.DUR,max(0,end-t) if tariff=='NT' else 0,'s')
     for key,e in MAPPED.items():
-        if (key.startswith('cell') or key in ('temp','water')) and e in s and attrs(e).get('unit_of_measurement') not in ('°C','C'):
-            if key!='water' and attrs(e).get('unit_of_measurement') is None and o.get('entities',{}).get(key)==e:
+        if (key.startswith('cell') or key in ('temp','water','water2')) and e in s and attrs(e).get('unit_of_measurement') not in ('°C','C'):
+            if key not in ('water','water2') and attrs(e).get('unit_of_measurement') is None and o.get('entities',{}).get(key)==e:
                 if 'Původní profil Deye bez jednotky teploty, předpokládám °C.' not in notes:notes.append('Původní profil Deye bez jednotky teploty, předpokládám °C.')
                 continue
             s.pop(e)
