@@ -432,6 +432,8 @@ class Live:
      cfg=self.mode_config();cfg['enabled']['battery_ai']=False;cfg['enabled']['manual_charge']=False;self.data['mode_config']=cfg
     if cmd=='stop_all_modes':
      cfg=self.mode_config();cfg['enabled']={k:False for k in cfg['enabled']};self.data['mode_config']=cfg
+     from .tuv_config import active as tuv_active
+     if tuv_active(self.co.journal.options):self.data.update(tuv_b1_enabled=False,tuv_b2_mode='Vypnuto')
     self.generation+=1;self.preview=None
     from .tuv_control import memory as tuv_memory,stop_owned as tuv_stop
     tuv_memory(self).clear()
@@ -450,7 +452,10 @@ class Live:
     self.error='';self.status='STOP – vyžaduje nové schválení';self.data['mode']='STOP';await self.persist()
    elif cmd=='unblock':
     if self.data['mode']!='STOP' or self.error or self.corrupt or self.data.get('snapshot') or self.data.get('tuv_owned') or self.pending:raise ValueError('Nejdřív STOP a potvrzená obnova bez chyby')
-    cfg=self.mode_config();cfg['enabled']={k:False for k in cfg['enabled']};self.data.update(mode='SIM',mode_config=cfg);self.status='Simulace – odblokováno bez startu';self.generation+=1;self.preview=None;await self.persist();await self.event('unblock')
+    cfg=self.mode_config();cfg['enabled']={k:False for k in cfg['enabled']};self.data.update(mode='SIM',mode_config=cfg)
+    from .tuv_config import active as tuv_active
+    if tuv_active(self.co.journal.options):self.data.update(tuv_b1_enabled=False,tuv_b2_mode='Vypnuto')
+    self.status='Simulace – odblokováno bez startu';self.generation+=1;self.preview=None;await self.persist();await self.event('unblock')
    elif cmd=='sim':
     from .tuv_control import memory as tuv_memory
     tuv_memory(self).clear()

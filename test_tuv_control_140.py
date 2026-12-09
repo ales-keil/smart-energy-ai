@@ -132,3 +132,28 @@ class TuvTransport(unittest.IsolatedAsyncioTestCase):
         # The previous transport test verifies actual service spy.
         from energie_ai_sim.tuv_control import MODES
         self.assertEqual(MODES,('Vypnuto','AI','Teploty','Manuál'))
+
+    async def test_unblock_and_stop_all_disables_tuv(self):
+        import tempfile
+        from test_live_110 import FakeCo
+        from energie_ai_sim.live import Live
+        raw,t,o,cfg,p=frame()
+        with tempfile.TemporaryDirectory() as d:
+            co=FakeCo(d,t);co.s=raw;co.journal.options=o
+            live=Live(co,co.journal.folder)
+            live.data.update(tuv_b1_enabled=True,tuv_b2_mode='AI')
+            await live.command({'command':'stop_all_modes'})
+            self.assertFalse(live.data['tuv_b1_enabled'])
+            self.assertEqual(live.data['tuv_b2_mode'],'Vypnuto')
+            await live.command({'command':'unblock'})
+            self.assertFalse(live.data['tuv_b1_enabled'])
+            self.assertEqual(live.data['tuv_b2_mode'],'Vypnuto')
+            self.assertEqual(co.hass.services.calls,[])
+
+class TuvModeValidation(unittest.TestCase):
+    def test_enable_requires_valid_thresholds(self):
+        from energie_ai_sim.tuv_control import control_config
+        _,_,o,_,_=frame()
+        o.update(tuv_b2_enabled=False,tuv_b1_max=54,water_target=50,tuv_b2_target=48,tuv_manual_target=50,tuv_nt_target=50)
+        self.assertFalse(control_config(o,{},'Vypnuto')['tuv_b2_enabled'])
+        with self.assertRaises(ValueError):control_config(o,{},'AI')

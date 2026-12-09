@@ -13,7 +13,8 @@ async def update(live,body):
         if not isinstance(values,dict) or not values or set(values)-set(NUM)-{'heater_kw','water_target','summer_soc','margin_kw'}:
             raise ValueError('Neplatné parametry TUV')
         opts=dict(copy.deepcopy(j.options),**values)
-        validate(opts)
+        from .tuv_control import control_config
+        control_config(opts,d)
         entry=live.hass.config_entries.async_get_entry(live.co.entry_id)
         if entry is None or dict(entry.options)!=j.options:raise ValueError('HA konfigurace se mezitím změnila')
         if opts==j.options:return dict(changed=False,reload_pending=False)

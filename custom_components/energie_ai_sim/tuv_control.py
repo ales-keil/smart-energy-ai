@@ -21,6 +21,10 @@ def settings(o,data):
     return dict(b1_enabled=data.get('tuv_b1_enabled',True) is True,
                 b2_mode=mode if mode in MODES else 'Vypnuto')
 
+def control_config(o,data,mode=None):
+    value=settings(o,data)['b2_mode'] if mode is None else mode
+    return validate(dict(o,tuv_b2_enabled=value!='Vypnuto'))
+
 def recovery(data):
     rows=data.get('tuv_owned',{})
     if not isinstance(rows,dict) or set(rows)-set(ROLES):raise ValueError('Neplatný TUV recovery')
@@ -136,7 +140,7 @@ def status(live):
     if not active(o):return out
     try:
         from .tuv_config import NUM
-        q=validate(o)
+        q=control_config(o,d)
         out['config']=q
         out['schema']={**NUM,'heater_kw':(2,.1,20),'water_target':(55,10,90),'summer_soc':(80,0,100),'margin_kw':(.2,0,10)}
         out['effective_config']=effective(live,q,out['control'])
@@ -191,11 +195,13 @@ async def switch(live,role,want,t):
             raise ValueError('TUV ztratil výhradní řízení')
         # Re-evaluate the exact physical budget and temperatures after the
         # durable intent, immediately before submitting ON.
-        q=validate(live.co.journal.options);ob=observe(raw,now,live.co.journal.options,live.mode_config())
+        q=control_config(live.co.journal.options,d);ob=observe(raw,now,live.co.journal.options,live.mode_config())
         ctl=settings(live.co.journal.options,d)
         q=effective(live,q,ctl)
         permitted=decide(q,ob,ctl,memory(live),now,tariff(raw,now,live.co.journal.options),blocked=blocked_now(live,raw,q,ob,memory(live),now))
         if not permitted[role]:raise ValueError('Podmínky TUV se změnily před startem')
+        rb=readback(live,role,row,now)
+        if not rb or rb[0]!='off':raise ValueError('Cílové relé se mezitím změnilo')
     else:
         # A failed database write must never block emergency OFF.
         try:await live.persist()
@@ -217,6 +223,7 @@ async def stop_owned(live,t):
         if role=='pump' and row.get('off_since') is not None and t-row['off_since']>=TIMEOUT and rows.get('b1',{}).get('want')!='off' and 'b1' in rows:
             # Unconfirmed pump OFF is a fault, not permission to heat forever.
             # The independent physical interlock is required for this failure.
+            live.data['mode']='STOP';live.error='TUV: nepotvrzené vypnutí čerpadla'
             await live.event('tuv_pump_off_unconfirmed',reason='Čerpadlo nepotvrzeno; nouzové vypnutí B1')
             try:await switch(live,'b1','off',t)
             except Exception as exc:await live.event('tuv_off_retry',role='b1',reason=str(exc))
@@ -269,7 +276,7 @@ async def cycle(live):
         if rows:
             d['mode']='STOP';await live.persist()
             return await stop_owned(live,t)
-    try:q=validate(o)
+    try:q=control_config(o,d)
     except ValueError as exc:
         live._tuv_status=dict(enabled=True,reason=str(exc),control=settings(o,d))
         return await stop_owned(live,t) if rows else False
@@ -333,6 +340,9 @@ async def cycle(live):
         if not rb or rb[0]!='on' or rb[1]<row['sent']:
             if t-row['sent']>=TIMEOUT:return await stop_owned(live,t)
             return True
+        if not row.get('confirmed'):
+            row['confirmed']=True
+            await live.persist();await live.event('tuv_on_confirmed',role=role,reported=rb[1],physical_confirmed=True)
     if desired['b1'] and 'b1' not in rows:
         await switch(live,'b1','on',t);return True
     if desired['pump'] and 'pump' not in rows:
@@ -344,7 +354,9 @@ async def command(live,body):
     async with live.gate:
         o=live.co.journal.options;d=live.data;t=time.time();mem=memory(live)
         if not active(o) or live.closing or live.corrupt or live.backup_busy or live.maintenance_fault or getattr(live.co,'configuration_pending',False):raise ValueError('TUV není dostupná')
-        q=validate(o);cmd=body.get('action')
+        cmd=body.get('action')
+        disabling=cmd in ('stop_b1','stop_pump') or cmd=='b1_enabled' and body.get('value') is False or cmd=='b2_mode' and body.get('value')=='Vypnuto'
+        q=None if disabling else control_config(o,d,body.get('value') if cmd=='b2_mode' else None)
         if cmd in ('learning_enabled','learning_reset'):
             from .tuv_learning import configure
             learned=await live.hass.async_add_executor_job(configure,live.co.journal,body,t,d['mode'])
@@ -356,10 +368,12 @@ async def command(live,body):
             d['tuv_b1_enabled']=body['value'];mem.pop('hold_b1',None)
             if not body['value']:mem.clear()
             await live.persist()
+            if not body['value'] and recovery(d):await stop_owned(live,t)
         elif cmd=='b2_mode':
             value=body.get('value')
             if value not in MODES or d['mode']=='STOP' and value!='Vypnuto':raise ValueError('Neplatný režim B2 nebo STOP')
             d['tuv_b2_mode']=value;mem.pop('manual_pump',None);await live.persist()
+            if value=='Vypnuto' and recovery(d).get('pump'):await switch(live,'pump','off',t)
         elif cmd in ('manual_b1','manual_pump'):
             if d['mode']=='STOP' or live.error:raise ValueError('STOP')
             if not settings(o,d)['b1_enabled']:raise ValueError('B1 vypnut')
