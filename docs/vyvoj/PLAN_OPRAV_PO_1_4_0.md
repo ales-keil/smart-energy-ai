@@ -91,3 +91,5 @@ Po každém bloku zaznamenat přesné soubory, testy a výsledky, SHA/CI, stav F
 | 2026-12-09 | 08 | Technicky uzavřeno | 508/472 OK/36 skipped/0 chyb, SHA 8cc8afb, snímky PC/mobil a výhrady v FIX_140_BLOK_08_SPOT.md. |
 
 | 2026-12-09 | 09 | Implementace předána do CI | [FIX_140_BLOK_09_HISTORIE.md](FIX_140_BLOK_09_HISTORIE.md). Čtecí API SQLite, minutový graf, detail intervalu, bez dalších grafů a bez povelů. |
+
+| 2026-12-09 | 09 | Offline/browser OK, poslední Core čeká | 514/478 OK/36 skipped/0 chyb, SHA 74a66d8, skutečné screenshoty PC/mobil a výhrady v FIX_140_BLOK_09_HISTORIE.md. |
