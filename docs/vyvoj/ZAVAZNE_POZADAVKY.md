@@ -50,3 +50,6 @@ Zadání vlastníka v aktuálním chatu: „posuvnik abych si vybral jak se to m
 - [Baterie — hlavní režim](ui-navrhy/baterie-rezimy.svg) — rekonstrukce tří poloh z aktuálního chatu.
 - [Historické ovladače 1.4 a TUV](ui-navrhy/historicke-ovladace.svg) — rekonstrukce exportu 1 str. 11, 13, 18, 24–25 a exportu 2 str. 2. Citlivost v základním UI je překonaná novějším rozhodnutím.
 - Budoucí vizuální návrh archivovat spolu s popisem stavů a chování, zdrojem, datem a stavem schválení. Před finálním vydáním porovnat s reálným UI; screenshot/CI nenahrazují fyzické ověření.
+
+## Navazující audit shody 2026-12-09
+[Audit R01–R19 proti vydanému v1.4.0](AUDIT_SHODY_1_4_0.md) potvrzuje FIX-140-01/02 v kódu a odklad TUV-NEXT-01. Doplňuje výhradu modelového 15min prodeje, riziko přísné aktuálnosti při uložení a návrh HH:MM týdenního okna (nové UX upřesnění zatím neschváleno). Žádná implementace ani vydání.
