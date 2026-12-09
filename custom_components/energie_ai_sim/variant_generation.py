@@ -236,6 +236,9 @@ async def start(co,body):
                                    pending=bool(controller.pending) if controller is not None else False)))
         job=dict(id=ident,cancel=threading.Event())
         co.variant_job=job
+        co.variant_latest_job=job
+        co.variant_batch=None
+        generation=live.generation
     try:
         worker=co.hass.async_add_executor_job(generate_audited,co.journal,snapshot,count,ident,job['cancel'],prior)
     except BaseException:
@@ -246,7 +249,13 @@ async def start(co,body):
         if not future.cancelled():future.exception()
     worker.add_done_callback(finished)
     try:
-        return await asyncio.shield(worker)
+        result=await asyncio.shield(worker)
+        async with live.gate:
+            if (getattr(co,'variant_latest_job',None) is job and not job['cancel'].is_set()
+                    and live.generation==generation and live.data['mode']==mode and not co.closed
+                    and result['status']=='completed'):
+                co.variant_batch=dict(run_id=result['run_id'],snapshot_id=result['snapshot_id'],mode=mode,generation=generation)
+        return result
     except asyncio.CancelledError:
         job['cancel'].set()
         raise

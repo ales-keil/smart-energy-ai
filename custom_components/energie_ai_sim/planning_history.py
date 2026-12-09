@@ -218,7 +218,7 @@ def read_runs(db,run_id=None):
     for ident,request,revision,model,status,reason,payload,result_hash,completed,old_hash in db.execute(sql+(' WHERE id=?' if run_id is not None else ' ORDER BY created,id'),(run_id,) if run_id is not None else ()):
         record=Storage.get(db,payload)
         record.update(run_id=ident,request_id=request,revision_id=revision,model_id=model,status=status,reason=reason,completed=completed)
-        record['adopted']=status=='accepted' and record.get('trigger')=='adaptive'
+        record['adopted']=status=='accepted' and record.get('trigger') in ('adaptive','variant_selection')
         if result_hash is not None:record['stored_result']=Storage.get(db,result_hash)
         record['stored_variants']=[Storage.get(db,x[0]) for x in db.execute('SELECT payload_hash FROM plan_variants WHERE run_id=? ORDER BY ordinal',(ident,))]
         if record.pop('_model_ref',False):

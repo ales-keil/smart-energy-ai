@@ -6,3 +6,5 @@
 
 - PC/mobil, existující graf s výslovnými daty a společnou cenovou osou, DST 100/96, chybějící ceny explicitně. Reference oddělená od N; modelové metriky a SOC konců oken, ne fakturační zisk. Žádné mutace this.d/this.live při výběru. Zrušení nepřijme pozdní odpověď a odešle cancel, STOP dostupný v dialogu. Výsledek UI není fyzická akceptace.
 - Aktuální vývojový stav bez možnosti uložení; N14-15 provede bezpečné serverové uložení konkrétního ID a aktivuje tlačítko. Do té doby nevydávat.
+
+N14-14 funkční SHA d5b68419cd99d4f0d05ae19058583a12ad06a0cf: full/Core/storage/load success; technicky přijato. N14-15 aktivuje Uložit přes bezpečné serverové ověření.

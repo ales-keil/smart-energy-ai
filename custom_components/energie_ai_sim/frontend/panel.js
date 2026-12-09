@@ -69,20 +69,25 @@ class SimPanel extends HTMLElement{
  range.oninput=()=>count(range.value);exact.oninput=()=>count(exact.value);
  el.querySelector('#variant-generate').onclick=()=>this.generateVariants();
  el.querySelector('#variant-cancel-job').onclick=()=>this.requestVariantCancellation(s);
- el.querySelector('#variant-close').onclick=()=>this.closeVariants();
+ el.querySelector('#variant-save').onclick=()=>this.saveVariant();
+ el.querySelector('#variant-close').onclick=()=>{if(!s.saving)this.closeVariants()};
  el.querySelector('#variant-stop').onclick=()=>{this.closeVariants();this.control('stop')};
  for(const button of el.querySelectorAll('[data-variant-day]'))button.onclick=()=>{s.day=Number(button.dataset.variantDay);this.drawVariantGraph()};
- el.oncancel=e=>{e.preventDefault();this.closeVariants()};el.onclose=()=>{if(this.variantState===s)this.closeVariants()};
+ el.oncancel=e=>{e.preventDefault();if(!s.saving)this.closeVariants()};el.onclose=()=>{if(this.variantState===s)this.closeVariants()};
  el.showModal();this.updateVariantControls();
  }
  updateVariantControls(){const s=this.variantState,el=this.q('#variants');if(!s||!el?.open)return;
- const same=this.live?.mode===s.mode,canGenerate=same&&!s.busy&&s.validCount&&!this.live?.recovery_pending&&!this.live?.error;
+ const same=this.live?.mode===s.mode,canGenerate=same&&!s.busy&&!s.saving&&s.validCount&&!this.live?.recovery_pending&&!this.live?.error;
  el.querySelector('#variant-generate').disabled=!canGenerate;
  el.querySelector('#variant-generate').textContent=s.priorRun?'Přegenerovat plány':'Generovat';
  el.querySelector('#variant-count').disabled=s.busy;el.querySelector('#variant-count-range').disabled=s.busy;
  el.querySelector('#variant-count').setAttribute('aria-invalid',String(!s.validCount));
  el.querySelector('#variant-cancel-job').hidden=!s.busy;el.querySelector('#variant-cancel-job').disabled=s.cancelRequested;
- const save=el.querySelector('#variant-save');save.disabled=true;save.title='Bezpečné uložení navazuje v úseku N14-15; nyní pouze náhled.';
+ const save=el.querySelector('#variant-save'),enabled=!!this.live?.mode_config?.enabled?.battery_ai;
+ save.disabled=!(same&&enabled&&!s.busy&&!s.saving&&!s.saved&&!s.stale&&!s.cancelRequested&&!this.live?.recovery_pending&&!this.live?.error&&s.batch?.status==='completed'&&s.selected);
+ save.title=enabled?'Uloží přesně zvolenou variantu po kontrole platnosti.':'Pro aktivní uložení musí být povolen režim Baterie AI.';
+ el.querySelector('#variant-close').disabled=!!s.saving;
+ for(const b of el.querySelectorAll('[data-variant-id]'))b.disabled=!!s.saving||!!s.saved;
  el.querySelector('#variant-status').textContent=(!same?'Režim se změnil; zavři dialog a otevři nový. ':!s.validCount?'Zadej celé číslo 1–10. ':'')+s.message;
  }
  async requestVariantCancellation(s){if(!s?.busy||s.cancelRequested||!s.jobId||!this.h)return;s.cancelRequested=true;s.message='Zrušení požadováno; čekám na potvrzení výpočtu.';this.updateVariantControls();
@@ -90,8 +95,18 @@ class SimPanel extends HTMLElement{
  catch(e){if(this.variantState===s&&s.busy){s.message='Požadavek na zrušení nebyl potvrzen: '+this.errorText(e);this.updateVariantControls()}}
  }
  closeVariants(){const s=this.variantState,el=this.q('#variants');this.variantState=null;if(s?.busy)this.requestVariantCancellation(s);if(el?.open)el.close()}
- async generateVariants(){const s=this.variantState,el=this.q('#variants');if(!s||!el?.open||s.busy||!s.validCount||!this.h||this.live?.mode!==s.mode)return;
- s.busy=true;s.cancelRequested=false;s.selected=null;s.batch=null;
+ async saveVariant(){const s=this.variantState,el=this.q('#variants');if(!s||!el?.open||el.querySelector('#variant-save').disabled)return;
+ const ids={run_id:s.batch.run_id,snapshot_id:s.batch.snapshot_id,candidate_id:s.selected};s.saving=true;s.message='Ověřuji a ukládám vybraný plán…';this.updateVariantControls();
+ try{const r=await this.h.callApi('POST','energie_ai_sim/control',{command:'variant_save',mode:s.mode,...ids});
+ if(this.variantState!==s)return;
+ if(!r?.accepted||r.run_id!==ids.run_id||r.snapshot_id!==ids.snapshot_id||r.candidate_id!==ids.candidate_id)throw Error('Uložení nebylo potvrzeno pro vybranou variantu');
+ s.saved=true;s.message=r.applied_now?(s.mode==='SIM'?'Vybraná varianta uložena do hypotetického plánu SIM.':'Vybraná varianta schválena a uložena pro LIVE.'):'Výběr byl již dříve uložen; nyní se znovu neaktivuje.';
+ if(r.live)this.live=r.live;this.draw();
+ }catch(e){if(this.variantState===s){s.stale=true;s.message='Uložení nepotvrzeno: '+this.errorText(e)+' · Přegeneruj varianty.'}}
+ finally{if(this.variantState===s){s.saving=false;this.updateVariantControls()}}
+ }
+ async generateVariants(){const s=this.variantState,el=this.q('#variants');if(!s||!el?.open||s.busy||s.saving||!s.validCount||!this.h||this.live?.mode!==s.mode)return;
+ s.busy=true;s.cancelRequested=false;s.selected=null;s.batch=null;s.saved=false;s.stale=false;
  const id=globalThis.crypto?.randomUUID?.()||('v'+Date.now().toString(36)+Math.random().toString(36).slice(2));
  s.jobId=id;s.message='Počítám '+s.count+' variant…';this.renderVariants();this.updateVariantControls();
  try{const result=await this.h.callApi('POST','energie_ai_sim/control',{command:'variant_generate',mode:s.mode,count:s.count,job_id:id,...(s.priorRun?{previous_run_id:s.priorRun}:{})});
@@ -109,7 +124,7 @@ class SimPanel extends HTMLElement{
  el.querySelector('#variant-days').hidden=!rows.length;
  el.querySelector('#variant-cards').innerHTML=rows.map((v,i)=>{const m=v.metrics||{},b=base?.metrics||{},delta=m.complete&&b.complete&&Number.isFinite(m.total_value_kc)&&Number.isFinite(b.total_value_kc)?m.total_value_kc-b.total_value_kc:null;
  return '<button class="variant-card" data-variant-id="'+esc(v.id)+'" aria-pressed="'+(s.selected===v.id)+'"><small>'+esc(v.recommended?'Doporučení AI':'Varianta '+(i+1)+' · '+v.variant)+'</small><strong>'+esc(fmt(m.total_value_kc,'Kč'))+'</strong><small>Prodejní bloky: '+esc(fmt(m.sale_blocks))+' · Průtok: '+esc(fmt(m.battery_throughput_dc_kwh,'kWh'))+'</small><small>'+esc(delta===null?'Neúplné srovnání':'Rozdíl vůči doporučení '+fmt(delta,'Kč'))+'</small></button>'}).join('');
- for(const b of el.querySelectorAll('[data-variant-id]'))b.onclick=()=>{s.selected=b.dataset.variantId;for(const x of el.querySelectorAll('[data-variant-id]'))x.setAttribute('aria-pressed',String(x.dataset.variantId===s.selected));this.drawVariantGraph()};
+ for(const b of el.querySelectorAll('[data-variant-id]'))b.onclick=()=>{if(s.saving||s.saved)return;s.selected=b.dataset.variantId;for(const x of el.querySelectorAll('[data-variant-id]'))x.setAttribute('aria-pressed',String(x.dataset.variantId===s.selected));this.drawVariantGraph()};
  this.drawVariantGraph();
  }
  drawVariantGraph(){const s=this.variantState,el=this.q('#variants');if(!s||!el?.open)return;const batch=s.batch,rows=batch?.candidates||[],candidate=rows.find(x=>x.id===s.selected),graph=el.querySelector('#variant-graph'),detail=el.querySelector('#variant-detail');

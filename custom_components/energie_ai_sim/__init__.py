@@ -514,7 +514,12 @@ class ControlView(HomeAssistantView):
                 from .variant_generation import start, cancel_job
                 result=await start(co,body) if cmd=='variant_generate' else cancel_job(co,body.get('job_id'))
                 return web.json_response(plain(result),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
+            if cmd=='variant_save':
+                from .variant_selection import save
+                result=await save(co,body)
+                return web.json_response(plain(result),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
             if cmd=='stop':
+                co.variant_batch=None
                 from .variant_generation import cancel_job
                 job=getattr(co,'variant_job',None)
                 if job:cancel_job(co,job['id'])

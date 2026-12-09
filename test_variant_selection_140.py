@@ -1,0 +1,88 @@
+"""Manual selection safety: exact plan, stale inputs, no device writes."""
+import asyncio
+import copy
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch,AsyncMock
+from test_live_110 import FakeCo
+from test_shared_controller_132 import setup_frame
+from energie_ai_sim.live import Live,DEFAULT,n
+from energie_ai_sim.storage_runtime import activate,store_model
+from energie_ai_sim.variant_generation import generate_audited
+from energie_ai_sim.variant_selection import save,controller_state
+from energie_ai_sim.planning_history import read_runs
+
+class Selection(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
+        raw,t,opts,cfg=setup_frame('battery_ai')
+        self.co=FakeCo(self.tmp.name,t);self.co.s=raw;self.co.closed=False
+        self.co.journal.options=opts
+        settings,cfg,_=activate(self.co.journal,DEFAULT,cfg)
+        self.live=self.co.live=Live(self.co,self.co.journal.folder)
+        self.live.data.update(settings=settings,mode_config=cfg)
+        clock=patch('energie_ai_sim.live.time.time',side_effect=lambda:self.co.t)
+        clock.start();self.addCleanup(clock.stop)
+    def batch(self):
+        l=self.live;mode=l.data['mode'];controller=l.simulator if mode=='SIM' else l
+        data=controller.data if controller is not None else {}
+        snapshot=dict(now=self.co.t,mode=mode,inputs=self.co.collect(True),
+                      options=copy.deepcopy(self.co.journal.options),settings=l.settings(),mode_config=l.mode_config(),
+                      config_revision=self.co.journal.config_revision,reference=data.get('plan') or {},controller=controller_state(controller))
+        r=generate_audited(self.co.journal,snapshot,1,'test',threading.Event())
+        self.assertEqual(r['count'],1,r['reason'])
+        self.plan=r['candidates'][0]['plan']
+        body=dict(mode=mode,run_id=r['run_id'],snapshot_id=r['snapshot_id'],candidate_id=r['candidates'][0]['id'])
+        self.co.variant_batch=dict(run_id=r['run_id'],snapshot_id=r['snapshot_id'],mode=mode,generation=l.generation)
+        return body
+    async def test_exact_sim_and_concurrent_retry(self):
+        body=self.batch()
+        with patch('energie_ai_sim.variant_generation.candidate',side_effect=AssertionError('no replan')):
+            a,b=await asyncio.gather(save(self.co,body),save(self.co,body))
+        self.assertTrue(a['accepted'] and b['accepted'])
+        self.assertEqual(sum(x['applied_now'] for x in (a,b)),1)
+        self.assertEqual(self.live.simulator.data['plan'],self.plan)
+        self.assertEqual(self.live.data['mode'],'SIM')
+        self.assertFalse(self.co.hass.services.calls)
+        with self.co.journal.storage.transaction() as db:
+            rows=[r for r in read_runs(db) if r.get('trigger')=='variant_selection']
+        self.assertEqual(len(rows),1);self.assertTrue(rows[0]['adopted'])
+        self.assertEqual(rows[0]['stored_result']['plan'],self.plan)
+    async def test_stale_soc_model_and_token(self):
+        body=self.batch()
+        self.co.s[n.SOC]['state']='90'
+        with self.assertRaises(ValueError):await save(self.co,body)
+        self.assertIsNone(self.live.simulator)
+        self.co.s[n.SOC]['state']='40'
+        body=self.batch()
+        store_model(self.co.journal.storage,{'changed':True})
+        with self.assertRaises(ValueError):await save(self.co,body)
+        self.assertIsNone(self.live.simulator)
+        self.assertFalse(self.co.hass.services.calls)
+    async def test_stop_and_forged_ids(self):
+        body=self.batch()
+        with self.assertRaises(ValueError):await save(self.co,dict(body,candidate_id='forged'))
+        await self.live.command({'command':'stop'})
+        with self.assertRaises(ValueError):await save(self.co,body)
+        self.assertEqual(self.live.data['mode'],'STOP')
+        self.assertFalse(self.co.hass.services.calls)
+    async def test_live_exact_and_active_transaction(self):
+        await self.live.command({'command':'preview'})
+        await self.live.command({'command':'arm','id':self.live.preview['id'],'confirm':'OSTRY PROVOZ','ack_exclusive':True,'ack_sale_risk':True})
+        body=self.batch()
+        old=copy.deepcopy(self.live.data['plan'])
+        self.live.data['phase']='prepare'
+        with self.assertRaises(ValueError):await save(self.co,body)
+        self.assertEqual(self.live.data['plan'],old)
+        self.live.data['phase']='idle'
+        r=await save(self.co,body)
+        self.assertTrue(r['applied_now'])
+        self.assertEqual(self.live.data['plan'],self.plan)
+        self.assertFalse(self.co.hass.services.calls)
+    async def test_audit_failure_rolls_back(self):
+        body=self.batch()
+        with patch('energie_ai_sim.variant_selection.finish',side_effect=OSError('disk')):
+            with self.assertRaises(OSError):await save(self.co,body)
+        self.assertIsNone(self.live.simulator)
+        self.assertFalse(self.co.hass.services.calls)

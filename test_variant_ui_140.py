@@ -78,3 +78,19 @@ class VariantDialog(unittest.TestCase):
    self.assertFalse(page.locator('#variants').is_visible())
    self.assertIsNone(page.evaluate('document.querySelector("energie-ai-sim-panel-v1310").variantState'))
    self.assertFalse(errors,errors);browser.close()
+
+ def test_save_selected_id_only(self):
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+   page=browser.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   page.set_content('<energie-ai-sim-panel-v1310></energie-ai-sim-panel-v1310>')
+   page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+   page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v1310');el.live={mode:'SIM',mode_config:{enabled:{battery_ai:true}}};el.draw=()=>{};window.calls=[];el.h={callApi:async(m,u,b)=>{calls.push(b);if(b.command==='variant_generate')return {job_id:b.job_id,mode:'SIM',status:'completed',run_id:'r',snapshot_id:'s',candidates:[{id:'a',recommended:true,plan:{}},{id:'b',plan:{}}]};return {accepted:true,applied_now:true,run_id:b.run_id,snapshot_id:b.snapshot_id,candidate_id:b.candidate_id}}};el.openVariants('SIM')}""")
+   page.locator('#variant-generate').click()
+   page.locator('[data-variant-id=b]').click()
+   page.locator('#variant-save').click()
+   page.wait_for_function("document.querySelector('energie-ai-sim-panel-v1310').variantState.saved===true")
+   self.assertEqual(page.evaluate('calls[1]'),dict(command='variant_save',mode='SIM',run_id='r',snapshot_id='s',candidate_id='b'))
+   self.assertTrue(page.locator('#variant-save').is_disabled())
+   self.assertIn('hypotetického plánu SIM',page.locator('#variant-status').inner_text())
+   self.assertFalse(errors,errors);browser.close()
