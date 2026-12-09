@@ -86,7 +86,7 @@ def decide(q,ob,control,memory,t,nt_end=None,blocked=False):
     if nt:
         source='NT';target=q['tuv_nt_target'];budget=float('inf')
     else:
-        source='FVE';target=q['tuv_manual_target'] if manual else max(q['tuv_b1_min']+q['tuv_temp_hysteresis'],q['water_target'])
+        source='FVE';target=q['tuv_manual_target'] if manual else max(q['tuv_b1_min']+q['tuv_temp_hysteresis'],q['water_target'] if t2<q['water_target'] else q['tuv_b1_min'])
         budget=ob['available_kw']
     mode=control['b2_mode']
     want_pump=(mode in ('AI','Teploty') or mode=='Manuál' and p_req and t<p_req['end']) and t2<q['tuv_b2_target']
@@ -97,8 +97,8 @@ def decide(q,ob,control,memory,t,nt_end=None,blocked=False):
     # No automatic resumption of a finished/expired manual B1 request this cycle.
     if req and not manual and not nt:return stop('Ruční B1 dokončen')
     if approval and t>=approval.get('start',-1e20) and not nt and not manual:return stop('Kritický NT ukončen')
-    if t1>=target:return stop('Cíl B1 dosažen')
     on=ob.get('heater_on',False);pump_on=ob.get('pump_on',False)
+    if t1>=target or (not on and not manual and not nt and t1>=target-q['tuv_temp_hysteresis']):return stop('Cíl B1 dosažen / hystereze')
     margin=q['tuv_power_hysteresis_w']/1000
     def stable(k):
         return memory.get('stable',{}).get(k,0)>=q['tuv_power_confirm_s']
@@ -127,7 +127,23 @@ def memory(live):
     return live._tuv_memory
 
 def status(live):
-    return copy.deepcopy(getattr(live,'_tuv_status',{'enabled':False,'reason':'TUV čeká na cyklus'}))
+    o=live.co.journal.options;d=live.data
+    out=copy.deepcopy(getattr(live,'_tuv_status',{}))
+    out.update(enabled=active(o),mode=d['mode'],control=settings(o,d),
+               hardware_confirmed=o.get(ACK) is True,recovery_pending=bool(d.get('tuv_owned')),
+               learning=copy.deepcopy(getattr(live.co.journal,'tuv_learning_cache',{})),
+               revision=getattr(live.co.journal,'config_revision',None))
+    if not active(o):return out
+    try:
+        from .tuv_config import NUM
+        q=validate(o)
+        out['config']=q
+        out['schema']={**NUM,'heater_kw':(2,.1,20),'water_target':(55,10,90),'summer_soc':(80,0,100),'margin_kw':(.2,0,10)}
+        out['effective_config']=effective(live,q,out['control'])
+    except ValueError as exc:out.update(available=False,reason=str(exc))
+    if d['mode']=='STOP':
+        out.update(reason='Centrální STOP',desired={'b1':False,'pump':False},offer=None,approval=None,manual_b1=None,manual_pump=None)
+    return out
 
 def update_stable(mem,q,ob,t):
     old=mem.get('tracking',{});tracking={};stable={}
