@@ -90,13 +90,13 @@ def rows_in(db,a,b):
     # a boundary but never extends the requested interval.
     sql='SELECT ts,CASE WHEN length(data)<=? THEN data ELSE NULL END FROM samples WHERE ts>=? AND ts<=? ORDER BY ts,id LIMIT ?'
     rows=[];bad=0;total=0
-    for t,blob in db.execute(sql,(MAX_PACKED,a-site.MAX_GAP,b+site.MAX_GAP,MAX_ROWS+1)):
-        if len(rows)>=MAX_ROWS:raise ValueError('Příliš mnoho vzorků pro jeden dotaz; vyber kratší úsek')
+    for i,(t,blob) in enumerate(db.execute(sql,(MAX_PACKED,a-site.MAX_GAP,b+site.MAX_GAP,MAX_ROWS+1))):
+        if i>=MAX_ROWS:raise ValueError('Příliš mnoho vzorků pro jeden dotaz; vyber kratší úsek')
         try:
             row,size=decode(blob);total+=size
             if finite(row.get('ts')) is None or abs(row['ts']-t)>1:raise ValueError('Nesouhlasí čas vzorku')
             item=normalize(t,row)
-        except (ValueError,TypeError,KeyError,AttributeError,OverflowError,zlib.error):
+        except (ValueError,TypeError,KeyError,AttributeError,OverflowError,RecursionError,zlib.error):
             # Invalid sample is an explicit continuity break, not a skipped bridge.
             bad+=1;item=dict(t=t,values={},roles={},legacy=False)
         if total>MAX_TOTAL:raise ValueError('Překročen bezpečný objem čtení historie')
@@ -157,7 +157,7 @@ def metric(points,segments,a,b,power=False):
     if power:
         result.update(positive_kwh=round(pos,6) if seconds else None,negative_kwh=round(neg,6) if seconds else None)
         for direction,energy,sign in (('positive',pos,1),('negative',neg,-1)):
-            seen=any(sign*v>0 for _,v,_ in selected)
+            seen=any(sign*v>0 and a<=r<b for _,v,r in selected)
             result[direction]='yes' if seen or energy>1e-12 else 'no' if seconds>=b-a-1e-6 else 'unknown'
     if selected:result['min']=min(x[1] for x in selected);result['max']=max(x[1] for x in selected)
     else:result.update(min=None,max=None)
