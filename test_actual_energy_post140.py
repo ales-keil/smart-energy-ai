@@ -220,13 +220,13 @@ class ActualEnergyBrowser(unittest.TestCase):
             for width in (1600,390):
                 page=browser.new_page(viewport={'width':width,'height':900})
                 errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-                page.set_content('<energie-ai-sim-panel-v1400></energie-ai-sim-panel-v1400>')
+                page.set_content('<energie-ai-sim-panel-v1401></energie-ai-sim-panel-v1401>')
                 page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
                 t=epoch(2);l={};feed(l,t,obs(t));feed(l,t+30,obs(t+30));data=statistics(l,{},t+30)
-                page.evaluate("""s=>{const el=document.querySelector('energie-ai-sim-panel-v1400');el.q('#body').innerHTML=el.energyStatistics(s)}""",data)
+                page.evaluate("""s=>{const el=document.querySelector('energie-ai-sim-panel-v1401');el.q('#body').innerHTML=el.energyStatistics(s)}""",data)
                 self.assertEqual(page.locator('.energy-stats-table').count(),1)
                 # Integrated financial rendering must not append the old actual cards.
-                page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v1400');el.q('#body').insertAdjacentHTML('beforeend',el.financialBlocks({actual_days:[],periods:{},total:{},trade_today:{},estimates:[],gates:[]},{},true))}""")
+                page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v1401');el.q('#body').insertAdjacentHTML('beforeend',el.financialBlocks({actual_days:[],periods:{},total:{},trade_today:{},estimates:[],gates:[]},{},true))}""")
                 self.assertEqual(page.get_by_text('Skutečná bilance přípojky – dnes a zítra',exact=True).count(),0)
                 self.assertEqual(page.get_by_text('Skutečné obchodování baterie – dnes',exact=True).count(),0)
                 self.assertEqual(page.locator('.energy-stats-table').count(),1)
@@ -237,7 +237,7 @@ class ActualEnergyBrowser(unittest.TestCase):
                 self.assertGreater(page.locator('.energy-stats-scroll').evaluate('e=>e.scrollWidth'),page.locator('.energy-stats-scroll').evaluate('e=>e.clientWidth'))
                 self.assertEqual(page.locator('.energy-stats-table tbody th').first.evaluate('e=>getComputedStyle(e).position'),'sticky')
                 data['roles']={}
-                page.evaluate("""s=>{const el=document.querySelector('energie-ai-sim-panel-v1400');el.q('#body').innerHTML=el.energyStatistics(s)}""",data)
+                page.evaluate("""s=>{const el=document.querySelector('energie-ai-sim-panel-v1401');el.q('#body').innerHTML=el.energyStatistics(s)}""",data)
                 self.assertEqual(page.get_by_role('columnheader',name='Auto',exact=True).count(),0)
                 self.assertFalse(errors,errors);page.close()
             browser.close()

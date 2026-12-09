@@ -83,7 +83,7 @@ class LayoutMappingBrowser(unittest.TestCase):
         return pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
     def panel(self,browser,width):
         page=browser.new_page(viewport={'width':width,'height':900})
-        page.set_content('<energie-ai-sim-panel-v1400></energie-ai-sim-panel-v1400>')
+        page.set_content('<energie-ai-sim-panel-v1401></energie-ai-sim-panel-v1401>')
         page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
         return page
     def test_numeric_order_reindex_cancel_and_profiles(self):
@@ -91,7 +91,7 @@ class LayoutMappingBrowser(unittest.TestCase):
         with sync_playwright() as pw:
             browser=self.browser(pw)
             page=self.panel(browser,1450);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-            page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v1400');el.page=2;window.saved={version:1,profiles:{desktop:{},mobile:{}}};window.rev=3;el.live={mode:'STOP',layout:saved,layout_revision:rev};el.h={callApi:async(m,u,b)=>{if(b.expected!==rev)throw Error('conflict');saved=structuredClone(b.layout);return {layout:saved,layout_revision:++rev}}};el.draw=()=>{el.q('#body').innerHTML='<article><h2>Startovací kontrola</h2></article><article><h2>První</h2></article><article><h2>Druhá</h2></article><article><h2>Třetí</h2></article><article><h2>Nastavení diagnostiky</h2></article>';el.applyLayout()};el.draw()}""")
+            page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v1401');el.page=2;window.saved={version:1,profiles:{desktop:{},mobile:{}}};window.rev=3;el.live={mode:'STOP',layout:saved,layout_revision:rev};el.h={callApi:async(m,u,b)=>{if(b.expected!==rev)throw Error('conflict');saved=structuredClone(b.layout);return {layout:saved,layout_revision:++rev}}};el.draw=()=>{el.q('#body').innerHTML='<article><h2>Startovací kontrola</h2></article><article><h2>První</h2></article><article><h2>Druhá</h2></article><article><h2>Třetí</h2></article><article><h2>Nastavení diagnostiky</h2></article>';el.applyLayout()};el.draw()}""")
             self.assertEqual(page.locator('#body > article h2').first.inner_text(),'Nastavení diagnostiky')
             page.locator('#layout-edit').click()
             def order(ident,value):
@@ -128,7 +128,7 @@ class LayoutMappingBrowser(unittest.TestCase):
             browser=self.browser(pw)
             for width in (1450,390):
                 page=self.panel(browser,width);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-                page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v1400');el.live={mode:'LIVE',layout_revision:1};window.calls=[];window.report={read_only:true,checked_at:1,groups:[{key:'core',label:'Základní zdroje',rows:[{label:'SOC chybí',assignment:'missing',required:true,status:'ERROR'},{label:'Volitelný zdroj',assignment:'missing',required:false,status:'NEPŘIŘAZENO'},{label:'Odvozené BMS',assignment:'derived',required:true,status:'ODVOZENO',value:0},{label:'Síť nedostupná',assignment:'assigned',entity:'sensor.grid',required:true,status:'ČEKÁ'},{label:'Vypnuté auto',assignment:'disabled',status:'NEPOUŽITO'}]}]};el.health={mapping_status:structuredClone(report)};el.h={callApi:async(m,u)=>{calls.push([m,u]);if(window.fail)throw Error('nedostupné API');report.checked_at=2;report.groups[0].rows[0]={label:'SOC načten',assignment:'assigned',required:true,status:'OK',entity:'sensor.soc',value:42};return {mapping_status:structuredClone(report)}}};el.page=4;el.draw()}""")
+                page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v1401');el.live={mode:'LIVE',layout_revision:1};window.calls=[];window.report={read_only:true,checked_at:1,groups:[{key:'core',label:'Základní zdroje',rows:[{label:'SOC chybí',assignment:'missing',required:true,status:'ERROR'},{label:'Volitelný zdroj',assignment:'missing',required:false,status:'NEPŘIŘAZENO'},{label:'Odvozené BMS',assignment:'derived',required:true,status:'ODVOZENO',value:0},{label:'Síť nedostupná',assignment:'assigned',entity:'sensor.grid',required:true,status:'ČEKÁ'},{label:'Vypnuté auto',assignment:'disabled',status:'NEPOUŽITO'}]}]};el.health={mapping_status:structuredClone(report)};el.h={callApi:async(m,u)=>{calls.push([m,u]);if(window.fail)throw Error('nedostupné API');report.checked_at=2;report.groups[0].rows[0]={label:'SOC načten',assignment:'assigned',required:true,status:'OK',entity:'sensor.soc',value:42};return {mapping_status:structuredClone(report)}}};el.page=4;el.draw()}""")
                 self.assertEqual(page.locator('nav button').count(),5)
                 self.assertEqual(page.locator('nav button').nth(4).inner_text(),'Konfigurace napojení')
                 f=page.locator('#mapping-filter');content=page.locator('#mapping-content')
