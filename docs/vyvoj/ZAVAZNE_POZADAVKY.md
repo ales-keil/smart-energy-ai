@@ -53,3 +53,12 @@ Zadání vlastníka v aktuálním chatu: „posuvnik abych si vybral jak se to m
 
 ## Navazující audit shody 2026-12-09
 [Audit R01–R19 proti vydanému v1.4.0](AUDIT_SHODY_1_4_0.md) potvrzuje FIX-140-01/02 v kódu a odklad TUV-NEXT-01. Doplňuje výhradu modelového 15min prodeje, riziko přísné aktuálnosti při uložení a návrh HH:MM týdenního okna (nové UX upřesnění zatím neschváleno). Žádná implementace ani vydání.
+
+## Další připomínky vlastníka — rozložení, napojení, diagnostika (2026-12-09)
+| ID | Závazné zadání | Stav |
+|---|---|---|
+| FIX-140-03 | Číselné pořadí karet vedle existujícího přesouvání, PC/mobil. | OTEVŘENO |
+| FIX-140-04 | Konfigurace napojení samostatná záložka vedle Nastavení automatizací, tlačítko Test, filtr nenastavených. | OTEVŘENO |
+| FIX-140-05 | Nastavení diagnostiky první, LOW/MED/HIGH/DEBUG, integrovat Prohlížeč logů, Export pro rozbor, Správa modelu AI, Úplná záloha. | OTEVŘENO |
+| FIX-140-06 | Stručné souhrny s rozbalením, odstranit dlouhé samostatné tabulky z hlavního pohledu, zachovat data a funkce. | OTEVŘENO |
+Podrobné zadání, inventura a akceptace: [ROZVOJ_UI_DIAGNOSTIKA.md](ROZVOJ_UI_DIAGNOSTIKA.md); [obrazový návrh](ui-navrhy/rozlozeni-napojeni-diagnostika.svg). Ekonomika uvedena v zadání dvakrát, interpretace jedna stručná karta s detailem, bez duplicity. Přesné mapování úrovní logování je návrh, povinná bezpečnostní a učící data zachovat. Žádná implementace ani vydání.
