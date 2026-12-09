@@ -9,3 +9,6 @@ Pátá záložka vedle Nastavení automatizací (bez duplicity ve staré kartě)
 
 ## Testy
 test_mapping_layout_post140.py: kontextová povinnost, volitelnost, BMS, ruční HDO, vypnuté moduly, neplatná jednotka/stáří, registrace služeb, SQLite layout původních stránek a 4, browser číselná pozice a reindex, neplatné, cancel a PC/mobil, nové záložky/filtry/Test a chyba GET. Upraven test_ui_135.py pro nové umístění napojení. CI dosud neověřeno. Před uzavřením ověřit úplné CI, Core/storage/load; případné chyby opravit v 04. Fyzické ověření a screenshot akceptace oddělené. Nezahajovat 05 bez pokynu, žádný release.
+
+## První CI
+SHA 05bdc33abf25124f1c285cb2dc0f7f0a73dfe119: full 48342050883, 485 testů / 448 OK / 36 skipped / 1 failure (historický browser kontrakt čtyř záložek). Nové testy 04 prošly. Opravena očekávaná pátá záložka ve starém testu, žádná změna runtime. Core 48342050975 oba OK, storage 48342050790/load 48342050805 OK, katalog 48342050813 failure. Druhé CI nutno ověřit před uzavřením.
