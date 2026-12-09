@@ -109,6 +109,12 @@ def quantile(values,fraction):
  return sorted(values)[int((len(values)-1)*fraction)]
 
 def predict(m,s,stamp,now):
+ overlay=s.get('__tuv_forecast__',{}).get(str(int(stamp//900)*900))
+ if overlay is not None:
+  # This is an analysis-only resource reservation, not a sensor or learned sample.
+  plain=dict(s);plain.pop('__tuv_forecast__',None)
+  base=predict(m,plain,stamp,now)
+  return dict(base,pv_kw=overlay['pv_kw'],house_kw=overlay['house_kw'],pv_source='zůstatek FVE po rezervaci TUV/auta (SIM)',house_source=overlay['house_source'])
  local=dt.datetime.fromtimestamp(stamp,TZ);slot=str(local.hour*2+local.minute//30)
  pv=history_values(m,'pv',local.date(),slot);house=history_values(m,'house',local.date(),slot)
  err=m.get('forecast_error',{});mae=number(err.get('mae',0)) or 0

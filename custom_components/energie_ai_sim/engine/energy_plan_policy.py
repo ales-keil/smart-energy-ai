@@ -93,6 +93,7 @@ def economics(plan,s):
  is separate; all other purchases must have a subsequent sale. Daily scope
  is the default, with cross-midnight acquisition assigned to first sale day.
  """
+ from .energy_charge import charge_cost_power
  cycles=[];current=None;reserve=0;limit=minimum(s);buy=num(state(s,'input_number.nt_baterie_nakup_cena'),3.5)
  def close():
   nonlocal current
@@ -106,7 +107,7 @@ def economics(plan,s):
   mode=w['mode']
   if w.get('manual'):close();continue
   if mode not in ('charge','sell'):continue
-  kwh=max(0,w['end']-w['start'])/3600*max(0,w['power'])
+  kwh=max(0,w['end']-w['start'])/3600*(charge_cost_power(w) if mode=='charge' else max(0,w['power']))
   if w.get('reserve_charge') and mode=='charge':close();reserve+=kwh*buy;continue
   if mode=='charge' and current and current['sell_kwh']>0:close()
   if current is None:current=dict(start=w['start'],end=w['end'],buy_kwh=0.,sell_kwh=0.,cost=0.,revenue=0.,sale_days={})
@@ -239,7 +240,93 @@ def deviation(db,s,p,result,now,blocked=''):
  db['plan_deviation']=d;return d
 
 
+def _saving_plan(s,hdo,prices,model,now,*,allow_sale=True):
+ import time,copy
+ from .battery_saving import settings,choose
+ profile,budget=settings(s)
+ base=dict(s);base.pop('__saving_trade_penalty__',None)
+ # Only explicit read-only variant searches supply this objective bias. It is
+ # not a configured degradation cost and never changes the hardware limits.
+ if base.get('__variant_trade_penalty__'):base['__saving_trade_penalty__']=base['__variant_trade_penalty__']
+ plan=_commercial_plan(base,hdo,prices,model,now,allow_sale=allow_sale)
+ candidates=[];complete=profile=='LOW' or plan.get('economic_projection',{}).get('complete') is True
+ if profile!='LOW' and allow_sale and plan.get('economic_projection',{}).get('complete') and any(w['mode']=='sell' for w in plan.get('windows',[])):
+  deadline=min(s.get('__compute_deadline__',float('inf')),time.monotonic()+6)
+  cases=[('bez obchodního prodeje',False,0)]
+  if budget>0:cases.insert(0,('menší obchodní průtok',True,budget/max(1,plan.get('capacity_kwh',1))))
+  for label,sale,penalty in cases:
+   try:
+    if time.monotonic()>=deadline:raise TimeoutError('Časový limit šetření')
+    q=_commercial_plan(dict(base,__compute_deadline__=deadline,__saving_trade_penalty__=penalty),hdo,prices,copy.deepcopy(model),now,allow_sale=sale)
+    candidates.append((label,q))
+   except (TimeoutError,ValueError):complete=False
+ result,info=choose(plan,candidates,profile,budget,strict(s))
+ info['comparison_complete']=complete
+ result['battery_saving']=info
+ if s.get('__trace__') is not None and profile!='LOW':
+  s['__trace__'].append(dict(kind='battery_saving',variant='šetření baterie',status='comparison' if complete else 'incomplete',reason=info['selected'],comparison=copy.deepcopy(info)))
+ return result
+
 def commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
+ """Always return the 30-minute executable plan; experimental variants are
+ read-only diagnostics. Shared inputs, horizon, economic constraints."""
+ import time, copy
+ from .sale_duration import alternative, comparison_row, power_evidence
+ from .economic_projection import rank
+ requested=pref.state(s,pref.SALE_DURATION,'30 min')
+ if requested not in pref.SALE_DURATIONS:requested='30 min'
+ base=dict(s);base.pop('__sale_length_experiment__',None);base.pop('__sale_power_scenario__',None)
+ trace=s.get('__trace__');start=len(trace) if trace is not None else 0
+ plan=_saving_plan(base,hdo,prices,model,now,allow_sale=allow_sale)
+ from .user_preferences import explanation
+ if 'user_preference' not in plan:
+  info=explanation(model,s)
+  if info is not None:plan['user_preference']=info
+ # Keep only compact peak statistics, not the underlying solver traces.
+ from ..peak_replay import summarize
+ def peaks(q,index,short=False,dynamic=False):
+  q['peak_summary']=summarize(q,prices,now,num(state(s,'input_number.nt_baterie_min_cena'),7),
+                             trace[index:] if trace is not None else (),single_quarter=short,dynamic_power=dynamic)
+ peaks(plan,start)
+ if requested=='30 min' or not allow_sale or not plan.get('windows'):return plan
+ info=dict(requested=requested,effective='30 min',scope_start=now,scope_end=plan.get('horizon_end'),
+           reason='15 min a proměnný výkon pouze hypoteticky; fyzická způsobilost Deye není ověřena',
+           baseline=comparison_row(plan),alternatives=[],complete=False)
+ deadline=min(s.get('__compute_deadline__',float('inf')),time.monotonic()+8)
+ power=power_evidence(base,now)
+ info['power_evidence']=power
+ cases=[('15 min','configured',True,None)]
+ if power is not None:cases.extend([('30 min','bms_projection',False,power),('15 min','bms_projection',True,power)])
+ else:info['power_limitation']='Chybí soudržné BMS / spotřeba / krok registru; výkonová varianta nevyhodnocena'
+ for length,basis,short,scenario in cases:
+  index=len(trace) if trace is not None else 0
+  trial=dict(base,__sale_length_experiment__=short,__sale_power_scenario__=scenario,__compute_deadline__=deadline)
+  try:
+   if time.monotonic()>=deadline:raise TimeoutError('Časový rozpočet vyčerpán')
+   q=_saving_plan(trial,hdo,prices,copy.deepcopy(model),now,allow_sale=allow_sale)
+   peaks(q,index,short,bool(scenario))
+   row=alternative(q,plan,length,basis)
+  except (TimeoutError,ValueError) as exc:
+   row=dict(duration=length,power_basis=basis,complete=False,analysis_only=True,reason=type(exc).__name__+': '+str(exc))
+  info['alternatives'].append(row)
+ info['complete']=all(x['complete'] for x in info['alternatives']) and power is not None
+ comparable=[x for x in info['alternatives'] if x['complete'] and rank(x) is not None]
+ # Explicit 15 min displays the best short-enabled candidate, not an instruction
+ # to execute every individual quarter. AI only prefers a better common metric.
+ if requested=='15 min':comparable=[x for x in comparable if x['duration']=='15 min']
+ base_rank=rank(info['baseline'])
+ if comparable and base_rank is not None:
+  best=max(comparable,key=lambda x:rank(x))
+  if requested=='15 min' or rank(best)>base_rank:
+   info['model_preference']=best['duration'];info['model_power_basis']=best['power_basis']
+  else:info['model_preference']='30 min';info['model_power_basis']='configured'
+ else:info['model_preference']='30 min';info['model_power_basis']='configured'
+ if trace is not None:trace.append(dict(kind='sale_duration_comparison',variant='30 / 15 min',status='comparison' if info['complete'] else 'incomplete',reason=info['reason'],comparison=copy.deepcopy(info)))
+ plan['sale_duration_comparison']=info
+ return plan
+
+
+def _commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
  # Compare alternate sale preferences only when explicitly selected; identical
  # financial metric, bounded number of attempts, strict constraints retained.
  if pref.state(s,pref.SALE)==pref.AI:
@@ -248,17 +335,29 @@ def commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
   deadline=min(s.get('__compute_deadline__',float('inf')),time.monotonic()+12)
   for mode in (pref.LEGACY,pref.CONT,pref.PEAK,pref.MIX):
    q=dict(s,**{pref.SALE:{'state':mode},'__compute_deadline__':deadline})
-   try:r=commercial_plan(q,hdo,prices,model,now,allow_sale=allow_sale)
+   try:r=_commercial_plan(q,hdo,prices,model,now,allow_sale=allow_sale)
    except TimeoutError:
     if s.get('__trace__') is not None:s['__trace__'].append(dict(variant='strategie prodeje '+mode,status='incomplete',reason='Časový limit výpočtu'))
     if not candidates:raise
     break
    candidates.append((mode,r))
-  bestmode,best=max(candidates,key=lambda x:(x[1].get('economics',{}).get('ok',False) if strict(s) else True,x[1].get('economics',{}).get('net',0)))
+  from .economic_projection import rank
+  horizon=candidates[0][1].get('horizon_end')
+  admissible=[(m,r) for m,r in candidates if r.get('horizon_end')==horizon and rank(r) is not None and (not strict(s) or r.get('economics',{}).get('ok') is True)]
+  if admissible:
+   bestmode,best=max(admissible,key=lambda x:rank(x[1]));basis='společný odhad ekonomické hodnoty'
+  else:
+   bestmode,best=max(candidates,key=lambda x:(x[1].get('economics',{}).get('ok',False) if strict(s) else True,x[1].get('economics',{}).get('net',0)));basis='nouzové původní pořadí podle peněžního toku; společná metrika neúplná'
+  from .user_preferences import select as preference_select
+  (bestmode,best),learned=preference_select((bestmode,best),admissible,model,s,strict(s),
+                                            len(candidates)==4 and len(admissible)==4)
+  if learned is not None:
+   best['user_preference']=learned
+   if learned['applied']:basis+='; '+learned['reason']
   best['ai_sale_preference']=bestmode
-  best['sale_comparison']=[dict(mode=m,net=r.get('economics',{}).get('net'),valid=r.get('economics',{}).get('ok'),selected=m==bestmode) for m,r in candidates]
-  best['sale_comparison_complete']=len(candidates)==4
-  best['reason']+='; AI preference: '+bestmode+' (nejvyšší obchodní peněžní tok z dokončených variant)' 
+  best['sale_comparison']=[dict(mode=m,net=r.get('economics',{}).get('net'),valid=r.get('economics',{}).get('ok'),selected=m==bestmode,economic_projection=r.get('economic_projection')) for m,r in candidates]
+  best['sale_comparison_complete']=len(candidates)==4 and len(admissible)==4
+  best['reason']+='; AI preference: '+bestmode+' ('+basis+')'
   return best
  from . import ai_engine
  def optimize_variant(label,*args,**kwargs):
@@ -272,6 +371,8 @@ def commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
    w['reserve_charge']=bool(w.get('reserve_candidate') and w['mode']=='charge' and not any(x['mode']=='sell' for x in windows[i+1:]))
   p['approved_prices']={str(int(dt.datetime.fromisoformat(k).timestamp())):v for k,v in prices.items()}
   p['economics']=economics(p,s)
+  from .economic_projection import evaluate
+  p['economic_projection']=evaluate(p,sale_values)
   return p
  candidates=[];trace=[]
  def consider(label,p):
@@ -341,6 +442,7 @@ def extend_plan(old,s,hdo,prices,model,now):
  Forecast starts at previous end SOC, or live SOC if the horizon has expired.
  """
  from . import ai_engine
+ from .energy_charge import charge_cost_power
  import copy
  end=old.get('horizon_end') or old.get('created') or 0
  if not end:return None
@@ -378,7 +480,7 @@ def extend_plan(old,s,hdo,prices,model,now):
  # Previously approved reserve purchases must not turn into free trading stock
  # on extension. Charge their entire conservative AC cost to the first new sale.
  last_sale=max((w['end'] for w in old.get('windows',[]) if w['mode']=='sell'),default=0)
- reserve_windows=[dict(start=w['start'],end=w['end'],cost=(w['end']-w['start'])/3600*w['power']*old_e['buy_price']) for w in old.get('windows',[]) if w.get('reserve_charge') and w['end']>last_sale]
+ reserve_windows=[dict(start=w['start'],end=w['end'],cost=(w['end']-w['start'])/3600*charge_cost_power(w)*old_e['buy_price']) for w in old.get('windows',[]) if w.get('reserve_charge') and w['end']>last_sale]
  reserve=sum(w['cost'] for w in reserve_windows)
  e=copy.deepcopy(q['economics']);first=e['cycles'][0] if e['cycles'] else None
  if strict(s) and reserve and first:
@@ -397,6 +499,12 @@ def extend_plan(old,s,hdo,prices,model,now):
  previous=[w for w in result.get('windows',[]) if w['end']>cutoff]
  appended=[dict(w,conditional=True,appended=True) if start>now else dict(w,appended=True) for w in q['windows']]
  result['windows']=previous+appended;result['horizon_end']=q['horizon_end'];result['extended_at']=now
+ # Analysis is scoped to the newly computed segment, not the combined historical plan.
+ result.pop('sale_duration_comparison',None)
+ # Prior purchase costs and retained windows alter the combined horizon.
+ # Never label a segment estimate as the combined value.
+ for field in ('economic_projection','resource_estimates','peak_summary','sale_comparison','sale_comparison_complete','night_readiness','battery_saving','weekly95'):result.pop(field,None)
+ if q.get('sale_duration_comparison'):result['sale_duration_comparison']=copy.deepcopy(q['sale_duration_comparison'])
  result['reason']=old.get('reason','')+'; doplněn další den' if not old.get('extended_at') else old.get('reason','')
  result['nt_notes']=[w for w in old.get('nt_notes',[]) if w['end']>cutoff and w['start']<end]+[w for w in q.get('nt_notes',[]) if w['end']>start]
  result['approved_prices']={**q.get('approved_prices',{}),**{k:v for k,v in old.get('approved_prices',{}).items() if cutoff-900<=int(k)<end}}
@@ -404,7 +512,7 @@ def extend_plan(old,s,hdo,prices,model,now):
  cycles=old_cycles+e['cycles'];used=reserve if first and first.get('prior_reserve_cost') else 0
  # Only kept windows contribute to reserve cost; avoid counting an already
  # attributed reserve twice after another extension.
- old_reserve=sum((w['end']-w['start'])/3600*w['power']*old_e['buy_price'] for w in previous if w.get('reserve_charge'))
+ old_reserve=sum((w['end']-w['start'])/3600*charge_cost_power(w)*old_e['buy_price'] for w in previous if w.get('reserve_charge'))
  kept={(w['start'],w['end']) for w in previous if w.get('reserve_charge')}
  old_used=sum(v['cost'] for c in old_cycles for v in c.get('prior_reserve_windows',[]) if (v['start'],v['end']) in kept)
  used=sum(v['cost'] for v in first.get('prior_reserve_windows',[]) if (v['start'],v['end']) in kept) if first else 0

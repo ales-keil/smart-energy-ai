@@ -2,6 +2,13 @@
 
 **Nezačínej pracovat z paměti chatu ani z historického plánu.** GitHub je trvalý zdroj projektových znalostí a důkazů. Aktivní vývoj probíhá na `stabilization-1.3.x`; `main` je vydaný základ a rozcestník. Před jakoukoli změnou ověř skutečnou větev, HEAD, manifest a stav CI.
 
+## Závazné pravidlo vlastníka (2026-12-08) — rozsah zadání a publikace
+
+- Implementovat výhradně výslovně požadované změny. Funkční mechanismy, rozložení, chování a způsob distribuce zachovat; žádná samovolná vylepšení, reorganizace ani dodatečné podmínky vydání. Nápad mimo zadání nejprve předložit vlastníkovi a realizovat teprve po schválení.
+- Příkaz „vydej“ znamená standardní číselný GitHub release (Latest, nikoli prerelease ani draft), dostupný běžnou aktualizací nativního Marketplace bez ruční instalace, meziverzí či zvláštních přepínačů. Neměnit způsob publikace bez předchozího souhlasu. Nezaměňovat distribuční status s doloženým ověřením LIVE; bezpečnostní podmínky samotné integrace zachovat.
+- Před zahájením vydání ověřit, že dostupné nástroje skutečně umožní publikaci. Nezavádět nový postup, který přesouvá práci na vlastníka. Ověřit výsledný release přímo přes GitHub; dokud není skutečně dostupný, nehlásit vydání jako hotové. Zachovat existující tagy a výsledky testů. Nové dodatečné kontroly či změny publikačního mechanismu vyžadují souhlas vlastníka.
+- Tato aktuální pravidla mají přednost před staršími pokyny o povinném SIM prerelease a ručním spouštění publish-sim.yml. Bez výslovného souhlasu žádné vydání ani merge. Tento zápis je pouze dokumentace, není schválením dalších změn kódu či workflow.
+
 ## Povinné načtení v tomto pořadí
 1. [PŘEDÁNÍ — aktuální stav a další krok](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/PREDANI.md).
 2. [Závazný plán 00–30 a kumulativní deník](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/PLAN_STABILIZACE_1_3_X.md).

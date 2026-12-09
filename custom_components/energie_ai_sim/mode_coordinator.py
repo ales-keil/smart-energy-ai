@@ -53,7 +53,8 @@ def inject(s,t,cfg,stopped=False):
     flags={'input_boolean.energie_centralni_stop':stopped,'input_boolean.nabijeni_auta_nizky_tarif':e['auto_nt'],'input_boolean.domacnost_nizky_tarif':e['house_nt'],'input_boolean.nt_baterie_zapnuto':e['battery_ai'],'input_boolean.nt_baterie_plan_zapnuto':e['manual_charge'],'input_boolean.fve_prodej_zapnuto':e['manual_sale']}
     for k,v in flags.items():put(k,v)
     fields={'input_number.auto_cilove_soc':'auto_nt_target','input_number.auto_nt_hystereze':'auto_nt_hysteresis','input_number.auto_nt_stop_minuty':'auto_nt_stop','input_number.auto_nt_restart_minuty':'auto_nt_restart','input_number.auto_fve_cilove_soc':'auto_fve_target','input_number.auto_fve_min_soc':'auto_fve_min','input_number.auto_fve_hystereze':'auto_fve_hysteresis','input_number.auto_grid_cilove_soc':'auto_grid_target','input_number.nt_baterie_plan_soc':'charge_target','input_number.nt_baterie_plan_kw':'charge_kw','input_number.fve_prodej_low_soc':'sale_low_soc','input_number.fve_prodej_vykon':'sale_power','input_number.fve_prodej_vykon_po':'sale_after','input_number.fve_prodej_min_soc':'sale_min_soc','input_number.fve_prodej_min_cena':'sale_min_price','input_boolean.fve_prodej_soc':'sale_soc_limit','input_boolean.fve_prodej_cena':'sale_price_limit','input_boolean.fve_prodej_cas':'sale_duration_limit','input_boolean.fve_prodej_plan':'sale_window'}
-    for k,v in fields.items():put(k,p[v])
+    from .export_guard import cap_w
+    for k,v in fields.items():put(k,cap_w(p[v]) if v=='sale_power' else p[v])
     for k,v in {'input_datetime.nt_baterie_od':'charge_from','input_datetime.nt_baterie_do':'charge_to','input_datetime.fve_prodej_od':'sale_from','input_datetime.fve_prodej_do':'sale_to'}.items():put(k,dt.datetime.fromtimestamp(p[v],ref.TZ).strftime('%Y-%m-%d %H:%M:%S'))
     put('input_text.fve_prodej_delka',f"{int(p['sale_minutes'])//60:02}:{int(p['sale_minutes'])%60:02}")
     put('input_text.fve_prodej_zurnal','v1:{"p":"idle"}')

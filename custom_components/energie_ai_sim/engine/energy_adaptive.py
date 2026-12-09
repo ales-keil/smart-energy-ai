@@ -9,6 +9,7 @@ from . import energy_plan_policy as policy
 from . import energy_charge
 from . import energy_preferences as pref
 from .learning_quality import physical,coherent
+from .adaptive_policy import EVIDENCE_LIMIT, EVIDENCE_SOURCE
 
 DURING='input_boolean.nt_baterie_prepocet_behem'
 AFTER='input_boolean.nt_baterie_prepocet_po'
@@ -108,14 +109,15 @@ def observe_power(db,s,p,now,action,phase):
 def deviation_view(ctx,now):
  notice=ctx.get('power_notice',{});stamp=policy.num(notice.get('sample_at'),None)
  fresh=notice.get('quality')=='skutečné AC měření' and stamp is not None and 0<=now-stamp<=90 and notice.get('actual_kw') is not None
- return dict(quality='skutečné AC měření' if fresh else 'neaktuální nebo nedostupné',sample_at=stamp,actual_kw=notice.get('actual_kw') if fresh else None,planned_kw=notice.get('planned_kw') if fresh else None,active=bool(notice.get('active')) if fresh else None,last_deviation=copy.deepcopy(notice.get('last_deviation')),return_at=notice.get('return_at'),last_soc_deviation=copy.deepcopy(ctx.get('soc_notice',{}).get('last_deviation')))
+ return dict(quality='skutečné AC měření' if fresh else 'neaktuální nebo nedostupné',sample_at=stamp,actual_kw=notice.get('actual_kw') if fresh else None,planned_kw=notice.get('planned_kw') if fresh else None,active=bool(notice.get('active')) if fresh else None,last_deviation=copy.deepcopy(notice.get('last_deviation')),return_at=notice.get('return_at'),last_soc_deviation=copy.deepcopy(ctx.get('soc_notice',{}).get('last_deviation')),autonomy_policy=copy.deepcopy(ctx.get('autonomy_policy')),last_soc_review=copy.deepcopy(ctx.get('soc_notice',{}).get('last_review')))
 
-def observe(db,s,now,command,hdo=None):
+def observe(db,s,now,command,hdo=None,*,allow_during=True):
  """Persistent session marker; detect end only after the hardware restore phase.
  Disabling AI/central stop clears the marker rather than scheduling a restart.
  """
  if policy.state(s,policy.STOP)=='on' or policy.state(s,policy.ENABLE)!='on' or command in ('central_stop','batt_stop','stop_home','sale_stop'):
   db.pop('adaptive',None);db.pop('charge_test_replan',None);return None
+ if not allow_during:db.pop('charge_test_replan',None)
  reaction=pref.state(s,pref.DEVIATION);deviation=db.get('plan_deviation',{});test=db.get('charge_test_replan',False)
  if not any(policy.state(s,e)=='on' for e in (DURING,AFTER)) and reaction not in (pref.REPLAN,pref.MAJOR) and not test:
   db.pop('adaptive',None);return None
@@ -144,10 +146,10 @@ def observe(db,s,now,command,hdo=None):
   start=energy_timeline.epoch(s,'input_datetime.nt_baterie_od')
   end=energy_timeline.epoch(s,'input_datetime.nt_baterie_do')
   if start is not None and end is not None and start<=now<end:return None
- if phase=='charge' and owner=='ai' and live_charge(s,now) and test:
+ if allow_during and phase=='charge' and owner=='ai' and live_charge(s,now) and test:
   db.pop('charge_test_replan',None);return 'during'
  # Waiting for NT, preparation or manual priority is not a finished charge.
- if reaction in (pref.REPLAN,pref.MAJOR) and deviation.get('notified') and deviation.get('code')=='power' and deviation.get('mode')=='charge' and deviation.get('start',now)<=now<deviation.get('end',now) and now-a.get('last_deviation_attempt',0)>=900:
+ if allow_during and reaction in (pref.REPLAN,pref.MAJOR) and deviation.get('notified') and deviation.get('code')=='power' and deviation.get('mode')=='charge' and deviation.get('start',now)<=now<deviation.get('end',now) and now-a.get('last_deviation_attempt',0)>=900:
   actual=deviation.get('actual_kw');planned=deviation.get('planned_kw',0)
   significant=(actual is not None and planned-actual>=max(.5,planned*.25)) or abs(deviation.get('soc_error') or 0)>=policy.num(policy.state(s,'input_number.nt_baterie_odchylka_soc'),5)
   if (reaction==pref.REPLAN or significant) and phase=='charge' and owner=='ai' and live_charge(s,now):
@@ -159,7 +161,7 @@ def observe(db,s,now,command,hdo=None):
    a['status']='Čekám na pokračování platného nabíjecího okna';return None
   if now-a.get('last_after_attempt',0)<300:return None
   a['last_after_attempt']=now;return 'after'
- if phase=='charge' and owner=='ai' and a.get('session') and policy.state(s,DURING)=='on' and live_charge(s,now) and now-a.get('last_attempt',now)>=interval(s):
+ if allow_during and phase=='charge' and owner=='ai' and a.get('session') and policy.state(s,DURING)=='on' and live_charge(s,now) and now-a.get('last_attempt',now)>=interval(s):
   a['last_attempt']=now;return 'during'
  return None
 
@@ -203,9 +205,10 @@ def strict_carry(candidate,old,s,now):
  # A forecast cost can be lower than the configured requested power when BMS
  # is limiting. Use the actual configured ceiling for the elapsed acquisition.
  # This may reject a feasible strict replan; it cannot inflate projected profit.
+ from .energy_charge import charge_cost_power
  cap=policy.num(policy.state(s,'input_number.nt_baterie_nabijeni_kw'),12)
- cost=sum(max(w.get('power',0),cap)*(w['end']-w['start'])/3600*prior['buy_price'] for w in past if w['mode']=='charge' and not w.get('manual') and not w.get('reserve_charge'))
- cost+=sum(max(w.get('power',0),cap)*(w['end']-w['start'])/3600*prior['buy_price'] for w in past if w['mode']=='charge' and not w.get('manual') and w.get('reserve_charge'))
+ cost=sum(max(charge_cost_power(w),cap)*(w['end']-w['start'])/3600*prior['buy_price'] for w in past if w['mode']=='charge' and not w.get('manual') and not w.get('reserve_charge'))
+ cost+=sum(max(charge_cost_power(w),cap)*(w['end']-w['start'])/3600*prior['buy_price'] for w in past if w['mode']=='charge' and not w.get('manual') and w.get('reserve_charge'))
  if cost<=1e-8:return True
  if not e.get('cycles'):return False
  cycles=copy.deepcopy(e['cycles']);cycles[0]['cost']+=cost;cycles[0]['net']-=cost;cycles[0]['prior_adaptive_cost']=round(cost,4)
@@ -260,7 +263,7 @@ def status(db,s,now):
  return dict(during=policy.state(s,DURING)=='on',after=policy.state(s,AFTER)=='on',interval_minutes=interval(s)/60,last_success=a.get('last_success'),status=a.get('status','Čekám na nabíjení'),next_at=a.get('last_attempt',now)+interval(s) if a.get('session') and policy.state(s,DURING)=='on' else None,pending_after=bool(a.get('pending_after')))
 
 
-def soc_observe(model,s,p,now):
+def soc_observe(model,s,p,now,*,evidence_key=None):
  """Measure forecast error once at a real boundary, not a fictional earlier plan."""
  if not fresh_soc(s,now):return None
  if policy.state(s,policy.ENABLE)!='on' or policy.state(s,policy.STOP)=='on':return None
@@ -271,4 +274,10 @@ def soc_observe(model,s,p,now):
  if model.get('last_soc_error_key')==key:return None
  actual=policy.num(policy.state(s,SOC));error=actual-w['end_soc'];row=model.setdefault('soc_error',{'n':0,'mae':0.,'bias':0.});n=row['n'];weight=1/min(n+1,100)
  row.update(n=n+1,mae=round((1-weight)*row['mae']+weight*abs(error),3),bias=round((1-weight)*row['bias']+weight*error,3),last=dict(at=now,planned=w['end_soc'],actual=actual,error=round(error,3),mode=w['mode']))
+ if evidence_key and not w.get('conditional') and 0<=w['end_soc']<=100 and math.isfinite(error):
+  recent=row.get('qualified_recent',[])
+  if not isinstance(recent,list):recent=[]
+  recent=[x for x in recent if isinstance(x,dict) and x.get('boundary')!=key][-(EVIDENCE_LIMIT-1):]
+  recent.append(dict(at=now,reported=report,error=round(error,3),boundary=key,context=evidence_key,source=EVIDENCE_SOURCE))
+  row['qualified_recent']=recent
  model['last_soc_error_key']=key;return row['last']

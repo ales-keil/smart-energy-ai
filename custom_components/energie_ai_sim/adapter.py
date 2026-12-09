@@ -64,6 +64,7 @@ def prepare(s,t,o):
             if v is not None:a[key]=[0,v*scale] if k!=PRICE else v*scale
         if scale==1000 and n.number(state(s,k)) is not None:s[k]['state']=str(float(state(s,k))*scale)
     if o.get('hdo_source')=='manual':
+        s['__hdo_inferred__']={'state':'on'}
         schedule=manual_schedule(o.get('hdo_workdays',''),o.get('hdo_weekend',''),t,o.get('hdo_timezone','Europe/Prague'))
         inject(n.HDO_SCHEDULE,'manual')
         attrs(n.HDO_SCHEDULE).update(schedule=schedule,source='manual')
@@ -74,17 +75,21 @@ def prepare(s,t,o):
     selected=o.get('entities',{})
     if ('expiry' not in selected or o.get('hdo_source')=='manual') and intervals:
         end=max((b or 0) for _,b,_ in intervals)
+        s['__hdo_inferred__']={'state':'on'}
         inject(n.HDO_VALID,dt.datetime.fromtimestamp(end,n.TZ).isoformat())
         notes.append('Platnost HDO odvozena z rozvrhu.')
     if live:
         end,tariff=live
         if 'nt' not in selected:
+            s['__hdo_inferred__']={'state':'on'}
             inject(n.NT,'on' if tariff=='NT' else 'off')
             notes.append('Aktuální tarif odvozen z rozvrhu.')
-        if 'duration' not in selected or o.get('hdo_source')=='manual':inject(n.DUR,max(0,end-t) if tariff=='NT' else 0,'s')
+        if 'duration' not in selected or o.get('hdo_source')=='manual':
+            s['__hdo_inferred__']={'state':'on'}
+            inject(n.DUR,max(0,end-t) if tariff=='NT' else 0,'s')
     for key,e in MAPPED.items():
-        if (key.startswith('cell') or key in ('temp','water')) and e in s and attrs(e).get('unit_of_measurement') not in ('°C','C'):
-            if key!='water' and attrs(e).get('unit_of_measurement') is None and o.get('entities',{}).get(key)==e:
+        if (key.startswith('cell') or key in ('temp','water','water2')) and e in s and attrs(e).get('unit_of_measurement') not in ('°C','C'):
+            if key not in ('water','water2') and attrs(e).get('unit_of_measurement') is None and o.get('entities',{}).get(key)==e:
                 if 'Původní profil Deye bez jednotky teploty, předpokládám °C.' not in notes:notes.append('Původní profil Deye bez jednotky teploty, předpokládám °C.')
                 continue
             s.pop(e)

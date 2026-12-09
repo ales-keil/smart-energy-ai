@@ -57,6 +57,8 @@ def manual_schedule(workdays,weekend,now,zone='Europe/Prague'):
 def compatible(key,entity_id,attrs,state=None):
     """Filter by semantic role, unit and domain; never suggest measured current as a limit."""
     domain=entity_id.partition('.')[0];unit=attrs.get('unit_of_measurement');dc=attrs.get('device_class');name=(entity_id+' '+str(attrs.get('friendly_name',''))).lower()
+    if key in ('heater_switch','pump_switch'):return domain=='switch'
+    if key=='pump_power':return domain=='sensor' and unit in ('W','kW')
     if key in ('nt','stop'):return domain in ('binary_sensor','input_boolean')
     if key in ('price','tomorrow'):
         if domain!='sensor' or unit not in PRICE_UNITS and not (key=='tomorrow' and unit is None):return False
@@ -76,7 +78,7 @@ def compatible(key,entity_id,attrs,state=None):
     if key in ('battery','grid','pv','house','car','heater'):
         hints={'battery':('battery','bateri'),'grid':('grid','external','síť','sit','meter'),'pv':('pv','solar','fve'),'house':('load','ups','house','home','dům','dum','consum'),'car':('wallbox','zappi','charg','evse','auto'),'heater':('heater','boiler','bojler','water')}
         return domain=='sensor' and unit in ('W','kW') and any(x in name for x in hints[key])
-    if key.startswith('cell') or key in ('temp','water'):return domain=='sensor' and unit in ('°C','C')
+    if key.startswith('cell') or key in ('temp','water','water2'):return domain=='sensor' and unit in ('°C','C')
     return domain=='sensor'
 
 def candidates(key,states,preferred=None):
@@ -86,6 +88,7 @@ def candidates(key,states,preferred=None):
 
 def source_domains(key):
     """Match the selector domain to the same contract used for validation."""
+    if key in ('heater_switch','pump_switch'):return ['switch']
     if key in ('nt','stop'):return ['binary_sensor','input_boolean']
     if key in ('amps','maxamps','cartarget'):return ['sensor','number','input_number']
     if key=='expiry':return ['sensor','input_datetime']
@@ -141,7 +144,7 @@ def selection_valid(key,selected,previous,get_state):
 
 def duplicate_measurements(entities):
     """Independent measurements must not be aliases of the very same source."""
-    roles=('soc','carsoc','battery','grid','pv','house','car','heater')
+    roles=('soc','carsoc','battery','grid','pv','house','car','heater','pump_power','water','water2','heater_switch','pump_switch')
     values=[entities[k] for k in roles if entities.get(k)]
     return len(values)!=len(set(values))
 

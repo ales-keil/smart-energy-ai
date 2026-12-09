@@ -1,6 +1,7 @@
 """Read-only financial presentation. Civil-day estimates are not FIFO or gate groups."""
 import datetime as dt
 from .engine import site_stats as site,energy_plan_policy as policy
+from .engine.energy_charge import charge_cost_power
 
 def rounded(value,digits=4):
     return round(value,digits) if value is not None else None
@@ -26,6 +27,8 @@ def plan_day(plan,day):
         if a<last:invalid=True
         covered+=max(0,z-max(last,a));last=max(last,z)
         power=site.num(w.get('power'));active=not manual and mode in ('charge','sell')
+        # Charge rows are conservative AC upper bounds; SOC remains forecast.
+        if active and mode=='charge' and power is not None:power=charge_cost_power(w)
         kwh=(z-a)/3600*power if active and power is not None and power>=0 else None
         delta=(end_soc-prior)*cap/100 if not manual and a==start and z==end and prior is not None and end_soc is not None and cap is not None and cap>0 else None
         amount=None

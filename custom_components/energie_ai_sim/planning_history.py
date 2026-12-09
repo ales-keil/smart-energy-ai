@@ -43,7 +43,8 @@ def own_timeline(cfg,hdo,plan,t,active=None):
     if enabled['manual_charge']:
         add('manual_charge','nabíjení',p['charge_from'],p['charge_to'],'povolené okno',p['charge_kw'])
     if enabled['manual_sale']:
-        add('manual_sale','prodej',p['sale_from'] if p['sale_window'] else t,p['sale_to'] if p['sale_window'] else None,'podmíněný požadavek',p['sale_power']/1000)
+        from .export_guard import cap_w
+        add('manual_sale','prodej',p['sale_from'] if p['sale_window'] else t,p['sale_to'] if p['sale_window'] else None,'podmíněný požadavek (limit ČEZ 4,6 kW)',cap_w(p['sale_power'])/1000)
     for w in plan.get('windows',[]):
         if w['mode'] in ('charge','sell'):
             add('battery_ai','nabíjení' if w['mode']=='charge' else 'prodej',w['start'],w['end'],'podmíněný plán' if w.get('conditional') else 'návrh' if not enabled['battery_ai'] or not active.get('approved') else 'schválený plán',w.get('power'))
@@ -159,6 +160,19 @@ def replay(record):
         return calculate(s,t,r['model'],h,trusted_prices(s,t))
     if r.get('trigger')=='activation_preview':
         return initial_plan(r['inputs'],r['now'],r['options'],r['mode_config'],r['settings'],r['model'])
+    if r.get('trigger')=='tuv_simulation':
+        from .tuv_simulation import joint
+        return joint(r['states'],r['now'],r['options'],r['mode_config'],r['model'],r['hdo'],r['prices'],r['previous_plan'],r['observation'],r['stable_seconds'],r.get('tuv_control'),r.get('tuv_learning'))
+    if r.get('trigger')=='variant_generation':
+        from .preference_runtime import attach
+        rec=next((x for x in r.get('stored_variants',[]) if x.get('recommended') and x.get('status')=='candidate'),None)
+        if r.get('status')!='completed' or rec is None:raise ValueError('Sada bez dokončeného doporučení')
+        return candidate(r['inputs'],r['now'],r['options'],r['mode_config'],r['settings'],
+                         attach(r['model'],r.get('preference_evidence')),**rec.get('search',{}))[0]
+    if r.get('trigger')=='variant_selection':
+        if r.get('status')!='accepted' or not (r.get('stored_result') or {}).get('plan'):
+            raise ValueError('Výběr nebyl přijat')
+        return copy.deepcopy(r['stored_result']['plan'])
     if r.get('trigger')=='ui_preview':
         return candidate(r['inputs'],r['now'],r['options'],r['mode_config'],r['settings'],r['model'])[0]
     if r.get('event')=='plan_calculation':
@@ -175,6 +189,11 @@ def write_run(db,record):
     ident=r['calculation_id'];t=r['now'];model=r.get('model')
     model_id=None
     if isinstance(model,dict):
+        from .engine.user_preferences import KEY
+        if KEY in model:
+            # The input copy includes separate user-choice evidence, but the
+            # physical model must keep its original content-addressed FK.
+            r['_planning_preference']=model.pop(KEY)
         from .storage import canonical
         model_hash=hashlib.sha256(canonical(model)).hexdigest()
         match=db.execute('SELECT id FROM model_revisions WHERE payload_hash=? ORDER BY id DESC LIMIT 1',(model_hash,)).fetchone()
@@ -217,12 +236,15 @@ def read_runs(db,run_id=None):
     for ident,request,revision,model,status,reason,payload,result_hash,completed,old_hash in db.execute(sql+(' WHERE id=?' if run_id is not None else ' ORDER BY created,id'),(run_id,) if run_id is not None else ()):
         record=Storage.get(db,payload)
         record.update(run_id=ident,request_id=request,revision_id=revision,model_id=model,status=status,reason=reason,completed=completed)
-        record['adopted']=status=='accepted' and record.get('trigger')=='adaptive'
+        record['adopted']=status=='accepted' and record.get('trigger') in ('adaptive','variant_selection')
         if result_hash is not None:record['stored_result']=Storage.get(db,result_hash)
         record['stored_variants']=[Storage.get(db,x[0]) for x in db.execute('SELECT payload_hash FROM plan_variants WHERE run_id=? ORDER BY ordinal',(ident,))]
         if record.pop('_model_ref',False):
             model_hash=db.execute('SELECT payload_hash FROM model_revisions WHERE id=?',(model,)).fetchone()[0]
             record['model']=Storage.get(db,model_hash)
+        if '_planning_preference' in record:
+            from .preference_runtime import attach
+            record['model']=attach(record.get('model') or {},record.pop('_planning_preference'))
         if record.pop('_old_ref',False):record['previous_plan']=Storage.get(db,old_hash)
         if record.pop('_variants_ref',False):record['variants']=record['stored_variants']
         yield record

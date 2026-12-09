@@ -119,10 +119,18 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  # In the cash optimiser, model self-use down to the physical 20% baseline.
  house_floor=math.ceil(((20-minimum)*cap/100)/step) if cash_only else 0
  kw=cfg(s,'nabijeni_kw',3);sell=cfg(s,'prodej_kw',4.8)
+ # The configured ceiling is independent of historical forecast derating.
+ command_ceiling=kw
+ program_keys=[f'number.deye_stridac_program_{i}_power' for i in range(1,7)]
+ device=energy_charge.device_ceiling(s,program_keys,kw,now)
+ if device is not None:command_ceiling=device;kw=device
+ power_scenario=s.get('__sale_power_scenario__')
+ saving_penalty=max(0,num(s.get('__saving_trade_penalty__'),0))
+ from .sale_duration import projected_power, pair_price
  if (s.get('binary_sensor.energie_auto_rezerva',{}).get('state')=='on' if 'binary_sensor.energie_auto_rezerva' in s else s.get('input_boolean.nabijeni_auta_nizky_tarif',{}).get('state')=='on' or val(s,'sensor.myenergi_wallbox1_power_charging',0)>100):kw=min(kw,3)
  # Configured power stays the actuator ceiling; a separate optional BMS
  # and learned characteristic estimate is used for scheduling.
- charge_info=energy_charge.estimate(s,model,now,kw)
+ charge_info=energy_charge.estimate(s,model,now,kw,hdo=hdo)
  requested_kw=kw
  kw=charge_info['available_kw']
  buy=cfg(s,'nakup_cena',3.5);vt=val(s,'input_number.energie_bilance_cena_vt',None);vt=buy if vt is None or vt<0 else vt;threshold=cfg(s,'min_cena',7);margin=cfg(s,'pred_koncem_nt',5)*60
@@ -139,6 +147,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  # sale state machine does. Forecast past reservations without crediting
  # unconfirmed manual charge; replan from live SOC on every handoff.
  manual=energy_timeline.manual_reservations(s,now,end)
+ blocked_trade=tuple(blocked_trade)+tuple(s.get('__tuv_blocked_trade__',()))
  horizon=end
  slots=[]
  nt_windows=[w for w in hdo['windows'] if w['start']>now+1]
@@ -157,11 +166,14 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
   spans=[(max(w['start'],t,now),min(w['end']-margin,t+900)) for w in nt_windows]
   a,b=max(spans,key=lambda ab:ab[1]-ab[0],default=(0,0))
   charge_h=max(0,b-a)/3600 if reservation is None else 0
-  slots.append(dict(t=t,day=dt.datetime.fromtimestamp(t,TZ).date().isoformat(),start=max(t,now),end=t+900,h=seconds/3600,load=load,surplus=surplus,pv=solar,nt=charge_h>0,charge_start=a,charge_end=b,charge_h=charge_h,price=points[t],manual=reservation,trade_blocked=any(a<t+900 and b>max(t,now) for a,b in blocked_trade)))
+  sale_kw=projected_power(power_scenario,prediction['house_kw'],sell) if power_scenario else sell
+  slots.append(dict(sale_kw=sale_kw,t=t,day=dt.datetime.fromtimestamp(t,TZ).date().isoformat(),start=max(t,now),end=t+900,h=seconds/3600,load=load,surplus=surplus,pv=solar,nt=charge_h>0,charge_start=a,charge_end=b,charge_h=charge_h,price=points[t],manual=reservation,trade_blocked=any(a<t+900 and b>max(t,now) for a,b in blocked_trade)))
  if not slots:return dict(windows=[],reason='Čekám na souvislá aktuální cenová data',target=99,created=now)
  horizon=slots[-1]['end']
  power_by_band={k:energy_charge.estimate(s,model,now,requested_kw,k)['available_kw'] for k in range(0,100,10)} if pref.dynamic(s) or pref.state(s,pref.CHARGE)==pref.MAX_SALE else {}
- n=len(slots);memo={};choices={}
+ n=len(slots);memo={};choices={};starts={}
+ short=s.get('__sale_length_experiment__') is True
+ experiment=short or bool(power_scenario)
  # New mode values retained energy at avoided VT cost, never counts it as cash revenue.
  terminal_value=max(buy/eta,vt*eta)+.001 if max_nt or charge_strategy==pref.MAX_NT else 0 if charge_strategy==pref.NEEDED else buy/eta
  cutoff=s.get('__active_timer_end__')
@@ -190,47 +202,61 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  for x in slots:x['boost']=x['nt'] and any(a<=x['charge_start']+1 and x['charge_end']<=b-margin for a,b in boost)
  if _baseline is not None and not any(x['boost'] for x in slots):return _baseline
 
- # Prefer overnight NT (22:00–06:00) when the following daytime has a
- # known profitable sale opportunity. Never invent HDO windows or prices.
+ # Prefer early high SOC in real overnight NT. Known prices are authoritative;
+ # incomplete next-day prices cannot authorize a fictitious sale. The existing
+ # explicit NT reserve / maximum-NT policy can still prepare energy for the house.
+ from . import price_statistics
  night_target=max(0,min(99,cfg(s,'nocni_cil_soc',95)))
  night_goal=min(top,math.ceil(((night_target-minimum)*cap/100)/step))
+ two=energy_charge.enabled(s,energy_charge.TWO) and night_target>0
+ reserve_enabled=energy_charge.enabled(s,'input_boolean.nt_baterie_nt_do99')
+ fallback_allowed=not cash_only and allow_charge and charge_strategy!=pref.NEEDED and (reserve_enabled or max_nt or charge_strategy==pref.MAX_NT)
  for i,x in enumerate(slots):
   local=dt.datetime.fromtimestamp(x['t'],TZ);hour=local.hour
   date=local.date()+dt.timedelta(days=1 if hour>=22 else 0)
+  coverage=price_statistics.daylight(points,date)
   day_prices=[]
   if night_target>minimum and (hour>=22 or hour<6):
    for a,b in zip(slots[i+1:],slots[i+2:]):
     start=dt.datetime.fromtimestamp(a['t'],TZ);end_local=dt.datetime.fromtimestamp(b['t'],TZ)
-    if not a['manual'] and not b['manual'] and start.date()==date and end_local.date()==date and 6<=start.hour<22 and 6<=end_local.hour<22:
-     avg=(a['price']+b['price'])/2
-     if avg>=threshold and avg>buy/(eta*eta):day_prices.append(avg)
-  x['night_priority']=bool(day_prices and x['nt'])
+    if not a['manual'] and not b['manual'] and not a['trade_blocked'] and not b['trade_blocked'] and a['h']>=.249999 and b['h']>=.249999 and start.date()==date and end_local.date()==date and 6<=start.hour<22 and 6<=end_local.hour<22:
+     avg=pair_price(a,b)
+     if avg is not None and avg>=threshold and avg>buy/(eta*eta):day_prices.append(avg)
+  reason='known_profitable_pair' if day_prices else 'incomplete_prices_reserve' if fallback_allowed and not coverage['complete'] and night_target>minimum and (hour>=22 or hour<6) else None
+  x['night_priority']=bool(reason and x['nt'] and not x['manual'] and not x['trade_blocked'])
+  x['night_reason']=reason if x['night_priority'] else None
+  x['night_price_coverage']=coverage if x['night_priority'] else None
   x['day_price']=max(day_prices,default=None)
- two=energy_charge.enabled(s,energy_charge.TWO) and night_target>0
- if two:
-  # Include the entire HDO block, including its part after 06:00, when an
-  # overnight part has a profitable next-day sale. Only known NT slots.
-  for w in nt_windows:
-   group=[x for x in slots if x['nt'] and w['start']<=x['charge_start'] and x['charge_end']<=w['end']]
-   if any(x['night_priority'] for x in group):
-    for x in group:x['night_priority']=True
+ # Retain the whole contiguous NT block when its night portion qualifies.
+ for w in nt_windows:
+  group=[x for x in slots if x['nt'] and not x['manual'] and not x['trade_blocked'] and w['start']<=x['charge_start'] and x['charge_end']<=w['end']]
+  source=next((x for x in group if x['night_priority']),None)
+  if source and two:
+   for x in group:
+    if not x['night_priority']:
+     x.update(night_priority=True,night_reason=source['night_reason'],night_price_coverage=source['night_price_coverage'],day_price=source['day_price'])
  # Penalize missing the overnight target at the end of the last eligible slot;
  # a small earlier-charge premium breaks ties in favour of earlier readiness.
  for i,x in enumerate(slots):
   x['night_end']=x['night_priority'] and (i+1==n or not slots[i+1]['night_priority'])
   x['boost_end']=x['boost'] and (i+1==n or not slots[i+1]['boost'])
- weekly=charge_info['weekly_due']
- weekly_goal=min(top,math.ceil((95-minimum)*cap/100/step))
- weekly_slots=[i for i,x in enumerate(slots) if x['nt'] and not x['manual'] and not x['trade_blocked']]
+ from . import weekly_charge
+ weekly_config=charge_info['weekly']
+ weekly=weekly_config['due']
+ weekly_target=weekly_config['target']
+ weekly_goal=min(top,math.ceil((weekly_target-minimum)*cap/100/step))
+ weekly_slots=[i for i,x in enumerate(slots) if x['nt'] and not x['manual'] and not x['trade_blocked'] and weekly_charge.eligible(x['charge_start'],x['charge_end'],weekly_config)]
  # First available contiguous NT block; if impossible report deficit and try again after new plan.
- if weekly_slots:
+ if weekly_slots and weekly_config['mode']==weekly_charge.LEGACY:
   contiguous=[weekly_slots[0]]
   for i in weekly_slots[1:]:
    previous=contiguous[-1]
    if i!=previous+1 or slots[i]['charge_start']>slots[previous]['charge_end']+1:break
    contiguous.append(i)
   weekly_slots=contiguous
- weekly_end=weekly_slots[-1] if weekly and weekly_slots else -1
+ # Retry in each eligible fragment; only real evidence confirms completion.
+ weekly_set=set(weekly_slots)
+ weekly_ends={i for i in weekly_slots if i+1 not in weekly_set or slots[i+1]['charge_start']>slots[i]['charge_end']+1} if weekly else set()
  for i,x in enumerate(slots):
   x['weekly']=weekly and i in weekly_slots
   x['early_checkpoint']=False;x['night_early']=False
@@ -250,7 +276,9 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  def solve(i,e,mode):
   key=(i,e,mode)
   if key in memo:return memo[key]
-  if len(memo)%1024==0 and s.get('__compute_deadline__') is not None and time.monotonic()>s['__compute_deadline__']:raise TimeoutError('Překročen časový rozpočet plánovače')
+  if len(memo)%1024==0:
+   if s.get('__compute_cancel__') is not None and s['__compute_cancel__']():raise TimeoutError('Generování zrušeno')
+   if s.get('__compute_deadline__') is not None and time.monotonic()>s['__compute_deadline__']:raise TimeoutError('Překročen časový rozpočet plánovače')
   if i==n:return -1e8 if mode in (3,4) else (0 if cash_only else max(0,e-house_floor if max_nt else e)*step*terminal_value)
   x=slots[i];h=x['h'];load=x['load'];opts=[]
   avoided=(buy*x['charge_h']+vt*max(0,h-x['charge_h']))/h if max_nt and h>0 else buy
@@ -269,11 +297,14 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
    base_e=e-min(max(0,e-house_floor),math.ceil(load*outside/eta/step))
    slot_kw=power_by_band.get(int(max(0,min(99,minimum+base_e*step/cap*100))//10)*10,kw)
    gain=min(top-base_e,int(slot_kw*ch*eta/step))
-   if x['night_early'] and not x['weekly']:gain=min(gain,max(0,night_goal-base_e))
+   # First phase is a readiness checkpoint, not a cap: reaching the high
+   # target early must not artificially delay the final safe increment.
    if x['weekly'] and not x['boost'] and not two and not allow_sale:gain=min(gain,max(0,weekly_goal-base_e))
    if gain>0:
     bonus=max(0,min(base_e+gain,night_goal)-min(base_e,night_goal))*step*(.00001 if cash_only else .15) if x['night_priority'] else 0
-    if two and x['night_priority'] and base_e<night_goal:bonus+=max(0,min(base_e+gain,night_goal)-base_e)*step*(n-i)/n*(.015 if cash_only else .25)
+    if x['night_priority']:
+     goal=top if two else night_goal
+     bonus+=max(0,min(base_e+gain,goal)-min(base_e,goal))*step*(n-i)/n*(.015 if cash_only else .25)
     # In the additional strategy prefer use of NT where the stored energy has value;
     # a small tie-breaker favours readiness without inventing revenue.
     if max_nt:bonus+=gain*step*.02
@@ -281,11 +312,18 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
     if charge_strategy==pref.MAX_SALE and not cash_only and x['future_sale']:bonus+=gain*step*.05
     opts.append(('charge',base_e+gain,1 if h>=.249 else 4,-(slot_kw*ch*(buy+charge_bias) if cash_only else min(slot_kw*ch,(top-base_e)*step/eta)*buy)+bonus))
   # Begin only when >=30min remains and the next pair's mean meets user minimum.
-  begin=i+1<n and not slots[i+1]['manual'] and not slots[i+1]['trade_blocked'] and x['h']>=.249999 and slots[i+1]['h']>=.249999 and (x['price']+slots[i+1]['price'])/2>=threshold
-  allowed=mode!=4 and (mode==3 or begin)
-  if allow_sale and allowed and not x['manual'] and not x['trade_blocked'] and x['day'] not in blocked_sale_days:
-   need=math.ceil((sell+load)*h/eta/step)
-   if need<=e:opts.append(('sell',e-need,2 if mode==3 else 3,sell*h*x['price']+(0 if cash_only else load*h*avoided) - (0.25 if sale_strategy==pref.CONT and mode not in (2,3) else 0.08 if sale_strategy==pref.MIX and mode not in (2,3) else 0) + (0.02*sell*h*max(0,x['price']-threshold) if sale_strategy==pref.PEAK else 0)))
+  sale_kw=x['sale_kw']
+  mean=pair_price(x,slots[i+1]) if i+1<n else None
+  begin=i+1<n and not slots[i+1]['manual'] and not slots[i+1]['trade_blocked'] and x['h']>=.249999 and slots[i+1]['h']>=.249999 and mean is not None and mean>=threshold
+  single=short and x['h']>=.249999 and x['price']>=threshold
+  allowed=mode!=4 and (mode==3 or begin or single)
+  if allow_sale and allowed and (not power_scenario or sale_kw>=.1) and not x['manual'] and not x['trade_blocked'] and x['day'] not in blocked_sale_days:
+   need=math.ceil((sale_kw+load)*h/eta/step)
+   if need<=e:
+    reward=sale_kw*h*x['price']+(0 if cash_only else load*h*avoided) - (0.25 if sale_strategy==pref.CONT and mode not in (2,3) else 0.08 if sale_strategy==pref.MIX and mode not in (2,3) else 0) + (0.02*sale_kw*h*max(0,x['price']-threshold) if sale_strategy==pref.PEAK else 0)
+    reward-=saving_penalty*need*step
+    if mode==3 or begin:opts.append(('sell',e-need,2 if mode==3 else 3,reward))
+    if single and mode!=3:opts.append(('sell',e-need,2,reward))
   if _baseline is not None:
    if flex_boost:
     # Boost and sell cannot share any part of an NT window.
@@ -293,15 +331,19 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
    else:opts=[o for o in opts if (o[0]=='sell')==(i in fixed_sales)]
    if not flex_boost and cash_only and x['start']<last_sale_end and not x['boost'] and i not in frozen_charge and i not in fixed_sales:
     opts=[o for o in opts if o[0]=='hold']
-  best=(-1e9,None)
+  best=(-1e9,None);best_starts=10**9
   for action,ne,nm,reward in opts:
    score=reward+solve(i+1,ne,nm)
    if x['night_end'] and not cash_only:score-=max(0,(top if two else night_goal)-ne)*step*readiness_value
    if x['early_checkpoint']:score-=max(0,night_goal-ne)*step*(.02 if cash_only else readiness_value)
-   if i==weekly_end:score-=max(0,weekly_goal-ne)*step*100
+   if i in weekly_ends:score-=max(0,weekly_goal-ne)*step*100
    if x['boost_end']:score-=max(0,top-ne)*step*1000
-   if score>best[0]:best=(score,(action,ne,nm))
-  memo[key]=best[0];choices[key]=best[1];return best[0]
+   switches=int(action=='sell' and mode not in (2,3))+starts.get((i+1,ne,nm),0) if experiment else 0
+   if score>best[0] or experiment and abs(score-best[0])<=1e-9 and switches<best_starts:
+    best=(score,(action,ne,nm));best_starts=switches
+  memo[key]=best[0];choices[key]=best[1]
+  if experiment:starts[key]=best_starts
+  return best[0]
  score=solve(0,initial,0)
  # Diagnostic-only path reconstruction. The optimiser's options, scores and result are untouched.
  if s.get('__trace__') is not None and s.get('input_select.nt_baterie_logovani',{}).get('state','DEBUG')=='DEBUG':
@@ -311,6 +353,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
   except Exception:pass
  if _baseline is not None and score<=-1e7:return _baseline
  e=initial;mode=0;windows=[];conditional=False
+ night_charge_kwh=0.;night_checkpoints=[]
  for i,x in enumerate(slots):
   choice=choices.get((i,e,mode))
   if choice is None:break
@@ -320,8 +363,13 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
   def emit(kind,a,b,energy):
    if b<=a:return
    h=(b-a)/3600;end_soc=round(minimum+(energy*step)/cap*100,1)
-   reserve=bool(kind=='charge' and (x['boost'] or x['weekly']))
-   planned_power=power_by_band.get(int(max(0,min(99,minimum+e*step/cap*100))//10)*10,kw) if kind=='charge' else sell if kind=='sell' else 0
+   reserve=bool(kind=='charge' and (x['boost'] or x['weekly'] or reserve_enabled and x['night_reason']=='incomplete_prices_reserve'))
+   # Use the same pre-charge SOC as the selected DP option, including load
+   # outside a partial HDO slot. The emitted power is a forecast, not a command.
+   base_e=e-min(max(0,e-house_floor),math.ceil(x['load']*max(0,x['h']-x['charge_h'])/eta/step))
+   planned_power=power_by_band.get(int(max(0,min(99,minimum+base_e*step/cap*100))//10)*10,kw) if kind=='charge' else x['sale_kw'] if kind=='sell' else 0
+   nonlocal night_charge_kwh
+   if kind=='charge' and x['night_priority']:night_charge_kwh+=h*planned_power
    stage=('první' if x['night_early'] else 'dobití') if kind=='charge' and two and x['night_priority'] else ''
    if windows and windows[-1].get('reserve_candidate',False)==reserve and windows[-1]['mode']==kind and windows[-1].get('weekly_charge',False)==bool(kind=='charge' and x['weekly']) and windows[-1]['power']==planned_power and windows[-1].get('night_stage','')==stage and windows[-1]['end']==a and windows[-1].get('manual','')==label and windows[-1].get('conditional',False)==conditional:
     w=windows[-1];w['end']=b;w['price_sum']+=x['price']*h;w['hours']+=h;w['end_soc']=end_soc
@@ -329,15 +377,34 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
   if action=='charge':
    a,b=x['charge_start'],x['charge_end'];emit('hold',x['start'],a,e);emit('charge',a,b,ne);emit('hold',b,x['end'],ne)
   else:emit(action,x['start'],x['end'],ne)
+  if x['night_end']:night_checkpoints.append(dict(end=x['end'],soc=round(minimum+ne*step/cap*100,1),conditional=conditional))
   e,mode=ne,nm
- for w in windows:w['avg']=round(w.pop('price_sum')/w.pop('hours'),4)
+ for w in windows:
+  w['avg']=round(w.pop('price_sum')/w.pop('hours'),4)
+  if w['mode']=='charge':
+   w['charge_command_ceiling_kw']=max(w['power'],command_ceiling)
+   if w.get('weekly_charge') and weekly_config['mode']!=weekly_charge.LEGACY:w.update(weekly_policy=weekly_config['mode'],weekly_target=weekly_target,weekly_window=weekly_charge.window_key(weekly_config))
  target=next((w['end_soc'] for w in windows if w['mode']=='charge'),99)
  result=dict(windows=windows,target=min(99,math.ceil(max(minimum,target))),capacity_kwh=cap,sale_floor=minimum,night_target_soc=night_target,night_priority=any(x['night_priority'] for x in slots),reason='Plán podle cen, NT, rezervy a spotřeby; přednost nočnímu NT při výhodném denním prodeji',horizon_end=horizon,replan_after_manual=bool(manual),manual_reservations=manual,created=now,confidence='historie' if model.get('load') else 'výchozí odhad',charge_kw=kw,charge_availability=charge_info,sell_kw=sell,pv_forecast_kwh=round(sum(x['pv']*x['h'] for x in slots),2),forecast=energy_forecast.predict(model,s,now,now),efficiency_cycle=round(eta*eta*100,2),boost_nt=bool(boost))
  if cash_only:result['house_forecast_floor_soc']=20
  if max_nt:result['reason']='Maximální využití NT a výhodného prodeje; zbývající zásoba má hodnotu úspory VT';result['strategy']='max_nt';result['vt_value']=vt
  if manual:result['reason']+='; po ručním režimu je plán podmíněný skutečným SOC'
  if boost:result['reason']+='; dobíjení NT bez prodeje až na 99 %'
- result['objective_score']=round(score,4);result['preferences']=dict(charge=charge_strategy,sale=sale_strategy,reserve=pref.state(s,pref.RESERVE),load=pref.state(s,pref.LOAD));result['weekly95']=dict(due=weekly,last_reached=charge_info['last_soc95'],planned=any(w.get('end_soc',0)>=95 and w['mode']=='charge' for w in windows),target=95,eligible_nt_hours=round(sum(slots[i]['charge_h'] for i in weekly_slots),3) if weekly else None)
+ from .economic_projection import path_resources
+ result['charge_availability']['command_ceiling_kw']=command_ceiling
+ result['night_readiness']=dict(target_soc=99 if two else night_target,first_checkpoint_soc=night_target if two else None,
+  price_coverage=[dict(x['night_price_coverage'],reason=x['night_reason'],best_pair_kwh=x['day_price']) for i,x in enumerate(slots) if x['night_priority'] and (i==0 or not slots[i-1]['night_priority'])],
+  planned_charge_kwh=round(night_charge_kwh,4),
+  checkpoints=night_checkpoints,
+  forecast_only=True,prices_not_invented=True)
+ result['resource_estimates']=path_resources(slots,choices,initial,step,eta,minimum,cap,house_floor,hdo,buy,vt,sell)
+ if experiment:result['analysis_only']=True
+ result['objective_score']=round(score,4);result['preferences']=dict(charge=charge_strategy,sale=sale_strategy,reserve=pref.state(s,pref.RESERVE),load=pref.state(s,pref.LOAD));result['weekly95']=dict(weekly_config,planned=any(w.get('end_soc',0)>=weekly_target and w['mode']=='charge' and (weekly_config['mode']==weekly_charge.LEGACY or w.get('weekly_charge')) for w in windows),eligible_nt_hours=round(sum(slots[i]['charge_h'] for i in weekly_slots),3) if weekly else None,forecast_only=True)
+ weekly_windows=[w for w in windows if w.get('weekly_charge') and w['mode']=='charge']
+ result['weekly95'].update(planned_windows=[dict(start=w['start'],end=w['end'],end_soc=w['end_soc'],conditional=w.get('conditional',False)) for w in weekly_windows],
+  planned_charge_kwh=round(sum((w['end']-w['start'])*w['power']/3600 for w in weekly_windows),4),
+  upper_purchase_cost_kc=round(sum((w['end']-w['start'])*energy_charge.charge_cost_power(w)/3600*buy for w in weekly_windows),2),
+  cost_includes_other_purposes=True)
  result['nt_notes']=[]
  for w in sorted(nt_windows,key=lambda w:w['start']):
   a,b=w['start'],w['end']

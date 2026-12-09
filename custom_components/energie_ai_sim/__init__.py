@@ -24,8 +24,8 @@ from homeassistant.components import persistent_notification
 DOMAIN='energie_ai_sim'
 CONFIG_SCHEMA=cv.config_entry_only_config_schema(DOMAIN)
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v1310'
-COMPONENT='energie-ai-sim-panel-v1310'
+URL='/energie_ai_sim_assets_v1400'
+COMPONENT='energie-ai-sim-panel-v1400'
 LOG=logging.getLogger(__name__)
 PLATFORMS=['sensor','button','number','select','switch','datetime']
 SELF_CHECK_INTERVAL=300  # independent full check every five minutes
@@ -75,6 +75,8 @@ class Monitor(DataUpdateCoordinator):
         self._disk_status=None
         self._runtime_checks=[]
         self._source_checks=[]
+        self._export_signature=None
+        self._export_storage_error=None
 
     @callback
     def check_configuration(self):
@@ -279,6 +281,38 @@ class Monitor(DataUpdateCoordinator):
             mode=self.live.data['mode'],phase=self.live.data['phase'],sim=r.get('sim'),reason=r.get('reason'),notes=r.get('notes'),plan_id=r.get('plan_id'),live_plan_id=r.get('live_plan_id'),missing=result.get('missing'),automation_sim=r.get('automation_sim'))
         return result
 
+    async def publish_export_limit(self,states,t):
+        from .export_guard import observe,configuration
+        try:
+            row=await self.hass.async_add_executor_job(self.journal.observe_export_limit,states,t)
+            self._export_storage_error=None
+        except Exception as exc:
+            # Monitoring remains available even when history/storage is broken.
+            row=observe(states,t,self.journal.options,self.journal.export_alert_state)
+            self.journal.export_alert_state=dict(row,transition=None)
+            if self._export_storage_error!=str(exc):LOG.exception('Exportní upozornění: nelze uložit stav do SQLite')
+            self._export_storage_error=str(exc)
+        cfg=configuration(self.live.settings(),self.live.mode_config())
+        status=dict(configuration=cfg,measurement=row)
+        try:
+            ident='energie_ai_export_limit_'+self.entry_id
+            if row['active'] is True:
+                value=row['measured_w'] if row['quality']=='fresh' else row['last_export_w']
+                detail=(f'Naměřený export {value:.0f} W překročil smluvní limit ČEZ 4600 W.' if value is not None else 'Poslední měření překročilo limit ČEZ 4600 W.')
+                if row['quality']!='fresh':detail+=' Aktuální měření není platné; návrat pod limit nepotvrzen.'
+                persistent_notification.async_create(self.hass,detail+' Upozornění trvá do potvrzeného návratu. Zahrnuje FVE i baterii.',title='Smart Energy AI – překročení limitu ČEZ',notification_id=ident)
+            elif row['quality']=='fresh':persistent_notification.async_dismiss(self.hass,ident)
+            config_id='energie_ai_export_configuration_'+self.entry_id
+            if cfg['above_auto'] or cfg['above_manual']:
+                persistent_notification.async_create(self.hass,f"Uložené požadavky: AI {cfg['requested_auto_kw']} kW, ruční {cfg['requested_manual_w']} W. Smluvní limit ČEZ je 4,6 kW; nový požadavek bude omezen. Uložené hodnoty nebyly přepsány.",title='Smart Energy AI – nadlimitní nastavení exportu',notification_id=config_id)
+            else:persistent_notification.async_dismiss(self.hass,config_id)
+            signature=(row['active'],row['quality'],cfg['requested_auto_kw'],cfg['requested_manual_w'])
+            if signature!=self._export_signature or row.get('transition'):
+                await self.audit.record(self.hass,'contract_export_limit','WARNING' if row['active'] or cfg['above_auto'] or cfg['above_manual'] else 'INFO',**status)
+                self._export_signature=signature
+        except Exception:LOG.exception('Publikace upozornění na limit ČEZ selhala')
+        return status
+
     async def _update_measurements(self):
         async with self.gate:
             try:self.check_configuration()
@@ -288,9 +322,11 @@ class Monitor(DataUpdateCoordinator):
             # Read physical registers for reference SIM; mapped measurements keep priority.
             physical={k:v for k,v in self.collect(extra=True).items() if k not in states and k not in MAPPED.values()}
             t=time.time()
+            export_limit=await self.publish_export_limit(states,t)
             batch=list(self.events)
             await self.audit.record(self.hass,'measurement_inputs','DEBUG',mode=self.live.data['mode'],states=states,physical=physical,changes=batch)
             result=await self.hass.async_add_executor_job(self.journal.tick,states,t,batch,physical)
+            result['export_limit']=export_limit
             del self.events[:len(batch)]
             pending=result.pop('pending',[])
             if pending and not self.closed:
@@ -359,7 +395,13 @@ class ControlView(HomeAssistantView):
         try:co=self.monitor(request)
         except web.HTTPServiceUnavailable as exc:
             return web.json_response({'version':VERSION,'error':exc.text},status=503,headers={'Cache-Control':'no-store'})
-        try:payload=plain(co.live.public())
+        try:
+            payload=plain(co.live.public())
+            try:
+                from .preference_runtime import status
+                payload['preference_learning']=await self.hass.async_add_executor_job(status,co.journal,co.live.settings(),co.live.mode_config(),time.time())
+            except Exception:
+                payload['preference_learning']={'available':False,'reason':'Přehled preferencí není dostupný'}
         except Exception as exc:
             LOG.exception('Čtení stavu řadiče selhalo')
             await co.audit.record(self.hass,'control_read_error','ERROR',error=str(exc),traceback=traceback.format_exc())
@@ -474,6 +516,39 @@ class ControlView(HomeAssistantView):
                     if co.closed or co.live.closing or co.live.backup_busy:raise ValueError('Úložiště je právě zaneprázdněno')
                     result=await self.hass.async_add_executor_job(save_layout,co.journal,body.get('layout'),body.get('expected'))
                 return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
+            if cmd in ('variant_generate','variant_cancel'):
+                from .variant_generation import start, cancel_job
+                result=await start(co,body) if cmd=='variant_generate' else cancel_job(co,body.get('job_id'))
+                return web.json_response(plain(result),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
+            if cmd in ('preferences_status','preferences_config'):
+                from .preference_runtime import status,configure
+                async with co.live.gate:
+                    if co.closed or co.live.closing or co.live.backup_busy:raise ValueError('Probíhá jiná operace')
+                    settings=co.live.settings();cfg=co.live.mode_config();now=time.time()
+                    if cmd=='preferences_status':
+                        result=await self.hass.async_add_executor_job(status,co.journal,settings,cfg,now,True)
+                    else:
+                        result=await self.hass.async_add_executor_job(configure,co.journal,settings,cfg,body,now,co.live.data['mode'])
+                        if result['changed']:
+                            co.variant_batch=None;co.live.preview=None;co.live.generation+=1
+                return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
+            if cmd=='tuv_parameters':
+                from .tuv_parameters import update
+                result=await update(co.live,body)
+                return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
+            if cmd=='tuv_control':
+                from .tuv_control import command
+                result=await command(co.live,body)
+                return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
+            if cmd=='variant_save':
+                from .variant_selection import save
+                result=await save(co,body)
+                return web.json_response(plain(result),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
+            if cmd=='stop':
+                co.variant_batch=None
+                from .variant_generation import cancel_job
+                job=getattr(co,'variant_job',None)
+                if job:cancel_job(co,job['id'])
             if cmd=='simulation_preview':
                 async with co.live.gate:
                     if co.closed or co.live.closing:raise ValueError('Integrace se ukončuje')
@@ -603,7 +678,7 @@ async def async_setup_entry(hass,entry):
         LOG.exception('Uložené nastavení řadiče není platné; logování zůstává DEBUG')
         await audit.stage(hass,'Nastavení řadiče','ERROR',traceback.format_exc())
     # Do not let a storage upgrade overwrite an unresolved physical journal.
-    if not co.live.corrupt and not co.live.data.get('snapshot') and not co.live.pending and not co.live.data.get('native_cancelled_writes') and co.live.data.get('phase')!='restore' and not journal.restore_fault:
+    if not co.live.corrupt and not co.live.data.get('snapshot') and not co.live.data.get('tuv_owned') and not co.live.pending and not co.live.data.get('native_cancelled_writes') and co.live.data.get('phase')!='restore' and not journal.restore_fault:
         try:
             from .storage_runtime import activate
             settings,modes,revision=await hass.async_add_executor_job(activate,journal,co.live.settings(),co.live.mode_config())
@@ -623,13 +698,13 @@ async def async_setup_entry(hass,entry):
         journal.storage_fault=journal.restore_fault or 'Nejdříve dokončete obnovu zařízení a znovu načtěte integraci'
         await audit.stage(hass,'SQLite revize','WARNING',journal.storage_fault)
     await co.live.start()
-    await audit.stage(hass,'Běh řadiče','ERROR' if co.live.error else 'OK',co.live.error or ('Obnova čeká' if co.live.data.get('snapshot') else 'Úloha spuštěna'))
+    await audit.stage(hass,'Běh řadiče','ERROR' if co.live.error else 'OK',co.live.error or ('Obnova čeká' if co.live.data.get('snapshot') or co.live.data.get('tuv_owned') else 'Úloha spuštěna'))
     async def shutdown(event):
-        await audit.record(hass,'ha_shutdown',mode=co.live.data['mode'],recovery_pending=bool(co.live.data.get('snapshot')))
+        await audit.record(hass,'ha_shutdown',mode=co.live.data['mode'],recovery_pending=bool(co.live.data.get('snapshot') or co.live.data.get('tuv_owned')))
         # Best effort only; persisted recovery intent is authoritative after reboot.
         # Preserve a read-only SIM or explicit STOP across routine HA restarts.
         # Never resume LIVE: active or pending control must still recover.
-        if co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.pending:
+        if co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.data.get('tuv_owned') or co.live.pending:
             try:await asyncio.wait_for(co.live.command({'command':'stop'}),timeout=15)
             except Exception:LOG.exception('STOP during HA shutdown failed')
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP,shutdown))
@@ -681,7 +756,7 @@ async def async_setup_entry(hass,entry):
     background=getattr(hass,'async_create_background_task',None)
     co.health_task=background(co.health_loop(),'smart_energy_ai_self_check') if background else hass.async_create_task(co.health_loop())
     failed=any(x['status']=='ERROR' for x in audit.stages.values()) or any(x['status']=='ERROR' for x in audit.checks)
-    await audit.record(hass,'startup_complete','WARNING' if failed else 'INFO',mode=co.live.data['mode'],elapsed_s=round(time.time()-audit.started,3),status='DEGRADED' if failed else 'INITIALIZED',recovery_pending=bool(co.live.data.get('snapshot')))
+    await audit.record(hass,'startup_complete','WARNING' if failed else 'INFO',mode=co.live.data['mode'],elapsed_s=round(time.time()-audit.started,3),status='DEGRADED' if failed else 'INITIALIZED',recovery_pending=bool(co.live.data.get('snapshot') or co.live.data.get('tuv_owned')))
     return True
 
 async def async_unload_entry(hass,entry):
@@ -689,7 +764,7 @@ async def async_unload_entry(hass,entry):
     audit=entry.runtime_data.audit
     await audit.record(hass,'unload_requested',mode=live.data['mode'])
     async with live.gate:
-        if live.data.get('snapshot') or live.data['mode']=='LIVE' or live.pending or live.backup_busy or live.corrupt:
+        if live.data.get('snapshot') or live.data.get('tuv_owned') or live.data['mode']=='LIVE' or live.pending or live.backup_busy or live.corrupt:
             LOG.error('Nejdříve STOP a potvrzená obnova Smart Energy AI; odmítám unload')
             return False
         live.closing=True

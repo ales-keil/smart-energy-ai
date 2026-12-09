@@ -17,6 +17,7 @@ from .storage import Storage, canonical, validate_schema
 from .revisions import GROUPS, Revisions
 from .storage_upgrade import ACTIVE, prepare, existing_database
 from .migration import TABLES, validate_tables
+from .engine.adaptive_policy import NEW_DEFAULTS
 
 GUARD = 'storage_active_131.json'
 
@@ -24,7 +25,7 @@ STRATEGY = frozenset(('ekonomika','vykon_rezim','strategie_nabijeni','strategie_
     'rezerva_rezim','spotreba_rezim','rezerva_dum','bms_plan','nt_do99','nocni_dve_faze','tyden95','test_nabijeni'))
 ECONOMY = frozenset(('nakup_cena','cena_vt','min_cena','min_vysledek_kc'))
 ADAPTIVE = frozenset(('prepocet_interval','odchylka_soc','auto_doplnit_minuta','odchylka_rezim',
-    'prepocet_behem','prepocet_po','prepocet_vstupy','auto_doplnit'))
+    'prepocet_behem','prepocet_po','prepocet_vstupy','auto_doplnit')) | frozenset(NEW_DEFAULTS)
 DIAGNOSTICS = frozenset(('logovani','export_obdobi'))
 
 
@@ -85,7 +86,7 @@ def decode_config(config):
             elif kind in modes and name in MODE_DEFAULT[kind] and group==mode_group(name):
                 modes[kind][name]=value
             else: raise ValueError('Unknown or misplaced configuration field: '+key)
-    if set(settings)!=set(DEFAULT) or any(set(modes[k])!=set(MODE_DEFAULT[k]) for k in modes):
+    if (set(DEFAULT)-set(settings))-set(NEW_DEFAULTS) or any(set(modes[k])!=set(MODE_DEFAULT[k]) for k in modes):
         raise ValueError('Incomplete runtime configuration')
     from .layout import clean_layout
     return clean_settings(settings),clean(modes),deepcopy(options),clean_layout(config['layout'])
@@ -144,7 +145,9 @@ def activate(journal,settings,modes):
         settings,modes,_,layout=decode_config(stored)
         # The HA entry, including a newly saved OptionsFlow, is authoritative for mapping.
         candidate=encode_config(settings,modes,journal.options,layout)
-        ident=revisions.save(candidate,expected=current['id'],source='safety_sale_after_upgrade' if safety_migration else 'ha_mapping_or_startup')
+        missing_new=any('setting:'+key not in stored['adaptive'] for key in NEW_DEFAULTS)
+        source='safety_sale_after_upgrade' if safety_migration else 'settings_140_upgrade' if missing_new else 'ha_mapping_or_startup'
+        ident=revisions.save(candidate,expected=current['id'],source=source)
         journal.safety_migration=safety_migration
         from .live import atomic
         atomic(journal.folder/GUARD,{'schema':1,'active':True})
@@ -239,7 +242,12 @@ def archive_configuration(stage,manifest):
         current=Revisions(snapshot,validate_config)._current(db)
         if current is None:raise ValueError('Chybí konfigurace zálohy')
         settings,modes,options,_=decode_config(current['config'])
-        if canonical(settings)!=canonical(manifest['settings']) or canonical(modes)!=canonical(manifest['mode_config']) or canonical(options)!=canonical(manifest['options']):
+        manifest_settings=deepcopy(manifest['settings'])
+        if not isinstance(manifest_settings,dict):raise ValueError('Neplatná konfigurace manifestu')
+        for key,value in NEW_DEFAULTS.items():
+            if key not in manifest_settings and 'setting:'+key not in current['config']['adaptive']:
+                manifest_settings[key]=value
+        if canonical(settings)!=canonical(manifest_settings) or canonical(modes)!=canonical(manifest['mode_config']) or canonical(options)!=canonical(manifest['options']):
             raise ValueError('Manifest neodpovídá konfiguraci SQLite')
         if manifest.get('config_revision') is not None and current['id']!=manifest['config_revision']:
             raise ValueError('Nesouhlasí revize konfigurace')
@@ -284,6 +292,13 @@ def restore_operational(journal,stage,manifest,reset_session):
                     ledger.setdefault('restore_inventory_history',[]).append(evidence)
                     ledger.update(lots=[],inventory_initialized=False,inventory_dc_kwh=None,inventory_known_cost=None,inventory_unknown_dc_kwh=None)
                 db.execute('UPDATE monitor SET value=? WHERE key=?',(json.dumps(ledger,ensure_ascii=False,allow_nan=False),key))
+        # Preserve cumulative preference and TUV evidence; never join old
+        # thermal session endpoints across restore/rollback.
+        from .monitoring import get,put
+        from .tuv_learning import KEY as TUV_KEY
+        thermal=get(db,TUV_KEY)
+        if isinstance(thermal,dict) and thermal.get('previous') is not None:
+            thermal['previous']=None;put(db,TUV_KEY,thermal)
         store_model(storage,model,db,source)
     journal.storage=storage
     journal.config_cache=config

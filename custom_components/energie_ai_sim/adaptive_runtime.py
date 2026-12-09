@@ -7,6 +7,7 @@ from .engine import energy_adaptive as adapt, energy_plan_policy as policy, ener
 from .compare import inputs, n, digest, state, measured, POWER
 from .monitoring import validity
 from .mode_coordinator import inject
+from .engine.adaptive_policy import resolve as resolve_autonomy, evidence_context, review_boundary
 
 
 def input_snapshot(s,t,h,prices,b,horizon):
@@ -30,6 +31,8 @@ def input_changes(previous,current,t,settings):
 
 def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None):
     from .live import own_states,trusted_prices,valid_plan
+    settings,autonomy=resolve_autonomy(settings,model,t,evidence_context(opts,settings),managed=True)
+    autonomy['inputs_valid']=False;ctx['autonomy_policy']=autonomy
     s=inject(own_states(raw,t,opts,settings),t,cfg)
     if trace is not None:s['__trace__']=trace
     h=ref.hdo_info(s,t);prices=trusted_prices(s,t)
@@ -37,6 +40,7 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None
     if errors or validity(s,t,h,prices) or adapt.hdo_block(s,h) or dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat() not in prices:
         adapt.observe_power(ctx,s,old,t,None,'blocked')
         return None,'Neplatné vstupy adaptivního plánu'
+    autonomy['inputs_valid']=True
     if not old.get('windows'):
         adapt.observe_power(ctx,s,old,t,None,'idle')
         return None,'Bez schváleného plánu'
@@ -60,9 +64,9 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None
     adapt.observe_power(ctx,s,old,t,active_action,phase)
     tested=model.get('charge_test_last',{})
     tested_at=policy.num(tested.get('at'),None)
-    if is_charge and phase=='run' and settings.get('test_nabijeni') and tested_at is not None and 0<=t-tested_at<=300 and tested_at!=ctx.get('seen_charge_test') and tested.get('samples',0)>=4:
+    if autonomy['allow_during'] and is_charge and phase=='run' and settings.get('test_nabijeni') and tested_at is not None and 0<=t-tested_at<=300 and tested_at!=ctx.get('seen_charge_test') and tested.get('samples',0)>=4:
         ctx['seen_charge_test']=tested_at;ctx['charge_test_replan']=True
-    reason=adapt.observe(ctx,s,t,'tick',h)
+    reason=adapt.observe(ctx,s,t,'tick',h,allow_during=autonomy['allow_during'])
     manual=ctx.get('manual_request')
     if manual is not None and not 0<=t-manual<=3600:
         ctx.pop('manual_request',None);ctx['manual_result']='Požadavek vypršel';manual=None
@@ -83,10 +87,12 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None
             w=max(ended,key=lambda q:q['end']);key=str(w['end'])+':'+w['mode']
             if key!=notice.get('deviation_seen'):
                 notice['deviation_seen']=key;error=soc-w['end_soc']
-                if abs(error)>=settings['odchylka_soc']:
+                review=review_boundary(old,t,soc,w['end_soc'],settings['odchylka_soc'])
+                notice['last_review']=dict(review,at=t,actual=soc,planned=w['end_soc'],mode=w['mode'],reported=reported,threshold=settings['odchylka_soc'],learning=autonomy['learned_threshold'] is None)
+                if review['significant'] or review['needs_replan']:
                     notice['deviation_active']=True
-                    notice['last_deviation']={'at':t,'error':error,'actual':soc,'planned':w['end_soc'],'mode':w['mode'],'reported':reported}
-                    if settings['odchylka_rezim'] in (pref.REPLAN,pref.MAJOR) and (w['mode']=='sell' or adapt.soc_replan_ready(ctx,{'mode':'charge','at':t},t)):
+                    notice['last_deviation']={'at':t,'error':error,'actual':soc,'planned':w['end_soc'],'mode':w['mode'],'reported':reported,'threshold':settings['odchylka_soc']}
+                    if review['needs_replan'] and settings['odchylka_rezim'] in (pref.REPLAN,pref.MAJOR) and (w['mode']=='sell' or adapt.soc_replan_ready(ctx,{'mode':'charge','at':t},t)):
                         reason=reason or 'soc_deviation'
                 elif notice.pop('deviation_active',False):notice['return_at']=t
     cache=ctx.get('cache',{'version':25,'plan':old});cache=dict(cache,plan=old)
@@ -192,7 +198,7 @@ async def update(live,raw,t):
     prior_status=d.get('adaptive_status')
     # Keep regular 5s device checks cheap. Track charge start/end each cycle;
     # expensive calculation only when policy determines a replan is due.
-    enabled=ctx.get('manual_request') is not None or settings.get('prepocet_vstupy',True) or settings['prepocet_behem'] or settings['prepocet_po'] or settings['auto_doplnit'] or settings['odchylka_rezim']!=pref.NOTIFY or settings['notify_odchylka'] or settings['notify_navrat']
+    enabled=ctx.get('manual_request') is not None or settings.get('prepocet_vstupy',True) or settings['prepocet_behem'] or settings['prepocet_po'] or settings['auto_doplnit'] or settings['odchylka_rezim']!=pref.NOTIFY or settings['notify_odchylka'] or settings['notify_navrat'] or bool(old.get('windows'))
     if not enabled and not (d.get('action') or ctx.get('power_notice')):return
     if t-ctx.get('last_check',-1e20)<30:return
     ctx['last_check']=t
@@ -204,7 +210,7 @@ async def update(live,raw,t):
     active=copy.deepcopy(d.get('action') if d.get('snapshot') else None)
     phase=d['phase']
     try:
-        model=await live.hass.async_add_executor_job(live.co.journal.model)
+        model=await live.hass.async_add_executor_job(live.co.journal.planning_model,settings,cfg,t)
         q,why=await live.hass.async_add_executor_job(propose,raw,t,live.co.journal.options,cfg,settings,old,ctx,model[0],d.get('action') if d.get('snapshot') else None,d['phase'],trace)
     except (ValueError,KeyError,TypeError,TimeoutError,OverflowError) as exc:
         q=None;why='Přepočet odmítnut: '+str(exc)
@@ -233,8 +239,10 @@ async def update(live,raw,t):
             elif a.get('completed_at') and 'po nabíjení' in why:a['pending_after']=a['completed_at']
             if 'last_success' in prior:a['last_success']=prior['last_success']
             else:a.pop('last_success',None)
-    if q or trace or (why!=prior_status and why.startswith(('Přepočet odmítnut','Neplatné vstupy'))) or prior_context.get('manual_request') is not None or any(ctx.get(k)!=prior_context.get(k) for k in ('last_inputs_attempt','last_extend_attempt','last_conditional_attempt','last_manual_attempt','adaptive')):
-        record=dict(event='plan_calculation',trigger='adaptive',now=t,at=t,mode='SIM' if getattr(live,'hypothetical',False) else 'LIVE',calculation_id=calculation_id,request_id=request_id,config_revision=getattr(live.co.journal,'config_revision',None),settings=settings,mode_config=cfg,inputs=raw,options=live.co.journal.options,model=model[0] if model else None,previous_plan=old,replay_context=replay_context,active_action=active,controller_phase=phase,result=q,proposed_result=proposed,post_inputs=post_inputs,variants=trace,reason=d['adaptive_status'],status='proposed' if q else 'deferred' if prior_context.get('manual_request') is not None and ctx.get('manual_request') is not None else 'rejected',accepted=False)
+    policy_fields=('profile','used_threshold','configured_threshold','learned_threshold','used_reaction','reason','evidence_count','inputs_valid')
+    policy_changed=any((ctx.get('autonomy_policy') or {}).get(k)!=(prior_context.get('autonomy_policy') or {}).get(k) for k in policy_fields)
+    if policy_changed or q or trace or (why!=prior_status and why.startswith(('Přepočet odmítnut','Neplatné vstupy'))) or prior_context.get('manual_request') is not None or any(ctx.get(k)!=prior_context.get(k) for k in ('last_inputs_attempt','last_extend_attempt','last_conditional_attempt','last_manual_attempt','adaptive')):
+        record=dict(event='plan_calculation',trigger='adaptive',now=t,at=t,mode='SIM' if getattr(live,'hypothetical',False) else 'LIVE',calculation_id=calculation_id,request_id=request_id,config_revision=getattr(live.co.journal,'config_revision',None),settings=settings,mode_config=cfg,inputs=raw,options=live.co.journal.options,model=model[0] if model else None,previous_plan=old,replay_context=replay_context,active_action=active,controller_phase=phase,result=q,proposed_result=proposed,post_inputs=post_inputs,variants=trace,effective_policy=ctx.get('autonomy_policy'),reason=d['adaptive_status'],status='proposed' if q else 'deferred' if prior_context.get('manual_request') is not None and ctx.get('manual_request') is not None else 'rejected',accepted=False)
         audited=await live.event('plan_calculation',**{k:v for k,v in record.items() if k not in ('event','mode')})
         if audited and getattr(live.co.journal,'storage',None) is not None:
             try:await live.hass.async_add_executor_job(live.co.journal.record_calculation,record)
@@ -271,10 +279,17 @@ async def update(live,raw,t):
     # If audit/adoption rolled context back, do not publish a rejected transition.
     ctx=d.get('adaptive_runtime',{})
     await publish_power_notice(live,ctx,settings)
+    review=ctx.get('soc_notice',{}).get('last_review')
+    if review and review.get('at')!=d.get('last_soc_review_at'):
+        review=dict(review,accepted=bool(q),decision=d.get('adaptive_status'))
+        ctx['soc_notice']['last_review']=review
+        d['last_soc_review_at']=review['at'];await live.persist()
+        audited=await live.event('soc_boundary_review',review=review)
+        if audited and review['needs_replan'] and not q and settings['notify_odchylka']:
+            await live.notify_phone('Nutnost prověřit / přepočítat plán',review['reason']+'; '+str(d.get('adaptive_status') or 'automatický přepočet neproveden'))
     deviation=ctx.get('soc_notice',{}).get('last_deviation')
     if deviation and deviation.get('at')!=d.get('last_notified_soc'):
         d['last_notified_soc']=deviation['at'];await live.persist();await live.event('soc_deviation',deviation=deviation)
-        if settings['notify_odchylka']:await live.notify_phone('Odchylka SOC',f"Plán {deviation['planned']} %, skutečnost {deviation['actual']} %, rozdíl {deviation['error']:+.1f} p. b.")
 
     returned=ctx.get('soc_notice',{}).get('return_at')
     if returned and returned!=d.get('last_notified_return'):

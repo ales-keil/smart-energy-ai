@@ -45,4 +45,10 @@ PARAMS={
 FIELDS['wallbox']=[FIELDS['meters'].pop(),('plug','sensor.myenergi_zappi_24038085_plug_status','Připojení kabelu','Volitelné. Textový stav Zappi, například Charging. U jiných wallboxů rozhoduje hlavně měřený příkon.'),('wallstatus','sensor.myenergi_zappi_24038085_status','Stav wallboxu','Volitelné. Pro deník, například čekání nebo nabíjení.')]
 FIELDS['vehicle']=[('carsoc','sensor.el999hb_state_of_charge','Nabití vozidla (%)','Volitelné. SOC trakční baterie auta. Bez něj se dosažení cíle auta neodhaduje.'),('cartarget','input_number.auto_cilove_soc','Cíl nabití auta (%)','Volitelné. Pomocník nebo číselný senzor s požadovaným SOC vozidla.')]
 FIELDS['summer']=[('water','sensor.sim_water','Teplota vody (°C)','Volitelné. Bez aktuální teploty se ukáže jen dostupný přebytek, bez doporučení topit.'),('heater','sensor.sim_heater','Skutečný příkon bojleru (W nebo kW)','Volitelné. Umožní rozpoznat již běžící ohřev. Bez měření je návrh jen orientační.')]
+FIELDS['summer'] += [
+    ('water2','sensor.sim_water2','Teplota B2 (°C)','Výslovně vyber správnou entitu; bez potvrzené konfigurace nevznikne plán.'),
+    ('heater_switch','switch.sim_tuv_b1','Relé / stykač B1','Výslovně vyber správnou entitu; bez potvrzené konfigurace nevznikne plán.'),
+    ('pump_switch','switch.sim_tuv_pump','Sonoff čerpadlo B1 → B2','Výslovně vyber správnou entitu; bez potvrzené konfigurace nevznikne plán.'),
+    ('pump_power','sensor.sim_tuv_pump_power','Měřený příkon čerpadla (W/kW)','Výslovně vyber správnou entitu; bez potvrzené konfigurace nevznikne plán.'),
+]
 MAPPED={k:e for items in FIELDS.values() for k,e,_,_ in items}

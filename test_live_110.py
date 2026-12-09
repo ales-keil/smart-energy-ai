@@ -177,7 +177,7 @@ class FinalAudit(unittest.IsolatedAsyncioTestCase):
    co=FakeCo(d,epoch(2));l=Live(co,co.journal.folder)
    l.data.update(mode='LIVE',phase='prepare',snapshot={EXPORT:'20'},action={'mode':'sell'})
    with patch('energie_ai_sim.live.time.time',return_value=co.t),patch('energie_ai_sim.live.append_log',side_effect=OSError('disk error')):
-    with self.assertRaises(ValueError):await l.send(l.raw(),EXPORT,5000)
+    with self.assertRaises(ValueError):await l.send(l.raw(),EXPORT,4600)
     self.assertFalse(co.hass.services.calls);self.assertEqual(l.data['mode'],'STOP')
     l.pending=None;co.s[EXPORT]['state']='5000';await l.send(l.raw(),EXPORT,20,True)
     self.assertEqual(co.hass.services.calls[-1][:2],(EXPORT,20.0))

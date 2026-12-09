@@ -157,19 +157,21 @@ def trace_solver(s,hdo,prices,model,now,slots,choices,initial,step,eta,sell,thre
    if not any(x.get('kind')=='solver_detail_limit' for x in trace):trace.append(dict(kind='solver_detail_limit',reason='Detail omezen na 32 výpočtů; souhrn variant pokračuje'))
    return
   import copy
+  from .sale_duration import pair_price
   e,mode=initial,0;rows=[];n=len(slots)
   for i,x in enumerate(slots):
    choice=choices.get((i,e,mode))
    if choice is None:break
    action,ne,nm=choice;reasons=[]
    pair=(i+1<n and not slots[i+1]['manual'] and not slots[i+1]['trade_blocked'] and x['h']>=.249999 and slots[i+1]['h']>=.249999)
-   mean=(x['price']+slots[i+1]['price'])/2 if i+1<n else None
-   need=math.ceil((sell+x['load'])*x['h']/eta/step)
+   mean=pair_price(x,slots[i+1]) if i+1<n else None
+   need=math.ceil((x['sale_kw']+x['load'])*x['h']/eta/step)
+   if x['sale_kw']<.1:reasons.append('power_below_minimum')
    if not allow_sale:reasons.append('sale_disabled_for_variant')
    if mode==4:reasons.append('charge_transition')
-   if mode!=3:
+   if mode!=3 and not (s.get('__sale_length_experiment__') is True and x['h']>=.249999 and x['price']>=threshold):
     if not pair:reasons.append('no_complete_30min_pair')
-    elif mean<threshold:reasons.append('price_below_minimum')
+    elif mean is None or mean<threshold:reasons.append('price_or_power_below_minimum')
    if x['manual']:reasons.append('manual_priority')
    if x['trade_blocked']:reasons.append('blocked_trade_interval')
    if x['day'] in blocked_sale_days:reasons.append('blocked_sale_day')
@@ -179,9 +181,9 @@ def trace_solver(s,hdo,prices,model,now,slots,choices,initial,step,eta,sell,thre
     elif not flex_boost and i not in fixed_sales:reasons.append('baseline_sale_windows_fixed')
    if action=='sell':reasons=[]
    elif not reasons:reasons=['eligible_but_not_selected_by_objective_or_future_constraints']
-   rows.append(dict(start=x['start'],end=x['end'],price_kwh=x['price'],pair_mean_price=mean,action=action,soc_before=round(minimum+e*step/cap*100,3),soc_after=round(minimum+ne*step/cap*100,3),energy_above_reserve_kwh=round(e*step,4),sale_energy_needed_kwh=round(need*step,4),load_kw=x['load'],pv_kw=x['pv'],charge_hours=x['charge_h'],sale_reasons=reasons))
+   rows.append(dict(start=x['start'],end=x['end'],price_kwh=x['price'],pair_mean_price=mean,sale_kw=x['sale_kw'],action=action,soc_before=round(minimum+e*step/cap*100,3),soc_after=round(minimum+ne*step/cap*100,3),energy_above_reserve_kwh=round(e*step,4),sale_energy_needed_kwh=round(need*step,4),load_kw=x['load'],pv_kw=x['pv'],charge_hours=x['charge_h'],sale_reasons=reasons))
    e,mode=ne,nm
-  trace.append(dict(kind='solver_detail',variant='DP',at=now,score=score,reason='Podmínky pro prodej podél skutečně zvolené trajektorie (nikoliv všechny DP stavy)',inputs=copy.deepcopy({k:v for k,v in s.items() if not k.startswith('__')}),hdo=copy.deepcopy(hdo),prices_kc_mwh=copy.deepcopy(prices),model=copy.deepcopy(model),flags=copy.deepcopy(dict(flags,active_timer_end=s.get('__active_timer_end__'))),baseline=copy.deepcopy(baseline),sale_floor=minimum,capacity_kwh=cap,eta=eta,step_kwh=step,sell_kw=sell,threshold=threshold,slots=rows))
+  trace.append(dict(kind='solver_detail',variant='DP',at=now,score=score,reason='Podmínky pro prodej podél skutečně zvolené trajektorie (nikoliv všechny DP stavy)',inputs=copy.deepcopy({k:v for k,v in s.items() if not k.startswith('__')}),hdo=copy.deepcopy(hdo),prices_kc_mwh=copy.deepcopy(prices),model=copy.deepcopy({k:v for k,v in model.items() if k!='published_price_history'}),flags=copy.deepcopy(dict(flags,active_timer_end=s.get('__active_timer_end__'),sale_length_experiment=s.get('__sale_length_experiment__') is True,sale_power_scenario=s.get('__sale_power_scenario__'))),baseline=copy.deepcopy(baseline),sale_floor=minimum,capacity_kwh=cap,eta=eta,step_kwh=step,sell_kw=sell,threshold=threshold,slots=rows))
  except Exception:
   # Diagnostic failures must never change a plan or its exception behaviour.
   return

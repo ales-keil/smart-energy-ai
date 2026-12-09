@@ -93,6 +93,23 @@ Povinně načti [PREDANI](docs/vyvoj/PREDANI.md), [POSTUP](docs/vyvoj/POSTUP.md)
 ## Odloženo (Nice to have, mimo tento plán)
 Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs AI/kompromis, procento splnění a kalibrovaná pravděpodobnost, učení uživatelských preferencí a úrovně samostatnosti LOW/MED/HIGH. Nepřidávat v těchto úsecích.
 
+## Další rozvoj po 1.3.10 — požadavky vlastníka
+
+**Aktuální konsolidovaný vstup: [PLAN_ROZVOJE_1_4.md](docs/vyvoj/PLAN_ROZVOJE_1_4.md)** (R01–R19, 24 navržených úseků, 0 implementováno). Novější rozhodnutí vlastníka v něm a v závěrečných upřesněních jednotlivých zadání mají přednost před staršími rozpornými popisy; zejména max nabíjení/vysoké SOC, limit ČEZ bez nového per-sale schvalování a ruční B1.
+- [ ] [TUV: dva bojlery, vytěžování FVE a cirkulace](docs/vyvoj/ROZVOJ_TUV.md) — návrh TUV-01 až TUV-04, prioritní letní ohřev alespoň jednoho bojleru na 55 °C k večeru, minimum B1 43 °C, B2 nahřívaný cirkulačním přenosem z B1, výhradně FVE s kritickým NT B1 pouze po upozornění a schválení, čeká na upřesnění a samostatný pokyn k implementaci. Nejde o rozšíření již dokončeného plánu 00–30.
+
+- [ ] [Smluvní limit ČEZ 4,6 kW a upozornění](docs/vyvoj/ROZVOJ_MAX_PRODEJ.md) — novější rozhodnutí nahrazuje jednorázové schvalování, ruční upozornění a nepřekročit limit; čeká na implementaci.
+
+- [ ] [Strategie a rozbalovací nastavení: stupňové posuvníky LOW/MED/HIGH/EXTRA HIGH](docs/vyvoj/ROZVOJ_STRATEGIE_UI.md) — požadavek vlastníka, čeká na mapování a implementaci.
+
+- [ ] [Audit a zjednodušení všech 66 provozních parametrů](docs/vyvoj/ROZVOJ_AUDIT_NASTAVENI.md) — návrh k odsouhlasení; navazuje na strategie UI, žádné mazání funkčních parametrů bez důkazu a souhlasu.
+
+- [ ] [Šetrný bateriový profil a týdenní vysoké nabití v nočním NT](docs/vyvoj/ROZVOJ_BATERIE_SETRENÍ.md) — požadavek vlastníka, návrh k odsouhlasení.
+
+- [ ] [Maximální využití cenových špiček](docs/vyvoj/ROZVOJ_CENOVE_SPICKY.md) — návrh auditu/replay a zlepšení efektivity, čeká na provozní podklady a implementační pokyn.
+
+- [ ] [Simulace plánování, porovnání variant a učení preferencí](docs/vyvoj/ROZVOJ_SIMULACE_VARIANT.md) — nové zadání SIMVAR-01–04, navazuje na odložené preference; ruční editace grafu zůstává mimo rozsah.
+
 ## Deník
 - 2026-12-08 — 00: ověřen release v1.3.0 (draft=false, prerelease=false), commit tagu ba81d2fe3e5c54a2506aab90b275247cc54b7a68, výchozí main 7d183054ec165b6f10cb0c713c8969dc6b47a747. Prohlédnuty zdroje storage, migration, log, recovery, backup a startup. Dokumentační změna, žádný nový runtime test. Podrobnosti docs/STABILIZACE_00_INVENTURA.md. Další 01.
 
@@ -238,3 +255,72 @@ Editovatelný graf preferovaných časů nabíjení/prodeje, vlastní návrh vs 
 
 
 - 2026-12-08 — vlastník výslovně schválil merge a vydání 1.3.10 pro SIM („vydej“). e605a4f: storage 48083052538, full 48083052352, Core 48083052259, load 48083052567 a Hassfest 48083052279 success; katalog failure pouze license/topics. Vlastník uvádí dosavadní funkčnost Deye a známou prodlevu Zappi, nikoli novou měřenou akceptaci 1.3.10 LIVE. PR #13: main obsahuje pouze starší dokumentační rozcestník 1c0d4a7 nad merge base; jeho záměr a odkazy zachovány v novější dokumentaci. Konflikt řešen převzetím ověřeného stabilizačního stromu s aktualizací předání, bez funkční změny; oba rodiče zachováni. Po merge ověřit přesný main SHA a ručně spustit publish-sim.yml s version=1.3.10 a confirm_sim_only=true. Vydání je prerelease, v1.3.0 se nemění. Konečný stav ověřit v Releases; do té doby nevydáno.
+
+
+- 2026-12-08 — závazný pokyn vlastníka: měnit pouze požadované věci, zachovat funkční mechanismy a nedělat vlastní neodsouhlasený rozvoj. Vydávat po pokynu „vydej“ normální GitHub Latest release, bez prerelease a bez ručních kroků vlastníka. Při 1.3.10 způsobila nevyžádaná změna publikačního postupu zbytečné prodlení; poučení viz AGENTS.md. PR #13 sloučen, main 44801f71acf0b501bb4f82c63504b72396e10a54. První jednorázový prerelease run 48090709379 zrušen; následný standardní run 48091452174 úspěšný. GitHub Releases/latest potvrzuje v1.3.10, draft=false, prerelease=false, tag 44801f71acf0b501bb4f82c63504b72396e10a54. Starší v1.3.0 zachován. Skutečná instalace u vlastníka zatím neověřena. Další krok: aktualizace přes běžný Marketplace, provozní diagnostika dle požadavku. Tento zápis nemění funkční kód ani workflow.
+
+
+- 2026-12-08 — nový požadavek vlastníka na další rozvoj: TUV (dva bojlery s čidly, vytěžování FVE, cirkulační čerpadlo ovládané Sonoffem). Návrh [ROZVOJ_TUV](docs/vyvoj/ROZVOJ_TUV.md) navazuje na existující letní odhad jednoho bojleru v 1.3.10. Mapování, priority, hydrauliku a parametry potvrdit před implementací. Pouze evidováno, neimplementováno, bez změny verze/release.
+
+
+- 2026-12-08 — doplnění vlastníka k TUV: v letním režimu volitelný prioritní ohřev s cílem nejméně 55 °C alespoň v jednom bojleru k večeru. TUV má při zapnuté prioritě přednost před plánovaným nabíjením baterie/auta a prodejem i za cenu nulové plánované energetické rezervy domácnosti; fyzické bezpečnostní limity a STOP zůstávají. Přesná večerní hodina, výběr bojleru a povolení dohřevu z baterie/sítě budou upřesněny. Závazný požadavek a návrh algoritmu/akceptace v ROZVOJ_TUV.md §3a; pouze dokumentace, bez implementace a vydání.
+
+
+- 2026-12-08 — závazné zpřesnění TUV vlastníkem: ohřev běžně výhradně z FVE, nejnižší povolená teplota 43 °C, večer alespoň jeden bojler 55 °C. Jediná výjimka ze sítě je velmi kritický stav, pouze v NT, nejprve upozornit a vyžádat individuální schválení. Bez schválení žádný NT dohřev; VT/spot mimo NT a cílené vybíjení baterie nepovoleny. Priorita TUV může spotřebovat plánovanou rezervu FVE pro domácnost. Návrh kritické logiky a schvalování v ROZVOJ_TUV.md §3b; výklad minima podle zapojení, hystereze a přesný cíl nouzového ohřevu dosud k potvrzení. Pouze dokumentace, bez implementace a vydání.
+
+
+- 2026-12-08 — vlastník upřesnil hydrauliku TUV: 43 °C je minimum výhradně B1, B2 se nahřívá přenosem tepla z B1 spuštěním cirkulačního čerpadla (Sonoff). B2 není v tomto režimu nezávislý elektrický ohřev. Kritický NT pouze pro B1 po upozornění a individuálním schválení; nízká teplota B2 sama není důvodem. Zachovat večerní cíl 55 °C alespoň jednoho zásobníku; návrh přenosu podle rozdílu teplot, ochrana minima B1 s tepelnou rezervou, potvrzený běh/STOP, parametry a hydraulika k upřesnění. ROZVOJ_TUV.md §3c nahrazuje předchozí předpoklad dvou nezávislých ohřevů. Pouze dokumentace, bez implementace a vydání.
+
+
+- 2026-12-08 — vlastník požaduje všechny provozní hodnoty TUV nastavitelné z UI; příkon elektrického ohřevu B1 cca 2 kW (výchozí editovatelných 2000 W), B2 především jako tepelné úložiště přebytků FVE s dynamickým plánováním B1 a čerpadla. Minimum B1 výchozí 43 °C, večerní cíl výchozí 55 °C, oba editovatelné v bezpečném rozsahu; žádný nový nezávislý elektrický ohřev B2, zachováno individuální schválení kritického NT a ochrany. Parametry, přepočet a akceptace v ROZVOJ_TUV.md §3d. Pouze dokumentace, bez implementace a vydání.
+
+
+- 2026-12-08 — vlastník požaduje zachovat kompletní nastavitelné parametry TUV a přidat samostatné adaptivní AI řízení, které se učí a samo optimalizuje ohřev B1 a přenos do B2. Návrh v ROZVOJ_TUV.md §3e: ruční parametry vs. AI, oddělení uživatelských limitů od naučených odhadů, učení z reálného provozu, automatické přepočty, konzervativní fallback, audit/model v existujícím úložišti, karta učení. Zachovat minimum B1, večerní cíl, ochrany, FVE-only a individuální schválení kritického NT; AI nesmí sama změnit konfiguraci ani schválit NT. Pouze dokumentace, bez implementace a vydání.
+
+
+- 2026-12-08 — nový požadavek vlastníka: Maximální prodej (manual_sale), při požadovaném exportu nad 4,6 kW/4600 W upozornit a vyžádat potvrzení před překročením. Bez souhlasu nepovolit vyšší výkon; návrh individuálního časově omezeného schválení, backendová kontrola, audit a zachování všech stávajících ochran. Výklad celkového exportu, rozsah platnosti souhlasu a omezení vs. neprovedení prodeje při odmítnutí k potvrzení před implementací. Viz ROZVOJ_MAX_PRODEJ.md. Pouze dokumentace, bez implementace a vydání.
+
+
+- 2026-12-08 — vlastník požaduje rozbalovací strategie a všechna rozbalovací provozní nastavení převést na stupňové posuvníky s viditelnou hodnotou, zjednodušit ve stylu LOW/MED/HIGH/EXTRA HIGH. Inventura skutečného SELECT schématu a návrh v ROZVOJ_STRATEGIE_UI.md; čtyři stupně tam, kde dávají smysl, významové popisy jinde. Sloučení pěti existujících voleb a přesná mapa chování, rozsah nestupnicových výběrů k odsouhlasení, zachovat stávající hodnoty a funkce. Pouze dokumentace, bez implementace a vydání.
+
+
+- 2026-12-08 — vlastník požaduje denní doplnění plánu jako jediný posuvník Vypnuto / konkrétní čas HH:MM místo minut dne. ROZVOJ_STRATEGIE_UI.md doplněn o převod existujících auto_doplnit a auto_doplnit_minuta (výchozí 870 = 14:30), návrh přesného časového vstupu, zachování uloženého času/stavu, revizí a nezměněného plánovače. Pouze dokumentace, bez implementace a vydání.
+
+
+- 2026-12-08 — vlastník žádá uživatelsky přívětivější toleranci odchylky. Návrh v ROZVOJ_STRATEGIE_UI.md: citlivost LOW/MED/HIGH/EXTRA HIGH (navržené 15/10/5/2 p. b., výchozí 5 zachovat), přesný vlastní práh 1–50, názorný příklad plán vs skutečnost, samostatný třípolohový způsob reakce a telefonní upozornění. Ověřeno: MAJOR a REPLAN stejný SOC práh, odlišnost zejména výkon; bez změny algoritmu a konfigurace. Návrh k odsouhlasení, pouze dokumentace.
+
+
+- 2026-12-08 — vlastník žádá prověřit všechna nastavení a zjednodušit je, včetně otázky potřebnosti tolerance. Statická inventura 66 provozních klíčů (42 AI/diagnostika + 24 režimů) a konfigurace napojení v ROZVOJ_AUDIT_NASTAVENI.md. Návrh základní cíle/limity, pokročilé ruční nastavení, AI správa technických odhadů, režimové karty a diagnostika. Tolerance SOC je funkčně používaná; navrženo skrýt ze základní stránky, zachovat jako AI/pokročilý parametr, nikoli smazat. Nové profily a adaptivní algoritmy k odsouhlasení, bez runtime změn a vydání.
+
+
+- 2026-12-08 — vlastník schválil rozdělení nastavení na základní, pokročilé a automaticky AI spravované. Dále žádá šetrný bateriový režim a týdenní co nejvyšší nabití v nočním NT. Ověřeno: existující tyden95 (false ve výchozím stavu) sleduje skutečných 95 % a 7 dní, plánuje první souvislé NT, nikoli nutně noční. Návrh rozšíření bez duplicit, šetrnost nezávislá na samostatnosti AI, nastavitelné meze a týdenní cíl, výrobce/BMS mají přednost; konkrétní mapování, cíle, započtení FVE a parametry k potvrzení. Viz ROZVOJ_BATERIE_SETRENÍ.md. Pouze dokumentace.
+
+
+- 2026-12-08 — vlastník schválil odstranění ekonomického režimu ze základního UI, zachování všech čtyř politik v pokročilém nastavení pro ladění a adaptivní výběr AI. Ekonomická optimalizace vždy maximální v rámci pravidel; žádný zvláštní posuvník ekonomiky/cíle. Dva nezávislé stupňové posuvníky samostatnost AI a šetření baterie, minimální požadovaný zisk a ostatní cíle/limity. Vyšší šetrnost mění meze a váhu opotřebení, ne úsilí hledat výhodné ceny. Zachovat detailní parametry, závazné ekonomické podmínky, uloženou konfiguraci a ochrany; přesná metrika a mapa profilů v budoucím implementačním bloku. Aktualizovány ROZVOJ_AUDIT_NASTAVENI, ROZVOJ_STRATEGIE_UI a ROZVOJ_BATERIE_SETRENÍ. Pouze dokumentace dalšího rozvoje, bez implementace a vydání.
+
+
+- 2026-12-08 — vlastník doporučuje při zjednodušování a AI optimalizaci neztratit dosud navrženou logiku; následně upřesnil, že jde o doporučení pro vyšší efektivitu, nikoli rigidní zákaz zdokonalení. Evidováno v ROZVOJ_AUDIT_NASTAVENI.md. Preferovat využití funkčních mechanismů a porovnání přínosu, detailní parametry pro ladění zachovat; stávající pravidla rozsahu a bezpečnosti beze změny. Pouze dokumentace.
+
+
+- 2026-12-08 — vlastník chce maximálně využívat cenové špičky, současné chování dle jeho dojmu nevyužívá potenciál. Statická kontrola 1.3.10: 15min ceny, minimální 30min prodej v párech, PEAK bonus 2 % nad min_cena, pevný plánovaný výkon, omezení aktivních přepočtů a rozdílné ekonomické cíle. Konkrétní ušlé špičky bez provozních dat neprokázány. Návrh replay a srovnání na stejných vstupech, efektivní alokace energie, prověření bezpečných 15min variant a výkonů, diagnostika důvodů nevyužití, zachovat všechny ochrany. ROZVOJ_CENOVE_SPICKY.md; pouze dokumentace.
+
+
+- 2026-12-08 — vlastník chce zlepšit umístění prodeje i o 1–2 Kč, porovnat 15min a posunuté 30min bloky a šetrnost měniče. Rešerše Deye/tepelné cykly/Modbus nedoložila konkrétní bezpečný interval ani životnost registrů jeho modelu. Návrh 15min plánovací rozlišení, všechny sousední dvojice a delší bloky, porovnání celkového přínosu, při shodě méně změn; současný 30min fyzický režim zachovat do ověření kratších prodejů. Bez pevného svévolného prahu dodatečného zisku. Zdroje, příklady a návrh v ROZVOJ_CENOVE_SPICKY.md. Pouze dokumentace.
+
+
+- 2026-12-08 — vlastník schválil bod 3: zařadit do pokročilého nastavení posuvník Optimalizace délky prodeje (30 min / AI / 15 min). Adaptivní výběr porovnává krátké a dlouhé bloky, preferuje méně zbytečných změn; 15min samostatný export až po ověření, sousední vhodné bloky spojovat. Zachovat dosavadní 30min režim při upgradu. ROZVOJ_CENOVE_SPICKY.md a ROZVOJ_AUDIT_NASTAVENI.md; schválené zadání, nikoli implementace nebo release.
+
+
+- 2026-12-08 — vlastník žádá simulaci plánování v samostatném okně se stávajícími grafy, nastavitelný počet různých variant a výběr jako podklad učení AI. ROZVOJ_SIMULACE_VARIANT.md: opětovné využití stávajícího plánovače/preview/plan_runs/plan_variants/calendar_days, návrh 2–10 variant (5), stejný snapshot a porovnání, explicitně oddělit prohlížení/uložení preference/použití plánu, učení preferencí oddělené od fyzických měření, zachovat ochrany a aktivní plán. SIMVAR-01–04. Navazuje na odložené preference, ruční editace grafu zatím mimo nové zadání. Pouze dokumentace.
+
+
+- 2026-12-08 — vlastník upřesnil SIMVAR: přímo stávající ruční Přepočítat plán otevře dialog, zadat počet plánů, vygenerovat, vybrat jeden a uložit jej. Žádné samostatné tlačítko simulace. Společný dialog SIM/LIVE, pouze náhled a automatické přepočty zachovat. Uložit přesně vybraný kandidát, žádná tichá náhrada; ochrany, aktualita a audit. Návrh 1–10 (5) včetně jednoduchého jednoho plánu, volitelné učení při uložení. Aktualizováno ROZVOJ_SIMULACE_VARIANT.md a související plán. Pouze dokumentace.
+
+
+- 2026-12-08 — vlastník schválil první vizuální návrh simulačního okna (posuvník počtu, stávající grafy, výběrové karty s výsledkem v Kč, bloky a průtokem); žádá Uložit, Přegenerovat a automatické učení. ROZVOJ_SIMULACE_VARIANT.md upřesněn: přegenerování bez změny aktivního plánu, audit sad, skutečně odlišné přípustné alternativy, uložení přesně vybrané varianty a automatický feedback po úspěšném uložení, žádný povinný checkbox v dialogu. Pouhé prohlížení/zrušení/přegenerování není učení. Návrh globálního vypnutí/resetu zachován. Pouze dokumentace.
+
+
+- 2026-12-08 — vlastník upřesnil povinné grafy v dialogu Přepočítat plán: jeden společný graf okamžitě reagující na výběr varianty je vhodný. Návrh Dnes/Zítra, stávající renderer, pevná cena/NT/měřítko pro den a snapshot, skutečná okna a SOC vybraného plánu, karty a akce přegenerovat/uložit. Přepínání pouze náhled, učení až po uložení. ROZVOJ_SIMULACE_VARIANT.md; bez implementace.
+
+
+- 2026-12-08 — vlastník žádá podrobný konsolidovaný plán a přenos kontextu pro nový chat. Nová rozhodnutí: nabíjecí výkon vždy maximální povolený, preferovat vysoké SOC a noční NT pro ranní/večerní špičky, žádné deratingy/umělé horní SOC šetrností; ČEZ 4,6 kW bez vyššího automatického požadavku, upozornění při ručním zadání a návrh trvalého upozornění při skutečném překročení (význam trvalosti ještě upřesnit), nikoli opakované per-sale schvalování; všechny teplotní spodní/horní meze B1/B2 nastavitelné; manuální ohřev pouze B1 při zachování předchozích zdrojových ochran. Aktualizovány baterie/export/TUV/audit/špičky a nový docs/vyvoj/PLAN_ROZVOJE_1_4.md s R01–R19, N14-01..24, mapou existujícího kódu, testy, otevřenými vstupy a relevantními výňatky konverzace. Výchozí HEAD 1e89bd6, manifest 1.3.10, storage/full/Core/load success, hassfest success/catalog failure. Další N14-01 pouze na pokyn vlastníka. Dokumentace, bez implementace, merge, release.

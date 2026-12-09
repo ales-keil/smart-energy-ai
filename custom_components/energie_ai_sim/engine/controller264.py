@@ -484,11 +484,11 @@ def plan(req,db):
     estimate_target=min(target,resume_soc) if recycle and not manual_window else target
     if recycle and resume_soc>99:alert('hysteresis','Minimum SOC + hystereze přesahuje 99 %. Automatické nabíjení nemůže dosáhnout prahu obnovení prodeje; upravte parametry.')
     hours=sum((w['end']-w['start'])/3600 for w in windows)
-    available=energy_charge.estimate(s,req.get('charge_model',{}),now,kw)
+    available=energy_charge.estimate(s,req.get('charge_model',{}),now,kw,hdo=hdo)
     available_kw=available['available_kw']
     if available.get('bms_kw')==0:want_charge=False
     if active_window and active_window.get('weekly_charge') and active_window.get('reserve_charge') and get('input_boolean.nt_baterie_nt_do99')!='on' and not manual_window:
-        if not available['weekly_due'] or (valid_soc and soc>=95):want_charge=False
+        if not available['weekly_due'] or (valid_soc and soc>=available['weekly']['target']):want_charge=False
     add=min(max(estimate_target-(soc or 0),0)*cap/100,available_kw*hours*eff) if valid_soc else None
     usable=max(((soc or 0)-min_soc)*cap/100+(add or 0),0)*eff if valid_soc else None
     load=max(num('sensor.deye_stridac_load_ups_power',0),0)/1000

@@ -85,6 +85,13 @@ class Wizard:
                     errors[k]='incompatible_entity'
             proposed=merge_selected(self.selected,data,keys,clearable)
             if duplicate_measurements(proposed) and (not duplicate_measurements(self.selected) or proposed!=self.selected):errors['base']='duplicate_source'
+            if step=='summer':
+                from .tuv_config import validate, NUM as TUV_NUM
+                try:validate(dict(self.values,**data,entities=proposed))
+                except ValueError as exc:
+                    key=str(exc).split()[-1] if str(exc).split() else ''
+                    if key.startswith('tuv_') and key in TUV_NUM:errors[key]='invalid_tuv'
+                    else:errors['base']='invalid_tuv'
             # Missing optional meters disable only the corresponding estimate.
             if not errors:
                 self.selected=proposed
@@ -97,7 +104,7 @@ class Wizard:
                     co=getattr(self.config_entry,'runtime_data',None)
                     if co:
                         async with co.live.gate:
-                            if co.live.closing or co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.pending or co.live.backup_busy or co.live.maintenance_fault or co.live.corrupt or getattr(co,'configuration_pending',False):
+                            if co.live.closing or co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.data.get('tuv_owned') or co.live.pending or co.live.backup_busy or co.live.maintenance_fault or co.live.corrupt or getattr(co,'configuration_pending',False):
                                 return self.async_abort(reason='live_active')
                             # A previously calculated preview cannot be armed after options changed.
                             co.live.generation+=1
@@ -121,7 +128,7 @@ class Wizard:
                 soc=self.hass.states.get(self.selected.get('soc','sensor.deye_stridac_battery'))
                 if not soc or 'BMS Voltage' not in soc.attributes:chosen='sensor.deye_stridac_battery_voltage'
             if chosen not in found:chosen=None
-            if not chosen and len(suggested)==1 and (required or not self.saved) and k not in ('nt','stop','amps','maxamps','volts') and suggested[0] in found:chosen=suggested[0]
+            if not chosen and len(suggested)==1 and (required or not self.saved) and k not in ('nt','stop','amps','maxamps','volts','water2','heater_switch','pump_switch','pump_power') and suggested[0] in found:chosen=suggested[0]
             if k in ('amps','volts','maxamps') and not old.get(k):
                 soc=self.hass.states.get(self.selected.get('soc',''))
                 if soc and {'amps':'BMS Charging Current','volts':'BMS Voltage','maxamps':'BMS Max Charging Current'}[k] in soc.attributes:chosen=None
@@ -154,6 +161,15 @@ class Wizard:
                 v,lo,hi=NUM[k]
                 form[vol.Required(k,default=self.saved.get(k,v))]=NumberSelector(NumberSelectorConfig(min=lo,max=hi,step='any',mode=NumberSelectorMode.BOX))
         if step=='summer':
+            from .tuv_config import NUM as TUV_NUM, BOOL as TUV_BOOL, TEXT as TUV_TEXT
+            for k,v in TUV_BOOL.items():
+                form[vol.Required(k,default=(data or {}).get(k,self.saved.get(k,v)))]=bool
+            for k,(v,lo,hi) in TUV_NUM.items():
+                prior=(data or {}).get(k,self.saved.get(k,v))
+                marker=vol.Optional(k,description={'suggested_value':prior} if prior is not None else {})
+                form[marker]=NumberSelector(NumberSelectorConfig(min=lo,max=hi,step='any',mode=NumberSelectorMode.BOX))
+            form[vol.Optional('tuv_windows',default=(data or {}).get('tuv_windows',self.saved.get('tuv_windows','')))]=str
+            form[vol.Required('tuv_priority_order',default=(data or {}).get('tuv_priority_order',self.saved.get('tuv_priority_order','battery_first')))]=vol.In(['battery_first','surplus_first'])
             for k,v,lo,hi in [('heater_kw',2,0.1,20),('water_target',55,10,90),('summer_soc',80,0,100),('margin_kw',0.2,0,10)]:
                 form[vol.Required(k,default=self.saved.get(k,v))]=NumberSelector(NumberSelectorConfig(min=lo,max=hi,step='any',mode=NumberSelectorMode.BOX))
         return self.async_show_form(step_id=step,data_schema=vol.Schema(form),errors=errors)
@@ -172,7 +188,7 @@ class Flow(Wizard,config_entries.ConfigFlow,domain='energie_ai_sim'):
 class Options(Wizard,config_entries.OptionsFlow):
     def busy(self):
         co=getattr(self.config_entry,'runtime_data',None)
-        return bool(co and (co.live.closing or co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.pending or co.live.backup_busy or co.live.maintenance_fault or co.live.corrupt or getattr(co,'configuration_pending',False)))
+        return bool(co and (co.live.closing or co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.data.get('tuv_owned') or co.live.pending or co.live.backup_busy or co.live.maintenance_fault or co.live.corrupt or getattr(co,'configuration_pending',False)))
 
     async def async_step_init(self,user_input=None):
         if self.busy():return self.async_abort(reason='live_active')

@@ -51,10 +51,16 @@ def inputs(s,t):
     if not 0<n.number(state(s,'input_number.nt_baterie_ucinnost_cyklu'),0)<=100:errors.append('Neplatná účinnost cyklu')
     if n.number(state(s,'input_number.nt_baterie_kapacita'),0)<=0:errors.append('Neplatná kapacita baterie')
     return b,h,prices,spot,errors
-def calculate(s,t,model,h,prices,trace=None):
-    data=dict(s,__diagnostic__=True,__trace__=trace if trace is not None else [],__compute_deadline__=time.monotonic()+35)
+def calculate(s,t,model,h,prices,trace=None,*,deadline=None,cancel=None,allow_sale=True,variant_bias=0.):
+    limit=time.monotonic()+35
+    data=dict(s,__diagnostic__=True,__trace__=trace if trace is not None else [],__compute_deadline__=min(limit,deadline) if deadline is not None else limit)
+    if cancel is not None:data['__compute_cancel__']=cancel
+    if variant_bias:data['__variant_trade_penalty__']=variant_bias
+    from .export_guard import cap_kw
+    key='input_number.nt_baterie_prodej_kw'
+    if key in data:data[key]=dict(data[key],state=str(cap_kw(state(data,key))))
     data['binary_sensor.energie_auto_rezerva']={'state':'on' if car.planning_priority({},s,t) else 'off'}
-    result=policy.commercial_plan(data,h,prices,copy.deepcopy(model),t)
+    result=policy.commercial_plan(data,h,prices,copy.deepcopy(model),t) if allow_sale else policy.commercial_plan(data,h,prices,copy.deepcopy(model),t,allow_sale=False)
     # Detailed solver evidence is returned through trace, not embedded in
     # every executable plan, checkpoint and measurement sample.
     from .planning_history import calendar_days

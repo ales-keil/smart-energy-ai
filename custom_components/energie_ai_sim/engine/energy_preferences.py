@@ -2,6 +2,8 @@
 POWER='input_select.nt_baterie_vykon_rezim'
 CHARGE='input_select.nt_baterie_strategie_nabijeni'
 SALE='input_select.nt_baterie_strategie_prodeje'
+SALE_DURATION='input_select.nt_baterie_sale_duration'
+SALE_DURATIONS=('30 min','AI','15 min')
 RESERVE='input_select.nt_baterie_rezerva_rezim'
 LOAD='input_select.nt_baterie_spotreba_rezim'
 DEVIATION='input_select.nt_baterie_odchylka_rezim'

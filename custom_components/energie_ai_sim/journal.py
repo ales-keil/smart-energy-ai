@@ -34,6 +34,7 @@ class Journal:
         self.live_context={}
         self.simulation_context={}
         self.live_plan=None
+        self.export_alert_state=None
         self.model_path=self.folder/'learned_model.json'
         self.mode_config=copy.deepcopy(MODE_DEFAULT)
         self.mode_coordinator=Coordinator()
@@ -111,6 +112,15 @@ class Journal:
                 return m,'Vlastní naučený model 1.1'
             except (OSError,ValueError):return {},'Vlastní model nedostupný – bez přepsání'
         return {},'Vlastní model – výchozí'
+    def planning_model(self,settings,cfg,t,opts=None):
+        """One coherent physical/preference read; calculation copy, never learned physically."""
+        if self.storage is None:return self.model()
+        from .preference_runtime import safe_evidence,attach
+        with self.storage.transaction() as db:
+            physical,source=self.model(db)
+            evidence=safe_evidence(db,settings,self.options if opts is None else opts,cfg,t)
+            return attach(physical,evidence),source
+
     def record_calculation(self,record):
         """Independent transaction; not called by read-only preview."""
         from .planning_history import new_id,write_run
@@ -152,7 +162,7 @@ class Journal:
         with self.lock:
             if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
             from .planning_runtime import candidate
-            model,source=self.model()
+            model,source=self.planning_model(settings,mode_config,t)
             record=dict(trigger='ui_preview',now=t,mode=self.runtime_mode,inputs=raw,options=self.options,settings=settings,mode_config=mode_config,model=model)
             trace=[]
             try:plan,_=candidate(raw,t,self.options,mode_config,settings,model,trace)
@@ -166,7 +176,7 @@ class Journal:
         with self.lock:
             if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
             from .planning_runtime import candidate
-            model,source=self.model()
+            model,source=self.planning_model(settings,mode_config,t)
             plan,_=candidate(raw,t,self.options,mode_config,settings,model)
             return {'created':t,'source':source,'plan':plan}
 
@@ -175,7 +185,7 @@ class Journal:
         with self.lock:
             if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
             from .planning_runtime import initial_plan
-            model=self.model()[0]
+            model=self.planning_model(settings,mode_config,t,opts)[0]
             record=dict(trigger='activation_preview',now=t,mode=self.runtime_mode,inputs=raw,options=opts,settings=settings,mode_config=mode_config,model=model)
             trace=[]
             try:result=initial_plan(raw,t,opts,mode_config,settings,model,trace)
@@ -183,6 +193,16 @@ class Journal:
                 self.record_calculation(dict(record,variants=trace,error=str(exc),accepted=False));raise
             self.record_calculation(dict(record,result=result,variants=trace,status='candidate',accepted=True))
             return result
+
+    def observe_export_limit(self,raw,t):
+        from .export_guard import observe
+        with self.lock,closing(self.connect()) as c,c:
+            prior=get(c,'contract_export_limit',self.export_alert_state)
+            result=observe(raw,t,self.options,prior)
+            saved=dict(result,transition=None)
+            if saved!=prior:put(c,'contract_export_limit',saved)
+        self.export_alert_state=saved
+        return result
 
     def tick(self,s,t,events=(),physical=None):
         with self.lock,closing(self.connect()) as c,c:
@@ -200,6 +220,9 @@ class Journal:
             if spot is None and not any('čtvrthodinová cena' in e for e in errors):errors.append('Chybí aktuální ověřená čtvrthodinová cena')
             model,source=self.model(c)
             planning_model=copy.deepcopy(model)
+            if self.storage is not None:
+                from .preference_runtime import safe_evidence,attach
+                planning_model=attach(model,safe_evidence(c,self.local_settings,self.options,self.mode_config,t))
             # Observe real inputs in both SIM and LIVE; never learn from a fictitious simulation action.
             if self.runtime_mode!='STOP' and not self.options.get('paused') and 'bez přepsání' not in source:
                 try:
@@ -208,6 +231,8 @@ class Journal:
                     # Only physical meter values and local configuration. Extra
                     # register readings must not resurrect rejected mapped sensors.
                     learning={**{k:v for k,v in (physical or {}).items() if k.startswith(('number.','select.','switch.'))},**planning}
+                    from .engine import price_statistics
+                    price_statistics.observe(model,prices,t)
                     ai_engine.learning(model,learning,t);energy_forecast.update(model,learning,t);ai_engine.capacity_sample(model,learning,t)
                     # Passive charging observations must come from real measured power, never SIM commands.
                     from .engine.learning_quality import physical as reading
@@ -217,7 +242,7 @@ class Journal:
                     # Real charge observations in SIM are permitted only when
                     # actual physical reports and registers independently prove the flow.
                     confirmed=confirmed and energy_charge.physical_grid_charge(learning,t)
-                    energy_charge.observe(model,learning,t,confirmed)
+                    energy_charge.observe(model,learning,t,confirmed,hdo=h if self.options.get('hdo_source')!='manual' else None)
                     energy_charge.test_observe(model,learning,t,confirmed)
                     if self.storage is not None:
                         from .storage_runtime import store_model
@@ -291,7 +316,8 @@ class Journal:
                 c.execute('INSERT OR IGNORE INTO snapshots VALUES(?,?,?)',(approved['id'],t,pack(dict(approved_live=approved))))
                 if self.runtime_mode=='LIVE' and live.get('mode')=='LIVE' and not self.options.get('paused') and 'bez přepsání' not in source:
                     from .engine.energy_adaptive import soc_observe
-                    if soc_observe(model,planning,approved.get('plan',{}),t) is not None:
+                    from .engine.adaptive_policy import evidence_context
+                    if soc_observe(model,planning,approved.get('plan',{}),t,evidence_key=evidence_context(self.options,self.local_settings)) is not None:
                         if self.storage is not None:
                             from .storage_runtime import store_model
                             store_model(self.storage,model,c)
@@ -338,7 +364,23 @@ class Journal:
             r['trade_stats']=energy_accounts.summary(energy,t)
             r['soc_at_plan']=self.soc_at_plan if p else None
             enabled=evaluate(c,s,t,r,p,ref,self.options,errors)
-            r.update(summer(s,t,self.options,r))
+            from .tuv_config import active as tuv_active
+            if tuv_active(self.options):
+                from .tuv_simulation import refresh as tuv_refresh
+                from .tuv_learning import sample as tuv_sample
+                try:
+                    self.tuv_learning_cache=tuv_sample(c,raw,t,self.options,self.mode_config,self.runtime_mode,getattr(self,'tuv_control_context',{}) or {})
+                except (ValueError,TypeError,KeyError):
+                    LOG.exception('Učení TUV nedostupné');self.tuv_learning_cache={'available':False}
+                try:tuv=tuv_refresh(self,c,planning,t,self.options,self.mode_config,planning_model,h,prices,p if not errors else {})
+                except (ValueError,TypeError,KeyError,TimeoutError) as exc:
+                    LOG.exception('TUV simulace selhala');self.tuv_cache=None;self.tuv_stability=None
+                    tuv=dict(enabled=True,available=False,reason=str(exc))
+                r.update(summer='Dvoubojlerový modul – společné řízení a simulace',water=None,heater_kw=None,surplus_kw=None)
+                r['tuv']=dict(enabled=True,available=tuv.get('available'),reason=tuv.get('reason'),observation=tuv.get('observation'),created=tuv.get('created'),fve_kwh=tuv.get('fve_kwh'),joint_complete=tuv.get('joint_complete'),run_id=tuv.get('run_id'))
+            else:
+                self.tuv_cache=None;self.tuv_stability=None;tuv=None
+                r.update(summer(s,t,self.options,r))
             if r['summer'].startswith('Možný'):
                 start=get(c,'surplus_start',t)
                 if start is None or t-get(c,'surplus_last',0)>100 or t<start:start=t
@@ -391,9 +433,11 @@ class Journal:
                 for label,key in [('Výkon programu 1',POWERS[0]),('Nabíjecí proud ze sítě','number.deye_stridac_battery_grid_charging_current'),('Low SOC',LOW),('Exportní výkon',EXPORT)]:
                     st=readings.get(key,{})
                     registers.append({'label':label,'entity':mapped.get(key,key) if st else None,'value':st.get('state'),'unit':st.get('attributes',{}).get('unit_of_measurement'),'reported':st.get('reported')})
-                limits=energy_charge.estimate(planning,model,t,n.number(state(planning,'input_number.nt_baterie_nabijeni_kw'),0))
+                limits=energy_charge.estimate(planning,model,t,n.number(state(planning,'input_number.nt_baterie_nabijeni_kw'),0),hdo=h if self.options.get('hdo_source')!='manual' else None)
                 from .learning_view import summary as learning_summary
-                presentation={'bms':limits,'forecast':copy.deepcopy(model.get('forecast_status',{})),'registers':registers,'history':model.get('history_status'),'learning':learning_summary(model,planning,t,limits)}
+                from .engine.adaptive_policy import evidence_context
+                from .engine import price_statistics
+                presentation={'price_statistics':price_statistics.summary(model,t,n.number(state(planning,'input_number.nt_baterie_min_cena'),7)),'bms':limits,'forecast':copy.deepcopy(model.get('forecast_status',{})),'registers':registers,'history':model.get('history_status'),'learning':learning_summary(model,planning,t,limits,evidence_key=evidence_context(self.options,self.local_settings))}
             except (ValueError,TypeError,KeyError,AttributeError):
                 LOG.exception('Doplňující údaje přehledu nedostupné')
             from .planning_history import calendar_days,own_timeline,day_history
@@ -426,7 +470,7 @@ class Journal:
                 # Remove pending clicks only after durable commit.
                 c.commit()
                 self.candidate_requests=[x for x in getattr(self,'candidate_requests',[]) if x not in requests]
-            return dict(calendar_days=calendar,plan_history=history,financial=finance,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
+            return dict(tuv_simulation=tuv,tuv_learning=getattr(self,'tuv_learning_cache',None) if tuv_active(self.options) else None,weekly95=p.get('weekly95'),battery_saving=p.get('battery_saving'),night_readiness=p.get('night_readiness'),economic_projection=p.get('economic_projection'),peak_summary=p.get('peak_summary'),sale_comparison=p.get('sale_comparison'),sale_comparison_complete=p.get('sale_comparison_complete'),sale_duration_comparison=p.get('sale_duration_comparison'),calendar_days=calendar,plan_history=history,financial=finance,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
                         timeline=own_timeline(self.mode_config,h,timeline_plan,t,active) if not self.options.get('paired',True) else timeline.build(s,h,p,t) if p else [],prices=prices,nt=h.get('windows',[]),
                         recent=[{k:x.get(k) for k in ('ts','soc','battery','grid','sim','legacy','match','status','execution','phase')} for x in recent[:60]],
                         series=[[x['ts'],x['soc']] for x in reversed(recent[::6])])

@@ -178,12 +178,11 @@ def combined(raw,s,t,cd,hd,cfg,settings,plan,mem,existing):
         if a:a=dict(a,kind=a['mode'],owners=['battery_ai'],key='ai:'+a['key'])
     else:return None
     if not a or a.get('kind')!='charge':return None
+    from .engine.energy_charge import register_power
     vals=dict(a['values']);power=min(OVERLAP_W/1000,a['kw'])
-    for k in POWERS:
-        attrs=raw[k]['attributes'];step=ref.number(attrs.get('step'),1);lo=ref.number(attrs.get('min'),0)
-        if step<=0 or lo>power*1000:return None
-        vals[k]=lo+math.floor((power*1000-lo)/step)*step
-        if vals[k]<=0 or vals[k]>OVERLAP_W:return None
+    registers=register_power(raw,POWERS,power,t)
+    if registers is None:return None
+    power_values,power=registers;vals.update(power_values)
     vals.update(cd.commands);owners=[*a['owners'],cd.mode]
     h=ref.hdo_info(s,t);end=a['end']
     if cd.mode=='auto_nt':
@@ -321,7 +320,7 @@ async def tick(live):
     raw=live.raw();t=time.time()
     mem=d.setdefault('native_memory',{});old=d.get('action') if d.get('snapshot') else None
     if old and LOW in d['snapshot']:old.setdefault('low_before',d['snapshot'][LOW])
-    frame=decision_frame(raw,t,opts,cfg,live.settings(),d.get('plan',{}),mem,old)
+    frame=decision_frame(raw,t,opts,cfg,live.settings(),await live.weekly_plan(raw,t),mem,old)
     mem.clear();mem.update(frame['memory']);action=frame['action'];why=frame['reason'];live.status=why
     if frame['blockers']:
         if old:d['mode']='STOP';d['phase']='restore';await live.persist()
@@ -432,6 +431,7 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
             await stop_fault(live,'audit referenčního rozhodnutí nedostupný');return
     # Executor/IO may take time. Revalidate without replacing the originally
     # approved intent or taking a snapshot from changed register values.
+    weekly_plan=await live.weekly_plan(live.raw(),time.time())
     check=live.raw();now=time.time()
     existing=d.get('action') if d.get('snapshot') else None
     review_mem=copy.deepcopy(mem)
@@ -439,7 +439,7 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
     # must not silently start a second timer, nor commit the timer on failure.
     sale_start=review_mem.get('sale_started',t)
     if 'manual_sale' in action.get('owners',[]):review_mem['sale_started']=sale_start
-    frame=decision_frame(check,now,opts,cfg,live.settings(),d.get('plan',{}),review_mem,existing)
+    frame=decision_frame(check,now,opts,cfg,live.settings(),weekly_plan,review_mem,existing)
     candidate=frame['action']
     if (d['mode']!='LIVE' or live.health_errors() or not live.owns_device(check) or
         frame['blockers'] or not candidate or candidate['key']!=action['key'] or

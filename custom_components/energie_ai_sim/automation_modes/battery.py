@@ -34,7 +34,11 @@ def manual_charge(s,raw,t,cfg):
     if layout is None:return None,'Nelze vytvořit bezpečné časové okno'
     here=dt.datetime.fromtimestamp(t,n.TZ);mid=dt.datetime.combine(here.date(),dt.time(),n.TZ).timestamp();end=min(p['charge_to'],mid+1439*60)
     if end-t<180:return None,'Krátké okno'
-    vals={**{e:state(raw,e) for e in SOCS},**{e:math.floor(power*1000/max(1,ref.number(raw[e]['attributes'].get('step'),1)))*max(1,ref.number(raw[e]['attributes'].get('step'),1)) for e in POWERS},TOU:'Week',GRID:'on'}
+    device=charge.device_ceiling(raw,POWERS,power,t)
+    registers=charge.register_power(raw,POWERS,device,t)
+    if registers is None:return None,'Neplatný rozsah nebo krok nabíjecích registrů'
+    power_values,power=registers
+    vals={**{e:state(raw,e) for e in SOCS},**power_values,TOU:'Week',GRID:'on'}
     for i,(clock,ch) in enumerate(layout,1):
         vals[prog(i,'time')]=clock;vals[prog(i,'charging')]=ch
         if ch=='Grid':vals[prog(i,'soc')]=target
