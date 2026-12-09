@@ -51,6 +51,7 @@ class DiagnosticLevels(unittest.TestCase):
                     if level=='HIGH':self.assertNotIn('commands',record['automation_sim'])
                 self.assertEqual('measurement_inputs' in events,level=='DEBUG')
         self.assertEqual(counts,sorted(set(counts)),counts)
+        print('FIX140_DIAGNOSTIC_EVENT_COUNTS',dict(zip(LEVELS,counts)))
 
     def test_measurement_payload_and_no_mutation(self):
         row=dict(soc=50,battery=0,grid=None,input_quality={'battery':'fresh'},measured_ages={'soc':3},price=0,
@@ -64,6 +65,51 @@ class DiagnosticLevels(unittest.TestCase):
             self.assertEqual('debug_inputs' in stored,level=='DEBUG')
             self.assertEqual('commands' in stored['automation_sim'],level in ('HIGH','DEBUG'))
         self.assertEqual(row,before)
+
+    def test_real_journal_samples_all_levels(self):
+        from test_live_110 import fixtures
+        from energie_ai_sim.journal import unpack
+        results=[]
+        for level in LEVELS:
+            with self.subTest(level=level),tempfile.TemporaryDirectory() as d:
+                t=epoch(2);raw,opts=fixtures(t);opts['paired']=False
+                j=Journal(d,opts)
+                j.local_settings,j.mode_config,_=activate(j,dict(DEFAULT,logovani=level),MODES)
+                r=j.tick(copy.deepcopy(raw),t)
+                with j.storage.transaction() as db:
+                    rows=db.execute('SELECT data FROM samples ORDER BY ts').fetchall()
+                    self.assertEqual(len(rows),1)
+                    stored=unpack(rows[0][0])
+                    self.assertEqual('debug_inputs' in stored,level=='DEBUG')
+                    for key in ('soc','battery','grid','house','pv','price','tariff','measured_ages','input_quality'):
+                        self.assertEqual(stored.get(key),r['row'].get(key),key)
+                    results.append(tuple(stored.get(k) for k in ('soc','battery','grid','house','pv','price','tariff')))
+        self.assertTrue(all(x==results[0] for x in results))
+
+    def test_old_normal_archive_and_current_restore(self):
+        from energie_ai_sim.data_backup import maintenance,extract
+        from energie_ai_sim.storage_runtime import archive_configuration,save_checkpoint
+        with tempfile.TemporaryDirectory() as d,tempfile.TemporaryDirectory() as tmp:
+            j=Journal(d,{'paired':False});settings,modes,first=activate(j,DEFAULT,MODES)
+            original=encode_config(settings,modes,j.options)
+            original['diagnostics']['setting:logovani']='NORMAL'
+            old=Revisions(j.storage,lambda c:c).save(original,expected=first,source='old_normal')
+            j.config_cache=original;j.config_revision=old
+            backup=maintenance(j,'backup',settings,modes)
+            stage=Path(tmp);manifest=extract(Path(backup['path']),stage)
+            old_manifest=copy.deepcopy(manifest)
+            old_manifest['settings']['logovani']='NORMAL'
+            archived,_=archive_configuration(stage,old_manifest)
+            self.assertEqual(archived['diagnostics']['setting:logovani'],'NORMAL')
+            self.assertEqual(decode_config(archived)[0]['logovani'],'MED')
+            data={'mode':'STOP','snapshot':{},'pending':None,'settings':dict(settings,logovani='HIGH'),'mode_config':modes}
+            save_checkpoint(j,j.folder/'live_state.json',data,data['settings'],modes)
+            append_log(j.folder,'runtime.jsonl',dict(event='retained_after_backup',level='INFO',ts=epoch(2)))
+            restored=maintenance(j,'restore',data['settings'],modes,Path(backup['path']).name)
+            self.assertEqual(j.local_settings['logovani'],'MED')
+            with j.storage.transaction() as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM runtime_events WHERE event='retained_after_backup'").fetchone()[0],1)
+            Path(restored['marker']).unlink()
 
     def test_old_normal_revision_immutable_and_restart(self):
         with tempfile.TemporaryDirectory() as d:
