@@ -250,6 +250,18 @@ def blocked_now(live,raw,q,ob,mem,t):
     from .compare import policy
     d=live.data
     if d.get('snapshot') or live.pending or planning_priority({},raw,t):return True
+    # Protect requested manual operations and the same native intent sources,
+    # including a car waiting for its 30 s physical start guard. No new transport.
+    cfg=live.mode_config();p=cfg['parameters'];enabled=cfg['enabled']
+    if enabled['manual_charge'] and p['charge_from']<=t<p['charge_to']:return True
+    from .mode_coordinator import inject,intents
+    from .live import own_states
+    from .engine import controller264 as ref
+    controller=getattr(live,'simulator',None) if d['mode']=='SIM' else live
+    native_memory=copy.deepcopy((controller.data if controller is not None else {}).get('native_memory',{}))
+    normalized=inject(own_states(raw,t,live.co.journal.options,live.settings()),t,cfg)
+    requested=intents(normalized,t,ref.hdo_info(normalized,t),cfg,native_memory)
+    if requested['manual_sale'].requested:return True
     # Reserve existing approved trade before normal TUV. Explicit priority
     # may claim idle resources, never interrupt a transaction already running.
     critical=ob.get('t1',100)<q['tuv_b1_min']+q['tuv_temp_hysteresis']
@@ -257,6 +269,7 @@ def blocked_now(live,raw,q,ob,mem,t):
     explicit=bool(mem.get('manual_b1') or mem.get('manual_pump') or mem.get('approval'))
     priority=q['tuv_priority'] and (critical or comfort)
     if explicit or priority:return False
+    if any(requested[k].requested for k in ('auto_nt','auto_grid','auto_fve','house_nt')):return True
     plan=d.get('plan',{}) if d['mode']=='LIVE' else (getattr(live.co.journal,'simulation_context',{}) or {}).get('plan',{})
     w=policy.active(plan,t)
     if w.get('mode') in ('charge','sell'):return True
@@ -267,11 +280,15 @@ async def cycle(live):
     """Under existing Live.gate. Return True only while TUV owns transport."""
     o=live.co.journal.options;d=live.data;t=time.time();mem=memory(live);rows=recovery(d)
     if getattr(live,'hypothetical',False):return False
-    live.co.journal.tuv_control_context={}
+    live.co.journal.tuv_control_context={'control':settings(o,d)} if active(o) else {}
     if not active(o) or d['mode']=='STOP' or live.error or live.corrupt or live.closing or live.backup_busy or live.health_errors() or getattr(live.co,'configuration_pending',False):
         mem.clear();live._tuv_status=dict(enabled=active(o),reason='STOP / TUV nedostupná',recovery_pending=bool(rows),control=settings(o,d))
         return await stop_owned(live,t) if rows else False
-    mode=d['mode'];previous=mem.get('last');mem['last']=t
+    mode=d['mode']
+    if rows and mode!='LIVE':
+        d['mode']='STOP';await live.persist()
+        return await stop_owned(live,t)
+    previous=mem.get('last');mem['last']=t
     if previous is not None and not 0<=t-previous<=60:
         mem.clear()
         if rows:
@@ -292,6 +309,9 @@ async def cycle(live):
             if mode=='LIVE':await live.notify_phone('Kritická teplota B1','TUV vyžaduje individuální schválení NT v panelu')
             await live.event('tuv_nt_offer',offer=proposal,hypothetical=mode=='SIM')
     else:mem.pop('offer',None)
+    # A completed one-shot request must first finish OFF recovery, but cannot
+    # permanently disable the separately enabled ordinary FVE automation.
+    if mem.get('hold_b1') and not rows:mem.pop('hold_b1',None)
     if mem.get('manual_b1') and (t>=mem['manual_b1']['end'] or ob.get('t1',-1)>=q['tuv_manual_target']):
         mem.pop('manual_b1');mem['hold_b1']=True
     if mem.get('manual_pump') and (t>=mem['manual_pump']['end'] or ob.get('t2',-1)>=q['tuv_b2_target']):mem.pop('manual_pump')
@@ -323,7 +343,7 @@ async def cycle(live):
             rb=readback(live,role,row,t)
             if row['want']=='on' and rb and rb[0]=='on' and rb[1]>=row['sent']:
                 confirmed[role]=digest([row['entity'],row['started']])
-    live.co.journal.tuv_control_context=dict(at=t,mode=mode,control=ctl,confirmed=confirmed,source=desired['source'],manual=bool(mem.get('manual_b1') or mem.get('manual_pump')))
+    live.co.journal.tuv_control_context=dict(at=t,mode=mode,control=settings(o,d),confirmed=confirmed,source=desired['source'],manual=bool(mem.get('manual_b1') or mem.get('manual_pump')))
     if mode!='LIVE':return False
     if rows and (not desired['b1'] or rows.get('b1',{}).get('want')=='off'):
         return await stop_owned(live,t)

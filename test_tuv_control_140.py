@@ -212,3 +212,57 @@ class TuvApprovalAndFault(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(live.data['mode'],'STOP')
                 self.assertIn('nepotvrzené',live.error)
                 self.assertEqual(send.await_args_list[0].args[1:3],('b1','off'))
+
+class TuvIntegratedPriorities(unittest.IsolatedAsyncioTestCase):
+    async def test_native_manual_reservation_precedes_tuv(self):
+        import copy
+        import tempfile
+        from test_shared_controller_132 import setup_frame
+        from test_live_110 import FakeCo
+        from energie_ai_sim.live import Live
+        from energie_ai_sim.tuv_control import blocked_now
+        from energie_ai_sim.compare import POWER
+        from energie_ai_sim.fields import MAPPED
+        raw,t,opts,cfg=setup_frame('manual_sale')
+        s,_,extra,_,_=frame(40,35)
+        opts.update({k:v for k,v in extra.items() if k!='entities'})
+        opts['entities'].update(extra['entities'])
+        for k in (*[MAPPED[x] for x in ('water','water2','heater_switch','pump_switch','heater','pump_power')],*POWER.values()):
+            if k in s:raw[k]=dict(s[k],reported=t)
+        with tempfile.TemporaryDirectory() as d:
+            co=FakeCo(d,t);co.s=raw;co.journal.options=opts
+            live=Live(co,co.journal.folder);live.data.update(mode='LIVE',native=True,mode_config=cfg)
+            q=validate(opts);ob=observe(raw,t,opts,cfg);before=copy.deepcopy(raw)
+            self.assertTrue(blocked_now(live,raw,q,ob,{'manual_b1':{'end':t+60}},t))
+            cfg['enabled']['manual_sale']=False
+            cfg['enabled']['manual_charge']=True
+            cfg['parameters'].update(charge_from=t-60,charge_to=t+600)
+            live.data['mode_config']=cfg
+            self.assertTrue(blocked_now(live,raw,q,ob,{'approval':{'end':t+60}},t))
+            cfg['enabled']['manual_charge']=False;live.data['mode_config']=cfg
+            self.assertFalse(blocked_now(live,raw,q,ob,{},t))
+            live.data['snapshot']={'number.test':1}
+            self.assertTrue(blocked_now(live,raw,q,ob,{},t))
+            self.assertEqual(raw,before)
+            self.assertEqual(co.hass.services.calls,[])
+
+    async def test_completed_manual_request_releases_ordinary_fve(self):
+        import tempfile
+        from unittest.mock import patch
+        from test_live_110 import FakeCo
+        from energie_ai_sim.live import Live
+        from energie_ai_sim.tuv_control import cycle,memory
+        raw,t,o,cfg,p=frame(45,35)
+        with tempfile.TemporaryDirectory() as d:
+            co=FakeCo(d,t);co.s=raw;co.journal.options=o
+            live=Live(co,co.journal.folder)
+            memory(live)['manual_b1']={'end':t-1}
+            with patch('energie_ai_sim.tuv_control.time.time',side_effect=lambda:co.t):
+                await cycle(live)
+                self.assertFalse(live._tuv_status['desired']['b1'])
+                self.assertNotIn('manual_b1',memory(live))
+                co.advance()
+                await cycle(live)
+                self.assertTrue(live._tuv_status['desired']['b1'])
+                self.assertNotIn('hold_b1',memory(live))
+            self.assertFalse(co.hass.services.calls)

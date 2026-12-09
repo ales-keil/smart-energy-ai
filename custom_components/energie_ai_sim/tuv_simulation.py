@@ -240,8 +240,9 @@ def joint(s,now,o,cfg,model,h,prices,baseline,observation,stable_seconds=0,contr
     q=validate(o)
     if control is not None:
         if not control.get('b1_enabled'):return dict(complete=False,forecast_only=True,reason='B1 vypnut',slots=[])
-        q=dict(q,tuv_b2_enabled=control.get('b2_mode') in ('AI','Teploty'))
-    from .tuv_learning import effective
+        q=validate(dict(o,tuv_b2_enabled=control.get('b2_mode') in ('AI','Teploty')))
+    from .tuv_learning import effective,context
+    if learned and learned.get('context')!=context(o,q):learned=None
     q=effective(q,learned,(control or {}).get('b2_mode','AI' if q['tuv_adaptive'] else 'Teploty'))
     result=thermal(q,s,now,model,baseline,observation,stable_seconds)
     result['effective_thermal_parameters']={k:q[k] for k in ('tuv_transfer_kw','tuv_pump_start_below_max','tuv_pump_stop_below_max')}
@@ -277,8 +278,8 @@ def refresh(j,db,s,now,o,cfg,model,h,prices,baseline):
     if not ob['available'] or not baseline.get('windows'):
         j.tuv_cache=None;j.tuv_stability=None
         return dict(enabled=True,available=False,reason=ob['reason'] if not ob['available'] else 'Chybí platný plán baterie',observation=ob)
-    q=validate(o)
     control=(getattr(j,'tuv_control_context',{}) or {}).get('control')
+    q=validate(dict(o,tuv_b2_enabled=control.get('b2_mode') in ('AI','Teploty'))) if control is not None else validate(o)
     learned=getattr(j,'tuv_learning_cache',None)
     if control is not None and not control.get('b1_enabled'):
         j.tuv_cache=None;return dict(enabled=True,available=False,reason='B1 vypnut',observation=ob)
