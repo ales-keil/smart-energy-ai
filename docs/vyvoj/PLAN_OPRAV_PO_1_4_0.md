@@ -19,7 +19,7 @@ Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x,
 | 07 | Dynamické animované živé měření a stav, stručný plán bez kandidáta | 07, 10 | UZAVŘENO — technické CI ověřeno s výhradami |
 | 08 | Spot Dnes/Zítra, NT, baterie/auto, přímý výběr a preference | 09 | UZAVŘENO — technické CI ověřeno s výhradami |
 | 09 | Historický skutečný graf a kontextová mini tabulka | 11 | UZAVŘENO — technické CI ověřeno s výhradami |
-| 10 | Celková regrese, akceptace vzhledu, přímý upgrade a příprava vydání | všechny | ROZPRACOVÁNO — upgrade 1.4.0 OK, souhrnný browser čeká |
+| 10 | Celková regrese, akceptace vzhledu, přímý upgrade a příprava vydání | všechny | ROZPRACOVÁNO — upgrade a souhrnný browser OK, finální vizuální korekce čeká |
 
 ### 01 — inventura a bezpečný základ
 Ověřit vydaný tag i aktivní větev, historii změn, skutečný runtime a CI. Sepsat mapu FIX-140-01..11 na soubory, testy, UI a datové zdroje, konflikty, rozhodnutí a závislosti; změřit základní regresi na reálném solveru, schema/storage, frontend a pokud dostupné HA Core. Reprodukovat 5→1 s chybějící ekonomií; dva stavy Baterie; kandidát fallback; ověřit možnost čtení historických samples, timestamps, kvalitu, účely importu a zpětnou kompatibilitu. Vyjasnit stávající mapování fyzických senzorů a volitelné moduly, ne vyžadovat soukromé údaje v Git. Navrhnout persistentní schéma preference intervalu, rozšíření ledgeru, historické dotazy, layout migraci, log levels; bez změny hard limitů. Výstup baseline a cílené akceptační scénáře. Další blok pouze po pokynu.
@@ -97,3 +97,5 @@ Po každém bloku zaznamenat přesné soubory, testy a výsledky, SHA/CI, stav F
 | 2026-12-09 | 10 | Zahájeno, doplněn test upgrade 1.4.0 | [Doklad](FIX_140_BLOK_10_FINAL.md), výchozí ba58ab4 full 514/478 OK/36 skipped; nový test čeká na CI. Bez release. |
 
 | 2026-12-09 | 10 | Upgrade ověřen, souhrnná regrese a matice | SHA dffe177, full 514/478 OK/36 skipped, Core 48405955974 oba PASS včetně 1.4.0; nový souhrnný browser test čeká. |
+
+| 2026-12-09 | 10 | Souhrnný browser prošel | SHA 15657c3 full 515/479 OK/36 skipped; snímky oříznuté testovacím hostem, formát -0 opraven, opakovat CI a vizuální akceptaci. |

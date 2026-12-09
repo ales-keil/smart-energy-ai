@@ -326,9 +326,20 @@ class HistoryBrowser(unittest.TestCase):
                     page.wait_for_function("el.historyDetail && !el.historyLoading")
                     self.assertEqual(page.evaluate('posts'),[])
                     self.assertFalse(errors,errors)
+                    self.assertNotRegex(page.locator('.energy-stats-table').inner_text(),r'(?<![\\d])[-−]0 (?:kWh|Kč)')
+                    self.assertNotRegex(page.locator('.flow-dashboard').inner_text(),r'(?<![\\d])[-−]0 kWh')
+                    # The normal HA host scrolls internally. Expand only the test
+                    # host for screenshots so no off-screen cards are clipped.
+                    # Supply HA-like dark theme variables; no production CSS changes.
+                    page.evaluate("""()=>{const root=document.documentElement;for(const [k,v] of Object.entries({'--primary-background-color':'#081720','--primary-text-color':'#e4f6fb','--secondary-text-color':'#aac6ce','--secondary-background-color':'#173340','--card-background-color':'#0d202b','--divider-color':'#33505e'}))root.style.setProperty(k,v);document.body.style.margin='0';document.body.style.background='#081720';el.style.height='auto';el.style.overflow='visible';el.q('#body').style.overflow='visible';el.scrollTop=0;window.scrollTo(0,0)}""")
+                    height=page.locator('#body').evaluate('e=>Math.ceil(e.getBoundingClientRect().bottom+window.scrollY+100)')
+                    self.assertLess(height,16000)
+                    page.set_viewport_size({'width':width,'height':max(1000,height)})
+                    page.evaluate("()=>{el.scrollTop=0;window.scrollTo(0,0)}")
+                    page.locator('#body').wait_for()
                     # Preserve full dashboard and separate evidence at native viewport.
                     # Emit chunks with hash; no synthetic image reconstruction.
-                    for name,locator in (('full',page.locator('#body')),('stats',page.locator('.energy-stats-scroll')),('flow',page.locator('.flow-dashboard'))):
+                    for name,locator in (('full',page.locator('#body')),('stats',page.locator('.energy-stats-scroll')),('flow',page.locator('.flow-dashboard')),('spot',page.locator('.spot-dashboard'))):
                         jpg=locator.screenshot(type='jpeg',quality=45,animations='disabled')
                         encoded=base64.b64encode(jpg).decode('ascii')
                         print('FIX140_FINAL_META',width,name,len(encoded),hashlib.sha256(jpg).hexdigest(),flush=True)

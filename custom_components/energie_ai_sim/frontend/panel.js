@@ -1,5 +1,5 @@
 const esc=x=>String(x??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt=(v,u='')=>v==null||v===''||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('cs-CZ',{maximumFractionDigits:2})+(u?' '+u:'');
+const fmt=(v,u='')=>{if(v==null||v===''||!Number.isFinite(Number(v)))return '—';const s=Number(v).toLocaleString('cs-CZ',{maximumFractionDigits:2});return (s==='-0'||s==='−0'?'0':s)+(u?' '+u:'')};
 const date=t=>t?new Date(t*1000).toLocaleString('cs-CZ',{timeZone:'Europe/Prague',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
 const precise=t=>t?new Date(t*1000).toLocaleString('cs-CZ',{timeZone:'Europe/Prague',hour:'2-digit',minute:'2-digit',second:'2-digit',fractionalSecondDigits:3}):'—';
 const act=w=>({charge:'Nabíjení',sell:'Prodej',hold:'Bez obchodu'}[w?.mode]||w?.mode||'—');
