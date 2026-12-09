@@ -2,7 +2,10 @@
 
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
-## NEJNOVĚJŠÍ PŘEDÁNÍ — hloubkový audit po bloku 10
+## NEJNOVĚJŠÍ PŘEDÁNÍ — schválené vydání 1.4.1
+- Vlastník 2026-12-09: „Tak to je v pohode nic ted delat uz nebudem uvolni ji na githubu“. A01–A06 a dlouhodobý replay odloženy, žádné další funkční změny; zvoleno následující patch číslo 1.4.1. Auditovaný SHA e360ba4, CI 48414214356/48414214347/48414214346/48414214547 success; Hassfest OK, katalog licence/topics. Pouze verze manifest/const/frontend, cache identity, odpovídající testy a dokumentace. Po technických kontrolách main použít dříve schválenou jednorázovou publikační větev, standardní Latest, bez změny trvalých workflow. Dokud Releases/latest nepotvrdí 1.4.1, nevydáno. Fyzické LIVE neověřeno.
+
+## Historie — hloubkový audit po bloku 10
 - Vlastník požádal o hloubkovou analýzu. Audit SHA 1460d2665f34c4e39dc12ba607d260348e939f12; plná CI 48410487685 515/479 OK/36 skipped/0 chyb, Core 48410487716, storage/load/Hassfest OK, katalog licence/topics. [Audit A01–A06](HLUBKOVY_AUDIT_PO_BLOKU_10.md): dvě vysoké slabiny dostupnosti STOP (gate a GET chyba UI), FIFO identita, riziko stale variant a dva menší UI/legacy nesoulady; nová cílená reprodukce dosud neprovedena. Doporučené pořadí oprav A01–A03, ověřit A04–A06, znovu regrese. Pouze audit/dokumentace, bez runtime či release. Před vydáním přečíst tento novější audit.
 
 ## Historie — 10/10 bloků technicky uzavřeno

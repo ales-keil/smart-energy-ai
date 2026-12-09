@@ -1,10 +1,10 @@
 # Historie verzí – Smart Energy AI
 
-## Nevydané opravy po 1.4.0
+## 1.4.1 — 2026-12-09
 - Baterie AI Vypnuto / Manuál / AI; skutečné varianty plánu i s neúplnou ekonomikou, měkká preference nabíjení.
 - Číselné rozložení karet, samostatné napojení a read-only test, čtyři úrovně diagnostiky.
 - Jednotná energetická statistika, neonové živé toky, spot Dnes/Zítra s NT, přímý výběr, skutečná historie s jedním grafem.
-- Závěrečná technická akceptace 10/10 bloků a 11 FIX: SHA 36f8936, 515 testů (479 OK, 36 skipped, 0 chyb), přímé upgrady 1.3.0/1.3.10/1.4.0 na obou Core, PC/mobil a čitelnost tabulek ověřeny, fyzický LIVE a Marketplace UI/download neověřeny, katalog licence/topics. [Doklad](docs/vyvoj/FIX_140_BLOK_10_FINAL.md). Bez změny verze a release.
+- Závěrečná technická akceptace 10/10 bloků a 11 FIX: SHA 36f8936, 515 testů (479 OK, 36 skipped, 0 chyb), přímé upgrady 1.3.0/1.3.10/1.4.0 na obou Core, PC/mobil a čitelnost tabulek ověřeny, fyzický LIVE a Marketplace UI/download neověřeny, katalog licence/topics. [Doklad](docs/vyvoj/FIX_140_BLOK_10_FINAL.md). Vlastník výslovně schválil standardní vydání bez dalších oprav; A01–A06 a dlouhodobý replay odloženy. [Hloubkový audit](docs/vyvoj/HLUBKOVY_AUDIT_PO_BLOKU_10.md). Auditovaný HEAD e360ba4: full/Core/storage/load/Hassfest úspěšné; katalog licence/topics. Vydání ověřit v Releases/latest.
 
 ## 1.4.0 — 2026-12-09
 - Nové nastavení, adaptivní autonomie, exportní limit 4,6 kW, optimalizace prodeje, maximální nabíjení, noční statistiky, šetrnost a týdenní SOC.

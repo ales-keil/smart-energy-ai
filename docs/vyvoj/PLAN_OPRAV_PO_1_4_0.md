@@ -106,3 +106,6 @@ Po každém bloku zaznamenat přesné soubory, testy a výsledky, SHA/CI, stav F
 
 ## Nezávislý audit po bloku 10 — 2026-12-09
 Vlastník požádal o hloubkovou analýzu. [Audit A01–A06](HLUBKOVY_AUDIT_PO_BLOKU_10.md), SHA 1460d2665f34c4e39dc12ba607d260348e939f12, poslední CI full 515/479 OK/36 skipped/0 chyb; Core/storage/load/Hassfest OK. Původní bloky technicky uzavřeny, nové nálezy otevřené; před release doporučena cílená oprava A01/A02 a účetnictví A03, ověřit A04–A06. Bez zásahu do runtime, verze nebo distribuce.
+
+## Rozhodnutí vlastníka — 2026-12-09
+Vydat dokončených 10/10 bloků jako standardní 1.4.1 bez dalších funkčních zásahů. A01–A06 a dlouhodobý replay odloženy. Vydání ověřit v GitHub Releases/latest.

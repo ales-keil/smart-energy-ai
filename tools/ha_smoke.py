@@ -294,7 +294,7 @@ def direct_1310_upgrade(config,source):
 
 def direct_140_upgrade(config,source):
     """Boot the exact released 1.4.0, then the candidate code in-place.
-    Both builds have version 1.4.0 until release approval; boot IDs and migrated config prove the replacement.
+    The released source is 1.4.0; boot IDs, candidate version and migrated config prove the replacement.
     """
     assert read(source/'manifest.json')['version']=='1.4.0'
     storage=seed(config,source,{'paired':False,'entities':{'soc':'sensor.ci_missing_soc'},'summer':True,'min_soc':33})
