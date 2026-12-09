@@ -160,6 +160,8 @@ async def apply(live,body):
             j.storage_fault='Obnova revize: '+str(exc);live.error=j.storage_fault
             raise
         live.data=result.pop('data');live.preview=None;live.generation+=1;live.simulator=None
+        from .tuv_control import memory as tuv_memory
+        tuv_memory(live).clear();live._tuv_status={};j.tuv_cache=None;j.tuv_stability=None;j.tuv_control_context={};j.tuv_learning_cache={}
         # Native entity listeners must also see a restored configuration when no measurement is available.
         live.status='STOP – konfigurace obnovena, vyžaduje nové schválení'
         audit=getattr(live.co,'audit',None)

@@ -273,7 +273,7 @@ def runtime_checks(co,now,plain):
         active=live.task is not None and not live.task.done() and not live.closing
         failed=live.corrupt or bool(live.error) or not active
         add('Řadič a obnovovací žurnál','ERROR' if failed else 'OK',live.error or ('Úloha řadiče neběží' if not active else 'Úloha běží; režim '+str(live.data.get('mode'))),'Při chybě zkontroluj log a dokonči případnou bezpečnou obnovu.',True)
-        pending=bool(live.data.get('snapshot') or live.pending)
+        pending=bool(live.data.get('snapshot') or live.data.get('tuv_owned') or live.pending)
         add('Nedokončená transakce','ČEKÁ' if pending and live.data.get('mode')!='LIVE' else 'OK','Obnova nebo potvrzení povelu čeká' if pending else 'Bez nedokončené transakce','Nevynucuj start před obnovou.')
         for name in ('API a statické soubory','Frontend','Platformy entit'):
             stage=co.audit.stages.get(name,{})
@@ -291,6 +291,20 @@ def runtime_checks(co,now,plain):
         if not callable(getattr(co.journal.mode_coordinator,'evaluate',None)):raise ValueError('Chybí společný koordinátor')
         add('Koordinátor automatizací','OK','Společný vyhodnocovací modul dostupný')
     guarded('Moduly automatizací',modules,True)
+    def tuv_module():
+        from .tuv_config import active
+        from .tuv_control import control_config,settings,recovery,ACK
+        from .tuv_simulation import observe
+        recovery(live.data)
+        if not active(opts):
+            add('Modul: TUV','NEPOUŽITO','Dvoubojlerový modul není povolen; žádné nové povinné mapování');return
+        q=control_config(opts,live.data)
+        ctl=settings(opts,live.data)
+        add('TUV – konfigurace','OK','B1 '+('povolen' if ctl['b1_enabled'] else 'vypnut')+'; B2 '+ctl['b2_mode'])
+        ob=observe(live.raw(),now,opts,live.mode_config())
+        add('TUV – skutečné vstupy','OK' if ob.get('available') else 'ČEKÁ',ob.get('reason','Čekám na platné měření'),'Zkontroluj teploty, relé a skutečné výkony.')
+        add('TUV – fyzické ochrany','OK' if opts.get(ACK) is True else 'WARNING','Potvrzeno uživatelem; fyzická zkouška nebyla provedena' if opts.get(ACK) is True else 'LIVE TUV nepovolena; ověř nezávislé termostaty, interlock a místní časovou pojistku')
+    guarded('Modul: TUV',tuv_module,False)
     def planner():
         cfg=live.mode_config()
         plan=live.data.get('plan') if live.data.get('mode')=='LIVE' else co.journal.plan
@@ -340,7 +354,7 @@ def source_checks(opts, get_state, now):
             add(LABELS[key],'ČEKÁ',f'{entity}: nedostupná entita');continue
         stamp=getattr(st,'last_reported',getattr(st,'last_updated',None))
         age=now-stamp.timestamp() if stamp is not None else None
-        max_age=24*3600 if key=='price' else 36*3600 if key=='tomorrow' else 180 if key in ('nt','duration') else CONTROL_MAX_AGE if key in ('soc','battery','grid','house','pv','car','amps','volts','maxamps','carsoc') else None
+        max_age=24*3600 if key=='price' else 36*3600 if key=='tomorrow' else 180 if key in ('nt','duration','water','water2','heater','heater_switch','pump_switch','pump_power') else CONTROL_MAX_AGE if key in ('soc','battery','grid','house','pv','car','amps','volts','maxamps','carsoc') else None
         # Unit/semantic filter is advisory for saved configurations; actual planner validates its own input contract.
         ok=selectable(key,entity,st.attributes,st.state)
         status='WARNING' if not ok or max_age is not None and (age is None or not 0<=age<=max_age) else 'OK'

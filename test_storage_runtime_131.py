@@ -441,3 +441,53 @@ class ModelSizeAuditTests(unittest.TestCase):
             stage=j.folder/'checked'
             extract(pathlib.Path(archive['path']),stage)
             self.assertEqual(read_model(stage/'learned_model.json'),model)
+
+class TuvDataRestore140(unittest.TestCase):
+    def test_backup_keeps_evidence_and_detaches_thermal_session(self):
+        import json
+        import sqlite3
+        import zipfile
+        import tempfile
+        from contextlib import closing
+        from pathlib import Path
+        from energie_ai_sim.journal import Journal
+        from energie_ai_sim.storage_runtime import activate,store_model,load_model
+        from energie_ai_sim.data_backup import maintenance,physical_idle
+        from energie_ai_sim.tuv_learning import KEY,blank
+        from energie_ai_sim.preference_runtime import KEY as PREF_KEY,empty
+        from energie_ai_sim.monitoring import put,get
+        from energie_ai_sim.live import DEFAULT
+        from energie_ai_sim.mode_coordinator import DEFAULT as MODES
+        from test_tuv_config_140 import options
+        with tempfile.TemporaryDirectory() as d:
+            j=Journal(d,options())
+            settings,modes,_=activate(j,DEFAULT,MODES)
+            store_model(j.storage,{'capacity_kwh':48})
+            thermal=blank();thermal['history']=[{'at':1}];thermal['previous']={'at':1}
+            prefs=empty()
+            with j.storage.transaction(write=True) as db:
+                put(db,KEY,thermal);put(db,PREF_KEY,prefs)
+            backup=maintenance(j,'backup',settings,modes)
+            with zipfile.ZipFile(backup['path']) as z:
+                self.assertIsNone(z.testzip())
+                with tempfile.TemporaryDirectory() as tmp:
+                    z.extract('comparison.sqlite',tmp)
+                    with closing(sqlite3.connect(Path(tmp)/'comparison.sqlite')) as db:
+                        self.assertEqual(get(db,KEY),thermal)
+                        self.assertEqual(get(db,PREF_KEY),prefs)
+            thermal['history'].append({'at':2});thermal['previous']={'at':2}
+            prefs['revision']=1;prefs['enabled']=False
+            with j.storage.transaction(write=True) as db:
+                put(db,KEY,thermal);put(db,PREF_KEY,prefs)
+            store_model(j.storage,{'capacity_kwh':49})
+            j.tuv_cache={'stale':True};j.tuv_learning_cache={'stale':True}
+            result=maintenance(j,'restore',settings,modes,Path(backup['path']).name)
+            self.assertEqual(load_model(j.storage),{'capacity_kwh':48})
+            with j.storage.transaction() as db:
+                self.assertEqual(get(db,KEY),dict(thermal,previous=None))
+                self.assertEqual(get(db,PREF_KEY),prefs)
+            self.assertIsNone(j.tuv_cache);self.assertEqual(j.tuv_learning_cache,{})
+            Path(result['marker']).unlink()
+            (j.folder/'live_state.json').write_text(json.dumps({'mode':'STOP','snapshot':{},'tuv_owned':{'b1':{'entity':'switch.test_b1'}}}))
+            with self.assertRaises(ValueError):physical_idle(j.folder)
+            with self.assertRaises(ValueError):maintenance(j,'restore',settings,modes,Path(backup['path']).name)

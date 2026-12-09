@@ -205,12 +205,96 @@ def direct_release_upgrade(config,source):
     assert first!=second and before==verify()
     print('PASS: actual release 1.3.0 ->',VERSION,'direct own-data conversion, verified backup, history/model/mapping preserved, no duplicate import after restart',before,flush=True)
 
+
+def put_payload(conn,value):
+    raw=json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False).encode('utf-8')
+    digest=hashlib.sha256(raw).hexdigest()
+    compressed=zlib.compress(raw,6)
+    codec,data=('zlib',compressed) if len(compressed)<len(raw) else ('json',raw)
+    conn.execute('INSERT OR IGNORE INTO payloads VALUES(?,?,?,?,?)',(digest,codec,len(raw),len(data),data))
+    assert payload(conn,digest)==value
+    return digest
+
+def direct_1310_upgrade(config,source):
+    """Boot the exact released 1.3.10, then the candidate code in-place.
+    The manifest still says 1.3.10 until a release is explicitly authorized;
+    distinct boot IDs, the pinned source tag and new config fields prove upgrade.
+    """
+    assert read(source/'manifest.json')['version']=='1.3.10'
+    storage=seed(config,source,{'paired':False,'entities':{'soc':'sensor.ci_missing_soc'},'summer':True,'min_soc':33})
+    boot(config);old_boot=wait_ready(config,0,'1.3.10');stop()
+    folder=config/'energie_ai_sim_data';db=folder/'comparison.sqlite';mark='ci_1310_direct_upgrade'
+    entry_before=read(storage)['data']['entries'][0]
+    with closing(sqlite3.connect(db)) as c,c:
+        old_rev,old_hash=c.execute('SELECT r.id,r.payload_hash FROM config_revisions r JOIN config_current cur ON r.id=cur.revision_id').fetchone()
+        old_config=payload(c,old_hash)
+        old_settings={k:v for g,items in old_config.items() if g not in ('mapping','layout') for k,v in items.items() if k.startswith(('setting:','parameters:'))}
+        assert len(old_settings)==66,len(old_settings)
+        assert old_config['mapping']['options']['summer'] is True
+        assert 'setting:ai_autonomy' not in old_settings
+        current=c.execute('SELECT payload_hash FROM model_revisions ORDER BY id DESC LIMIT 1').fetchone()
+        model=payload(c,current[0]) if current else {}
+        model[mark]={'capacity_kwh':48}
+        model_hash=put_payload(c,model)
+        model_id=c.execute('INSERT INTO model_revisions(created,source,payload_hash) VALUES(?,?,?)',(time.time(),mark,model_hash)).lastrowid
+        plan={'windows':[],'reason':mark}
+        plan_hash=put_payload(c,plan)
+        for suffix,status in (('_done','completed'),('_pending','requested')):
+            ident=mark+suffix
+            c.execute('INSERT INTO plan_runs(id,request_id,created,mode,trigger,revision_id,model_id,result_hash,status,completed,reason) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(ident,ident,1,'SIM','ci_upgrade',old_rev,model_id,plan_hash,status,1 if status=='completed' else None,mark))
+        c.execute('INSERT INTO plan_variants(run_id,ordinal,label,status,reason,payload_hash) VALUES(?,?,?,?,?,?)',(mark+'_done',0,'CI','candidate',mark,plan_hash))
+        c.execute('INSERT INTO monitor VALUES(?,?)',(mark,json.dumps({'preserve':True})))
+        event_hash=put_payload(c,dict(ts=1,event=mark,level='INFO',version='1.3.10'))
+        c.execute('INSERT INTO runtime_events(ts,stream,level,event,payload_hash) VALUES(?,?,?,?,?)',(1,'runtime.jsonl','INFO',mark,event_hash))
+        migration_before=list(c.execute('SELECT name,manifest_hash FROM migration_state ORDER BY name'))
+    target=config/'custom_components'/DOMAIN
+    shutil.rmtree(target);shutil.copytree(ROOT/'custom_components'/DOMAIN,target)
+    boot(config);first=wait_ready(config,1 if VERSION=='1.3.10' else 0);stop()
+    assert first!=old_boot
+    def verify():
+        with closing(sqlite3.connect(db)) as c:
+            assert c.execute('PRAGMA integrity_check').fetchone()==('ok',)
+            assert not c.execute('PRAGMA foreign_key_check').fetchone()
+            rev,new_hash=c.execute('SELECT r.id,r.payload_hash FROM config_revisions r JOIN config_current cur ON r.id=cur.revision_id').fetchone()
+            new=payload(c,new_hash)
+            assert rev!=old_rev
+            assert c.execute('SELECT payload_hash FROM config_revisions WHERE id=?',(old_rev,)).fetchone()==(old_hash,)
+            new_settings={k:v for g,items in new.items() if g not in ('mapping','layout') for k,v in items.items() if k.startswith(('setting:','parameters:'))}
+            assert len(new_settings)==76,len(new_settings)
+            assert {k:new_settings[k] for k in old_settings}==old_settings
+            for key,expected in {'ai_autonomy':'Vlastní','odchylka_auto':False,'sale_duration':'30 min','battery_saving':'LOW','battery_saving_budget':0,'weekly_policy':'Dosavadní 95 %'}.items():
+                assert new_settings['setting:'+key]==expected,(key,new_settings['setting:'+key])
+            opts=new['mapping']['options']
+            assert opts['summer'] is True and not opts.get('tuv_enabled') and not opts.get('tuv_live_confirmed')
+            assert opts['entities']==old_config['mapping']['options']['entities']
+            assert new['layout']==old_config['layout']
+            assert c.execute('SELECT payload_hash FROM model_revisions WHERE id=?',(model_id,)).fetchone()==(model_hash,)
+            latest=c.execute('SELECT payload_hash FROM model_revisions ORDER BY id DESC LIMIT 1').fetchone()
+            assert payload(c,latest[0])[mark]=={'capacity_kwh':48}
+            assert c.execute('SELECT revision_id,model_id,result_hash,status FROM plan_runs WHERE id=?',(mark+'_done',)).fetchone()==(old_rev,model_id,plan_hash,'completed')
+            assert c.execute('SELECT status FROM plan_runs WHERE id=?',(mark+'_pending',)).fetchone()==('cancelled',)
+            assert c.execute('SELECT payload_hash FROM plan_variants WHERE run_id=?',(mark+'_done',)).fetchone()==(plan_hash,)
+            assert c.execute('SELECT value FROM monitor WHERE key=?',(mark,)).fetchone()==(json.dumps({'preserve':True}),)
+            assert c.execute('SELECT payload_hash FROM runtime_events WHERE event=?',(mark,)).fetchall()==[(event_hash,)]
+            assert list(c.execute('SELECT name,manifest_hash FROM migration_state ORDER BY name'))==migration_before
+        entry=read(storage)['data']['entries'][0]
+        assert entry['entry_id']==entry_before['entry_id'] and entry['unique_id']==entry_before['unique_id']
+        assert entry['options']['entities']==entry_before['options']['entities']
+        live=read(folder/'live_state.json')
+        assert live['mode']=='SIM' and not live.get('snapshot') and not live.get('pending') and not live.get('tuv_owned')
+        return rev,new_hash
+    before=verify()
+    boot(config);second=wait_ready(config,2 if VERSION=='1.3.10' else 1);stop()
+    assert first!=second and before==verify()
+    print('PASS: actual release v1.3.10 -> candidate; 66 original settings preserved, 10 new defaults, opt-in TUV, immutable config/model/plan/variant/history, pending cancelled, idempotent restart',before,flush=True)
+
 if __name__=='__main__':
     source=Path(sys.argv[2]).resolve()
     with tempfile.TemporaryDirectory(prefix='energy-ha-') as tmp:
         try:
             main(Path(tmp)/'clean')
             direct_release_upgrade(Path(tmp)/'release',source)
+            if len(sys.argv)>3:direct_1310_upgrade(Path(tmp)/'release1310',Path(sys.argv[3]).resolve())
         except BaseException:
             subprocess.run(['docker','logs',NAME],check=False)
             raise

@@ -292,6 +292,13 @@ def restore_operational(journal,stage,manifest,reset_session):
                     ledger.setdefault('restore_inventory_history',[]).append(evidence)
                     ledger.update(lots=[],inventory_initialized=False,inventory_dc_kwh=None,inventory_known_cost=None,inventory_unknown_dc_kwh=None)
                 db.execute('UPDATE monitor SET value=? WHERE key=?',(json.dumps(ledger,ensure_ascii=False,allow_nan=False),key))
+        # Preserve cumulative preference and TUV evidence; never join old
+        # thermal session endpoints across restore/rollback.
+        from .monitoring import get,put
+        from .tuv_learning import KEY as TUV_KEY
+        thermal=get(db,TUV_KEY)
+        if isinstance(thermal,dict) and thermal.get('previous') is not None:
+            thermal['previous']=None;put(db,TUV_KEY,thermal)
         store_model(storage,model,db,source)
     journal.storage=storage
     journal.config_cache=config

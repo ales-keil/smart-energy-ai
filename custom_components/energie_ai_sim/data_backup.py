@@ -218,6 +218,7 @@ def apply_locked(journal,stage,manifest,reset_session=True):
     from .storage_runtime import active_storage,restore_operational
     if active_storage(folder) is not None:
         restore_operational(journal,stage,manifest,reset_session)
+        journal.tuv_cache=None;journal.tuv_stability=None;journal.tuv_learning_cache={};journal.tuv_control_context={}
         journal.plan={};journal.key=None;journal.force=True;journal.soc_at_plan=None;journal.last_export='';journal.mode_coordinator.memory={};journal.mode_coordinator.last=None
         return
     # No open SQLite connections under journal.lock; WAL has to be checkpointed before replacement.

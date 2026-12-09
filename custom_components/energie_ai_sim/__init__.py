@@ -678,7 +678,7 @@ async def async_setup_entry(hass,entry):
         LOG.exception('Uložené nastavení řadiče není platné; logování zůstává DEBUG')
         await audit.stage(hass,'Nastavení řadiče','ERROR',traceback.format_exc())
     # Do not let a storage upgrade overwrite an unresolved physical journal.
-    if not co.live.corrupt and not co.live.data.get('snapshot') and not co.live.pending and not co.live.data.get('native_cancelled_writes') and co.live.data.get('phase')!='restore' and not journal.restore_fault:
+    if not co.live.corrupt and not co.live.data.get('snapshot') and not co.live.data.get('tuv_owned') and not co.live.pending and not co.live.data.get('native_cancelled_writes') and co.live.data.get('phase')!='restore' and not journal.restore_fault:
         try:
             from .storage_runtime import activate
             settings,modes,revision=await hass.async_add_executor_job(activate,journal,co.live.settings(),co.live.mode_config())
@@ -698,9 +698,9 @@ async def async_setup_entry(hass,entry):
         journal.storage_fault=journal.restore_fault or 'Nejdříve dokončete obnovu zařízení a znovu načtěte integraci'
         await audit.stage(hass,'SQLite revize','WARNING',journal.storage_fault)
     await co.live.start()
-    await audit.stage(hass,'Běh řadiče','ERROR' if co.live.error else 'OK',co.live.error or ('Obnova čeká' if co.live.data.get('snapshot') else 'Úloha spuštěna'))
+    await audit.stage(hass,'Běh řadiče','ERROR' if co.live.error else 'OK',co.live.error or ('Obnova čeká' if co.live.data.get('snapshot') or co.live.data.get('tuv_owned') else 'Úloha spuštěna'))
     async def shutdown(event):
-        await audit.record(hass,'ha_shutdown',mode=co.live.data['mode'],recovery_pending=bool(co.live.data.get('snapshot')))
+        await audit.record(hass,'ha_shutdown',mode=co.live.data['mode'],recovery_pending=bool(co.live.data.get('snapshot') or co.live.data.get('tuv_owned')))
         # Best effort only; persisted recovery intent is authoritative after reboot.
         # Preserve a read-only SIM or explicit STOP across routine HA restarts.
         # Never resume LIVE: active or pending control must still recover.
@@ -756,7 +756,7 @@ async def async_setup_entry(hass,entry):
     background=getattr(hass,'async_create_background_task',None)
     co.health_task=background(co.health_loop(),'smart_energy_ai_self_check') if background else hass.async_create_task(co.health_loop())
     failed=any(x['status']=='ERROR' for x in audit.stages.values()) or any(x['status']=='ERROR' for x in audit.checks)
-    await audit.record(hass,'startup_complete','WARNING' if failed else 'INFO',mode=co.live.data['mode'],elapsed_s=round(time.time()-audit.started,3),status='DEGRADED' if failed else 'INITIALIZED',recovery_pending=bool(co.live.data.get('snapshot')))
+    await audit.record(hass,'startup_complete','WARNING' if failed else 'INFO',mode=co.live.data['mode'],elapsed_s=round(time.time()-audit.started,3),status='DEGRADED' if failed else 'INITIALIZED',recovery_pending=bool(co.live.data.get('snapshot') or co.live.data.get('tuv_owned')))
     return True
 
 async def async_unload_entry(hass,entry):
