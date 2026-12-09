@@ -12,3 +12,6 @@ test_spot_post140.py: přesné HDO hranice, partial/unknown, DST 23/25, záporn�
 
 ## První CI a rozšířená akceptace
 SHA d8cc2371497f7d52860fcbd14344deee967b0f34: full 48382839236 508 / 471 OK / 36 skipped / 1 failure, oba nové testy OK, storage 48382839276 a load 48382839286 OK, katalog 48382839370 failure. Historický test hotfix_120 očekával původní nadpis Zítra i při nedostupnosti kalendáře; nyní oba dny mají vlastní nadpis i bez dat, test nadále ověřuje recovery a bezchybný fallback. Druhá revize rozšířila test skutečného refresh, dotykového tažení CDP, PC/mobil layout a screenshoty skutečného renderu v CI s výhradně syntetickými hodnotami; upřesnění neúplných cen a dynamické legendy. Ověřit druhé CI a obrazové důkazy před uzavřením.
+
+## Druhé CI a korekce stavové zprávy
+SHA 05b9876d20d6da7f779e549a67acb7e0e18a618f: full 48383745982 508 / 472 OK / 36 skipped / 0 chyb (50,079 s); storage 48383746006, load 48383746368 OK; katalog 48383745978 failure. Core první revize 48382839390 OK. Skutečné screenshoty z druhé regrese PC/mobil viz log job 148588458905. V syntetickém renderu po nové revizi preference zůstala stará hláška o zrušení, proto poslední korekce invaliduje potvrzovací text při změně revize GET, test simuluje externí změnu a snímá celý panel s vyšším viewportem. Ověřit poslední revizi před uzavřením.
