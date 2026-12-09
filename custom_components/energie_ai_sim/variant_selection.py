@@ -22,6 +22,9 @@ def check_revision(j,db,record):
     current=db.execute('SELECT revision_id FROM config_current WHERE singleton=1').fetchone()
     if not current or current[0]!=record['revision_id']:
         raise ValueError('Změnila se revize konfigurace')
+    from .preference_runtime import load as load_preferences
+    if record.get('preference_revision',0)!=load_preferences(db)['revision']:
+        raise ValueError('Změnil se model uživatelských preferencí; přegeneruj varianty')
     model,source=j.model(db)
     if 'bez přepsání' in source or digest(model)!=digest(record.get('model')):
         raise ValueError('Změnil se model nebo je nedostupný')
@@ -109,14 +112,19 @@ def propose(j,storage,r,ident,ids,plan,at,plan_id):
                    previous_plan=r['previous_plan'],status='proposed',
                    result=dict(ids,plan=plan,plan_id=plan_id),reason='Výslovný výběr uživatele'))
 
-def finish(j,storage,r,ident,status,result=None):
+def finish(j,storage,r,ident,status,result=None,user_reason=''):
     ready(j,storage)
     with storage.transaction(write=True) as db:
-        if status=='accepted':check_revision(j,db,r)
+        if status=='accepted':
+            check_revision(j,db,r)
+            from .preference_runtime import feedback
+            result=dict(result,preference_feedback=feedback(db,r,result,user_reason,time.time()))
         finish_run(db,ident,status,time.time(),'Výslovný výběr uložen' if status=='accepted' else 'Výběr nebyl potvrzen',result)
 
 async def _save(co,body):
     ids={k:job_checked(body.get(k)) for k in ('run_id','snapshot_id','candidate_id')}
+    from .preference_runtime import clean_reason
+    user_reason=clean_reason(body.get('preference_reason'))
     mode=body.get('mode')
     if mode not in ('SIM','LIVE'):raise ValueError('Uložení je pouze v SIM nebo LIVE')
     ident=digest(['variant_selection',ids['run_id']])
@@ -154,7 +162,7 @@ async def _save(co,body):
             finally:controller.data=changed
             result=dict(ids,accepted=True,applied_now=True,already_saved=False,mode=mode,
                         hypothetical=mode=='SIM',plan_id=plan_id)
-            await run(finish,j,storage,r,ident,'accepted',dict(result,plan=plan))
+            await run(finish,j,storage,r,ident,'accepted',dict(result,plan=plan),user_reason)
         except Exception:
             if original is not None:
                 controller.data=original

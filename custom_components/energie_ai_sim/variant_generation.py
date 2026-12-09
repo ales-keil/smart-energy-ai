@@ -176,7 +176,9 @@ def generate_audited(journal,snapshot,count,job_id,cancel,previous_run=None):
             raise ValueError('Konfigurace se změnila, spusť nové generování')
         model,source=journal.model(db)
         if 'bez přepsání' in source:raise ValueError(source)
-        snapshot=copy.deepcopy(dict(snapshot,model=model))
+        from .preference_runtime import load as load_preferences
+        preference_state=load_preferences(db)
+        snapshot=copy.deepcopy(dict(snapshot,model=model,preference_revision=preference_state['revision']))
         prior=next(read_runs(db,previous_run),None) if previous_run else None
         if previous_run and (not prior or prior.get('trigger')!='variant_generation' or prior.get('mode')!=snapshot['mode']):
             raise ValueError('Předchozí sada neexistuje v tomto režimu')
@@ -188,7 +190,8 @@ def generate_audited(journal,snapshot,count,job_id,cancel,previous_run=None):
                   settings=snapshot['settings'],mode_config=snapshot['mode_config'],
                   options=snapshot['options'],model=snapshot['model'],
                   previous_plan=snapshot.get('reference'),controller=snapshot.get('controller'),
-                  requested=count,previous_run_id=previous_run,snapshot_id=digest(snapshot))
+                  requested=count,previous_run_id=previous_run,snapshot_id=digest(snapshot),
+                  preference_revision=snapshot['preference_revision'])
     def ready():
         if journal.storage is not storage or journal.storage_fault or journal.restore_fault or (journal.folder/'restore_pending.json').exists():
             raise ValueError('Úložiště se změnilo během generování')
