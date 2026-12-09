@@ -212,7 +212,7 @@ class Journal:
             raw=copy.deepcopy(s)
             notes=prepare(s,t,self.options)
             s=normalize(s)
-            planning=own_states(raw,t,self.options,self.local_settings) if self.local_settings else dict(s,**{STOP:{'state':'off'}})
+            planning=own_states(raw,t,self.options,self.local_settings,self.mode_config) if self.local_settings else dict(s,**{STOP:{'state':'off'}})
             if not self.options.get('paired',True):planning=inject(planning,t,self.mode_config)
             b,h,prices,spot,errors=inputs(planning,t)
             prices=trusted_prices(planning,t)

@@ -105,7 +105,7 @@ async def simulation_step(parent):
     t=time.time()
     cfg=parent.mode_config()
     shadow=parent.simulator
-    if shadow is not None and (shadow.settings_snapshot!=parent.settings() or shadow.mapping_snapshot!=journal.options):
+    if shadow is not None and (shadow.settings_snapshot!=parent.settings() or shadow.mapping_snapshot!=journal.options or shadow.mode_config()['parameters'].get('battery_ai_policy','manual')!=cfg['parameters'].get('battery_ai_policy','manual')):
         await parent.event('simulation_reset',reason='Změna konfigurace; hypotetická transakce zahozena',hypothetical=True)
         parent.simulator=shadow=None
     if shadow is None:

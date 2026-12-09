@@ -42,7 +42,7 @@ def mode_group(key):
     if key.startswith('auto_'): return 'car'
     if key.startswith(('sale_','charge_','manual_')): return 'manual'
     if key=='house_nt': return 'house'
-    if key=='battery_ai': return 'decision'
+    if key in ('battery_ai','battery_ai_policy'): return 'decision'
     raise ValueError('Unknown mode configuration key: '+key)
 
 
@@ -86,7 +86,7 @@ def decode_config(config):
             elif kind in modes and name in MODE_DEFAULT[kind] and group==mode_group(name):
                 modes[kind][name]=value
             else: raise ValueError('Unknown or misplaced configuration field: '+key)
-    if (set(DEFAULT)-set(settings))-set(NEW_DEFAULTS) or any(set(modes[k])!=set(MODE_DEFAULT[k]) for k in modes):
+    if (set(DEFAULT)-set(settings))-set(NEW_DEFAULTS) or any((set(MODE_DEFAULT[k])-set(modes[k]))-({'battery_ai_policy'} if k=='parameters' else set()) for k in modes):
         raise ValueError('Incomplete runtime configuration')
     from .layout import clean_layout
     return clean_settings(settings),clean(modes),deepcopy(options),clean_layout(config['layout'])
@@ -247,7 +247,8 @@ def archive_configuration(stage,manifest):
         for key,value in NEW_DEFAULTS.items():
             if key not in manifest_settings and 'setting:'+key not in current['config']['adaptive']:
                 manifest_settings[key]=value
-        if canonical(settings)!=canonical(manifest_settings) or canonical(modes)!=canonical(manifest['mode_config']) or canonical(options)!=canonical(manifest['options']):
+        from .mode_coordinator import clean as clean_modes
+        if canonical(settings)!=canonical(manifest_settings) or canonical(modes)!=canonical(clean_modes(manifest['mode_config'])) or canonical(options)!=canonical(manifest['options']):
             raise ValueError('Manifest neodpovídá konfiguraci SQLite')
         if manifest.get('config_revision') is not None and current['id']!=manifest['config_revision']:
             raise ValueError('Nesouhlasí revize konfigurace')

@@ -11,7 +11,7 @@ Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x,
 | Blok | Obsah | Závazné ID | Stav |
 |---|---|---|---|
 | 01 | Výchozí audit, inventura dat a testů, návrh kompatibilních schémat | všechny | UZAVŘENO — technicky ověřeno s výhradami |
-| 02 | Baterie AI Vypnuto / Manuál / AI, autonomie backendu | 02 | ČEKÁ |
+| 02 | Baterie AI Vypnuto / Manuál / AI, autonomie backendu | 02 | ROZPRACOVÁNO — implementace a testy čekají na CI |
 | 03 | Skutečné varianty plánu, ekonomická neúplnost, výběr, preference | 01, 09 část | ČEKÁ |
 | 04 | Rozložení, samostatné napojení, test a filtry | 03, 04 | ČEKÁ |
 | 05 | Diagnostika LOW/MED/HIGH/DEBUG, stručnost, sloučení nástrojů | 05, 06 | ČEKÁ |
@@ -66,3 +66,5 @@ Provést souhrnnou regresi všech FIX a původních schválených R01–R19, por
 Po každém bloku zaznamenat přesné soubory, testy a výsledky, SHA/CI, stav FIX, výhrady a další krok do tohoto deníku a PREDANI.md. Pokud limit chatu, před přerušením zapsat přesný bod návratu. Nedeklarovat testy, které nebyly provedeny.
 
 | 2026-12-09 | 01 | Uzavřeno s výhradami | SHA 1521ab7: full 48329813190 (466/430 OK/36 skipped/0 chyb), oba nové testy OK; Core 48329813233 oba OK, storage 48329813151 a load 48329813095 OK, Hassfest OK, katalog 48329813134 failure. 1/10 bloků, 0/11 FIX. Další 02 jen na pokyn. |
+
+| 2026-12-09 | 02 | Implementace předána do CI | Tři polohy, kompatibilní uložení strategie, účinné strategie a existující bezpečnostní brány. Viz FIX_140_BLOK_02_BATERIE.md. Bez release; uzavření až po ověření. |

@@ -12,7 +12,7 @@ from .monitoring import validity
 def candidate(raw,t,opts,cfg,settings,model,trace=None,*,deadline=None,cancel=None,sale_preference=None,allow_sale=True,variant_bias=0.):
     from .live import own_states,trusted_prices
     from .mode_coordinator import inject
-    s=own_states(copy.deepcopy(raw),t,opts,settings)
+    s=own_states(copy.deepcopy(raw),t,opts,settings,cfg)
     if not opts.get('paired',True):
         s=inject(s,t,cfg)
     b,h,_,_,errors=inputs(s,t)
