@@ -160,6 +160,16 @@ def replay(record):
         return calculate(s,t,r['model'],h,trusted_prices(s,t))
     if r.get('trigger')=='activation_preview':
         return initial_plan(r['inputs'],r['now'],r['options'],r['mode_config'],r['settings'],r['model'])
+    if r.get('trigger')=='variant_generation':
+        from .preference_runtime import attach
+        rec=next((x for x in r.get('stored_variants',[]) if x.get('recommended') and x.get('status')=='candidate'),None)
+        if r.get('status')!='completed' or rec is None:raise ValueError('Sada bez dokončeného doporučení')
+        return candidate(r['inputs'],r['now'],r['options'],r['mode_config'],r['settings'],
+                         attach(r['model'],r.get('preference_evidence')),**rec.get('search',{}))[0]
+    if r.get('trigger')=='variant_selection':
+        if r.get('status')!='accepted' or not (r.get('stored_result') or {}).get('plan'):
+            raise ValueError('Výběr nebyl přijat')
+        return copy.deepcopy(r['stored_result']['plan'])
     if r.get('trigger')=='ui_preview':
         return candidate(r['inputs'],r['now'],r['options'],r['mode_config'],r['settings'],r['model'])[0]
     if r.get('event')=='plan_calculation':

@@ -77,3 +77,64 @@ def feedback(db,record,result,reason,at):
                 votes=votes if informative else {},applied=True,physical_confirmed=False,
                 actual_result=None,preference_revision=s['revision'])
 
+
+def planning_evidence(db,settings,options,cfg,now):
+    s=load(db);ctx=context(settings,options,cfg)
+    return dict(model.summarize(s,ctx,now),enabled=s['enabled'],revision=s['revision'],context=ctx)
+
+def attach(physical,evidence):
+    # Calculation copy only; never send to physical learning/store_model.
+    out=copy.deepcopy(physical)
+    if evidence is not None:out[model.KEY]=copy.deepcopy(evidence)
+    return out
+
+def safe_evidence(db,settings,options,cfg,now):
+    try:return planning_evidence(db,settings,options,cfg,now)
+    except (ValueError,TypeError,KeyError):
+        return dict(enabled=False,learned=None,weight=0.,samples=0,reason='Model preference není čitelný')
+
+def status(j,settings,cfg,now,history=False):
+    from .storage import Storage
+    if j.storage is None or j.storage_fault or j.restore_fault:
+        raise ValueError('Úložiště preferencí není dostupné')
+    with j.storage.transaction() as db:
+        s=load(db);out=dict(planning_evidence(db,settings,j.options,cfg,now),
+                            total=s['total'],reset_at=s['reset_at'],available=True)
+        if history:
+            rows=[]
+            for ident,payload in db.execute("SELECT id,result_hash FROM plan_runs WHERE trigger='variant_selection' AND status='accepted' ORDER BY created DESC,id DESC LIMIT 20"):
+                if not payload:continue
+                result=Storage.get(db,payload);f=result.get('preference_feedback')
+                if isinstance(f,dict):
+                    rows.append(dict(selection_id=ident,**{k:f.get(k) for k in
+                        ('at','mode','informative','reason','user_reason','recommended_id','selected_id','offered','votes','actual_result','context')}))
+            out['history']=rows
+        return out
+
+def configure(j,settings,cfg,body,now,mode):
+    from .planning_history import write_run,new_id
+    storage=j.storage
+    if storage is None or j.storage_fault or j.restore_fault or (j.folder/'restore_pending.json').exists():
+        raise ValueError('Úložiště preferencí není dostupné')
+    expected=body.get('expected')
+    if type(expected) is not int:raise ValueError('Chybí revize preferencí')
+    action=body.get('action')
+    if action not in ('enabled','reset'):raise ValueError('Neplatná akce preference')
+    if action=='enabled' and type(body.get('enabled')) is not bool:raise ValueError('Neplatný stav učení')
+    if action=='reset' and body.get('confirm')!='reset_preferences':raise ValueError('Reset vyžaduje potvrzení')
+    with storage.transaction(write=True) as db:
+        s=load(db)
+        if s['revision']!=expected:raise ValueError('Preference se změnily; obnov přehled')
+        if action=='enabled' and s['enabled']==body['enabled']:changed=False
+        else:
+            changed=True
+            if action=='reset':s.update(samples=[],reset_at=now)
+            else:s['enabled']=body['enabled']
+            s['revision']+=1
+            put(db,KEY,s)
+            write_run(db,dict(calculation_id=new_id(),now=now,mode=mode,trigger='preference_config',
+                config_revision=j.config_revision,status='completed',result=dict(action=action,enabled=s['enabled'],
+                    preference_revision=s['revision'],reset_at=s['reset_at']),reason='Výslovná změna učení uživatelem'))
+        out=dict(model.summarize(s,context(settings,j.options,cfg),now),enabled=s['enabled'],
+                 revision=s['revision'],total=s['total'],reset_at=s['reset_at'],available=True,changed=changed)
+    return out

@@ -97,6 +97,7 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
     deadline=time.monotonic()+min(seconds,BUDGET_SECONDS)
     rows=[];offered=[];seen=set();base=None;reason='Vyčerpány přípustné alternativy'
     excluded=set(excluded)
+    from .preference_runtime import attach
     cancelled=lambda: cancel is not None and cancel.is_set()
     for i,(label,sale,bias,allow_sale) in enumerate(searches()):
         if i>=MAX_ATTEMPTS:break
@@ -108,7 +109,7 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
         try:
             p,_=candidate(copy.deepcopy(frozen['inputs']),frozen['now'],
                           copy.deepcopy(frozen['options']),copy.deepcopy(frozen['mode_config']),
-                          copy.deepcopy(frozen['settings']),copy.deepcopy(frozen['model']),
+                          copy.deepcopy(frozen['settings']),attach(frozen['model'],frozen.get('preference_evidence') if i==0 else None),
                           deadline=deadline,cancel=cancelled,**trial)
         except TimeoutError:
             rows.append(dict(entry,status='incomplete',reason='Časový rozpočet nebo zrušení'))
@@ -176,9 +177,9 @@ def generate_audited(journal,snapshot,count,job_id,cancel,previous_run=None):
             raise ValueError('Konfigurace se změnila, spusť nové generování')
         model,source=journal.model(db)
         if 'bez přepsání' in source:raise ValueError(source)
-        from .preference_runtime import load as load_preferences
-        preference_state=load_preferences(db)
-        snapshot=copy.deepcopy(dict(snapshot,model=model,preference_revision=preference_state['revision']))
+        from .preference_runtime import planning_evidence
+        evidence=planning_evidence(db,snapshot['settings'],snapshot['options'],snapshot['mode_config'],snapshot['now'])
+        snapshot=copy.deepcopy(dict(snapshot,model=model,preference_revision=evidence['revision'],preference_evidence=evidence))
         prior=next(read_runs(db,previous_run),None) if previous_run else None
         if previous_run and (not prior or prior.get('trigger')!='variant_generation' or prior.get('mode')!=snapshot['mode']):
             raise ValueError('Předchozí sada neexistuje v tomto režimu')
@@ -191,7 +192,7 @@ def generate_audited(journal,snapshot,count,job_id,cancel,previous_run=None):
                   options=snapshot['options'],model=snapshot['model'],
                   previous_plan=snapshot.get('reference'),controller=snapshot.get('controller'),
                   requested=count,previous_run_id=previous_run,snapshot_id=digest(snapshot),
-                  preference_revision=snapshot['preference_revision'])
+                  preference_revision=snapshot['preference_revision'],preference_evidence=snapshot['preference_evidence'])
     def ready():
         if journal.storage is not storage or journal.storage_fault or journal.restore_fault or (journal.folder/'restore_pending.json').exists():
             raise ValueError('Úložiště se změnilo během generování')

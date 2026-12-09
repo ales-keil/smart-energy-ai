@@ -278,6 +278,10 @@ def commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
  base=dict(s);base.pop('__sale_length_experiment__',None);base.pop('__sale_power_scenario__',None)
  trace=s.get('__trace__');start=len(trace) if trace is not None else 0
  plan=_saving_plan(base,hdo,prices,model,now,allow_sale=allow_sale)
+ from .user_preferences import explanation
+ if 'user_preference' not in plan:
+  info=explanation(model,s)
+  if info is not None:plan['user_preference']=info
  # Keep only compact peak statistics, not the underlying solver traces.
  from ..peak_replay import summarize
  def peaks(q,index,short=False,dynamic=False):
@@ -344,6 +348,12 @@ def _commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
    bestmode,best=max(admissible,key=lambda x:rank(x[1]));basis='společný odhad ekonomické hodnoty'
   else:
    bestmode,best=max(candidates,key=lambda x:(x[1].get('economics',{}).get('ok',False) if strict(s) else True,x[1].get('economics',{}).get('net',0)));basis='nouzové původní pořadí podle peněžního toku; společná metrika neúplná'
+  from .user_preferences import select as preference_select
+  (bestmode,best),learned=preference_select((bestmode,best),admissible,model,s,strict(s),
+                                            len(candidates)==4 and len(admissible)==4)
+  if learned is not None:
+   best['user_preference']=learned
+   if learned['applied']:basis+='; '+learned['reason']
   best['ai_sale_preference']=bestmode
   best['sale_comparison']=[dict(mode=m,net=r.get('economics',{}).get('net'),valid=r.get('economics',{}).get('ok'),selected=m==bestmode,economic_projection=r.get('economic_projection')) for m,r in candidates]
   best['sale_comparison_complete']=len(candidates)==4 and len(admissible)==4

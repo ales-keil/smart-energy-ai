@@ -210,7 +210,7 @@ async def update(live,raw,t):
     active=copy.deepcopy(d.get('action') if d.get('snapshot') else None)
     phase=d['phase']
     try:
-        model=await live.hass.async_add_executor_job(live.co.journal.model)
+        model=await live.hass.async_add_executor_job(live.co.journal.planning_model,settings,cfg,t)
         q,why=await live.hass.async_add_executor_job(propose,raw,t,live.co.journal.options,cfg,settings,old,ctx,model[0],d.get('action') if d.get('snapshot') else None,d['phase'],trace)
     except (ValueError,KeyError,TypeError,TimeoutError,OverflowError) as exc:
         q=None;why='Přepočet odmítnut: '+str(exc)

@@ -395,7 +395,13 @@ class ControlView(HomeAssistantView):
         try:co=self.monitor(request)
         except web.HTTPServiceUnavailable as exc:
             return web.json_response({'version':VERSION,'error':exc.text},status=503,headers={'Cache-Control':'no-store'})
-        try:payload=plain(co.live.public())
+        try:
+            payload=plain(co.live.public())
+            try:
+                from .preference_runtime import status
+                payload['preference_learning']=await self.hass.async_add_executor_job(status,co.journal,co.live.settings(),co.live.mode_config(),time.time())
+            except Exception:
+                payload['preference_learning']={'available':False,'reason':'Přehled preferencí není dostupný'}
         except Exception as exc:
             LOG.exception('Čtení stavu řadiče selhalo')
             await co.audit.record(self.hass,'control_read_error','ERROR',error=str(exc),traceback=traceback.format_exc())
@@ -514,6 +520,18 @@ class ControlView(HomeAssistantView):
                 from .variant_generation import start, cancel_job
                 result=await start(co,body) if cmd=='variant_generate' else cancel_job(co,body.get('job_id'))
                 return web.json_response(plain(result),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
+            if cmd in ('preferences_status','preferences_config'):
+                from .preference_runtime import status,configure
+                async with co.live.gate:
+                    if co.closed or co.live.closing or co.live.backup_busy:raise ValueError('Probíhá jiná operace')
+                    settings=co.live.settings();cfg=co.live.mode_config();now=time.time()
+                    if cmd=='preferences_status':
+                        result=await self.hass.async_add_executor_job(status,co.journal,settings,cfg,now,True)
+                    else:
+                        result=await self.hass.async_add_executor_job(configure,co.journal,settings,cfg,body,now,co.live.data['mode'])
+                        if result['changed']:
+                            co.variant_batch=None;co.live.preview=None;co.live.generation+=1
+                return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
             if cmd=='variant_save':
                 from .variant_selection import save
                 result=await save(co,body)

@@ -112,6 +112,15 @@ class Journal:
                 return m,'Vlastní naučený model 1.1'
             except (OSError,ValueError):return {},'Vlastní model nedostupný – bez přepsání'
         return {},'Vlastní model – výchozí'
+    def planning_model(self,settings,cfg,t,opts=None):
+        """One coherent physical/preference read; calculation copy, never learned physically."""
+        if self.storage is None:return self.model()
+        from .preference_runtime import safe_evidence,attach
+        with self.storage.transaction() as db:
+            physical,source=self.model(db)
+            evidence=safe_evidence(db,settings,self.options if opts is None else opts,cfg,t)
+            return attach(physical,evidence),source
+
     def record_calculation(self,record):
         """Independent transaction; not called by read-only preview."""
         from .planning_history import new_id,write_run
@@ -153,7 +162,7 @@ class Journal:
         with self.lock:
             if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
             from .planning_runtime import candidate
-            model,source=self.model()
+            model,source=self.planning_model(settings,mode_config,t)
             record=dict(trigger='ui_preview',now=t,mode=self.runtime_mode,inputs=raw,options=self.options,settings=settings,mode_config=mode_config,model=model)
             trace=[]
             try:plan,_=candidate(raw,t,self.options,mode_config,settings,model,trace)
@@ -167,7 +176,7 @@ class Journal:
         with self.lock:
             if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
             from .planning_runtime import candidate
-            model,source=self.model()
+            model,source=self.planning_model(settings,mode_config,t)
             plan,_=candidate(raw,t,self.options,mode_config,settings,model)
             return {'created':t,'source':source,'plan':plan}
 
@@ -176,7 +185,7 @@ class Journal:
         with self.lock:
             if (self.folder/'restore_pending.json').exists():raise RuntimeError('Probíhá obnova dat')
             from .planning_runtime import initial_plan
-            model=self.model()[0]
+            model=self.planning_model(settings,mode_config,t,opts)[0]
             record=dict(trigger='activation_preview',now=t,mode=self.runtime_mode,inputs=raw,options=opts,settings=settings,mode_config=mode_config,model=model)
             trace=[]
             try:result=initial_plan(raw,t,opts,mode_config,settings,model,trace)
@@ -211,6 +220,9 @@ class Journal:
             if spot is None and not any('čtvrthodinová cena' in e for e in errors):errors.append('Chybí aktuální ověřená čtvrthodinová cena')
             model,source=self.model(c)
             planning_model=copy.deepcopy(model)
+            if self.storage is not None:
+                from .preference_runtime import safe_evidence,attach
+                planning_model=attach(model,safe_evidence(c,self.local_settings,self.options,self.mode_config,t))
             # Observe real inputs in both SIM and LIVE; never learn from a fictitious simulation action.
             if self.runtime_mode!='STOP' and not self.options.get('paused') and 'bez přepsání' not in source:
                 try:
