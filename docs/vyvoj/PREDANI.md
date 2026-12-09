@@ -2,7 +2,13 @@
 
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
-## NEJNOVĚJŠÍ PŘEDÁNÍ — uzavřené zadání po 1.4.0, 2026-12-09
+## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 01 po 1.4.0, 2026-12-09
+- Vlastník zadal blok 01. [Baseline, mapa 11 FIX, kompatibilní návrhy schémat a brány](FIX_140_BLOK_01_BASELINE.md) uloženy, doplněn test_post140_baseline.py (5→1 na skutečném solveru se synteticky neúplnou normalizovanou ekonomikou a read-only indexovaný dotaz samples). Nové testy čekají na push CI; žádný FIX ještě implementován, žádný runtime/release/merge/verze. Výchozí HEAD 989332a49ed2f0e0bab1e85438a1ae88ee14ca51 a vydaný tag 05eb1462c543b511c46c7755dcefae6d52b6abf2 mají shodné runtime/testy/workflow (přímé porovnání blob SHA).
+- Výchozí full 48326978929 (464 testů, 428 OK, 36 skipped, 0 failures), storage 48326979030 (133), load 48326978991, Core 48326978872 (2026.11.0 a 2026.12.0) success; hassfest success, katalog 48326978824 failure pouze license/topics dle job 148384664149. Fyzické ověření chybí. Lokální klon nedostupný (DNS); zdroje a CI ověřeny konektorem.
+- 3.pdf str. 15 odpovídá schválenému NT vzhledu, str. 16 výslovný souhlas. SVG zachovat; původní PNG zůstává mimo Git, žádné publikování soukromého PDF. Kandidát fallback a bool režim potvrzeny ve zdroji, předchozí test reálného solveru skutečně žádá N=1, mock test N=5 očekává 1. Nepředpokládat příčinu neúplnosti v konkrétním HA bez privátní diagnostiky.
+- Přesný další krok: ověřit nové CI a oba charakterizační testy; pokud chyba, opravit pouze fixture/charakterizaci bloku 01. Po úspěchu zapsat výsledky a uzavřít 01. Blok 02 (enum Vypnuto/Manuál/AI) jen na výslovný pokyn vlastníka; žádný release.
+
+## Předchozí předání — uzavřené zadání po 1.4.0, 2026-12-09
 - Vlastník schválil finální vizuální návrh (včetně NT) a ukončil sběr připomínek. Zadání a plán připraveny; **0/10 realizačních bloků, 0/11 FIX implementováno**, žádná změna funkčního kódu ani release.
 - **Aktivní plán: [PLAN_OPRAV_PO_1_4_0.md](PLAN_OPRAV_PO_1_4_0.md)**. Po pokynu vlastníka začít výhradně blokem 01. Starší plány a požadavky číst jako podklady, nikoli přeskočit do dříve dokončeného úseku.
 - Povinně načíst [ZAVAZNE_POZADAVKY](ZAVAZNE_POZADAVKY.md), [UI_SCHVALENO_2026_12_09](UI_SCHVALENO_2026_12_09.md), [schválenou SVG rekonstrukci](ui-navrhy/prehled-schvaleno-nt.svg), [audit](AUDIT_SHODY_1_4_0.md) a podrobné odkazy v plánu. Originální PNG v osobní Library projektu podle názvu Neonový dashboard s tarify VT a NT.png; přímý binární přenos do GitHubu se nepodařil, SVG není originál. Nové korekce mají přednost.

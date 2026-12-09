@@ -10,7 +10,7 @@ Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x,
 ## Deset pracovních bloků
 | Blok | Obsah | Závazné ID | Stav |
 |---|---|---|---|
-| 01 | Výchozí audit, inventura dat a testů, návrh kompatibilních schémat | všechny | ČEKÁ |
+| 01 | Výchozí audit, inventura dat a testů, návrh kompatibilních schémat | všechny | ROZPRACOVÁNO — audit dokončen, nová CI čeká |
 | 02 | Baterie AI Vypnuto / Manuál / AI, autonomie backendu | 02 | ČEKÁ |
 | 03 | Skutečné varianty plánu, ekonomická neúplnost, výběr, preference | 01, 09 část | ČEKÁ |
 | 04 | Rozložení, samostatné napojení, test a filtry | 03, 04 | ČEKÁ |
@@ -61,5 +61,6 @@ Provést souhrnnou regresi všech FIX a původních schválených R01–R19, por
 | Datum | Blok | Stav | Důkaz / další krok |
 |---|---|---|---|
 | 2026-12-09 | Příprava | Zadání uzavřeno, vizuál schválen, 0/10 | Uložení dokumentace a obrazové rekonstrukce. Po pokynu vlastníka začít blok 01. |
+| 2026-12-09 | 01 | Audit dokončen; nové charakterizační testy čekají na CI | [Baseline a návrh schémat](FIX_140_BLOK_01_BASELINE.md), test_post140_baseline.py; výchozí 989332a CI 48326978929: 464/428 OK/36 skipped, Core/storage/load success, katalog známé topics/license. 0/11 FIX implementováno; 0/10 uzavřeno do ověření nových testů. Další krok ověřit CI přesného commitu; teprve poté blok 02 na pokyn vlastníka. |
  
 Po každém bloku zaznamenat přesné soubory, testy a výsledky, SHA/CI, stav FIX, výhrady a další krok do tohoto deníku a PREDANI.md. Pokud limit chatu, před přerušením zapsat přesný bod návratu. Nedeklarovat testy, které nebyly provedeny.
