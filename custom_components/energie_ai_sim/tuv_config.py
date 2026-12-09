@@ -47,7 +47,7 @@ BOOL={
     'tuv_hydraulic_confirmed':False,
 }
 TEXT={'tuv_windows':'','tuv_priority_order':'battery_first'}
-REQUIRED_MAP=('water','water2','heater_switch','pump_switch','heater','pump_power','pv','house','battery','grid')
+REQUIRED_MAP=('water','water2','heater_switch','pump_switch','pv','house','battery','grid')
 
 def active(o):
     return o.get('summer') is True and o.get('tuv_enabled') is True
@@ -70,7 +70,8 @@ def validate(o, *, complete=None):
         v=o.get(k,d)
         if not isinstance(v,str):raise ValueError('Neplatná volba '+k)
         out[k]=v
-    parse_intervals(out['tuv_windows'])
+    from .setup_sources import weekly_schedule
+    weekly_schedule(out['tuv_windows'],out['tuv_windows'])
     if out['tuv_priority_order'] not in ('battery_first','surplus_first'):
         raise ValueError('Neplatné pořadí TUV')
     for k,d,lo,hi in [('heater_kw',2,.1,20),('water_target',55,10,90),('summer_soc',80,0,100),('margin_kw',.2,0,10)]:
@@ -81,7 +82,8 @@ def validate(o, *, complete=None):
     ent=o.get('entities',{})
     if not isinstance(ent,dict) or any(not isinstance(ent.get(k),str) or not ent[k] for k in REQUIRED_MAP):
         raise ValueError('Chybí mapování TUV nebo výkonových měření')
-    if len({ent[k] for k in REQUIRED_MAP})!=len(REQUIRED_MAP):
+    roles=(*REQUIRED_MAP,*(k for k in ('heater','pump_power','car') if ent.get(k)))
+    if len({ent[k] for k in roles})!=len(roles):
         raise ValueError('Duplicitní zdroj TUV')
     if any(not ent[k].startswith('switch.') for k in ('heater_switch','pump_switch')):
         raise ValueError('B1 a čerpadlo vyžadují oddělené switch entity')
@@ -96,8 +98,10 @@ def validate(o, *, complete=None):
             g('tuv_b1_min')+g('tuv_transfer_reserve')<g('tuv_b1_max') and
             g('tuv_delta_off')<g('tuv_delta_on')):
         raise ValueError('Neslučitelné minimum, cíl, maximum nebo hystereze')
-    if g('water_target')>g('tuv_b1_max') and (not g('tuv_b2_enabled') or g('water_target')>g('tuv_b2_target')):
-        raise ValueError('Večerní cíl není dosažitelný')
+    if g('water_target')>g('tuv_b1_max'):
+        raise ValueError('Večerní cíl nelze obnovit elektrickým ohřevem B1 ani pasivním přenosem')
+    if g('tuv_b2_enabled') and g('tuv_b2_target')>g('tuv_b1_max')-g('tuv_delta_off'):
+        raise ValueError('Cíl B2 není dosažitelný pasivním přenosem z B1')
     if int(g('tuv_evening_minute'))!=g('tuv_evening_minute'):
         raise ValueError('Termín musí být celá minuta')
     for k in ('b1','pump'):

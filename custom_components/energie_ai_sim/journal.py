@@ -364,7 +364,18 @@ class Journal:
             r['trade_stats']=energy_accounts.summary(energy,t)
             r['soc_at_plan']=self.soc_at_plan if p else None
             enabled=evaluate(c,s,t,r,p,ref,self.options,errors)
-            r.update(summer(s,t,self.options,r))
+            from .tuv_config import active as tuv_active
+            if tuv_active(self.options):
+                from .tuv_simulation import refresh as tuv_refresh
+                try:tuv=tuv_refresh(self,c,planning,t,self.options,self.mode_config,planning_model,h,prices,p if not errors else {})
+                except (ValueError,TypeError,KeyError,TimeoutError) as exc:
+                    LOG.exception('TUV simulace selhala');self.tuv_cache=None;self.tuv_stability=None
+                    tuv=dict(enabled=True,available=False,reason=str(exc))
+                r.update(summer='Dvoubojlerový modul – pouze společná simulace',water=None,heater_kw=None,surplus_kw=None)
+                r['tuv']=dict(enabled=True,available=tuv.get('available'),reason=tuv.get('reason'),observation=tuv.get('observation'),created=tuv.get('created'),fve_kwh=tuv.get('fve_kwh'),joint_complete=tuv.get('joint_complete'),run_id=tuv.get('run_id'))
+            else:
+                self.tuv_cache=None;self.tuv_stability=None;tuv=None
+                r.update(summer(s,t,self.options,r))
             if r['summer'].startswith('Možný'):
                 start=get(c,'surplus_start',t)
                 if start is None or t-get(c,'surplus_last',0)>100 or t<start:start=t
@@ -454,7 +465,7 @@ class Journal:
                 # Remove pending clicks only after durable commit.
                 c.commit()
                 self.candidate_requests=[x for x in getattr(self,'candidate_requests',[]) if x not in requests]
-            return dict(weekly95=p.get('weekly95'),battery_saving=p.get('battery_saving'),night_readiness=p.get('night_readiness'),economic_projection=p.get('economic_projection'),peak_summary=p.get('peak_summary'),sale_comparison=p.get('sale_comparison'),sale_comparison_complete=p.get('sale_comparison_complete'),sale_duration_comparison=p.get('sale_duration_comparison'),calendar_days=calendar,plan_history=history,financial=finance,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
+            return dict(tuv_simulation=tuv,weekly95=p.get('weekly95'),battery_saving=p.get('battery_saving'),night_readiness=p.get('night_readiness'),economic_projection=p.get('economic_projection'),peak_summary=p.get('peak_summary'),sale_comparison=p.get('sale_comparison'),sale_comparison_complete=p.get('sale_comparison_complete'),sale_duration_comparison=p.get('sale_duration_comparison'),calendar_days=calendar,plan_history=history,financial=finance,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
                         timeline=own_timeline(self.mode_config,h,timeline_plan,t,active) if not self.options.get('paired',True) else timeline.build(s,h,p,t) if p else [],prices=prices,nt=h.get('windows',[]),
                         recent=[{k:x.get(k) for k in ('ts','soc','battery','grid','sim','legacy','match','status','execution','phase')} for x in recent[:60]],
                         series=[[x['ts'],x['soc']] for x in reversed(recent[::6])])

@@ -147,6 +147,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  # sale state machine does. Forecast past reservations without crediting
  # unconfirmed manual charge; replan from live SOC on every handoff.
  manual=energy_timeline.manual_reservations(s,now,end)
+ blocked_trade=tuple(blocked_trade)+tuple(s.get('__tuv_blocked_trade__',()))
  horizon=end
  slots=[]
  nt_windows=[w for w in hdo['windows'] if w['start']>now+1]
