@@ -240,6 +240,30 @@ def deviation(db,s,p,result,now,blocked=''):
  db['plan_deviation']=d;return d
 
 
+def _saving_plan(s,hdo,prices,model,now,*,allow_sale=True):
+ import time,copy
+ from .battery_saving import settings,choose
+ profile,budget=settings(s)
+ base=dict(s);base.pop('__saving_trade_penalty__',None)
+ plan=_commercial_plan(base,hdo,prices,model,now,allow_sale=allow_sale)
+ candidates=[];complete=True
+ if profile!='LOW' and allow_sale and plan.get('economic_projection',{}).get('complete') and any(w['mode']=='sell' for w in plan.get('windows',[])):
+  deadline=min(s.get('__compute_deadline__',float('inf')),time.monotonic()+6)
+  cases=[('bez obchodního prodeje',False,0)]
+  if budget>0:cases.insert(0,('menší obchodní průtok',True,budget/max(1,plan.get('capacity_kwh',1))))
+  for label,sale,penalty in cases:
+   try:
+    if time.monotonic()>=deadline:raise TimeoutError('Časový limit šetření')
+    q=_commercial_plan(dict(base,__compute_deadline__=deadline,__saving_trade_penalty__=penalty),hdo,prices,copy.deepcopy(model),now,allow_sale=sale)
+    candidates.append((label,q))
+   except (TimeoutError,ValueError):complete=False
+ result,info=choose(plan,candidates,profile,budget,strict(s))
+ info['comparison_complete']=complete
+ result['battery_saving']=info
+ if s.get('__trace__') is not None and profile!='LOW':
+  s['__trace__'].append(dict(kind='battery_saving',variant='šetření baterie',status='comparison' if complete else 'incomplete',reason=info['selected'],comparison=copy.deepcopy(info)))
+ return result
+
 def commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
  """Always return the 30-minute executable plan; experimental variants are
  read-only diagnostics. Shared inputs, horizon, economic constraints."""
@@ -250,7 +274,7 @@ def commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
  if requested not in pref.SALE_DURATIONS:requested='30 min'
  base=dict(s);base.pop('__sale_length_experiment__',None);base.pop('__sale_power_scenario__',None)
  trace=s.get('__trace__');start=len(trace) if trace is not None else 0
- plan=_commercial_plan(base,hdo,prices,model,now,allow_sale=allow_sale)
+ plan=_saving_plan(base,hdo,prices,model,now,allow_sale=allow_sale)
  # Keep only compact peak statistics, not the underlying solver traces.
  from ..peak_replay import summarize
  def peaks(q,index,short=False,dynamic=False):
@@ -272,7 +296,7 @@ def commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
   trial=dict(base,__sale_length_experiment__=short,__sale_power_scenario__=scenario,__compute_deadline__=deadline)
   try:
    if time.monotonic()>=deadline:raise TimeoutError('Časový rozpočet vyčerpán')
-   q=_commercial_plan(trial,hdo,prices,copy.deepcopy(model),now,allow_sale=allow_sale)
+   q=_saving_plan(trial,hdo,prices,copy.deepcopy(model),now,allow_sale=allow_sale)
    peaks(q,index,short,bool(scenario))
    row=alternative(q,plan,length,basis)
   except (TimeoutError,ValueError) as exc:
@@ -466,7 +490,7 @@ def extend_plan(old,s,hdo,prices,model,now):
  result.pop('sale_duration_comparison',None)
  # Prior purchase costs and retained windows alter the combined horizon.
  # Never label a segment estimate as the combined value.
- for field in ('economic_projection','resource_estimates','peak_summary','sale_comparison','sale_comparison_complete','night_readiness'):result.pop(field,None)
+ for field in ('economic_projection','resource_estimates','peak_summary','sale_comparison','sale_comparison_complete','night_readiness','battery_saving'):result.pop(field,None)
  if q.get('sale_duration_comparison'):result['sale_duration_comparison']=copy.deepcopy(q['sale_duration_comparison'])
  result['reason']=old.get('reason','')+'; doplněn další den' if not old.get('extended_at') else old.get('reason','')
  result['nt_notes']=[w for w in old.get('nt_notes',[]) if w['end']>cutoff and w['start']<end]+[w for w in q.get('nt_notes',[]) if w['end']>start]

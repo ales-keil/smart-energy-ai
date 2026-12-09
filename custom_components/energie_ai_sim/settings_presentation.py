@@ -11,13 +11,13 @@ from collections import Counter
 # existing learned estimate is separate from the persisted user value.
 SETTING_GROUPS = {
     'basic': (
-        'ai_autonomy', 'nabijeni_kw', 'prodej_kw', 'min_soc', 'dum_rezerva_soc',
+        'ai_autonomy', 'battery_saving', 'nabijeni_kw', 'prodej_kw', 'min_soc', 'dum_rezerva_soc',
         'rezerva_dum', 'nakup_cena', 'cena_vt', 'min_cena',
         'min_vysledek_kc', 'auto_doplnit', 'auto_doplnit_minuta',
         'notify_plan', 'notify_odchylka', 'notify_sale_end',
     ),
     'advanced': (
-        'ekonomika', 'sale_duration', 'strategie_nabijeni', 'hystereze_prodeje',
+        'ekonomika', 'battery_saving_budget', 'sale_duration', 'strategie_nabijeni', 'hystereze_prodeje',
         'pred_koncem_nt', 'nocni_cil_soc', 'nt_do99', 'nocni_dve_faze',
         'tyden95', 'notify_navrat', 'odchylka_soc',
     ),

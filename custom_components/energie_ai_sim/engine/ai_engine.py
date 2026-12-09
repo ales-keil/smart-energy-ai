@@ -125,6 +125,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  device=energy_charge.device_ceiling(s,program_keys,kw,now)
  if device is not None:command_ceiling=device;kw=device
  power_scenario=s.get('__sale_power_scenario__')
+ saving_penalty=max(0,num(s.get('__saving_trade_penalty__'),0))
  from .sale_duration import projected_power, pair_price
  if (s.get('binary_sensor.energie_auto_rezerva',{}).get('state')=='on' if 'binary_sensor.energie_auto_rezerva' in s else s.get('input_boolean.nabijeni_auta_nizky_tarif',{}).get('state')=='on' or val(s,'sensor.myenergi_wallbox1_power_charging',0)>100):kw=min(kw,3)
  # Configured power stays the actuator ceiling; a separate optional BMS
@@ -312,6 +313,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
    need=math.ceil((sale_kw+load)*h/eta/step)
    if need<=e:
     reward=sale_kw*h*x['price']+(0 if cash_only else load*h*avoided) - (0.25 if sale_strategy==pref.CONT and mode not in (2,3) else 0.08 if sale_strategy==pref.MIX and mode not in (2,3) else 0) + (0.02*sale_kw*h*max(0,x['price']-threshold) if sale_strategy==pref.PEAK else 0)
+    reward-=saving_penalty*need*step
     if mode==3 or begin:opts.append(('sell',e-need,2 if mode==3 else 3,reward))
     if single and mode!=3:opts.append(('sell',e-need,2,reward))
   if _baseline is not None:
