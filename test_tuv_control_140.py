@@ -261,7 +261,8 @@ class TuvIntegratedPriorities(unittest.IsolatedAsyncioTestCase):
                 await cycle(live)
                 self.assertFalse(live._tuv_status['desired']['b1'])
                 self.assertNotIn('manual_b1',memory(live))
-                co.advance()
+                co.t+=5
+                for row in co.s.values():row['reported']=co.t
                 await cycle(live)
                 self.assertTrue(live._tuv_status['desired']['b1'])
                 self.assertNotIn('hold_b1',memory(live))
