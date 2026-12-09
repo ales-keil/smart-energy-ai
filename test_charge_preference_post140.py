@@ -50,6 +50,24 @@ class ChargePreference(unittest.TestCase):
             configure(self.j,self.cfg,dict(action='set',start_ts=self.t+900,end_ts=self.t+1800,expected=0),self.t,'STOP')
         self.assertEqual(status(self.j,self.cfg,self.t)['status'],'none')
 
+    def test_real_solver_nt_preference_changes_objective(self):
+        from energie_ai_sim.engine import nt_baterie as n
+        self.raw[n.SOC]['state']='20'
+        settings=dict(DEFAULT,nt_do99=False,rezerva_dum=False)
+        base,_=candidate(self.raw,self.t,self.opts,self.cfg,settings,{})
+        windows=[w for w in base['windows'] if w['mode']=='charge' and w['end']>self.t+60]
+        self.assertTrue(windows,base['reason'])
+        w=windows[0]
+        a=max(self.t+1,w['start']);b=min(w['end'],a+900)
+        self.set_interval(a,b)
+        model=self.j.planning_model(settings,self.cfg,self.t)[0]
+        selected,_=candidate(self.raw,self.t,self.opts,self.cfg,settings,model)
+        report=selected['charge_interval_preference']
+        self.assertEqual(report['status'],'applied',report)
+        self.assertGreater(report['planned_hours'],0)
+        self.assertGreater(selected['objective_score'],base['objective_score'])
+        self.assertFalse(self.co.hass.services.calls)
+
     def test_real_solver_vt_preference_never_authorizes_charge(self):
         from test_live_110 import epoch
         self.set_interval(epoch(8),epoch(9))

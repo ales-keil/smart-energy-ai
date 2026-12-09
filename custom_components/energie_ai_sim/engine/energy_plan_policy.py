@@ -289,7 +289,7 @@ def commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
                              trace[index:] if trace is not None else (),single_quarter=short,dynamic_power=dynamic)
  peaks(plan,start)
  from ..charge_preference import report as interval_report
- interval=interval_report(plan,model,now)
+ interval=interval_report(plan,model,now,hdo)
  if interval is not None:plan['charge_interval_preference']=interval
  if requested=='30 min' or not allow_sale or not plan.get('windows'):return plan
  info=dict(requested=requested,effective='30 min',scope_start=now,scope_end=plan.get('horizon_end'),
@@ -525,7 +525,7 @@ def extend_plan(old,s,hdo,prices,model,now):
  result['boost_nt']=bool(old.get('boost_nt') or q.get('boost_nt'));result['night_priority']=bool(old.get('night_priority') or q.get('night_priority'))
  result.pop('charge_interval_preference',None)
  from ..charge_preference import report as interval_report
- interval=interval_report(result,model,now)
+ interval=interval_report(result,model,now,hdo)
  if interval is not None:result['charge_interval_preference']=interval
  return result
 

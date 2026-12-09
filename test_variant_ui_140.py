@@ -15,7 +15,10 @@ class VariantDialog(unittest.TestCase):
    return dict(id=ident,variant=ident,recommended=ident=='a',reason='Model',
                plan=dict(created=t,windows=[w],calendar_days=days),
                metrics=dict(complete=True,total_value_kc=value,sale_blocks=1,battery_throughput_dc_kwh=3))
-  args=dict(created=t,candidates=[item('a','charge',12),item('b','sell',10)],reference={'created':t-3600,'windows':[]})
+  a=item('a','charge',12);b=item('b','sell',None)
+  b['metrics'].update(complete=False,missing=['společná ekonomická hodnota'],missing_inputs=['Pokrytí kalendáře HDO'])
+  b['settings_evidence']=dict(configured={'strategie_nabijeni':'Dosavadní nastavení'},effective={'strategie_nabijeni':'Maximální využití NT'},effective_sale_duration='30 min',limits={'nabijeni_kw':12},search={'allow_sale':True})
+  args=dict(created=t,candidates=[a,b],reference={'created':t-3600,'windows':[]},search_summary={'attempted':4,'available':19,'duplicates':2,'unsearched':15,'reasons':['Stejná vykonatelná okna']})
   with sync_playwright() as pw:
    browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
    page=browser.new_page(viewport={'width':1450,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
@@ -35,6 +38,11 @@ class VariantDialog(unittest.TestCase):
    self.assertEqual(graph.locator('[data-measured]').count(),0)
    page.locator('[data-variant-id=b]').click()
    self.assertEqual(graph.get_attribute('data-selected-id'),'b')
+   detail=page.locator('#variant-detail')
+   self.assertIn('Pokrytí kalendáře HDO',detail.inner_text())
+   self.assertIn('Strategie nabíjení',detail.inner_text())
+   self.assertIn('Maximální využití NT',detail.inner_text())
+   self.assertIn('4/19 pokusů',detail.inner_text())
    self.assertEqual(page.locator('[data-variant-id=b]').get_attribute('aria-pressed'),'true')
    self.assertEqual(graph.locator('[data-band=Varianta]').get_attribute('fill'),'#27ae78')
    self.assertEqual(page.evaluate('calls.length'),1)
@@ -53,6 +61,8 @@ class VariantDialog(unittest.TestCase):
    self.assertIn('2 z 10 variant',page.locator('#variant-status').inner_text())
    page.set_viewport_size({'width':390,'height':844})
    self.assertTrue(page.locator('#variant-stop').is_enabled())
+   page.locator('[data-variant-id=b]').click()
+   self.assertIn('Neznámé údaje nejsou nuly',page.locator('#variant-detail').inner_text())
    self.assertTrue(page.locator('#variant-save').is_disabled())
    page.locator('#variant-close').click()
    self.assertFalse(page.locator('#variants').is_visible())

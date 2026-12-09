@@ -85,6 +85,12 @@ def metrics(plan):
             'inventory_delta_kc':'změna hodnoty zásoby','battery_throughput_dc_kwh':'průtok DC',
             'total_value_kc':'společná ekonomická hodnota'}
     q['missing']=[label for key,label in labels.items() if not finite(q.get(key))]
+    slots=[s for day in plan.get('calendar_days',[]) for s in day.get('slots',[])
+           if ws and s['end']>ws[0]['start'] and s['start']<plan.get('horizon_end',0)]
+    q['missing_inputs']=[]
+    if any(s.get('tariff') is None for s in slots):q['missing_inputs'].append('Pokrytí kalendáře HDO')
+    if any(s.get('price') is None for s in slots):q['missing_inputs'].append('Pokrytí spotových cen')
+    if any(w.get('manual') or w.get('conditional') for w in ws):q['missing_inputs'].append('Skutečné SOC po podmíněném / ručním okně')
     return q
 
 def finite(x):
@@ -107,7 +113,7 @@ def readiness(base,p):
     for field in ('closing_usable_dc_kwh','house_ac_kwh','house_avoided_kc'):
         a=(base.get('economic_projection') or {}).get(field)
         b=(p.get('economic_projection') or {}).get(field)
-        if finite(a) and finite(b) and b+1e-6<a:return False
+        if finite(a) and ((field!='house_avoided_kc' and not finite(b)) or (finite(b) and b+1e-6<a)):return False
     return True
 
 def settings_evidence(snapshot,trial,plan):

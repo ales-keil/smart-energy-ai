@@ -48,6 +48,10 @@ class EconomicProjection140(unittest.TestCase):
   h['calendar_intervals']=[]
   q=calculate(s,t,{},h,prices)
   self.assertFalse(q['economic_projection']['complete'])
+  self.assertIsNone(q['economic_projection']['total_value_kc'])
+  self.assertIsNotNone(q['economic_projection']['revenue_kc'])
+  self.assertIsNotNone(q['economic_projection']['all_purchase_cost_kc'])
+  self.assertIsNotNone(q['economic_projection']['battery_throughput_dc_kwh'])
   s[n.SOC]['reported']=t-181
   self.assertIsNone(power_evidence(s,t))
   self.assertIsNone(tariff_value(t,t+900,1,h,3.5,6))

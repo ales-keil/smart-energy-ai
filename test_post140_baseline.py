@@ -51,6 +51,7 @@ class Baseline140(unittest.TestCase):
             self.assertIsNone(economic_projection.rank(result['candidates'][0]['plan']))
             self.assertIn('Neúplná společná ekonomika', result['reason'])
             self.assertTrue(all(x['metrics']['total_value_kc'] is None for x in result['candidates'] if not x['metrics']['complete']))
+            print('FIX140_REAL_VARIANTS',count,result['count'],result['search_summary'])
 
     def test_existing_samples_index_and_read_only_missing_values(self):
         with tempfile.TemporaryDirectory() as root:
