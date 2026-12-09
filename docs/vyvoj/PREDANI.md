@@ -2,7 +2,13 @@
 
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
-## Aktuální stav
+## Nejnovější předání po v1.4.0 — 2026-12-09
+- Aktuální Latest přímo ověřen: v1.4.0, manifest 1.4.0. Níže uvedené Latest 1.3.10 a stavy před publikací jsou historie.
+- **Nejdříve načti [ZAVAZNE_POZADAVKY.md](ZAVAZNE_POZADAVKY.md)**, nový registr včetně obrazových návrhů a rozboru dodaných PDF. Otevřené vady FIX-140-01 (skutečně odlišné varianty, neúplná ekonomika) a FIX-140-02 (hlavní Vypnuto/Manuál/AI), odložený TUV-NEXT-01 (druhá spirála). Vlastník nyní sbírá připomínky; zatím pouze evidence, žádná implementace ani vydání.
+- Závazné nové pravidlo: [AGENTS.md](../../AGENTS.md) — zaznamenávat průběžně i vizuální návrhy, stav a akceptační scénáře, aby šlo pokračovat bez historie chatu.
+- Důkaz současného stavu před tímto dokumentačním zápisem: cf57e1eb2d4ee9cdde87910968b31f441d9aebc0. Po zápisu ověř nový HEAD a CI. Žádné nové testy runtime ani fyzická akceptace tímto zápisem.
+
+## Aktuální stav (historický záznam před v1.4.0)
 - **Vydáno: 1.3.10 — standardní Latest release, nikoli prerelease.** Ověřeno přes GitHub Releases/latest. Nové závazné pravidlo vlastníka v AGENTS.md má přednost před historickými pokyny o SIM prerelease. Níže uvedené starší stavy jsou historické.
 - Repo `ales-keil/smart-energy-ai`, větev `stabilization-1.3.x`. Ověř aktuální HEAD.
 - Poslední ověřený funkční commit `3aca2d3e30d6352578f416a9e50635eaf9558346`; finální technické brány úspěšné, podrobnosti níže.

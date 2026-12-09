@@ -1,0 +1,52 @@
+# Závazné požadavky a akceptace — živý registr
+Aktualizováno 2026-12-09. Vlastník výslovně žádá ukládat požadavky, rozhodnutí, návrhy UI včetně obrázků a stav do GitHubu, aby přechod do nového chatu nezpůsobil ztrátu zadání. Toto je rozcestník a doplnění stávajícího plánu, nikoli náhrada historie. Novější explicitní rozhodnutí vlastníka má přednost. Stav implementováno není totéž co funkčně přijato vlastníkem nebo fyzicky ověřeno.
+ 
+## Aktuální výchozí stav
+- GitHub Latest ověřen 2026-12-09: v1.4.0, standardní release, manifest 1.4.0. Vývojový HEAD před tímto zápisem cf57e1eb2d4ee9cdde87910968b31f441d9aebc0. Staré tvrzení o Latest 1.3.10 v PREDANI je historické.
+- Tento zápis je dokumentační. Žádné změny runtime, verze, tagu, releasu, merge ani fyzické povely. Dříve zelená CI nezaručuje použitelnost na reálných datech.
+- Zdroje: [studium dvou PDF exportů](historie_pozadavku/2026-12-09_EXPORTY.md), [plán 1.4](PLAN_ROZVOJE_1_4.md), [znalosti](ZNALOSTI.md), [předání](PREDANI.md). Aktuální chat: dvě uživatelská hlášení k 1.4.0. Vizuální reference níže jsou nové statické rekonstrukce, nikoli původní interaktivní widgety nebo screenshoty skutečné implementace.
+
+## Otevřené opravy po nasazení 1.4.0
+| ID | Požadavek vlastníka | Stav / důkaz | Akceptace |
+|---|---|---|---|
+| FIX-140-01 | Při ručním přepočtu vytvořit skutečně odlišné varianty s různými nastaveními, aby si uživatel mohl vybrat. | OTEVŘENO. Reálný SIM dialog s požadavkem 5 nabídl 1, hlásí neúplnou společnou ekonomiku (09.12. 13:11). N14-13 tento fallback výslovně implementuje. | Viz podrobná kritéria níže. |
+| FIX-140-02 | Baterie AI musí mít hlavní třípolohový posuvník Vypnuto / Manuál / AI. | OTEVŘENO. panel.js L176 používá modeToggle('battery_ai'); live.py pracuje s enabled boolean. N14-02..04 rozdělují skupiny a stupně autonomie, ne hlavní režim. | Viz podrobná kritéria níže. |
+| TUV-NEXT-01 | Univerzální B2 s možností samostatné spirály namísto čerpadla. | ODLOŽENO podle výslovného souhlasu v exportu 2, str. 2; 1.4 podporuje transfer, viz ROZVOJ_TUV §3g a N14-20/21. | Podpora druhé spirály podle §3g, zachovat stávající čerpadlo a oddělené modely, STOP, nezávislé ochrany; žádný automatický souhlas B2 NT. |
+ 
+### FIX-140-01 — varianty plánu
+Zadání vlastníka z aktuálního chatu: „ty plany tak aby se zobrazili a pouzily rutzne nastaveni aa bych si vybral jake chci“. Původní R11/R12 a N14-13..17 zachovat, ale opravit omezení výpočtu. [Vizuální návrh](ui-navrhy/varianty-planu.svg).
+- N = 1..10, default 5. Na stejném snapshotu generovat skutečné alternativy s různými přípustnými strategiemi (nabíjení, prodej, rezerva, šetrnost, délka prodeje apod.). Ne pouze různý název či opakování téhož plánu. Neslibovat N, pokud neexistuje N různých bezpečně proveditelných plánů; důvody a neprohledané kombinace viditelné.
+- Chybějící ekonomika sama nesmí zakázat výpočet bezpečné alternativy. Chybějící údaje označit, nepočítat falešný zisk nebo nevydávat neporovnatelné metriky za srovnatelné. Zobrazit které vstupy chybí a jak je doplnit. Tvrdá bezpečnostní omezení nikdy nepovolit obcházet.
+- U každé varianty přehled použitého nastavení a odchylek od aktuálního, očekávaný nákup/prodej, náklad/tržba či společná ekonomická hodnota pokud je doložitelná, průtok/EFC, konečný SOC, důvod doporučení. Hodnoty odlišit od skutečných měření. Pět ukázkových strategií v obrázku jsou příklady, ne pět natvrdo předepsaných algoritmů.
+- Zachovat schválené tmavé kompaktní okno: počet nahoře, společný graf Dnes/Zítra se stejnou cenovou osou, reference mimo N, karty variant a jejich zvýraznění, Přegenerovat, Uložit přesně vybraný plán, Zrušit, dostupný STOP. Přegenerování a prohlížení nemění aktivní plán ani nastavení ani model učení. Vybraný plán aplikovat přes existující bezpečnou validaci; nezaměňovat dočasné parametry kandidáta za tichou trvalou změnu konfigurace.
+- Testovat případ uživatele 5/1 s neúplnou ekonomií, různé strategie na stejném snapshotu, N=1/5/10, chybějící vstupy, zrušení, skutečnou odlišnost plánů, viditelnost karet a grafu PC/mobil, uložení přesného ID, učení jen po úspěšném uložení, stale guard, SIM bez zápisu, LIVE ochrany. Nestačí mock test s plnou ekonomikou.
+- Podrobnosti existující implementace: [N14-13](N14_13_VARIANTS.md), [N14-14](N14_14_DIALOG.md), [N14-15](N14_15_SELECTION.md), [N14-16](N14_16_FEEDBACK.md), [N14-17](N14_17_PREFERENCE_APPLICATION.md). Neoznačovat za vyřešené, dokud není změna implementována a ověřena.
+
+### FIX-140-02 — hlavní režim Baterie AI
+Zadání vlastníka v aktuálním chatu: „posuvnik abych si vybral jak se to ma chovat kompletne ai, pak manual a pak vypnuto“. Předchozí exporty potvrzují dělení základní/pokročilé/AI a posuvníky, nikoli explicitně tuto třípolohovou volbu. Novější zadání je výslovné. [Vizuální návrh](ui-navrhy/baterie-rezimy.svg).
+- Vypnuto: vypnout automatické řízení Baterie AI a bezpečně ukončit její aktivitu/obnovit registry podle existující koordinace; sběr dat/diagnostika mohou pokračovat. Nezasahovat do jiných samostatných režimů bez pokynu.
+- Manuál (vlastní parametry): automatické plánování a řízení podle uživatelem nastavených strategií; není to samostatný ruční nabíjecí nebo prodejní příkaz.
+- AI: automatický výběr strategií a odhadů, optimalizace plánu a adaptivní rozhodování v povolených mezích; zobrazit aktuálně vybrané hodnoty a důvod. Technické detaily/fallback mohou zůstat dostupné v pokročilém nastavení; schválené stupnice samostatnosti a šetrnosti oddělené.
+- Jeden diskrétní posuvník s názvy všech tří poloh, žádný redundantní dvoustavový přepínač. Přechody musí odpovídat skutečnému backendu, nikoli jen CSS. Zachovat uložené ruční hodnoty při přepnutí, upgrade starého enabled=false -> Vypnuto; enabled=true -> kompatibilní Manuál/Vlastní bez automatické nové autorizace (technický návrh k ověření). Žádný nový fyzický povel jen posunem ovladače bez existujících ochran. Globální STOP/SIM/LIVE je nezávislý.
+- Nezměnit tvrdé limity a souhlasy: BMS, SoC, 4,6 kW, souběh auta 3 kW, HDO, výhradní vlastnictví, časové pojistky/recovery. Testy všech přechodů, restart/upgrade, ruční hodnoty, UI PC/mobil, automatický výběr a provedení v SIM/mock LIVE, STOP, zachování ostatních režimů. Fyzická akceptace odděleně.
+ 
+## Zachované závazky předchozího vývoje
+| Oblast | Závazek | Zdroj |
+|---|---|---|
+| Organizace | 24 úseků seskupených do 10 bloků; pokyn na celý blok, testy úseků i regrese, aktualizace GitHubu, vydání jen na pokyn | export 1 str. 5–8, PLAN_ROZVOJE_1_4 |
+| Nastavení | Původních 66 klíčů, základní/pokročilé/AI, zachovat volby a revize, stupňové posuvníky; denní doplnění OFF/HH:MM | export 1 str. 9–12, N14-02/03 |
+| Autonomie | Vlastní/LOW/MED/HIGH/EXTRA HIGH jako strop oprávnění; neaktivovat vypnuté funkce | export 1 str. 10–11, N14-04 |
+| Odchylka | Běžný posuvník citlivosti odstraněn; interní fallback 5 p.b., učit z rozdílů, vyhodnotit dopad, upozornit na potřebu přepočtu pokud jej AI nemůže udělat; logovat, kontroly nevypínat | export 1 str. 13–17, N14-04_DOPLNENI |
+| Export | 4,6 kW smluvní strop pro AI i manuální nové povely, při ruční vyšší hodnotě upozornění, skutečné překročení persistentní alarm | export 1 str. 16–17, N14-05 |
+| Prodej | 30 min / AI / 15 min; výchozí 30 min, fyzické 15min jen po ověření; společná ekonomika, i přínos 1–2 Kč, při srovnatelném výsledku méně změn | export 1 str. 17–20, N14-07/08 |
+| Nabíjení | Maximální aktuálně povolený výkon; historie pro odhad, ne umělé snížení; BMS/teplota/3 kW při souběhu auta, noční NT vysoký SOC; publikované ceny před statistikou | export 1 str. 21–23, N14-09/10 |
+| Šetrnost | Nezávislá LOW/MED/HIGH/EXTRA HIGH; omezení zbytečných cyklů, hlubokého vybití a přepínání, bez snížení max výkonu nebo umělého stropu SOC; volitelný kompromis default 0 Kč | export 1 str. 24–25, N14-11 |
+| Týdenní SOC | Nový default 99 %, 7 dní, 22–06, vše editovatelné, staré 95 % zachovat; uznat skutečný SOC dle zvoleného pravidla, žádné náhradní VT | export 1 str. 25–27, N14-12 |
+| TUV | B1/B2 čerpadlo nebo nezávislá spirála (odložena), volitelné W, čerpadlo jen s B1 ohřevem, start cca 10 °C pod max, nastavitelný stop, 4 polohy B2, kritický NT s volitelnou cirkulací, učení i z manuálu | export 2 str. 2, ROZVOJ_TUV §3g, N14-20/21 |
+| Bezpečnost a distribuce | STOP/SIM/LIVE, bez paralelního řadiče, výhradní řízení, native Marketplace, bez povinných meziverzí, žádná změna kódu ani release bez pokynu | AGENTS, PLAN_ROZVOJE_1_4 |
+
+## Vizuální reference
+- [Varianty plánu](ui-navrhy/varianty-planu.svg) — rekonstrukce návrhu z aktuálního chatu, nikoli původní screenshot; modelová čísla.
+- [Baterie — hlavní režim](ui-navrhy/baterie-rezimy.svg) — rekonstrukce tří poloh z aktuálního chatu.
+- [Historické ovladače 1.4 a TUV](ui-navrhy/historicke-ovladace.svg) — rekonstrukce exportu 1 str. 11, 13, 18, 24–25 a exportu 2 str. 2. Citlivost v základním UI je překonaná novějším rozhodnutím.
+- Budoucí vizuální návrh archivovat spolu s popisem stavů a chování, zdrojem, datem a stavem schválení. Před finálním vydáním porovnat s reálným UI; screenshot/CI nenahrazují fyzické ověření.
