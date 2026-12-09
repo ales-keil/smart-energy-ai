@@ -269,6 +269,8 @@ class HistoryBrowser(unittest.TestCase):
         """Full real draw, populated energy ledger and SQLite history, no write API."""
         from test_actual_energy_post140 import feed,statistics
         from energie_ai_sim.planning_history import calendar_days,TZ
+        from energie_ai_sim.dashboard_view import active_view
+        from energie_ai_sim.mode_coordinator import LABELS
         import base64,sys,time,hashlib
         with tempfile.TemporaryDirectory() as folder:
             j=new_journal(folder)
@@ -295,8 +297,13 @@ class HistoryBrowser(unittest.TestCase):
             a['states']['carsoc']={'value':58,'reported':now,'configured':True}
             a.update(tariff='VT',tariff_source='measured')
             plan={'created':now-60,'horizon_end':end,'windows':[dict(start=tomorrow,end=tomorrow+6*3600,mode='charge',power=5,end_soc=99),dict(start=tomorrow+7*3600,end=tomorrow+9*3600,mode='sell',power=4.6)]}
-            payload=dict(row=dict(ts=now,status='SIMULACE',notes=[],stop='samostatný profil',tariff='VT',price=3.2,actual_energy=a),energy_statistics=stats,calendar_days=days,dashboard=dict(active_plan=dict(available=True,mode='SIM',id='p',plan=plan),timeline=[dict(mode='auto_nt',start=tomorrow,end=tomorrow+5*3600,status='povolené okno')],bms=dict(charge_kw=5,discharge_kw=10,reported=now),high_soc=dict(target=99,enabled=True,next_due=tomorrow)))
-            ctrl=dict(mode='SIM',settings={},mode_config=dict(enabled=dict(battery_ai=True,auto_nt=True)),simulation=dict(plan=plan,plan_id='p'),charge_preference=dict(revision=0,preference=None,status='none'))
+            cfg=copy.deepcopy(MODES)
+            cfg['enabled']['auto_nt']=True
+            plan['reason']='Testovací plán nabíjení a prodeje'
+            dashboard=active_view('SIM',{'SIM':dict(available=True,id='p',plan=plan)},cfg,{'windows':[dict(start=tomorrow,end=tomorrow+5*3600)]},now,{'mode':'SIM'},weekly=dict(target=99,enabled=True,next_due=tomorrow),observation=a)
+            dashboard['bms']=dict(charge_kw=5,discharge_kw=10,reported=now)
+            payload=dict(row=dict(ts=now,status='SIMULACE',notes=[],stop='samostatný profil',tariff='VT',price=3.2,actual_energy=a),energy_statistics=stats,calendar_days=days,dashboard=dashboard)
+            ctrl=dict(mode='SIM',status='Simulace – bez fyzických povelů',settings={},mode_config=cfg,mode_schema=dict(labels=LABELS),battery_ai=dict(mode='manual'),simulation=dict(plan=plan,plan_id='p',decisions=[]),charge_preference=dict(revision=0,preference=None,status='none',reason='Preference není nastavena'))
             def read(url):
                 params=parse_qs(urlparse(url).query)
                 return query(j,params['date'][0],int(params['start'][0]) if 'start' in params else None,int(params['end'][0]) if 'end' in params else None,now)
@@ -337,6 +344,8 @@ class HistoryBrowser(unittest.TestCase):
                     page.set_viewport_size({'width':width,'height':max(1000,height)})
                     page.evaluate("()=>{el.scrollTop=0;window.scrollTo(0,0)}")
                     page.locator('#body').wait_for()
+                    self.assertEqual(page.locator('.energy-stats-table td:not(.partial)').first.evaluate('e=>getComputedStyle(e).color'),'rgb(228, 246, 251)')
+                    self.assertNotIn('undefined',page.locator('#body').inner_text())
                     # Preserve full dashboard and separate evidence at native viewport.
                     # Emit chunks with hash; no synthetic image reconstruction.
                     for name,locator in (('full',page.locator('#body')),('stats',page.locator('.energy-stats-scroll')),('flow',page.locator('.flow-dashboard')),('spot',page.locator('.spot-dashboard'))):

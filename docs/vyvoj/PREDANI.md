@@ -2,7 +2,10 @@
 
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
-## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 10, souhrnný browser prošel
+## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 10, finální kontrast
+- SHA 9599fbddcab107b12bdf3b60ebf747c3c69f6f16 full 48408724955 515/479 OK/36 skipped/0 chyb, storage/load/Hassfest OK, katalog pouze licence/topics. Vizuálně zkontrolovány úplné PC/mobil snímky, záporná nula odstraněna; nízký kontrast tabulek opraven, test kontrastu a backend active_view fixture doplněny. Ověřit poslední CI a screenshot, uložit matici a uzavřít. Bez release.
+
+## Historie — blok 10, souhrnný browser prošel
 - SHA 15657c38cb4678e47e14215742261c781a24d2cc full 48408082643 515/479 OK/36 skipped/0 chyb; souhrnný browser PC/mobil OK, storage/load OK. Originální PNG dohledán a vizuálně porovnán, raw bytes nepřenosné. Snímky oříznuté testovacím hostem, nalezeno -0 v UI; doplněna cílená korekce formátování a snímků. Čeká nová CI a vizuální kontrola. Bez release.
 
 ## Historie — blok 10, přímý upgrade ověřen
