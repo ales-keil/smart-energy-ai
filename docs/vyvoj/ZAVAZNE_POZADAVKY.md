@@ -87,3 +87,6 @@ Vlastník výslovně schválil finální grafický dashboard po doplnění NT a 
 
 ## AKTUÁLNÍ TECHNICKÝ STAV — blok 10 uzavřen 2026-12-09
 Všech 11 FIX technicky implementováno a ověřeno s výhradami na vývojové větvi; tabulky OTEVŘENO výše jsou historický záznam stavu vydaného v1.4.0, ne aktuálního kandidáta. Finální funkční SHA 36f89360586de9988d5c320d51fb09879727a76c; full 48409523412 515 testů / 479 OK / 36 skipped / 0 chyb (74.200 s); Core 48409523629 oba skutečné HA 2026.11.0 a 2026.12.0 PASS včetně čisté instalace, 1.3.0 / 1.3.10 / 1.4.0 přímého upgrade a restartu; storage 48409523466 success, load 48409523420 success, Hassfest 48409523716 success, katalog failure (historická licence/topics). [Akceptační matice, výsledky a vizuály](FIX_140_BLOK_10_FINAL.md). Fyzická akceptace, soukromé regresní podklady a reálná Marketplace instalace nezjištěny; 15min prodej fyzicky nepovolován, TUV-NEXT-01 odložen. Žádné automatické vydání; vlastník stanoví verzi a povolí release.
+
+## Hloubková kontrola po uzavření bloků — 2026-12-09
+Na žádost vlastníka proveden [hloubkový audit A01–A06](HLUBKOVY_AUDIT_PO_BLOKU_10.md). Nejde o nové schválené funkce ani souhlas s vydáním. Závazky STOP, zachování evidence, ochrany, nezávislé režimy a skutečné UI vyžadují navazující cílené ověření; doporučené opravy předloženy vlastníkovi. Stav a důkaz v auditu a nejnovějším PREDANI.

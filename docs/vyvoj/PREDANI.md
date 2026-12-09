@@ -2,7 +2,10 @@
 
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
-## NEJNOVĚJŠÍ PŘEDÁNÍ — 10/10 bloků technicky uzavřeno
+## NEJNOVĚJŠÍ PŘEDÁNÍ — hloubkový audit po bloku 10
+- Vlastník požádal o hloubkovou analýzu. Audit SHA 1460d2665f34c4e39dc12ba607d260348e939f12; plná CI 48410487685 515/479 OK/36 skipped/0 chyb, Core 48410487716, storage/load/Hassfest OK, katalog licence/topics. [Audit A01–A06](HLUBKOVY_AUDIT_PO_BLOKU_10.md): dvě vysoké slabiny dostupnosti STOP (gate a GET chyba UI), FIFO identita, riziko stale variant a dva menší UI/legacy nesoulady; nová cílená reprodukce dosud neprovedena. Doporučené pořadí oprav A01–A03, ověřit A04–A06, znovu regrese. Pouze audit/dokumentace, bez runtime či release. Před vydáním přečíst tento novější audit.
+
+## Historie — 10/10 bloků technicky uzavřeno
 - Finální funkční SHA 36f89360586de9988d5c320d51fb09879727a76c; full 48409523412 515 testů / 479 OK / 36 skipped / 0 chyb (74.200 s); Core 48409523629 oba skutečné HA 2026.11.0 a 2026.12.0 PASS včetně čisté instalace, 1.3.0 / 1.3.10 / 1.4.0 přímého upgrade a restartu; storage 48409523466 success, load 48409523420 success, Hassfest 48409523716 success, katalog failure (historická licence/topics). [Finální akceptace](FIX_140_BLOK_10_FINAL.md), [PC](ui-navrhy/final-blok-10-pc-full.jpg), [mobil](ui-navrhy/final-blok-10-mobil-full.jpg). Kompletní UI, kontrast, bez -0, matice 11 FIX a R01–R19, upgrade zachová data. 36 soukromých testů neprovedeno, fyzická akceptace a Marketplace UI/download neověřeny; 15min fyzicky nepovoleno, B2 samostatná spirála odložena. Větev připravena k vydání po explicitním pokynu a určení verze; žádný release, tag ani merge v bloku 10. Poslední dokumentační commit bez runtime změny.
 
 ## Historie — blok 10, finální kontrast
