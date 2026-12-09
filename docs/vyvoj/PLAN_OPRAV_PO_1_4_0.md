@@ -1,5 +1,5 @@
 # Realizační plán oprav po 1.4.0 — uzavřené zadání vlastníka
-Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x, HEAD před uzavřením zadání aff5d33b1f63c7c23fe2d46325150d1fc72da1b5. Číslo další verze stanoví vlastník až při vydání. Stav 0/10 bloků realizace, 0/11 FIX požadavků implementováno v rámci tohoto plánu. Evidence zadání a vizuální schválení dokončeny; to není implementace. Starší plány 1.3.x a 1.4.0 jsou historický kontext. Pracovat po jednom vyžádaném bloku; nezahajovat automaticky další a nevydávat bez pokynu.
+Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x, HEAD před uzavřením zadání aff5d33b1f63c7c23fe2d46325150d1fc72da1b5. Číslo další verze stanoví vlastník až při vydání. Stav 1/10 bloků uzavřen s výhradami (přípravný audit), 0/11 FIX požadavků implementováno v rámci tohoto plánu. Evidence zadání a vizuální schválení dokončeny; to není implementace. Starší plány 1.3.x a 1.4.0 jsou historický kontext. Pracovat po jednom vyžádaném bloku; nezahajovat automaticky další a nevydávat bez pokynu.
  
 ## Povinné vstupy v pořadí
 1. [AGENTS.md](../../AGENTS.md) a [PREDANI.md](PREDANI.md).
@@ -10,7 +10,7 @@ Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x,
 ## Deset pracovních bloků
 | Blok | Obsah | Závazné ID | Stav |
 |---|---|---|---|
-| 01 | Výchozí audit, inventura dat a testů, návrh kompatibilních schémat | všechny | ROZPRACOVÁNO — audit dokončen, nová CI čeká |
+| 01 | Výchozí audit, inventura dat a testů, návrh kompatibilních schémat | všechny | UZAVŘENO — technicky ověřeno s výhradami |
 | 02 | Baterie AI Vypnuto / Manuál / AI, autonomie backendu | 02 | ČEKÁ |
 | 03 | Skutečné varianty plánu, ekonomická neúplnost, výběr, preference | 01, 09 část | ČEKÁ |
 | 04 | Rozložení, samostatné napojení, test a filtry | 03, 04 | ČEKÁ |
@@ -64,3 +64,5 @@ Provést souhrnnou regresi všech FIX a původních schválených R01–R19, por
 | 2026-12-09 | 01 | Audit dokončen; nové charakterizační testy čekají na CI | [Baseline a návrh schémat](FIX_140_BLOK_01_BASELINE.md), test_post140_baseline.py; výchozí 989332a CI 48326978929: 464/428 OK/36 skipped, Core/storage/load success, katalog známé topics/license. 0/11 FIX implementováno; 0/10 uzavřeno do ověření nových testů. Další krok ověřit CI přesného commitu; teprve poté blok 02 na pokyn vlastníka. |
  
 Po každém bloku zaznamenat přesné soubory, testy a výsledky, SHA/CI, stav FIX, výhrady a další krok do tohoto deníku a PREDANI.md. Pokud limit chatu, před přerušením zapsat přesný bod návratu. Nedeklarovat testy, které nebyly provedeny.
+
+| 2026-12-09 | 01 | Uzavřeno s výhradami | SHA 1521ab7: full 48329813190 (466/430 OK/36 skipped/0 chyb), oba nové testy OK; Core 48329813233 oba OK, storage 48329813151 a load 48329813095 OK, Hassfest OK, katalog 48329813134 failure. 1/10 bloků, 0/11 FIX. Další 02 jen na pokyn. |

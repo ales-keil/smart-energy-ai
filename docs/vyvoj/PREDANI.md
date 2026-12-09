@@ -2,7 +2,10 @@
 
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
-## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 01 po 1.4.0, 2026-12-09
+## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 01 uzavřen, 2026-12-09
+- CI přesného SHA 1521ab7c6083a8ac7f5ac01aae44523e4517ad00 dokončena: 48329813190 466 testů / 430 OK / 36 skipped / 0 chyb, oba nové baseline testy OK. Core 48329813233 obě verze OK, storage 48329813151 a load 48329813095 OK, Hassfest OK, katalog 48329813134 failure. Blok 01 technicky uzavřen s výhradami (skipped, katalog, fyzická data a hardware neověřeny). Stav 1/10 bloků, 0/11 FIX. Panely jsou plánovány v blocích 02–09, dosud nejsou předělány. Další výhradně blok 02 po pokynu vlastníka. Bez release a runtime změny.
+
+### Historie zahájení bloku 01
 - Vlastník zadal blok 01. [Baseline, mapa 11 FIX, kompatibilní návrhy schémat a brány](FIX_140_BLOK_01_BASELINE.md) uloženy, doplněn test_post140_baseline.py (5→1 na skutečném solveru se synteticky neúplnou normalizovanou ekonomikou a read-only indexovaný dotaz samples). Nové testy čekají na push CI; žádný FIX ještě implementován, žádný runtime/release/merge/verze. Výchozí HEAD 989332a49ed2f0e0bab1e85438a1ae88ee14ca51 a vydaný tag 05eb1462c543b511c46c7755dcefae6d52b6abf2 mají shodné runtime/testy/workflow (přímé porovnání blob SHA).
 - Výchozí full 48326978929 (464 testů, 428 OK, 36 skipped, 0 failures), storage 48326979030 (133), load 48326978991, Core 48326978872 (2026.11.0 a 2026.12.0) success; hassfest success, katalog 48326978824 failure pouze license/topics dle job 148384664149. Fyzické ověření chybí. Lokální klon nedostupný (DNS); zdroje a CI ověřeny konektorem.
 - 3.pdf str. 15 odpovídá schválenému NT vzhledu, str. 16 výslovný souhlas. SVG zachovat; původní PNG zůstává mimo Git, žádné publikování soukromého PDF. Kandidát fallback a bool režim potvrzeny ve zdroji, předchozí test reálného solveru skutečně žádá N=1, mock test N=5 očekává 1. Nepředpokládat příčinu neúplnosti v konkrétním HA bez privátní diagnostiky.
