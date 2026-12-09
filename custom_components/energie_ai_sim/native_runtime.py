@@ -203,7 +203,7 @@ def combined(raw,s,t,cd,hd,cfg,settings,plan,mem,existing):
 
 def desired(raw,t,opts,cfg,settings,plan,mem,existing=None):
     from .live import own_states, action_for
-    s=inject(own_states(raw,t,opts,settings),t,cfg);h=ref.hdo_info(s,t)
+    s=inject(own_states(raw,t,opts,settings,cfg),t,cfg);h=ref.hdo_info(s,t)
     # Hysteresis follows an existing owned action, not an unexecuted proposal.
     mem['previous_car']=next((k for k in (existing or {}).get('owners',[]) if k.startswith('auto_')),None) if state(raw,ZAPPI)=='Fast' else None
     dec=intents(s,t,h,cfg,mem);sd=dec['manual_sale'];hd=dec['house_nt']
@@ -420,7 +420,7 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
         reference_raw=raw
         if retain:
             reference_raw=dict(raw);reference_raw[LOW]=dict(raw[LOW],state=retain[LOW])
-        reference_states=inject(own_states(reference_raw,t,opts,live.settings()),t,cfg)
+        reference_states=inject(own_states(reference_raw,t,opts,live.settings(),cfg),t,cfg)
         model=await live.hass.async_add_executor_job(live.co.journal.model)
         reference=await live.hass.async_add_executor_job(ref.plan,{'states':reference_states,'now':t,'ai':copy.deepcopy(d.get('plan')), 'charge_model':model[0]},{})
         if action['kind'] in ('charge','charge_car') and reference.get('phase') not in ('prepare','adjust','charge'):
@@ -471,7 +471,7 @@ def house_handoff(live,raw,snap,t):
     if (d['mode']!='LIVE' or live.error or live.pending or live.health_errors() or LOW not in snap or
         LOW in d.get('native_cancelled_writes',{}) or not equal(state(raw,LOW),99) or
         not cfg['enabled']['house_nt'] or errors(raw,t,opts,cfg)):return None
-    s=inject(own_states(raw,t,opts,live.settings()),t,cfg);h=ref.hdo_info(s,t)
+    s=inject(own_states(raw,t,opts,live.settings(),cfg),t,cfg);h=ref.hdo_info(s,t)
     dec=intents(s,t,h,cfg,copy.deepcopy(d.get('native_memory',{})))
     if dec['manual_sale'].requested or not dec['house_nt'].requested:return None
     out=house_action(h,t)

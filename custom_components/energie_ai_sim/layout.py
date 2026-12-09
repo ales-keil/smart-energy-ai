@@ -11,7 +11,7 @@ def clean_layout(value):
     if not isinstance(profiles,dict) or set(profiles)!={'desktop','mobile'}:
         raise ValueError('Neplatný profil rozložení')
     for pages in profiles.values():
-        if not isinstance(pages,dict) or set(pages)-{'0','1','2','3'}:raise ValueError('Neplatná stránka rozložení')
+        if not isinstance(pages,dict) or set(pages)-{'0','1','2','3','4'}:raise ValueError('Neplatná stránka rozložení')
         for cards in pages.values():
             if not isinstance(cards,list) or len(cards)>120:raise ValueError('Neplatný seznam karet')
             ids=set()

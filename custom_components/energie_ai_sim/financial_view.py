@@ -81,7 +81,7 @@ def view(calendar,history,sources,ledger,trade,now):
         row=actual_site([days[date]] if date==key and date in days else [],max(0,span))
         actual.append(dict(date=date,future=date>key,**row))
     periods={}
-    for n in (7,30,60):
+    for n in (1,7,30,60):
         start=today-dt.timedelta(days=n)
         periods[str(n)]=actual_site((v for k,v in closed.items() if k>=start.isoformat()),site.midnight(today)-site.midnight(start))
     first=dt.date.fromisoformat(min(closed)) if closed else today

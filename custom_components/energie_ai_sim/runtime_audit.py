@@ -160,8 +160,9 @@ class RuntimeAudit:
         self.storage_report = {}
 
     def write(self, event, level='INFO', **detail):
-        if level == 'DEBUG' and self.level != 'DEBUG':
-            return
+        from .diagnostic_policy import event_detail
+        detail=event_detail(self.level,event,level,detail)
+        if detail is None:return
         detail=redact(detail)
         record = dict(ts=time.time(), utc=datetime.now(timezone.utc).isoformat(),
                       version=VERSION, boot_id=self.boot_id, event=event, level=level, **detail)
@@ -193,7 +194,7 @@ class RuntimeAudit:
     def public(self):
         return dict(version=VERSION, boot_id=self.boot_id, started=self.started, storage_report=self.storage_report,
                     stages=self.stages.copy(), checks=list(self.checks), self_check=dict(self.self_check), last_error=self.last_error,
-                    log_path=str(self.folder / ('comparison.sqlite' if self.db_active else FILES[0])), log_writable=not self._file_failed)
+                    log_path=str(self.folder / ('comparison.sqlite' if self.db_active else FILES[0])), log_writable=not self._file_failed, log_verbosity=self.level)
 
 
 def storage_checks(folder):

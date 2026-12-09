@@ -69,6 +69,20 @@ class Selection(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):await save(self.co,body)
         self.assertIsNone(self.live.simulator)
         self.assertFalse(self.co.hass.services.calls)
+    async def test_normal_fresh_reports_allow_selection(self):
+        body=self.batch()
+        self.co.advance(30)
+        r=await save(self.co,body)
+        self.assertTrue(r['accepted'])
+        self.assertEqual(self.live.simulator.data['plan'],self.plan)
+        self.assertFalse(self.co.hass.services.calls)
+    async def test_preference_changed_after_generation_rejected(self):
+        from energie_ai_sim.charge_preference import configure
+        body=self.batch()
+        configure(self.co.journal,self.live.mode_config(),dict(action='set',expected=0,start_ts=self.co.t+900,end_ts=self.co.t+1800),self.co.t,'SIM')
+        with self.assertRaisesRegex(ValueError,'preference nabíjení'):await save(self.co,body)
+        self.assertIsNone(self.live.simulator)
+        self.assertFalse(self.co.hass.services.calls)
     async def test_stop_and_forged_ids(self):
         body=self.batch()
         with self.assertRaises(ValueError):await save(self.co,dict(body,candidate_id='forged'))

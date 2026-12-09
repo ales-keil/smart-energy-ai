@@ -15,7 +15,7 @@ NUM={
  'sale_from':(0,0,4102444800,'epoch'), 'sale_to':(0,0,4102444800,'epoch'), 'charge_from':(0,0,4102444800,'epoch'), 'charge_to':(0,0,4102444800,'epoch'), 'charge_target':(99,10,100,'%'), 'charge_kw':(3,.5,15,'kW')}
 BOOL=('sale_soc_limit','sale_price_limit','sale_duration_limit','sale_window')
 NAMES={'auto_nt_target':'Cílové SOC auta','auto_nt_hysteresis':'Hystereze auta','auto_nt_stop':'Vypnout před koncem NT','auto_nt_restart':'Minimum pro restart','auto_fve_target':'Cílové SOC auta','auto_fve_min':'Minimální SOC Deye','auto_fve_hysteresis':'Hystereze Deye','auto_grid_target':'Cílové SOC auta','sale_low_soc':'Low SOC při prodeji','sale_power':'Výkon prodeje','sale_after':'Výkon po ukončení','sale_min_soc':'Konečné SOC','sale_min_price':'Minimální cena','sale_minutes':'Délka prodeje','sale_from':'Začátek prodeje','sale_to':'Konec prodeje','charge_from':'Začátek nabíjení','charge_to':'Konec nabíjení','charge_target':'Cílové SOC baterie','charge_kw':'Nabíjecí výkon','sale_soc_limit':'Použít limit SOC','sale_price_limit':'Použít cenový limit','sale_duration_limit':'Použít délku','sale_window':'Použít časové okno'}
-DEFAULT={'enabled':{k:k=='battery_ai' for k in MODES},'parameters':{**{k:v[0] for k,v in NUM.items()},**{k:k=='sale_soc_limit' for k in BOOL}}}
+DEFAULT={'enabled':{k:k=='battery_ai' for k in MODES},'parameters':{**{k:v[0] for k,v in NUM.items()},**{k:k=='sale_soc_limit' for k in BOOL},'battery_ai_policy':'manual'}}
 
 def clean(raw):
     if not isinstance(raw,dict) or set(raw)-{'enabled','parameters'}:raise ValueError('Neplatné nastavení režimů')
@@ -32,6 +32,7 @@ def clean(raw):
     for k in BOOL:
         if type(out['parameters'][k]) is not bool:raise ValueError(k)
     p=out['parameters']
+    if p['battery_ai_policy'] not in ('manual','ai'):raise ValueError('Neplatná strategie režimu Baterie AI')
     if sum(out['enabled'][k] for k in ('auto_nt','auto_fve','auto_grid'))>1:raise ValueError('Pouze jeden režim auta')
     if p['auto_fve_min']+p['auto_fve_hysteresis']>100:raise ValueError('FVE minimum + hystereze > 100 %')
     if out['enabled']['manual_charge'] and not 0<p['charge_from']<p['charge_to']:raise ValueError('Neplatné okno nabíjení')
@@ -45,6 +46,37 @@ def change(raw,group,key,value):
         for k in ('auto_nt','auto_fve','auto_grid'):
             if k!=key:v[group][k]=False
     return clean(v)
+
+def battery_mode(cfg):
+    """Three positions; the existing enable bit remains the compatibility gate."""
+    if not cfg.get('enabled',{}).get('battery_ai',True):
+        return 'off'
+    return cfg.get('parameters',{}).get('battery_ai_policy','manual')
+
+def change_battery_mode(raw,mode):
+    if mode not in ('off','manual','ai'):raise ValueError('Neplatný režim Baterie AI')
+    cfg=clean(raw)
+    cfg['enabled']['battery_ai']=mode!='off'
+    if mode!='off':cfg['parameters']['battery_ai_policy']=mode
+    return clean(cfg)
+
+def battery_settings(settings,cfg):
+    """Effective copy only: use the existing bounded strategy optimizer in AI.
+    Never change limits, economic gate, reserve, consents or the saved settings.
+    """
+    from .engine import energy_preferences as pref
+    effective=dict(settings)
+    if battery_mode(cfg)=='ai':
+        effective.update(strategie_prodeje=pref.AI,strategie_nabijeni=pref.SMART)
+    return effective
+
+def battery_policy_status(settings,cfg):
+    mode=battery_mode(cfg);effective=battery_settings(settings,cfg)
+    keys=('strategie_nabijeni','strategie_prodeje')
+    return dict(mode=mode,configured={k:settings.get(k) for k in keys},
+        effective={k:effective.get(k) for k in keys} if mode!='off' else {},
+        reason={'off':'Automatické řízení baterie vypnuto','manual':'Vlastní uložené strategie',
+                'ai':'Adaptivní nabíjení podle cen a domu; porovnání prodejních strategií ve stávajících mezích'}[mode])
 
 def inject(s,t,cfg,stopped=False):
     """Virtual settings use reference keys internally, never create input_* entities."""

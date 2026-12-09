@@ -1,5 +1,6 @@
 """Calendar presentation and durable calculation evidence; no actuator access."""
 import datetime as dt
+import math
 import uuid
 from zoneinfo import ZoneInfo
 TZ=ZoneInfo('Europe/Prague')
@@ -12,18 +13,36 @@ def calendar_days(t,prices,hdo=None):
             stamp=dt.datetime.fromisoformat(key)
             if stamp.tzinfo is not None:points[int(stamp.timestamp())]=value
         except (ValueError,TypeError):continue
-    intervals=(hdo or {}).get('calendar_intervals',[])
+    # HDO already rejects conflicting schedules. Keep exact boundaries,
+    # including partial quarters and unknown gaps, for display only.
+    raw=(hdo or {}).get('calendar_intervals',[])
+    intervals=[]
+    for w in raw:
+        if not isinstance(w,dict) or w.get('tariff') not in ('NT','VT') or not all(type(w.get(k)) in (int,float) and math.isfinite(w[k]) for k in ('start','end')) or w['end']<=w['start']:
+            intervals=[];break
+        intervals.append(w)
+    intervals.sort(key=lambda w:w['start'])
+    if any(b['start']<a['end'] for a,b in zip(intervals,intervals[1:])) or (hdo or {}).get('conflict'):intervals=[]
     result=[]
     for offset in range(2):
         date=day+dt.timedelta(days=offset)
         start=int(dt.datetime.combine(date,dt.time(),TZ).timestamp())
         end=int(dt.datetime.combine(date+dt.timedelta(days=1),dt.time(),TZ).timestamp())
+        segments=[];cursor=start
+        for w in intervals:
+            a,b=max(start,w['start']),min(end,w['end'])
+            if b<=a:continue
+            if a>cursor:segments.append(dict(start=cursor,end=a,tariff=None))
+            segments.append(dict(start=a,end=b,tariff=w['tariff']));cursor=b
+        if cursor<end:segments.append(dict(start=cursor,end=end,tariff=None))
         slots=[]
         for x in range(start,end,900):
             known=sum(max(0,min(x+900,w['end'])-max(x,w['start'])) for w in intervals)
             nt=sum(max(0,min(x+900,w['end'])-max(x,w['start'])) for w in intervals if w['tariff']=='NT')
-            slots.append(dict(start=x,end=x+900,price=points.get(x),tariff=('NT' if nt==900 else 'VT' if nt==0 else 'mixed') if known==900 else None,nt_seconds=nt if known==900 else None))
-        result.append(dict(date=date.isoformat(),start=start,end=end,slots=slots,complete=all(x['price'] is not None for x in slots)))
+            price=points.get(x)
+            if type(price) not in (int,float) or not math.isfinite(price):price=None
+            slots.append(dict(start=x,end=x+900,price=price,tariff=('NT' if nt==900 else 'VT' if nt==0 else 'mixed') if known==900 else None,nt_seconds=nt if known==900 else None,known_seconds=known,known_nt_seconds=nt))
+        result.append(dict(date=date.isoformat(),start=start,end=end,slots=slots,tariff_segments=segments,complete=all(x['price'] is not None for x in slots)))
     return result
 
 def new_id():
@@ -165,10 +184,11 @@ def replay(record):
         return joint(r['states'],r['now'],r['options'],r['mode_config'],r['model'],r['hdo'],r['prices'],r['previous_plan'],r['observation'],r['stable_seconds'],r.get('tuv_control'),r.get('tuv_learning'))
     if r.get('trigger')=='variant_generation':
         from .preference_runtime import attach
+        from .charge_preference import attach as attach_interval
         rec=next((x for x in r.get('stored_variants',[]) if x.get('recommended') and x.get('status')=='candidate'),None)
         if r.get('status')!='completed' or rec is None:raise ValueError('Sada bez dokončeného doporučení')
         return candidate(r['inputs'],r['now'],r['options'],r['mode_config'],r['settings'],
-                         attach(r['model'],r.get('preference_evidence')),**rec.get('search',{}))[0]
+                         attach_interval(attach(r['model'],r.get('preference_evidence')),r.get('interval_preference')),**rec.get('search',{}))[0]
     if r.get('trigger')=='variant_selection':
         if r.get('status')!='accepted' or not (r.get('stored_result') or {}).get('plan'):
             raise ValueError('Výběr nebyl přijat')
@@ -194,6 +214,8 @@ def write_run(db,record):
             # The input copy includes separate user-choice evidence, but the
             # physical model must keep its original content-addressed FK.
             r['_planning_preference']=model.pop(KEY)
+        from .charge_preference import MODEL_KEY
+        if MODEL_KEY in model:r['_planning_interval']=model.pop(MODEL_KEY)
         from .storage import canonical
         model_hash=hashlib.sha256(canonical(model)).hexdigest()
         match=db.execute('SELECT id FROM model_revisions WHERE payload_hash=? ORDER BY id DESC LIMIT 1',(model_hash,)).fetchone()
@@ -245,6 +267,9 @@ def read_runs(db,run_id=None):
         if '_planning_preference' in record:
             from .preference_runtime import attach
             record['model']=attach(record.get('model') or {},record.pop('_planning_preference'))
+        if '_planning_interval' in record:
+            from .charge_preference import attach as attach_interval
+            record['model']=attach_interval(record.get('model') or {},{'preference':record.pop('_planning_interval')})
         if record.pop('_old_ref',False):record['previous_plan']=Storage.get(db,old_hash)
         if record.pop('_variants_ref',False):record['variants']=record['stored_variants']
         yield record

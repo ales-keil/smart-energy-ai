@@ -9,10 +9,10 @@ import datetime as dt
 from .compare import inputs,calculate,digest,state,n
 from .monitoring import validity
 
-def candidate(raw,t,opts,cfg,settings,model,trace=None,*,deadline=None,cancel=None,sale_preference=None,allow_sale=True,variant_bias=0.):
+def candidate(raw,t,opts,cfg,settings,model,trace=None,*,deadline=None,cancel=None,sale_preference=None,charge_strategy=None,allow_sale=True,variant_bias=0.):
     from .live import own_states,trusted_prices
     from .mode_coordinator import inject
-    s=own_states(copy.deepcopy(raw),t,opts,settings)
+    s=own_states(copy.deepcopy(raw),t,opts,settings,cfg)
     if not opts.get('paired',True):
         s=inject(s,t,cfg)
     b,h,_,_,errors=inputs(s,t)
@@ -25,6 +25,10 @@ def candidate(raw,t,opts,cfg,settings,model,trace=None,*,deadline=None,cancel=No
         from .engine import energy_preferences as pref
         if sale_preference not in (pref.LEGACY,pref.CONT,pref.PEAK,pref.MIX):raise ValueError('Neplatná vyhledávací preference')
         s[pref.SALE]={'state':sale_preference}
+    if charge_strategy is not None:
+        from .engine import energy_preferences as pref
+        if charge_strategy not in (pref.LEGACY,pref.MAX_NT,pref.NEEDED,pref.SMART,pref.MAX_SALE):raise ValueError('Neplatná vyhledávací strategie nabíjení')
+        s[pref.CHARGE]={'state':charge_strategy}
     if deadline is None and cancel is None and allow_sale and not variant_bias:
         plan=calculate(s,t,model,h,prices,trace)
     else:

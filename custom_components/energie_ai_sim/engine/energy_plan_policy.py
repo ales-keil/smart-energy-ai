@@ -288,6 +288,9 @@ def commercial_plan(s,hdo,prices,model,now,*,allow_sale=True):
   q['peak_summary']=summarize(q,prices,now,num(state(s,'input_number.nt_baterie_min_cena'),7),
                              trace[index:] if trace is not None else (),single_quarter=short,dynamic_power=dynamic)
  peaks(plan,start)
+ from ..charge_preference import report as interval_report
+ interval=interval_report(plan,model,now,hdo)
+ if interval is not None:plan['charge_interval_preference']=interval
  if requested=='30 min' or not allow_sale or not plan.get('windows'):return plan
  info=dict(requested=requested,effective='30 min',scope_start=now,scope_end=plan.get('horizon_end'),
            reason='15 min a proměnný výkon pouze hypoteticky; fyzická způsobilost Deye není ověřena',
@@ -520,6 +523,10 @@ def extend_plan(old,s,hdo,prices,model,now):
  if strict(s) and not ok:return None
  result['economics']=dict(e,cycles=cycles,groups=groups,ok=ok,net=round(sum(c['net'] for c in cycles),2),reserve_cost=round(max(0,old_reserve-old_used-used)+e.get('reserve_cost',0),2))
  result['boost_nt']=bool(old.get('boost_nt') or q.get('boost_nt'));result['night_priority']=bool(old.get('night_priority') or q.get('night_priority'))
+ result.pop('charge_interval_preference',None)
+ from ..charge_preference import report as interval_report
+ interval=interval_report(result,model,now,hdo)
+ if interval is not None:result['charge_interval_preference']=interval
  return result
 
 def fingerprint(p,now):

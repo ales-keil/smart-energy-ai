@@ -126,6 +126,8 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  if device is not None:command_ceiling=device;kw=device
  power_scenario=s.get('__sale_power_scenario__')
  saving_penalty=max(0,num(s.get('__saving_trade_penalty__'),0))
+ from ..charge_preference import MODEL_KEY,overlap
+ preferred_interval=model.get(MODEL_KEY)
  from .sale_duration import projected_power, pair_price
  if (s.get('binary_sensor.energie_auto_rezerva',{}).get('state')=='on' if 'binary_sensor.energie_auto_rezerva' in s else s.get('input_boolean.nabijeni_auta_nizky_tarif',{}).get('state')=='on' or val(s,'sensor.myenergi_wallbox1_power_charging',0)>100):kw=min(kw,3)
  # Configured power stays the actuator ceiling; a separate optional BMS
@@ -307,6 +309,10 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
      bonus+=max(0,min(base_e+gain,goal)-min(base_e,goal))*step*(n-i)/n*(.015 if cash_only else .25)
     # In the additional strategy prefer use of NT where the stored energy has value;
     # a small tie-breaker favours readiness without inventing revenue.
+    # A small bounded objective preference, never a cashflow or authority.
+    # Only an already eligible charge action can receive this reward.
+    if preferred_interval and ch>0:
+     bonus+=.05*gain*step*overlap(preferred_interval,x['charge_start'],x['charge_end'])/(ch*3600)
     if max_nt:bonus+=gain*step*.02
     if charge_strategy==pref.MAX_NT and not cash_only:bonus+=gain*step*max(0,vt-buy+.1)
     if charge_strategy==pref.MAX_SALE and not cash_only and x['future_sale']:bonus+=gain*step*.05

@@ -24,8 +24,8 @@ from homeassistant.components import persistent_notification
 DOMAIN='energie_ai_sim'
 CONFIG_SCHEMA=cv.config_entry_only_config_schema(DOMAIN)
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v1400'
-COMPONENT='energie-ai-sim-panel-v1400'
+URL='/energie_ai_sim_assets_v1401'
+COMPONENT='energie-ai-sim-panel-v1401'
 LOG=logging.getLogger(__name__)
 PLATFORMS=['sensor','button','number','select','switch','datetime']
 SELF_CHECK_INTERVAL=300  # independent full check every five minutes
@@ -357,6 +357,31 @@ class View(HomeAssistantView):
             await co.audit.record(self.hass,'status_read_error','ERROR',error=str(exc),traceback=traceback.format_exc())
             return web.json_response({'version':VERSION,'error':str(exc)},status=503,headers={'Cache-Control':'no-store'})
 
+class HistoryView(HomeAssistantView):
+    url='/api/energie_ai_sim/history'
+    name='api:energie_ai_sim:history'
+    requires_auth=True
+    def __init__(self,hass):self.hass=hass;self.gate=asyncio.Lock()
+    async def get(self,request):
+        if not request['hass_user'].is_admin:raise web.HTTPForbidden()
+        co=self.hass.data.get(DOMAIN,{}).get('monitor')
+        if not co or co.closed:return web.json_response({'error':'Historie není dostupná'},status=503,headers={'Cache-Control':'no-store'})
+        if self.gate.locked():return web.json_response({'error':'Probíhá čtení historie; zkus znovu'},status=429,headers={'Cache-Control':'no-store'})
+        from .energy_history import query
+        try:
+            day=request.query.get('date')
+            start=request.query.get('start');end=request.query.get('end')
+            start=int(start) if start is not None else None
+            end=int(end) if end is not None else None
+            async with self.gate:
+                result=await self.hass.async_add_executor_job(query,co.journal,day,start,end,time.time())
+            return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
+        except (ValueError,TypeError,OverflowError) as exc:
+            return web.json_response({'error':str(exc)},status=400,headers={'Cache-Control':'no-store'})
+        except Exception:
+            LOG.exception('Čtení historie energie selhalo')
+            return web.json_response({'error':'Historii nelze načíst; ověř stav SQLite nebo obnovy'},status=503,headers={'Cache-Control':'no-store'})
+
 class HealthView(HomeAssistantView):
     url='/api/energie_ai_sim/health'
     name='api:energie_ai_sim:health'
@@ -376,7 +401,7 @@ class HealthView(HomeAssistantView):
         if co is not None and getattr(co,'journal',None) is not None:
             try:
                 from .mapping_status import mapping_status
-                result['mapping_status']=mapping_status(co.journal.options,self.hass.states.get,time.time(),self.hass.services.has_service)
+                result['mapping_status']=mapping_status(co.journal.options,self.hass.states.get,time.time(),self.hass.services.has_service,co.live.mode_config() if getattr(co,'live',None) is not None else None)
             except Exception as exc:
                 result['mapping_status']={'error':str(exc)}
         return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
@@ -402,6 +427,11 @@ class ControlView(HomeAssistantView):
                 payload['preference_learning']=await self.hass.async_add_executor_job(status,co.journal,co.live.settings(),co.live.mode_config(),time.time())
             except Exception:
                 payload['preference_learning']={'available':False,'reason':'Přehled preferencí není dostupný'}
+            try:
+                from .charge_preference import status as charge_status
+                payload['charge_preference']=await self.hass.async_add_executor_job(charge_status,co.journal,co.live.mode_config(),time.time())
+            except Exception:
+                payload['charge_preference']={'status':'unavailable','reason':'Evidence preference nabíjení není dostupná'}
         except Exception as exc:
             LOG.exception('Čtení stavu řadiče selhalo')
             await co.audit.record(self.hass,'control_read_error','ERROR',error=str(exc),traceback=traceback.format_exc())
@@ -488,7 +518,7 @@ class ControlView(HomeAssistantView):
                 result['config_missing']=[CONFIG_LABELS[k] for k in (co._missing_config or [])]
                 try:
                     from .mapping_status import mapping_status
-                    result['mapping_status']=mapping_status(co.journal.options,self.hass.states.get,time.time(),self.hass.services.has_service)
+                    result['mapping_status']=mapping_status(co.journal.options,self.hass.states.get,time.time(),self.hass.services.has_service,co.live.mode_config() if getattr(co,'live',None) is not None else None)
                 except Exception as exc:
                     result['mapping_status']={'error':str(exc)}
                 return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
@@ -531,6 +561,23 @@ class ControlView(HomeAssistantView):
                         result=await self.hass.async_add_executor_job(configure,co.journal,settings,cfg,body,now,co.live.data['mode'])
                         if result['changed']:
                             co.variant_batch=None;co.live.preview=None;co.live.generation+=1
+                return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
+            if cmd in ('charge_preference_status','charge_preference_set','charge_preference_cancel'):
+                from .charge_preference import status,configure
+                async with co.live.gate:
+                    if co.closed or co.live.closing or co.live.backup_busy or co.live.corrupt or co.live.error or getattr(co,'configuration_pending',False):
+                        raise ValueError('Řadič nebo úložiště není připraveno')
+                    cfg=co.live.mode_config();now=time.time()
+                    if cmd=='charge_preference_status':
+                        result=await self.hass.async_add_executor_job(status,co.journal,cfg,now)
+                    else:
+                        action='set' if cmd=='charge_preference_set' else 'cancel'
+                        result=await self.hass.async_add_executor_job(configure,co.journal,cfg,dict(body,action=action),now,co.live.data['mode'])
+                        co.variant_batch=None;co.live.preview=None;co.live.generation+=1;co.journal.force=True
+                    active=co.live.simulator if co.live.data['mode']=='SIM' else co.live if co.live.data['mode']=='LIVE' else None
+                    report=(active.data.get('plan') or {}).get('charge_interval_preference') if active else None
+                    if result.get('status')=='active' and report and report.get('id')==result['preference']['id']:
+                        result['plan_report']=report
                 return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
             if cmd=='tuv_parameters':
                 from .tuv_parameters import update
@@ -602,6 +649,7 @@ async def async_setup(hass,config):
         hass.http.register_view(View(hass))
         hass.http.register_view(ControlView(hass))
         hass.http.register_view(HealthView(hass))
+        hass.http.register_view(HistoryView(hass))
         await audit.stage(hass,'API a statické soubory','OK','Registrováno; nejedná se o fyzický test')
     except Exception as exc:
         LOG.exception('Registrace API selhala')

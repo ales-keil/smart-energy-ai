@@ -9,7 +9,18 @@
 - Před zahájením vydání ověřit, že dostupné nástroje skutečně umožní publikaci. Nezavádět nový postup, který přesouvá práci na vlastníka. Ověřit výsledný release přímo přes GitHub; dokud není skutečně dostupný, nehlásit vydání jako hotové. Zachovat existující tagy a výsledky testů. Nové dodatečné kontroly či změny publikačního mechanismu vyžadují souhlas vlastníka.
 - Tato aktuální pravidla mají přednost před staršími pokyny o povinném SIM prerelease a ručním spouštění publish-sim.yml. Bez výslovného souhlasu žádné vydání ani merge. Tento zápis je pouze dokumentace, není schválením dalších změn kódu či workflow.
 
-## Povinné načtení v tomto pořadí
+## Evidence zadání a vizuálních návrhů — závazné pravidlo vlastníka 2026-12-09
+
+- Před zahájením jakéhokoli nového chatu nebo bloku nejprve načti [ZAVAZNE_POZADAVKY.md](docs/vyvoj/ZAVAZNE_POZADAVKY.md), včetně otevřených oprav a odkazů na vizuální návrhy. Poté pokračuj předáním, aktuálním plánem a důkazy. Nejnovější výslovné rozhodnutí vlastníka má přednost před staršími návrhy.
+- Každé nové zadání, připomínku, změnu rozhodnutí a schválení zaznamenej na GitHubu hned v daném kroku, i když jde jen o poznámku bez implementace. Uveď ID, datum, zdroj, přesné funkční chování, výchozí hodnoty/limity, vztah ke staršímu zadání, stav, konkrétní akceptační scénáře a odkazy na kód, testy, commit/CI a případné fyzické ověření.
+- Vizuální návrhy ukládej jako samostatný obrázek nebo SVG (ideálně též editovatelný zdroj) do docs/vyvoj/ui-navrhy/ a propojuj s ID požadavku. U interaktivních ukázek zachovej všechny stavy a popis chování. Rozliš původní screenshot, rekonstrukci, ilustrační čísla, schválený návrh a reálnou implementaci. Nezveřejňuj citlivé údaje ani soukromé odkazy na chaty.
+- Po každém bloku zkontroluj shodu zadání, skutečného UI, backendu, testů a dokumentace; rozliš „evidováno“, „implementováno“, „technicky ověřeno“, „ověřeno vlastníkem na hardware“, „odloženo“. Neoznačuj opravu za hotovou pouze proto, že prošla CI. Před vydáním zkontroluj otevřené vady a explicitní rozsah schválený vlastníkem. Před přerušením ulož stav, přesný další krok a vizuální artefakty; ověř, že zápis na GitHubu skutečně existuje.
+- Historické PDF exporty a soukromé konverzace sanitizuj před zápisem do veřejného repo. Pokud nelze zachovat originální soubor nebo interaktivní návrh, zaznamenej omezení; nepředstírej úplný archiv. Žádná změna runtime/release pouhým dokumentačním zápisem.
+
+## Aktuální schválený plán po 1.4.0 — 2026-12-09 (má přednost před historickými plány)
+Po načtení registru a předání je jediným aktivním realizačním plánem [PLAN_OPRAV_PO_1_4_0.md](docs/vyvoj/PLAN_OPRAV_PO_1_4_0.md), 10 bloků / 11 FIX. Povinně načíst [UI_SCHVALENO_2026_12_09.md](docs/vyvoj/UI_SCHVALENO_2026_12_09.md) a jeho grafickou referenci; finální výslovné korekce vlastníka mají přednost. Stav a další krok ber z nejnovějšího deníku a předání, nikoliv z uzavřeného 1.3.x nebo N14-01..24. Zahájit pouze vyžádaný blok, aktualizovat dokumentaci, ověřit funkční UI, backend a testy. Při dokumentačním commitu žádná změna verze, release ani merge.
+
+## Povinné načtení v tomto pořadí (starší podklady; aktuální plán výše)
 1. [PŘEDÁNÍ — aktuální stav a další krok](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/PREDANI.md).
 2. [Závazný plán 00–30 a kumulativní deník](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/PLAN_STABILIZACE_1_3_X.md).
 3. [Pracovní postup a akceptační brány](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/POSTUP.md).

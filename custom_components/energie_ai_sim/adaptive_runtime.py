@@ -33,7 +33,7 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None
     from .live import own_states,trusted_prices,valid_plan
     settings,autonomy=resolve_autonomy(settings,model,t,evidence_context(opts,settings),managed=True)
     autonomy['inputs_valid']=False;ctx['autonomy_policy']=autonomy
-    s=inject(own_states(raw,t,opts,settings),t,cfg)
+    s=inject(own_states(raw,t,opts,settings,cfg),t,cfg)
     if trace is not None:s['__trace__']=trace
     h=ref.hdo_info(s,t);prices=trusted_prices(s,t)
     b,_,_,_,errors=inputs(s,t)
@@ -223,7 +223,7 @@ async def update(live,raw,t):
         from .native_runtime import errors
         from .live import own_states,trusted_prices,valid_plan
         current=live.raw();post_inputs=copy.deepcopy(current);now=time.time();opts=live.co.journal.options
-        before=inject(own_states(raw,t,opts,settings),t,cfg);after=inject(own_states(current,now,opts,settings),now,cfg)
+        before=inject(own_states(raw,t,opts,settings,cfg),t,cfg);after=inject(own_states(current,now,opts,settings,cfg),now,cfg)
         b_after,h_after,_,_,input_errors=inputs(after,now)
         b_before=inputs(before,t)[0]
         old_soc=measured(before,n.SOC,t);new_soc=measured(after,n.SOC,now)

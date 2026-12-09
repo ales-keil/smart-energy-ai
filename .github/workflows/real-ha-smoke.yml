@@ -26,7 +26,11 @@ jobs:
           test "$(git rev-parse 'v1.3.10^{commit}')" = 44801f71acf0b501bb4f82c63504b72396e10a54
           mkdir -p "$RUNNER_TEMP/sea-1310"
           git archive v1.3.10 custom_components/energie_ai_sim | tar -x -C "$RUNNER_TEMP/sea-1310"
+          git fetch --depth=1 origin tag v1.4.0
+          test "$(git rev-parse 'v1.4.0^{commit}')" = 05eb1462c543b511c46c7755dcefae6d52b6abf2
+          mkdir -p "$RUNNER_TEMP/sea-140"
+          git archive v1.4.0 custom_components/energie_ai_sim | tar -x -C "$RUNNER_TEMP/sea-140"
       - name: Pull actual Core image
         run: docker pull ghcr.io/home-assistant/home-assistant:${{ matrix.core }}
-      - name: Isolated clean setup, schema upgrade and actual 1.3.0 / 1.3.10 direct upgrades
-        run: sudo python3 tools/ha_smoke.py "${{ matrix.core }}" "$RUNNER_TEMP/sea-130/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-1310/custom_components/energie_ai_sim"
+      - name: Isolated clean setup, schema upgrade and actual 1.3.0 / 1.3.10 / 1.4.0 direct upgrades
+        run: sudo python3 tools/ha_smoke.py "${{ matrix.core }}" "$RUNNER_TEMP/sea-130/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-1310/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-140/custom_components/energie_ai_sim"

@@ -56,12 +56,27 @@ class Variants(unittest.TestCase):
         with patch('energie_ai_sim.variant_generation.candidate',return_value=(p,70)) as solver:
             result,_=generate(snap,5)
         self.assertEqual(result['count'],1)
-        self.assertEqual(solver.call_count,1)
+        self.assertGreater(solver.call_count,1)
+        self.assertTrue(result['economics_incomplete'])
+        self.assertIsNone(result['candidates'][0]['metrics']['total_value_kc'])
         with patch('energie_ai_sim.variant_generation.candidate',return_value=(dict(p,analysis_only=True),70)):
             result,_=generate(snap,5)
         self.assertEqual(result['status'],'rejected')
         for bad in (0,11,True,1.5,'5'):
             with self.assertRaises(ValueError):count_checked(bad)
+    def test_incomplete_distinct_plans_not_ranked(self):
+        snap=snapshot();calls=[]
+        def solver(raw,t,opts,cfg,settings,model,**kwargs):
+            calls.append(kwargs)
+            return plan(t,1+len(calls)*.1,complete=False),70
+        with patch('energie_ai_sim.variant_generation.candidate',side_effect=solver):
+            result,rows=generate(snap,5)
+        self.assertEqual(result['count'],5)
+        self.assertTrue(result['economics_incomplete'])
+        self.assertTrue(all(x['metrics']['total_value_kc'] is None for x in result['candidates']))
+        self.assertEqual(len({x['fingerprint'] for x in result['candidates']}),5)
+        self.assertTrue(any(x.get('charge_strategy') for x in calls))
+        self.assertTrue(all(x['settings_evidence']['changes_global_settings'] is False for x in result['candidates']))
     def test_timeout_cancel_and_hard_limits(self):
         snap=snapshot();p=plan(snap['now']);event=threading.Event()
         with patch('energie_ai_sim.variant_generation.candidate',side_effect=[(p,70),TimeoutError()]):

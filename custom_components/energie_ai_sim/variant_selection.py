@@ -25,6 +25,9 @@ def check_revision(j,db,record):
     from .preference_runtime import load as load_preferences
     if record.get('preference_revision',0)!=load_preferences(db)['revision']:
         raise ValueError('Změnil se model uživatelských preferencí; přegeneruj varianty')
+    from .charge_preference import snapshot as interval_snapshot
+    if record.get('interval_preference',dict(revision=0,preference=None))!=interval_snapshot(db,record['options'],record['mode_config'],time.time()):
+        raise ValueError('Změnila se nebo vypršela preference nabíjení; přegeneruj varianty')
     model,source=j.model(db)
     if 'bez přepsání' in source or digest(model)!=digest(record.get('model')):
         raise ValueError('Změnil se model nebo je nedostupný')
@@ -79,8 +82,8 @@ def validate(co,record,plan,mode,token,now):
     raw=live.raw()
     blockers=errors(raw,now,opts,cfg,controller is None)
     if blockers:raise ValueError(' · '.join(blockers))
-    before=inject(own_states(copy.deepcopy(record['inputs']),t,opts,settings),t,cfg)
-    after=inject(own_states(copy.deepcopy(raw),now,opts,settings),now,cfg)
+    before=inject(own_states(copy.deepcopy(record['inputs']),t,opts,settings,cfg),t,cfg)
+    after=inject(own_states(copy.deepcopy(raw),now,opts,settings,cfg),now,cfg)
     old_b,old_h,_,_,old_errors=inputs(before,t)
     b,h,_,_,input_errors=inputs(after,now)
     prices=trusted_prices(after,now)

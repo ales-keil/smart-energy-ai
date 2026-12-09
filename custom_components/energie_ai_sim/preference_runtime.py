@@ -17,6 +17,9 @@ def context(settings,options,cfg):
     # suppress application but must not hide learned evidence on switching back.
     ignored=('logovani','export_obdobi','strategie_prodeje','ai_autonomy','battery_saving')
     relevant={k:v for k,v in (settings or {}).items() if k not in ignored and not k.startswith('notify_')}
+    # A soft strategy selection must not invalidate historical learning evidence.
+    cfg=copy.deepcopy(cfg)
+    if isinstance(cfg,dict):cfg.get('parameters',{}).pop('battery_ai_policy',None)
     return digest([relevant,(options or {}).get('entities',{}),
                    {k:(options or {}).get(k) for k in ('paired','invert_grid','invert_battery','hdo_source')},cfg])
 

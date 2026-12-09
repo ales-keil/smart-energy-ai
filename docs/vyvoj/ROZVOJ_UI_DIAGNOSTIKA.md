@@ -1,0 +1,36 @@
+# Úpravy rozložení, napojení a diagnostiky po 1.4.0
+2026-12-09 — zadání vlastníka v aktuálním chatu. Stav EVIDOVÁNO / k implementaci po pokynu. Předchozí FIX-140-01/02 zachovat. [Vizuální návrh](ui-navrhy/rozlozeni-napojeni-diagnostika.svg) je statická ilustrační rekonstrukce, nikoli screenshot nasazení. Výchozí SHA 15a9738658f8510ef9dc00997ce17f0140894772.
+
+## FIX-140-03 — číselné pořadí karet
+Vlastník požaduje u rozložení možnost nastavit číslo pořadí.
+- Zachovat existující drag&drop, šipky, šířku, viditelnost a oddělené PC/mobil profily. Přidat přímo editovatelné číselné pořadí 1..N; přesun na zvolenou pozici, ostatní automaticky přečíslovat, bez duplicit a děr. Při zrušení neukládat. Zachovat revizní kontrolu a reset stránky.
+- Aktuální panel.js L428–448: šipky a drag, bez číselného vstupu. layout.py ukládá pořadí jako seznam {id,span,hidden}; použít pořadí seznamu jako jediný zdroj, nepřidávat druhou nesynchronizovanou hodnotu. Pevnou první kartu diagnostiky zachovat i při editaci; ostatní pořadí měnitelné.
+- Test přesun první/poslední, mezi pozicemi, neplatná čísla, PC/mobil, uložit/zahodit, restart a přímý upgrade. Stávající uložené rozložení neničit.
+
+## FIX-140-04 — samostatná záložka Konfigurace napojení
+Vlastník požaduje samostatnou záložku vedle Nastavení automatizací, tlačítko Test a filtr nenastavených.
+- Navigace: Automatizace | Přehled a plán | Diagnostika | Nastavení automatizací | Konfigurace napojení. Nová karta záložky nepatří duplicitně do nastavení automatizací. Zachovat zbytek navigace a layout.
+- Přehled skupin a přiřazených entit, povinné/volitelné v kontextu aktivního modulu, stav, jednotka a stáří; souhrn OK / nenastaveno / nedostupné nebo chybné. Filtr Vše / nenastavené (povinné i volitelné) / povinné nenastavené / chybné a nedostupné je návrh konkretizace. Vypnuté moduly rozlišit od chybějících povinných hodnot, odvozené BMS atributy nejsou chybějící. Bez duplicit a falešných nultých hodnot.
+- Tlačítko Test napojení obnoví skutečné read-only ověření všech relevantních entit a služeb: existence, typ, jednotka, platnost, stáří, dostupnost, registry; zobrazit čas a stručné chyby s detailem. Žádné service call měnící stav, žádný fyzický test Deye/Zappi/TUV, žádná aktivace LIVE. Stav OK není potvrzení schopnosti fyzického zápisu. Umožnit snadný přechod do současného HA OptionsFlow pro úpravu mapování; přesun samotné editace do vlastního panelu není výslovně zadán.
+- Současný panel.js L38 (4 záložky), L158 (mappingBlock uvnitř livePage), L338 (odkaz do HA OptionsFlow); mapping_status.py již provádí kontrolu, použít znovu. layout.py povoluje pouze stránky 0..3, doplnit kompatibilní novou stránku bez změny identity starých. Mapování měnit jen při bezpečném STOP/obnově podle existujících ochran.
+- Test nenastavené povinné/volitelné, deaktivovaný modul, ruční HDO, BMS odvozené, unavailable/stale/wrong unit, nové výsledky po testu, PC/mobil, žádný fyzický zápis ve STOP/SIM/LIVE, upgrade.
+
+## FIX-140-05 — Nastavení diagnostiky první, čtyři úrovně
+Vlastník požaduje panel Nastavení diagnostiky jako první a stupnici LOW / MED / HIGH / DEBUG. Integrovat do tohoto panelu Prohlížeč logů, Export pro rozbor, Správa modelu AI, Úplná záloha provozních dat.
+- Jeden čtyřpolohový významový posuvník, viditelný stav; nesmí být pouze změna názvu. Navržené významy: LOW minimum provozních zpráv (chyby, varování a důležité změny stavu); MED navíc běžné provozní události a výsledky; HIGH navíc podrobná rozhodnutí a důvody přepočtů, souhrny měření; DEBUG nejvyšší detail pro vývoj a incidenty včetně cyklů a diagnostických vstupů. Přesná granularita a výchozí MED jsou technický návrh k ověření, nikoliv dříve schválené hodnoty. Upgrade zachová DEBUG jako DEBUG, staré NORMAL nejbližší MED bez ztráty historie, mapování ověřit.
+- Úrovně řídí množství nově ukládané volitelné provozní diagnostiky, nikoli pouze filtr zobrazení. Povinný bezpečnostní audit, potvrzení/obnova povelů, chyby, důkaz skutečného provozu, revize, data potřebná pro plánování/učení a účetnictví zachovat bez ohledu na úroveň; nesmí oslabit obnovu ani model. Historické záznamy nemazat změnou úrovně. Filtr prohlížeče logů a období exportu zůstávají nezávislé. Úplná záloha není totéž co export vybraného období.
+- V kartě 4 rozbalovací skupiny ve výchozím stavu sbalené: Prohlížeč logů (filtry, stručné řádky, detail), Export pro rozbor (období a stávající exporty), Správa modelu AI (stav, správa/reset s potvrzením a původním rozsahem), Úplná záloha provozních dat (záloha/obnova, původní ochrany, potvrzení). Zachovat stávající akce, žádná duplicitní tlačítka. Globální STOP a kritické alarmy neskrývat.
+- Aktuální live.py SELECT logovani DEBUG/NORMAL, command diagnostic settings; runtime_audit.py L153–163 pouze DEBUG filter, diagnostic_logs.py má severity filtry DEBUG/INFO/WARNING/ERROR/CRITICAL. Nové stupně detailu nejsou přejmenování severity, zmapovat emitované typy a auditní cestu; nerozbít revize, HA entity, validace, zálohy, staré uložené hodnoty. Backend test odlišného množství/kategorií logů pro všechny čtyři úrovně, povinné události na všech, persistence/restart/upgrade, export/restore a funkčnost v STOP.
+
+## FIX-140-06 — stručná diagnostika, detaily až na vyžádání
+Vlastník nechce vše vypisovat. Zachovat data, ale nezahlcovat hlavní pohled. Výchozí návrh pořadí:
+1. Nastavení diagnostiky (FIX-140-05).
+2. Startovací kontrola: stav OK/varování/chyba, verze, počet závad a poslední kontrola, stručný důvod blokace, tlačítko opakovat; detail rozbalit. Aktivní kritické závady vždy viditelné.
+3. Ekonomická hodnota a cenové špičky: očekávaný výsledek, náklady/příjmy, případně neúplná data; podrobnosti a 15/30min srovnání rozbalit. Modelové odhady oddělit od skutečnosti. Pouze jedna karta (vlastník položku uvádí současně pro zkrácení a jako nepotřebnou, vyloženo jako stručný souhrn bez dlouhé duplicitní tabulky; lze skrýt běžným layoutem).
+4. Úložiště – velikost a růst: celková velikost, růst, integrita a případné varování; detail po rozbalení.
+5. Pravidelné vysoké SOC: poslední skutečné dosažení, cíl, další termín, plán/odchylka; detail rozbalit. Nezaměnit plán za skutečnost.
+- Z hlavního pohledu odstranit samostatné rozměrné panely: Změny vstupů v pořadí od nejnovější, Šetření baterie, Noční nabíjení a statistika cen, Posledních 60 měření, Historie revizí a přepočtů, Vstupy a výpočet. Data a původní užitečné akce (zejména revize/obnova) zachovat v rozbaleném detailu logů/modelu nebo společné sekci podrobné diagnostiky a existujícím exportu. Nevypínat sběr nutný pro AI. Neměnit karty automatizací a jejich nastavení; nevytvářet druhé datové úložiště. Žádné mazání dosavadní diagnostiky.
+- V panel.js L144,150–152,224,269,343–344,389–397 jsou existující bloky. Udržet stable ID karet, migraci sloučených layout položek, výchozí stručné zobrazení a ochrany. Detail načítat na vyžádání, pokud je možné bez ztráty funkce; nenačítat neomezené tabulky. Test přehled PC/mobil, sbalení/rozbalení všech relevantních dat, funkční akce po sloučení, korektní log/backup export nezávisle na skrytí, čtyři úrovně a žádná ztráta dat nebo bezpečnostních alarmů.
+ 
+## Rozsah
+Zatím pouze dokumentace a obrazový návrh. Žádný funkční kód, testy runtime, verze nebo release. Po schválení implementace postupovat po blocích; nejprve inventura společných datových a UI cest, pak změna s regresí.

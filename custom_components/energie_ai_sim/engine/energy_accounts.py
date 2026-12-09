@@ -140,7 +140,7 @@ def update(l,s,now,mode,cap=50):
 
 def summary(l,now):
  today=dt.datetime.fromtimestamp(now,TZ).date();closed={k:v for k,v in l.get('days',{}).items() if k<today.isoformat()};out={}
- for tag,rows in [('dnes',[l.get('days',{}).get(today.isoformat(),{})]),('celkem',list(closed.values())+([l['carry']] if l.get('carry') else [])),('7dni',[v for k,v in closed.items() if k>=(today-dt.timedelta(days=7)).isoformat()])]:
+ for tag,rows in [('dnes',[l.get('days',{}).get(today.isoformat(),{})]),('celkem',list(closed.values())+([l['carry']] if l.get('carry') else [])),('7dni',[v for k,v in closed.items() if k>=(today-dt.timedelta(days=7)).isoformat()]),('30dni',[v for k,v in closed.items() if k>=(today-dt.timedelta(days=30)).isoformat()]),('1den',[v for k,v in closed.items() if k>=(today-dt.timedelta(days=1)).isoformat()]),('60dni',[v for k,v in closed.items() if k>=(today-dt.timedelta(days=60)).isoformat()])]:
   measured=any(r.get('confirmed_seconds',0)>0 for r in rows)
   for k in ('buy_kwh','sell_kwh','cost','revenue','cogs','matched_revenue','matched_sell_kwh','unpriced_sell_kwh','house_cost'):
    out[tag+'_'+k]=round(sum(r.get(k,0) for r in rows),4) if measured else None

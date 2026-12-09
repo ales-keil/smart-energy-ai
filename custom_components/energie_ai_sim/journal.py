@@ -119,7 +119,8 @@ class Journal:
         with self.storage.transaction() as db:
             physical,source=self.model(db)
             evidence=safe_evidence(db,settings,self.options if opts is None else opts,cfg,t)
-            return attach(physical,evidence),source
+            from .charge_preference import snapshot,attach as attach_interval
+            return attach_interval(attach(physical,evidence),snapshot(db,self.options if opts is None else opts,cfg,t)),source
 
     def record_calculation(self,record):
         """Independent transaction; not called by read-only preview."""
@@ -212,7 +213,7 @@ class Journal:
             raw=copy.deepcopy(s)
             notes=prepare(s,t,self.options)
             s=normalize(s)
-            planning=own_states(raw,t,self.options,self.local_settings) if self.local_settings else dict(s,**{STOP:{'state':'off'}})
+            planning=own_states(raw,t,self.options,self.local_settings,self.mode_config) if self.local_settings else dict(s,**{STOP:{'state':'off'}})
             if not self.options.get('paired',True):planning=inject(planning,t,self.mode_config)
             b,h,prices,spot,errors=inputs(planning,t)
             prices=trusted_prices(planning,t)
@@ -223,6 +224,8 @@ class Journal:
             if self.storage is not None:
                 from .preference_runtime import safe_evidence,attach
                 planning_model=attach(model,safe_evidence(c,self.local_settings,self.options,self.mode_config,t))
+                from .charge_preference import snapshot as interval_snapshot,attach as attach_interval
+                planning_model=attach_interval(planning_model,interval_snapshot(c,self.options,self.mode_config,t))
             # Observe real inputs in both SIM and LIVE; never learn from a fictitious simulation action.
             if self.runtime_mode!='STOP' and not self.options.get('paused') and 'bez přepsání' not in source:
                 try:
@@ -342,10 +345,19 @@ class Journal:
             def info(e):return s.get(e,{})
             site=get(c,'site_ledger',{})
             energy=get(c,'live_ledger',{})
+            from .actual_energy import observation,update_flows,tariff_source,statistics as energy_statistics
+            observed=observation(s,t,self.options,live,approved,self.runtime_mode)
+            r['actual_energy']=observed
             try:
-                sample=dict(time=t,grid_w=state(s,POWER['grid']),grid_unit=info(POWER['grid']).get('attributes',{}).get('unit_of_measurement'),grid_reported=info(POWER['grid']).get('reported'),tariff=state(s,n.NT),tariff_reported=info(n.NT).get('reported'),tariff_changed=info(n.NT).get('changed'),schedule=info(n.HDO_SCHEDULE).get('attributes',{}).get('schedule'),schedule_expiry=state(s,n.HDO_VALID),nt=state(planning,'input_number.nt_baterie_nakup_cena'),vt=state(planning,'input_number.energie_bilance_cena_vt'),sell=state(s,PRICE),sell_unit=info(PRICE).get('attributes',{}).get('unit_of_measurement'),sell_reported=info(PRICE).get('reported'),sell_attrs=dict(prices,unit_of_measurement='Kč/MWh'))
-                site_stats.update(site,sample);put(c,'site_ledger',site)
-                mode=live.get('action') if live.get('mode')=='LIVE' and live.get('phase')=='run' and live.get('run_id') else 'idle'
+                sample=dict(time=t,energy_evidence=observed,grid_w=state(s,POWER['grid']),grid_unit=info(POWER['grid']).get('attributes',{}).get('unit_of_measurement'),grid_reported=info(POWER['grid']).get('reported'),tariff=state(s,n.NT),tariff_reported=info(n.NT).get('reported'),tariff_changed=info(n.NT).get('changed'),schedule=info(n.HDO_SCHEDULE).get('attributes',{}).get('schedule'),schedule_expiry=state(s,n.HDO_VALID),nt=state(planning,'input_number.nt_baterie_nakup_cena'),vt=state(planning,'input_number.energie_bilance_cena_vt'),sell=state(s,PRICE),sell_unit=info(PRICE).get('attributes',{}).get('unit_of_measurement'),sell_reported=info(PRICE).get('reported'),sell_attrs=dict(prices,unit_of_measurement='Kč/MWh'))
+                tariff_evidence=site_stats.sample(sample)
+                observed['tariff']={'on':'NT','off':'VT'}.get(tariff_evidence['tariff'])
+                observed['tariff_source']=tariff_source(raw,tariff_evidence,self.options)
+                observed['spot_kc_kwh']=tariff_evidence['sell']
+                update_flows(site,observed)
+                site_stats.update(site,sample)
+                put(c,'site_ledger',site)
+                mode=live.get('action') if self.runtime_mode=='LIVE' and live.get('mode')=='LIVE' and live.get('phase')=='run' and live.get('run_id') and not live.get('error') else 'idle'
                 if mode=='charge_car':mode='charge'
                 if mode not in ('charge','sell'):mode='idle'
                 # During non-LIVE periods track inventory as unknown cost basis, not trade revenue.
@@ -362,6 +374,9 @@ class Journal:
             r['mode']=self.runtime_mode
             r['site_stats']=site_stats.summary(site,t)
             r['trade_stats']=energy_accounts.summary(energy,t)
+            # Summary is returned separately rather than duplicating years of
+            # cumulative statistics in every compressed physical sample.
+            energy_summary=energy_statistics(site,r['trade_stats'],t,observed)
             r['soc_at_plan']=self.soc_at_plan if p else None
             enabled=evaluate(c,s,t,r,p,ref,self.options,errors)
             from .tuv_config import active as tuv_active
@@ -397,12 +412,9 @@ class Journal:
                 stamp=r['soc_reported']
                 c.execute('UPDATE forecasts SET observed=?,actual=? WHERE observed IS NULL AND until BETWEEN ? AND ? AND created<?',
                           (stamp,r['soc'],stamp-90,stamp,stamp))
-            # Keep all core measurements and safety events in both modes. DEBUG retains the full raw input snapshot and SIM trace.
-            stored=copy.deepcopy(r)
-            if (self.local_settings or {}).get('logovani','DEBUG')=='DEBUG':stored['debug_inputs']=redact({**(physical or {}),**raw})
-            else:
-                stored.pop('input_quality',None)
-                if 'automation_sim' in stored:stored['automation_sim']={k:v for k,v in stored['automation_sim'].items() if k in ('mode','owner','decisions','blocked','error')}
+            # Operational evidence is independent of verbosity; only optional trace differs.
+            from .diagnostic_policy import sample_record,DEFAULT_LEVEL
+            stored=sample_record(r,raw,physical,(self.local_settings or {}).get('logovani',DEFAULT_LEVEL))
             c.execute('INSERT INTO samples(ts,data,matched) VALUES(?,?,?)',(t,pack(redact(stored)),r['match']))
             recent=[unpack(x[0]) for x in c.execute('SELECT data FROM samples WHERE ts>=? ORDER BY ts DESC LIMIT 60',(t-86400,))]
             f=c.execute('SELECT created,until,soc,observed,actual FROM forecasts WHERE observed IS NOT NULL AND observed>=? ORDER BY observed DESC,created DESC LIMIT 1',(t-86400,)).fetchone()
@@ -461,6 +473,9 @@ class Journal:
             from .financial_view import view as finance_view
             finance=finance_view(calendar,history,sources,site,r['trade_stats'],t)
             active={'mode':self.runtime_mode,'owners':sim.get('selected',[]) if self.runtime_mode=='SIM' else live.get('owners',[]),'phase':sim.get('phase') if self.runtime_mode=='SIM' else live.get('phase'),'approved':sim_ok or live_ok}
+            from .dashboard_view import active_view,bms as dashboard_bms
+            dashboard=active_view(self.runtime_mode,sources,self.mode_config,h,t,active,self.options.get('paired',True),presentation.get('bms',{}).get('weekly'),observed)
+            dashboard['bms']=dashboard_bms(s,t,observed)
             timeline_plan=sim_plan if sim_ok else live_plan if live_ok else p
             if requests:
                 if self.storage is not None:
@@ -470,7 +485,7 @@ class Journal:
                 # Remove pending clicks only after durable commit.
                 c.commit()
                 self.candidate_requests=[x for x in getattr(self,'candidate_requests',[]) if x not in requests]
-            return dict(tuv_simulation=tuv,tuv_learning=getattr(self,'tuv_learning_cache',None) if tuv_active(self.options) else None,weekly95=p.get('weekly95'),battery_saving=p.get('battery_saving'),night_readiness=p.get('night_readiness'),economic_projection=p.get('economic_projection'),peak_summary=p.get('peak_summary'),sale_comparison=p.get('sale_comparison'),sale_comparison_complete=p.get('sale_comparison_complete'),sale_duration_comparison=p.get('sale_duration_comparison'),calendar_days=calendar,plan_history=history,financial=finance,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
+            return dict(tuv_simulation=tuv,tuv_learning=getattr(self,'tuv_learning_cache',None) if tuv_active(self.options) else None,weekly95=p.get('weekly95'),battery_saving=p.get('battery_saving'),night_readiness=p.get('night_readiness'),economic_projection=p.get('economic_projection'),peak_summary=p.get('peak_summary'),sale_comparison=p.get('sale_comparison'),sale_comparison_complete=p.get('sale_comparison_complete'),sale_duration_comparison=p.get('sale_duration_comparison'),calendar_days=calendar,plan_history=history,financial=finance,energy_statistics=energy_summary,dashboard=dashboard,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
                         timeline=own_timeline(self.mode_config,h,timeline_plan,t,active) if not self.options.get('paired',True) else timeline.build(s,h,p,t) if p else [],prices=prices,nt=h.get('windows',[]),
                         recent=[{k:x.get(k) for k in ('ts','soc','battery','grid','sim','legacy','match','status','execution','phase')} for x in recent[:60]],
                         series=[[x['ts'],x['soc']] for x in reversed(recent[::6])])
