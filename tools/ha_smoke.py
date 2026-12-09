@@ -260,7 +260,9 @@ def direct_1310_upgrade(config,source):
             assert rev!=old_rev
             assert c.execute('SELECT payload_hash FROM config_revisions WHERE id=?',(old_rev,)).fetchone()==(old_hash,)
             new_settings={k:v for g,items in new.items() if g not in ('mapping','layout') for k,v in items.items() if k.startswith(('setting:','parameters:'))}
-            assert len(new_settings)==76,len(new_settings)
+            assert len(new_settings)==77,len(new_settings)
+            assert new_settings['parameters:battery_ai_policy']=='manual'
+            assert new['decision']['enabled:battery_ai']==old_config['decision']['enabled:battery_ai']
             assert {k:new_settings[k] for k in old_settings}==old_settings
             for key,expected in {'ai_autonomy':'Vlastní','odchylka_auto':False,'sale_duration':'30 min','battery_saving':'LOW','battery_saving_budget':0,'weekly_policy':'Dosavadní 95 %'}.items():
                 assert new_settings['setting:'+key]==expected,(key,new_settings['setting:'+key])
@@ -286,7 +288,7 @@ def direct_1310_upgrade(config,source):
     before=verify()
     boot(config);second=wait_ready(config,2 if VERSION=='1.3.10' else 1);stop()
     assert first!=second and before==verify()
-    print('PASS: actual release v1.3.10 -> candidate; 66 original settings preserved, 10 new defaults, opt-in TUV, immutable config/model/plan/variant/history, pending cancelled, idempotent restart',before,flush=True)
+    print('PASS: actual release v1.3.10 -> candidate; 66 original settings preserved, 10 existing new defaults + manual battery policy, opt-in TUV, immutable config/model/plan/variant/history, pending cancelled, idempotent restart',before,flush=True)
 
 if __name__=='__main__':
     source=Path(sys.argv[2]).resolve()

@@ -34,6 +34,8 @@ SETTING_GROUPS = {
 # Existing independent mode cards remain separate, including their
 # technical parameters. These are not 24 extra battery-AI settings.
 MODE_GROUPS = {
+    # Rendered by the dedicated three-position battery control, not a second parameter input.
+    'battery_ai': ('battery_ai_policy',),
     'auto_nt': ('auto_nt_target', 'auto_nt_hysteresis', 'auto_nt_stop',
                 'auto_nt_restart'),
     'auto_fve': ('auto_fve_target', 'auto_fve_min', 'auto_fve_hysteresis'),

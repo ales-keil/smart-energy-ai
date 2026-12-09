@@ -8,3 +8,6 @@ AI používá účinnou kopii strategie nabíjení Adaptivní podle cen a domu a
 
 ## Testy a výhrady
 test_battery_mode_post140.py: legacy, revize, neměnné limity, nezávislá domácnost, reálný kandidát, persist/restart, LIVE guard, SIM bez service calls, browser PC/mobil. Testy zatím neprovedeny, ověřit přesný push a zkontrolovat kompletní regresi včetně storage/backup/recovery/HA Core. Fyzický Deye/Zappi neověřen. Schválený dashboard z 3.pdf str. 15 se realizuje až v příslušných blocích; tento blok upravuje pouze ovladač Baterie AI. Nepokračovat do 03 bez ověření a pokynu.
+
+## První CI a korekce
+SHA d2b6b432e5f1dba508d4c908fda8c8d91360e358: [full](https://github.com/ales-keil/smart-energy-ai/actions/runs/48333441561) 472 testů, všech 6 nových OK, 433 celkem OK, 36 skipped, 2 failures a 1 error. Původní full payload mode_settings chybně odmítl nezměněný nový klíč; nyní dovoluje pouze shodnou hodnotu (změna výhradně přes set_battery_mode). Metadata a regresní testy změněny na 24 původních parametrů + jediný nový, šest tlačítek + jediný posuvník; Core upgrade kontroluje 77 hodnot, včetně zachování všech 66 původních a výchozí manual. Doplněn skutečný scénář obnovy aktivního nabíjení v mock LIVE při zachování režimu auta a UI LIVE guard. Storage 48333441617 133 OK, load 48333441566 OK, katalog failure. Druhé CI zatím neověřeno.

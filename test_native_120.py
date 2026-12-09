@@ -53,6 +53,21 @@ class Native(unittest.IsolatedAsyncioTestCase):
   self.setmode('manual_sale',sale_low_soc=20,sale_min_soc=20,sale_power=4600);await self.arm();await self.until('run');self.assertGreater(float(state(self.co.s,EXPORT)),20);await self.stop();self.assertEqual(float(state(self.co.s,EXPORT)),20);self.assertEqual(float(state(self.co.s,LOW)),25)
  async def test_ai_reference_charge(self):
   self.setmode('battery_ai');await self.arm(make_plan('charge',self.co.t-60,self.co.t+3600));await self.until('run');self.assertTrue(any(state(self.co.s,k)=='Grid' for k in CHARGING));await self.stop()
+ async def test_ai_mode_off_restores_active_charge_without_disabling_car(self):
+  self.setmode('battery_ai','auto_fve')
+  await self.arm(make_plan('charge',self.co.t-60,self.co.t+3600))
+  await self.until('run')
+  self.assertTrue(any(state(self.co.s,k)=='Grid' for k in CHARGING))
+  original=copy.deepcopy(self.l.data['snapshot'])
+  await self.l.command({'command':'set_battery_mode','value':'off'})
+  count=len(self.co.hass.services.calls)
+  await self.until('idle')
+  self.assertFalse(self.l.data['snapshot'])
+  self.assertFalse(self.l.mode_config()['enabled']['battery_ai'])
+  self.assertTrue(self.l.mode_config()['enabled']['auto_fve'])
+  self.assertEqual(self.l.data['mode'],'LIVE')
+  self.assertTrue(all(str(state(self.co.s,k))==str(v) or n.number(state(self.co.s,k)) is not None and n.number(state(self.co.s,k))==n.number(v) for k,v in original.items()))
+  self.assertFalse(any(e in CHARGING and v=='Grid' for e,v,t in self.co.hass.services.calls[count:]))
  async def test_ai_reference_sale(self):
   self.co.t=epoch(8);self.co.advance(0);self.co.s[n.HDO_START]['state']='16:55';self.co.s[n.HDO_END]['state']='19:55';self.setmode('battery_ai');await self.arm(make_plan('sell',self.co.t-60,self.co.t+3600));await self.until('run');self.assertGreater(float(state(self.co.s,EXPORT)),20);await self.stop()
  async def test_legacy_presence_blocks_arm(self):
@@ -86,6 +101,8 @@ class Native(unittest.IsolatedAsyncioTestCase):
   old=self.l.mode_config();p=dict(old['parameters'],auto_fve_min=95,auto_fve_hysteresis=10)
   with self.assertRaises(ValueError):await self.l.command({'command':'mode_settings','parameters':p})
   self.assertEqual(self.l.mode_config(),old);await self.l.command({'command':'mode_settings','parameters':dict(old['parameters'],auto_fve_min=70,auto_fve_hysteresis=10)});self.assertEqual(self.l.mode_config()['parameters']['auto_fve_min'],70)
+  with self.assertRaises(ValueError):await self.l.command({'command':'mode_settings','parameters':{'battery_ai_policy':'ai'}})
+  self.assertEqual(self.l.mode_config()['parameters']['battery_ai_policy'],'manual')
  async def test_sim_no_calls(self):
   self.setmode('house_nt','auto_nt');self.co.s[PLUG]['state']='EV Connected';await self.tick(5);self.assertFalse(self.co.hass.services.calls)
 

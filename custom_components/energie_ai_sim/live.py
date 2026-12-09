@@ -507,7 +507,7 @@ class Live:
      cfg=change_battery_mode(cfg,body.get('value'))
     elif cmd=='mode_settings':
      values=body.get('parameters')
-     if not isinstance(values,dict) or 'battery_ai_policy' in values:raise ValueError('Neplatné parametry režimu')
+     if not isinstance(values,dict) or ('battery_ai_policy' in values and values['battery_ai_policy']!=cfg['parameters']['battery_ai_policy']):raise ValueError('Změna strategie pouze přes režim Baterie AI')
      cfg=clean_modes({'enabled':cfg['enabled'],'parameters':dict(cfg['parameters'],**values)})
     else:
      group='enabled' if cmd=='set_mode_enabled' else 'parameters'
