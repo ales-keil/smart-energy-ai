@@ -1,0 +1,89 @@
+# One-time owner-approved normal release, scoped to version 1.4.1 and exact tested main SHA.
+# Permanent main publication workflow remains manual-only. No application changes.
+name: Publish approved stable 1.4.1 once
+on:
+  push:
+    branches: [release/approved-1.4.1]
+    paths: ['.github/workflows/publish-approved-141.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: smart-energy-ai-publish
+  cancel-in-progress: true
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/release/approved-1.4.1' && github.event.before == '492c4adccc97507c75f5daba2e94b7d9c6927740'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '492c4adccc97507c75f5daba2e94b7d9c6927740'
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require technical validation on this exact main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_VERSION: '1.4.1'
+          TARGET_SHA: '492c4adccc97507c75f5daba2e94b7d9c6927740'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$TARGET_SHA"
+          version=$(python3 -c 'import json; print(json.load(open("custom_components/energie_ai_sim/manifest.json"))["version"])')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$version" != "$REQUESTED_VERSION" ]]; then
+            echo "No authorized publication for $version"; exit 1
+          fi
+          sha256sum --strict -c SHA256SUMS.txt
+          # Catalog discovery is not required for a repository added by URL.
+          # Keep the full catalog checks unchanged; require Hassfest separately.
+          ready=false
+          for attempt in $(seq 1 60); do
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$TARGET_SHA"
+            ready=true
+            for workflow in ci-release.yml real-ha-smoke.yml marketplace-validation.yml final-audit.yml; do
+              runs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" -f head_sha="$TARGET_SHA" -f branch=main -f event=push -F per_page=20)
+              id=$(jq -r '.workflow_runs | sort_by(.created_at) | last | .id // empty' <<<"$runs")
+              if [[ -z "$id" ]]; then ready=false; continue; fi
+              case "$workflow" in
+                ci-release.yml)
+                  names='["test"]' ;;
+                real-ha-smoke.yml)
+                  names='["smoke (2026.11.0)","smoke (2026.12.0)"]' ;;
+                marketplace-validation.yml)
+                  names='["hassfest"]' ;;
+                final-audit.yml)
+                  names='["storage-load"]' ;;
+              esac
+              jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100")
+              result=$(jq -r --argjson names "$names" '[.jobs[] | select(.name as $n | $names | index($n))] as $j | if any($j[]; .status=="completed" and .conclusion!="success") then "failure" elif ($j|length)==($names|length) and all($j[]; .status=="completed" and .conclusion=="success") then "success" else "pending" end' <<<"$jobs")
+              echo "$workflow technical gate: $result"
+              if [[ "$result" == failure ]]; then exit 1; fi
+              if [[ "$result" != success ]]; then ready=false; fi
+            done
+            if [[ "$ready" == true ]]; then break; fi
+            sleep 15
+          done
+          test "$ready" = true
+          tag="v$version"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$TARGET_SHA"
+          notes="Řádné vydání 1.4.1 schválené vlastníkem. Dokončeno 10 bloků oprav, 11 požadavků: nový dashboard, varianty plánu, režimy Baterie AI, NT/VT, historie, statistiky a diagnostika. Přímá aktualizace z 1.3.0, 1.3.10 i 1.4.0 bez meziverzí. Před aktualizací zálohujte HA a dokončete případnou fyzickou obnovu. Nálezy A01–A06 z následného auditu byly na pokyn vlastníka odloženy; STOP může mít prodlevu a při výpadku čtení stavu nemusí být ovladač dostupný. Fyzický LIVE a skutečná instalace přes Marketplace nebyly ověřeny; nejprve ověřte SIM. Viz CHANGELOG.md a docs/vyvoj/HLUBKOVY_AUDIT_PO_BLOKU_10.md."
+          if gh release view "$tag" >/dev/null 2>&1; then
+            git fetch --no-tags origin "refs/tags/$tag"
+            test "$(git rev-list -n 1 FETCH_HEAD)" = "$TARGET_SHA"
+            gh release edit "$tag" --prerelease=false --draft=false --latest --title "Smart Energy AI $version" --notes "$notes"
+          else
+            if git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null 2>&1; then
+              git fetch --no-tags origin "refs/tags/$tag"
+              test "$(git rev-list -n 1 FETCH_HEAD)" = "$TARGET_SHA"
+            fi
+            gh release create "$tag" --target "$TARGET_SHA" --latest --title "Smart Energy AI $version" --notes "$notes"
+          fi
+          gh release view "$tag" --json tagName,isPrerelease,isDraft,url | tee release-result.json
+          jq -e --arg tag "$tag" '.tagName==$tag and .isPrerelease==false and .isDraft==false' release-result.json
