@@ -39,3 +39,16 @@ class TuvConfig(unittest.TestCase):
         e=dict(o['entities'],pump_switch=o['entities']['heater_switch'])
         self.assertTrue(duplicate_measurements(e))
         with self.assertRaises(ValueError):validate(dict(o,entities=e))
+
+    def test_configuration_roundtrip_without_new_required_mapping(self):
+        import tempfile
+        from energie_ai_sim.journal import Journal
+        from energie_ai_sim.live import DEFAULT
+        from energie_ai_sim.mode_coordinator import DEFAULT as MODES
+        from energie_ai_sim.storage_runtime import activate,encode_config,decode_config
+        o=options()
+        _,_,recovered,_=decode_config(encode_config(DEFAULT,MODES,o))
+        self.assertEqual(recovered,o)
+        old={'paired':False,'summer':False,'entities':{}}
+        _,_,recovered,_=decode_config(encode_config(DEFAULT,MODES,old))
+        self.assertEqual(recovered,old)

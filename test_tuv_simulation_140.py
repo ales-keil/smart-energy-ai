@@ -108,3 +108,56 @@ class TuvSimulation(unittest.TestCase):
         self.assertTrue(r['joint_complete'],r['reason'])
         self.assertFalse(valid_plan(r['battery_plan'],t))
         self.assertEqual(s,old)
+
+    def test_separate_power_confirmation_and_maxima(self):
+        s,t,o,cfg,p=frame()
+        o['tuv_power_confirm_s']=120
+        r=self.run_thermal(s,t,o,cfg,p,stable_seconds={'b1':0,'pump':120,'both':0})
+        self.assertEqual(r['slots'][0]['heater_kwh'],0)
+        s[MAPPED['water']]['state']='71'
+        self.assertFalse(observe(s,t,o,cfg)['available'])
+
+    def test_real_solver_audit_and_replay(self):
+        import tempfile
+        from test_shared_controller_132 import setup_frame
+        from energie_ai_sim.journal import Journal
+        from energie_ai_sim.live import DEFAULT,own_states,trusted_prices
+        from energie_ai_sim.mode_coordinator import inject
+        from energie_ai_sim.compare import inputs
+        from energie_ai_sim.planning_runtime import candidate
+        from energie_ai_sim.storage_runtime import activate
+        from energie_ai_sim.planning_history import read_runs,replay
+        from energie_ai_sim.tuv_simulation import refresh
+        raw,t,opts,cfg=setup_frame('battery_ai')
+        _,_,extra,_,_=frame(t1=40,t2=35)
+        opts.update({k:v for k,v in extra.items() if k!='entities'})
+        opts['entities'].update({k:v for k,v in extra['entities'].items() if k not in opts['entities']})
+        def put(k,v,u=None):raw[k]=dict(state=str(v),reported=t,attributes={'unit_of_measurement':u} if u else {})
+        put(MAPPED['water'],40,'°C');put(MAPPED['water2'],35,'°C')
+        put(MAPPED['heater_switch'],'off');put(MAPPED['pump_switch'],'off')
+        put(MAPPED['heater'],0,'W');put(MAPPED['pump_power'],0,'W')
+        put(POWER['pv'],5000,'W');put(POWER['grid'],-4300,'W')
+        before=copy.deepcopy(raw)
+        with tempfile.TemporaryDirectory() as d:
+            j=Journal(d,opts)
+            settings,cfg,_=activate(j,DEFAULT,cfg)
+            s=inject(own_states(raw,t,opts,settings),t,cfg)
+            h=inputs(s,t)[1];prices=trusted_prices(s,t)
+            baseline,_=candidate(raw,t,opts,cfg,settings,{})
+            with j.storage.transaction(write=True) as db:
+                r=refresh(j,db,s,t,opts,cfg,{},h,prices,baseline)
+                self.assertTrue(r['joint_complete'],r['reason'])
+                self.assertGreater(r['heater_kwh'],0)
+                self.assertFalse(valid_plan(r['battery_plan'],t))
+                row=next(read_runs(db,r['run_id']))
+                self.assertEqual(row['trigger'],'tuv_simulation')
+                self.assertEqual(row['stored_result']['fve_kwh'],r['fve_kwh'])
+            again=replay(row)
+            self.assertTrue(again['joint_complete'],again['reason'])
+            self.assertAlmostEqual(again['fve_kwh'],r['fve_kwh'])
+            self.assertEqual(again['battery_plan']['windows'],r['battery_plan']['windows'])
+            j.runtime_mode='STOP'
+            with j.storage.transaction(write=True) as db:
+                self.assertFalse(refresh(j,db,s,t,opts,cfg,{},h,prices,baseline)['available'])
+            self.assertEqual(raw,before)
+            self.assertEqual(j.model()[0],{})

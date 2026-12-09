@@ -52,6 +52,8 @@ def observe(s,now,o,cfg):
         return dict(available=False,reason='Chybí soudržné teploty, stavy relé nebo aktuální výkonová měření')
     if hp[0]+pp[0]+car[0]>house[0]+EPS:
         return dict(available=False,reason='Neslučitelná měřicí hranice domu, TUV a auta')
+    if t1[0]>q['tuv_b1_max'] or t2[0]>q['tuv_b2_max']:
+        return dict(available=False,reason='Naměřená teplota překračuje nastavené maximum',t1=t1[0],t2=t2[0])
     base=max(0.,house[0]-hp[0]-pp[0]-car[0])
     actual=max(0.,min(pv[0]-base-car[0],-grid[0]+hp[0]+pp[0])-q['margin_kw'])
     if grid[0]>EPS or bat[0]>EPS:actual=0.
@@ -100,6 +102,9 @@ def thermal(q,s,now,model,baseline,observation,stable_seconds=0):
     slots=[];overlay={};blocks=[];checks=[];loss=draw=thermal_in=transfer=ac=pump_ac=0.
     low1=ob['t1'];low2=ob['t2'];initial_soc=n.number(state(s,n.SOC))
     flags=set()
+    def confirmed(k):
+        seconds=stable_seconds.get(k,0.) if isinstance(stable_seconds,dict) else stable_seconds
+        return seconds>=q['tuv_power_confirm_s']
     for stamp in range(first,int(end),900):
         a=max(now,stamp);b=min(stamp+900,end);seconds=b-a
         if seconds<=0:continue
@@ -115,7 +120,7 @@ def thermal(q,s,now,model,baseline,observation,stable_seconds=0):
         car=ob['car_kw'];available=max(0.,solar-base-car-q['margin_kw'])
         if stamp==first:available=min(available,ob['available_kw'])
         # No physical reclaim of planned battery/EV reservation in the present.
-        if stamp==first and stable_seconds<q['tuv_power_confirm_s']:available=0.;flags.add('Čekání na potvrzený přebytek')
+        if stamp==first and not all(confirmed(k) for k in ('b1','pump','both')):flags.add('Čekání na potvrzení příslušného výkonu FVE')
         if ob['car_pending'] and stamp!=first:flags.add('Budoucí odběr auta je podmíněný; používá se aktuální příkon')
         row=dict(start=a,end=b,pv_kw=solar,house_kw=base,car_kw=car,available_kw=available,
                  heater_kwh=0.,pump_kwh=0.,transfer_kwh=0.,loss_kwh=0.,draw_kwh=0.,
@@ -135,6 +140,9 @@ def thermal(q,s,now,model,baseline,observation,stable_seconds=0):
             d=min(e1,q['tuv_draw_kw']*h);e1-=d
             row['loss_kwh']+=l1+l2;row['draw_kwh']+=d
             t1=e1/cap1;t2=e2/cap2
+            low1=min(low1,t1);low2=min(low2,t2)
+            if abs(cursor-deadline)<EPS and not any(x['at']==deadline for x in checks):
+                checks.append(dict(at=deadline,t1=t1,t2=t2,met=max(t1,t2)+EPS>=q['water_target']))
             remaining=max(0.,deadline-cursor)/3600
             lead=q['tuv_lead_min']/60
             target=q['water_target']
@@ -164,7 +172,7 @@ def thermal(q,s,now,model,baseline,observation,stable_seconds=0):
             heat=heat_kw*q['tuv_efficiency']/100*h
             start_margin=q['tuv_power_hysteresis_w']/1000
             heater=permitted and ready('b1') and retain('b1',t1<goal-EPS) and e1+heat<=max1+EPS and available+EPS>=heat_kw+(0 if run['b1']['on'] else start_margin)
-            if heater and run['b1']['elapsed']+secs>q['tuv_b1_max_run_s']+EPS:heater=False
+            if heater and (run['b1']['elapsed']+secs>q['tuv_b1_max_run_s']+EPS or stamp==first and not confirmed('b1')):heater=False
             after=e1+heat if heater else e1
             # Transfer is bounded by equalisation and both individual limits.
             # Preserve B1's evening OR if B2 does not already satisfy it.
@@ -176,11 +184,10 @@ def thermal(q,s,now,model,baseline,observation,stable_seconds=0):
                               (delta-q['tuv_delta_off'])/(1/cap1+1/cap2),
                               after-floor*cap1,min(max2,q['tuv_b2_target']*cap2)-e2))
             pump=permitted and want_b2 and ready('pump') and delta>=required and amount>EPS and available+EPS>=(heat_kw if heater else 0)+pump_kw+(0 if run['pump']['on'] else start_margin)
-            if pump and run['pump']['elapsed']+secs>q['tuv_pump_max_run_s']+EPS:pump=False
-            if pump and amount+EPS<q['tuv_transfer_kw']*h:
-                # Whole minute pump use, conservative electrical accounting;
-                # passive transfer limited by thermal headroom, not extra heat.
-                pass
+            # First reach at least one evening target. A colder B2 cannot
+            # consume the only achievable comfort target while B1 is warming.
+            if pump and (critical or comfort_due):pump=False
+            if pump and (run['pump']['elapsed']+secs>q['tuv_pump_max_run_s']+EPS or stamp==first and not confirmed('both' if heater else 'pump')):pump=False
             if heater:e1+=heat;row['thermal_in_kwh']+=heat;row['heater_kwh']+=heat_kw*h;row['b1_seconds']+=secs
             if pump:e1-=amount;e2+=amount;row['transfer_kwh']+=amount;row['pump_kwh']+=pump_kw*h;row['pump_seconds']+=secs
             for k,on in (('b1',heater),('pump',pump)):
@@ -251,18 +258,22 @@ def refresh(j,db,s,now,o,cfg,model,h,prices,baseline):
         j.tuv_cache=None;j.tuv_stability=None
         return dict(enabled=True,available=False,reason=ob['reason'] if not ob['available'] else 'Chybí platný plán baterie',observation=ob)
     q=validate(o)
-    prior=getattr(j,'tuv_stability',None)
-    threshold=min(q['heater_kw'],q['tuv_pump_w']/1000 if q['tuv_b2_enabled'] else q['heater_kw'])+q['tuv_power_hysteresis_w']/1000
-    if ob['available_kw']+EPS<threshold:
-        j.tuv_stability=None;stable=0.
-    else:
-        start=prior['start'] if prior and 0<=now-prior['last']<=60 else now
-        j.tuv_stability=dict(start=start,last=now);stable=now-start
+    prior=getattr(j,'tuv_stability',None) or {}
+    margin=q['tuv_power_hysteresis_w']/1000
+    thresholds=dict(b1=q['heater_kw']+margin,pump=q['tuv_pump_w']/1000+margin,
+                    both=q['heater_kw']+q['tuv_pump_w']/1000+2*margin)
+    tracking={};stable={}
+    for k,threshold in thresholds.items():
+        prev=prior.get(k)
+        if ob['available_kw']+EPS<threshold:stable[k]=0.;continue
+        start=prev['start'] if prev and 0<=now-prev['last']<=60 else now
+        tracking[k]=dict(start=start,last=now);stable[k]=now-start
+    j.tuv_stability=tracking
     ob['stable_seconds']=stable
     ht=q['tuv_temp_hysteresis'];pw=max(.001,q['tuv_power_hysteresis_w']/1000)
-    sig=digest([q,cfg,prices,baseline.get('horizon_end'),[(w['mode'],int(w['start']//900),int(w['end']//900),w.get('power'),w.get('manual')) for w in baseline['windows']],
-                int(ob['t1']/ht),int(ob['t2']/ht),int(ob['available_kw']/pw),int(ob['car_kw']/pw),
-                ob['heater_on'],ob['pump_on'],ob['car_pending'],stable>=q['tuv_power_confirm_s']])
+    sig=digest([q,cfg,prices,baseline.get('horizon_end'),[(w['mode'],int(w['start']//900),int(w['end']//900),w.get('power'),w.get('manual'),w.get('end_soc')) for w in baseline['windows']],
+                n.number(state(s,n.SOC)),int(ob['t1']/ht),int(ob['t2']/ht),int(ob['available_kw']/pw),int(ob['car_kw']/pw),
+                int(ob['base_house_kw']/pw),int(ob['pv_kw']/pw),ob['heater_on'],ob['pump_on'],ob['car_pending'],{k:v>=q['tuv_power_confirm_s'] for k,v in stable.items()}])
     cached=getattr(j,'tuv_cache',None)
     if not cached or cached['signature']!=sig or not 0<=now-cached['created']<q['tuv_replan_min']*60:
         result=joint(s,now,o,cfg,model,h,prices,baseline,ob,stable)

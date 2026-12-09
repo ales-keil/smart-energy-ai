@@ -86,9 +86,12 @@ class Wizard:
             proposed=merge_selected(self.selected,data,keys,clearable)
             if duplicate_measurements(proposed) and (not duplicate_measurements(self.selected) or proposed!=self.selected):errors['base']='duplicate_source'
             if step=='summer':
-                from .tuv_config import validate
+                from .tuv_config import validate, NUM as TUV_NUM
                 try:validate(dict(self.values,**data,entities=proposed))
-                except ValueError as exc:errors['base']='invalid_tuv'
+                except ValueError as exc:
+                    key=str(exc).split()[-1] if str(exc).split() else ''
+                    if key.startswith('tuv_') and key in TUV_NUM:errors[key]='invalid_tuv'
+                    else:errors['base']='invalid_tuv'
             # Missing optional meters disable only the corresponding estimate.
             if not errors:
                 self.selected=proposed
