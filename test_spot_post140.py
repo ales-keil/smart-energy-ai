@@ -62,7 +62,7 @@ class SpotBrowser(unittest.TestCase):
                 self.assertIn('NT 15 min',chart.locator('output').inner_text())
                 self.assertIn('VT 10 min',chart.locator('output').inner_text())
                 self.assertIn('neznámý 35 min',chart.locator('output').inner_text())
-                page.evaluate("()=>{el.draw()}")
+                page.evaluate("async()=>{const t=Date.now()/1000;payload.row.ts=t;payload.row.actual_energy.ts=t;await el.refresh()}")
                 self.assertEqual(float(chart.locator('[data-selected]').get_attribute('data-end')),tomorrow+3600)
                 # Select backwards via genuine pointer interaction. On mobile,
                 # tap selects one slot, then keyboard extends the range.
@@ -71,6 +71,13 @@ class SpotBrowser(unittest.TestCase):
                 def x(i):return box['x']+(left+(right-left)*(i+.5)/len(days[1]['slots']))/W*box['width']
                 y=box['y']+box['height']*.33
                 if width==390:
+                    cdp=page.context.new_cdp_session(page)
+                    cdp.send('Input.dispatchTouchEvent',dict(type='touchStart',touchPoints=[dict(x=x(3),y=y)]))
+                    for i in (2,1,0):cdp.send('Input.dispatchTouchEvent',dict(type='touchMove',touchPoints=[dict(x=x(i),y=y)]))
+                    cdp.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
+                    self.assertEqual(float(chart.locator('[data-selected]').get_attribute('data-start')),tomorrow)
+                    self.assertEqual(float(chart.locator('[data-selected]').get_attribute('data-end')),tomorrow+3600)
+                    cdp.detach()
                     page.touchscreen.tap(x(0),y)
                     self.assertEqual(float(chart.locator('[data-selected]').get_attribute('data-end')),tomorrow+900)
                     svg.press('Shift+ArrowRight')
@@ -91,5 +98,25 @@ class SpotBrowser(unittest.TestCase):
                 self.assertEqual(chart.locator('[data-band=Aktuální]').count(),0)
                 self.assertEqual(chart.locator('[data-band=Auto]').count(),0)
                 self.assertTrue(chart.locator('[data-charge-pref-set]').is_disabled())
+                self.assertFalse(errors,errors)
+                # Screenshot the actual frontend component, isolated from the
+                # tall live-flow card; synthetic prices, HDO, and plan only.
+                import math,base64
+                today_start=days[0]['start'];tomorrow_end=days[1]['end']
+                display_prices={dt.datetime.fromtimestamp(x,TZ).isoformat():round(3200+2600*math.sin((x-today_start)/86400*4*math.pi)+650*math.sin((x-today_start)/3600*2)) for x in range(today_start,tomorrow_end,900)}
+                display_prices[dt.datetime.fromtimestamp(first,TZ).isoformat()]=6530
+                tariffs=[]
+                for day_start,day_end in ((today_start,tomorrow),(tomorrow,tomorrow_end)):
+                    cuts=[day_start,day_start+6*3600,day_start+10*3600,day_start+13*3600,day_start+22*3600,day_end]
+                    tariffs.extend(dict(start=a,end=b,tariff='NT' if i%2==0 else 'VT') for i,(a,b) in enumerate(zip(cuts,cuts[1:])))
+                display=calendar_days(now,display_prices,{'calendar_intervals':tariffs})
+                page.set_viewport_size({'width':width,'height':1700})
+                page.evaluate("""args=>{const el=window.el,t=Date.now()/1000,day=args.days[1],plan={created:t-60,horizon_end:day.end,windows:[{start:day.start,end:day.start+6*3600,mode:'charge',power:5,end_soc:99},{start:day.start+7*3600,end:day.start+9*3600,mode:'sell',power:4.6},{start:day.start+17*3600,end:day.start+19*3600,mode:'sell',power:4.6}]};ctrl.mode='SIM';ctrl.simulation={plan,plan_id:'p2'};ctrl.charge_preference={revision:3,status:'active',reason:'Čeká na další povolený výpočet plánu',preference:{id:'saved2',status:'saved',start_ts:day.start,end_ts:day.start+6*3600}};el.live=ctrl;payload.row.ts=t;payload.row.actual_energy.ts=t;payload.calendar_days=args.days;payload.dashboard={active_plan:{available:true,mode:'SIM',id:'p2',plan},timeline:[{mode:'auto_nt',start:day.start,end:day.start+5*3600,status:'povolené okno'}]};el.d=payload;el.spotSelections={[day.date]:{anchor:day.start,head:day.start+6*3600-900}};el.q('#body').innerHTML=el.spotBlock();el.chart(0,'#chart');el.chart(1,'#chart-tomorrow')}""",dict(days=display))
+                a,b=page.locator('#chart').bounding_box(),page.locator('#chart-tomorrow').bounding_box()
+                if width==1600:self.assertAlmostEqual(a['y'],b['y'],delta=2)
+                else:self.assertGreater(b['y'],a['y']+a['height']-1)
+                jpg=page.locator('.spot-dashboard').screenshot(type='jpeg',quality=65,animations='disabled')
+                encoded=base64.b64encode(jpg).decode('ascii')
+                for i in range(0,len(encoded),1500):print('FIX140_SPOT_JPEG',width,i//1500,encoded[i:i+1500])
                 self.assertFalse(errors,errors);page.close()
             browser.close()
