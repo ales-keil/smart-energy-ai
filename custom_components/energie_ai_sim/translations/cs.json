@@ -257,7 +257,8 @@
           "tuv_windows": "Povolená okna HH:MM-HH:MM (prázdné = celý den)",
           "tuv_priority_order": "Běžná priorita: baterie / přebytky (battery_first / surplus_first)",
           "tuv_pump_start_below_max": "Start cirkulace pod maximem B1 (°C)",
-          "tuv_pump_stop_below_max": "Stop cirkulace pod maximem B1 (°C)"
+          "tuv_pump_stop_below_max": "Stop cirkulace pod maximem B1 (°C)",
+          "tuv_live_confirmed": "Potvrzuji výhradní relé, nezávislé termostaty, interlock a místní časovou pojistku pro LIVE"
         },
         "data_description": {
           "water": "Volitelné. Bez aktuální teploty se ukáže jen dostupný přebytek, bez doporučení topit.",
@@ -311,7 +312,8 @@
           "tuv_draw_kw": "0–20. Uživatelem zadaný provozní parametr, nikoli naměřená hodnota.",
           "tuv_efficiency": "1–100. Uživatelem zadaný provozní parametr, nikoli naměřená hodnota.",
           "tuv_pump_start_below_max": "Výchozí 10 °C pod maximem B1. Ohřev B1 musí být zapnutý.",
-          "tuv_pump_stop_below_max": "Navržená výchozí hodnota 15 °C pod maximem, nikdy pod ochranným minimem B1."
+          "tuv_pump_stop_below_max": "Navržená výchozí hodnota 15 °C pod maximem, nikdy pod ochranným minimem B1.",
+          "tuv_live_confirmed": "Nezapínat bez ověření skutečného zapojení. HA při výpadku nemůže zaručit vypnutí."
         }
       },
       "limits": {
@@ -696,7 +698,8 @@
           "tuv_windows": "Povolená okna HH:MM-HH:MM (prázdné = celý den)",
           "tuv_priority_order": "Běžná priorita: baterie / přebytky (battery_first / surplus_first)",
           "tuv_pump_start_below_max": "Start cirkulace pod maximem B1 (°C)",
-          "tuv_pump_stop_below_max": "Stop cirkulace pod maximem B1 (°C)"
+          "tuv_pump_stop_below_max": "Stop cirkulace pod maximem B1 (°C)",
+          "tuv_live_confirmed": "Potvrzuji výhradní relé, nezávislé termostaty, interlock a místní časovou pojistku pro LIVE"
         },
         "data_description": {
           "water": "Volitelné. Bez aktuální teploty se ukáže jen dostupný přebytek, bez doporučení topit.",
@@ -750,7 +753,8 @@
           "tuv_draw_kw": "0–20. Uživatelem zadaný provozní parametr, nikoli naměřená hodnota.",
           "tuv_efficiency": "1–100. Uživatelem zadaný provozní parametr, nikoli naměřená hodnota.",
           "tuv_pump_start_below_max": "Výchozí 10 °C pod maximem B1. Ohřev B1 musí být zapnutý.",
-          "tuv_pump_stop_below_max": "Navržená výchozí hodnota 15 °C pod maximem, nikdy pod ochranným minimem B1."
+          "tuv_pump_stop_below_max": "Navržená výchozí hodnota 15 °C pod maximem, nikdy pod ochranným minimem B1.",
+          "tuv_live_confirmed": "Nezapínat bez ověření skutečného zapojení. HA při výpadku nemůže zaručit vypnutí."
         }
       },
       "limits": {

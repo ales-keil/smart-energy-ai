@@ -1,0 +1,304 @@
+"""TUV decision and narrow, journalled switch transport. SIM never calls transport."""
+import asyncio
+import copy
+import math
+import time
+from .compare import n,POWER,state,digest
+from .fields import MAPPED
+from .tuv_config import active,validate,circulation_thresholds
+from .tuv_simulation import observe,allowed
+from .engine.learning_quality import number
+from .engine.energy_coordination import planning_priority
+
+MODES=('Vypnuto','AI','Teploty','Manuál')
+ROLES={'b1':'heater_switch','pump':'pump_switch'}
+ACK='tuv_live_confirmed'
+TIMEOUT=20
+
+def settings(o,data):
+    default='AI' if o.get('tuv_adaptive') else 'Teploty'
+    mode=data.get('tuv_b2_mode',default if o.get('tuv_b2_enabled') else 'Vypnuto')
+    return dict(b1_enabled=data.get('tuv_b1_enabled',True) is True,
+                b2_mode=mode if mode in MODES else 'Vypnuto')
+
+def recovery(data):
+    rows=data.get('tuv_owned',{})
+    if not isinstance(rows,dict) or set(rows)-set(ROLES):raise ValueError('Neplatný TUV recovery')
+    for role,row in rows.items():
+        if not isinstance(row,dict) or not isinstance(row.get('entity'),str) or not row['entity'].startswith('switch.') or not row['entity'][7:] or not all(c.isalnum() or c in '._' for c in row['entity']):
+            raise ValueError('Neplatná identita TUV recovery')
+        if row.get('want') not in ('on','off') or any(number(row.get(k)) is None for k in ('started','sent')):
+            raise ValueError('Neplatný stav TUV recovery')
+    if len({x['entity'] for x in rows.values()})!=len(rows):raise ValueError('Duplicitní TUV recovery')
+    return rows
+
+def tariff(raw,t,o):
+    h=n.hdo_info(raw,t)
+    if o.get('hdo_source')=='manual' or not h.get('valid') or h.get('conflict') or not h.get('live_fresh') or state(raw,n.NT) not in ('on','off'):
+        return None
+    if state(raw,n.NT)=='on' and h.get('nt') and number(h.get('current_end')) is not None and h['current_end']>t:
+        return h['current_end']
+    return None
+
+def offer(q,ob,raw,t,o,revision,buy):
+    end=tariff(raw,t,o)
+    if not ob.get('available') or ob['t1']>=q['tuv_b1_min'] or end is None:return None
+    # Stable token for this NT interval. Approval is bounded at acceptance,
+    # not extended by later ticks or further temperature changes.
+    cap=min(end-t,q['tuv_nt_approval_min']*60,q['tuv_b1_max_run_s'])
+    if cap<=0:return None
+    start,_=circulation_thresholds(q)
+    can_pump=q['tuv_nt_target']>start and ob['t2']<q['tuv_b2_target']
+    return dict(id=digest(['tuv_nt',end,revision]),nt_end=end,max_seconds=cap,
+                target=q['tuv_nt_target'],circulation_possible=can_pump,
+                max_b1_kwh=q['heater_kw']*cap/3600,
+                max_with_pump_kwh=(q['heater_kw']+q['tuv_pump_w']/1000)*cap/3600,
+                buy_kc=buy)
+
+def decide(q,ob,control,memory,t,nt_end=None,blocked=False):
+    """Common pure decision for live and SIM, no service call or fake sensor.
+    OFF is immediate; minimum runtime is subordinate to all safety limits.
+    """
+    result=dict(b1=False,pump=False,source=None,reason='Čekám na podmínky')
+    def stop(why):return dict(result,reason=why)
+    if blocked or not ob.get('available'):return stop(ob.get('reason') if not ob.get('available') else 'STOP / souběh jiného řadiče')
+    if not control['b1_enabled']:return stop('B1 vypnut')
+    if ob.get('interlock_ok') is False:return stop('Cirkulace bez B1')
+    t1,t2=ob['t1'],ob['t2'];start,floor=circulation_thresholds(q)
+    if t1>=q['tuv_b1_max'] or t2>q['tuv_b2_max']:return stop('Teplotní ochrana')
+    if not allowed(q,t):return stop('Mimo povolené časové okno')
+    req=memory.get('manual_b1');p_req=memory.get('manual_pump');approval=memory.get('approval')
+    manual=bool(req and t<req['end'] and t1<q['tuv_manual_target'])
+    nt=bool(approval and t<approval['end'] and nt_end and t<nt_end and nt_end==approval['nt_end']
+            and t1<q['tuv_nt_target'])
+    # Never use battery discharge to heat; physical confirmed NT required.
+    if ob['battery_kw']>1e-8:return stop('Vybíjení baterie')
+    if nt:
+        source='NT';target=q['tuv_nt_target'];budget=float('inf')
+    else:
+        source='FVE';target=q['tuv_manual_target'] if manual else max(q['tuv_b1_min']+q['tuv_temp_hysteresis'],q['water_target'])
+        budget=ob['available_kw']
+    mode=control['b2_mode']
+    want_pump=(mode in ('AI','Teploty') or mode=='Manuál' and p_req and t<p_req['end']) and t2<q['tuv_b2_target']
+    if manual and not (mode=='Manuál' and p_req and t<p_req['end']):want_pump=False
+    if nt and (not approval['circulation'] or mode=='Vypnuto'):want_pump=False
+    if want_pump and not nt and not manual:target=q['tuv_b1_max']
+    # No automatic resumption of a finished/expired manual B1 request this cycle.
+    if req and not manual and not nt:return stop('Ruční B1 dokončen')
+    if approval and not nt and not manual:return stop('Kritický NT ukončen')
+    if t1>=target:return stop('Cíl B1 dosažen')
+    on=ob.get('heater_on',False);pump_on=ob.get('pump_on',False)
+    margin=q['tuv_power_hysteresis_w']/1000
+    def stable(k):
+        return memory.get('stable',{}).get(k,0)>=q['tuv_power_confirm_s']
+    if source=='FVE' and (budget+1e-8<q['heater_kw']+(0 if on else margin) or not on and not stable('b1')):
+        return stop('Nedostatečný potvrzený přebytek FVE pro B1')
+    timers=memory.get('timers',{})
+    def ready(k,already):
+        stamp=timers.get(k,{})
+        return t-stamp.get('on',t)<q['tuv_'+k+'_max_run_s'] if already else t-stamp.get('off',-1e20)>=q['tuv_'+k+'_pause_s']
+    if not ready('b1',on):return stop('Časová ochrana B1')
+    result.update(b1=True,source=source,reason='Ohřev B1 '+source)
+    # Pump requires physically confirmed B1, not merely this proposed ON.
+    delta=q['tuv_delta_off'] if pump_on else q['tuv_delta_on']
+    if (want_pump and on and t1>=(floor if pump_on else start) and t1>floor and t1-t2>=delta and
+            t2<q['tuv_b2_max']-q['tuv_temp_hysteresis'] and ready('pump',pump_on)
+            and (source=='NT' or budget+1e-8>=q['heater_kw']+q['tuv_pump_w']/1000+(0 if pump_on else margin) and (pump_on or stable('both')))):
+        result.update(pump=True,reason='B1 + cirkulace '+source)
+    return result
+
+def memory(live):
+    if not hasattr(live,'_tuv_memory'):live._tuv_memory={}
+    return live._tuv_memory
+
+def status(live):
+    return copy.deepcopy(getattr(live,'_tuv_status',{'enabled':False,'reason':'TUV čeká na cyklus'}))
+
+def update_stable(mem,q,ob,t):
+    old=mem.get('tracking',{});tracking={};stable={}
+    margin=q['tuv_power_hysteresis_w']/1000
+    for k,kw in [('b1',q['heater_kw']+margin),('both',q['heater_kw']+q['tuv_pump_w']/1000+2*margin)]:
+        if ob.get('available_kw',0)+1e-8<kw:stable[k]=0.;continue
+        row=old.get(k);start=row['start'] if row and 0<=t-row['last']<=15 else t
+        tracking[k]=dict(start=start,last=t);stable[k]=t-start
+    mem.update(tracking=tracking,stable=stable)
+
+def readback(live,role,row,t):
+    # Check the exact saved identity, not a possibly changed alias.
+    st=live.hass.states.get(row['entity'])
+    if st is None:return None
+    stamp=getattr(st,'last_reported',st.last_updated).timestamp()
+    return (st.state,stamp) if 0<=t-stamp<=180 and st.state in ('on','off') else None
+
+async def switch(live,role,want,t):
+    """Record ownership/recovery before ON. OFF only for a journalled entity."""
+    d=live.data;rows=recovery(d);old=rows.get(role)
+    if want=='on':
+        o=live.co.journal.options
+        if d['mode']!='LIVE' or not d.get('native') or not o.get(ACK) or live.closing or live.error or live.health_errors() or d.get('snapshot') or live.pending or live.backup_busy:
+            raise ValueError('TUV LIVE není bezpečně povolen')
+        entity=o['entities'][ROLES[role]]
+        if old is not None:raise ValueError('TUV už vlastní relé')
+        if role=='pump':
+            b=rows.get('b1');rb=readback(live,'b1',b,t) if b else None
+            if not rb or rb[0]!='on' or rb[1]<b['sent']:raise ValueError('B1 nepotvrzen')
+        # Last-moment read of physical state, never start an externally ON relay.
+        row=dict(entity=entity,started=t,sent=t,want='on')
+        rb=readback(live,role,row,t)
+        if not rb or rb[0]!='off':raise ValueError('Relé není potvrzeně vypnuté')
+    else:
+        if not old:return
+        row=dict(old,want='off',sent=t)
+    rows[role]=row;d['tuv_owned']=rows
+    if want=='on':
+        await live.persist()
+        if not await live.event('tuv_command_intent',role=role,entity=row['entity'],value=want):raise ValueError('TUV audit nedostupný')
+        if d['mode']!='LIVE' or live.health_errors() or live.error:raise ValueError('TUV start zrušen')
+        raw=live.raw();now=time.time()
+        from . import native_runtime as native
+        if not live.owns_device(raw) or native.errors(raw,now,live.co.journal.options,live.mode_config()):
+            raise ValueError('TUV ztratil výhradní řízení')
+        # Re-evaluate the exact physical budget and temperatures after the
+        # durable intent, immediately before submitting ON.
+        q=validate(live.co.journal.options);ob=observe(raw,now,live.co.journal.options,live.mode_config())
+        permitted=decide(q,ob,settings(live.co.journal.options,d),memory(live),now,tariff(raw,now,live.co.journal.options))
+        if not permitted[role]:raise ValueError('Podmínky TUV se změnily před startem')
+    else:
+        # A failed database write must never block emergency OFF.
+        try:await live.persist()
+        except Exception:pass
+    await asyncio.wait_for(live.hass.services.async_call('switch','turn_'+want,{'entity_id':row['entity']},blocking=True),timeout=10)
+    await live.event('tuv_command_sent',role=role,value=want,physical_confirmed=False)
+
+async def stop_owned(live,t):
+    rows=recovery(live.data)
+    for role in ('pump','b1'):
+        row=rows.get(role)
+        if row is None:continue
+        rb=readback(live,role,row,t)
+        if row['want']=='off' and rb and rb[0]=='off' and rb[1]>=row['sent']:
+            rows.pop(role);live.data['tuv_owned']=rows
+            memory(live).setdefault('timers',{}).setdefault(role,{})['off']=t
+            await live.persist();await live.event('tuv_off_confirmed',role=role)
+            continue
+        if row['want']!='off' or t-row['sent']>=10:
+            try:await switch(live,role,'off',t)
+            except Exception as exc:await live.event('tuv_off_retry',role=role,reason=str(exc))
+        return True
+    return False
+
+async def cycle(live):
+    """Under existing Live.gate. Return True only while TUV owns transport."""
+    o=live.co.journal.options;d=live.data;t=time.time();mem=memory(live);rows=recovery(d)
+    if getattr(live,'hypothetical',False):return False
+    if not active(o) or d['mode']=='STOP' or live.error or live.corrupt or live.closing or live.backup_busy or live.health_errors() or getattr(live.co,'configuration_pending',False):
+        mem.clear();live._tuv_status=dict(enabled=active(o),reason='STOP / TUV nedostupná',recovery_pending=bool(rows),control=settings(o,d))
+        return await stop_owned(live,t) if rows else False
+    mode=d['mode'];previous=mem.get('last');mem['last']=t
+    if previous is not None and not 0<=t-previous<=60:
+        mem.clear()
+        if rows:return await stop_owned(live,t)
+    try:q=validate(o)
+    except ValueError as exc:
+        live._tuv_status=dict(enabled=True,reason=str(exc),control=settings(o,d))
+        return await stop_owned(live,t) if rows else False
+    raw=live.raw();ob=observe(raw,t,o,live.mode_config());ctl=settings(o,d)
+    nt_end=tariff(raw,t,o)
+    update_stable(mem,q,ob,t)
+    proposal=offer(q,ob,raw,t,o,getattr(live.co.journal,'config_revision',None),live.settings().get('nakup_cena',3.5))
+    if proposal and proposal['id'] not in mem.get('resolved',[]):
+        mem['offer']=proposal
+        if mem.get('notified')!=proposal['id']:
+            mem['notified']=proposal['id']
+            if mode=='LIVE':await live.notify_phone('Kritická teplota B1','TUV vyžaduje individuální schválení NT v panelu')
+            await live.event('tuv_nt_offer',offer=proposal,hypothetical=mode=='SIM')
+    else:mem.pop('offer',None)
+    if mem.get('manual_b1') and (t>=mem['manual_b1']['end'] or ob.get('t1',-1)>=q['tuv_manual_target']):
+        mem.pop('manual_b1');mem['hold_b1']=True
+    if mem.get('manual_pump') and (t>=mem['manual_pump']['end'] or ob.get('t2',-1)>=q['tuv_b2_target']):mem.pop('manual_pump')
+    if mem.get('approval') and (t>=mem['approval']['end'] or nt_end!=mem['approval']['nt_end'] or ob.get('t1',-1)>=q['tuv_nt_target']):
+        mem.pop('approval');mem['hold_b1']=True
+    if mem.get('hold_b1') and not mem.get('manual_b1') and not mem.get('approval'):
+        ctl=dict(ctl,b1_enabled=False)
+    from . import native_runtime as native
+    blocked=bool(d.get('snapshot') or live.pending or planning_priority({},raw,t))
+    if mode=='LIVE':
+        blocked=blocked or not d.get('native') or not o.get(ACK) or not live.owns_device(raw) or bool(native.errors(raw,t,o,live.mode_config()))
+        if any(ob.get(k) and role not in rows for role,k in [('b1','heater_on'),('pump','pump_on')]):blocked=True
+    # Only live owned running time is authoritative. SIM uses no fictitious relay confirmations.
+    for role,row in rows.items():mem.setdefault('timers',{}).setdefault(role,{})['on']=row['started']
+    desired=decide(q,ob,ctl,mem,t,nt_end,blocked)
+    live._tuv_status=dict(enabled=True,available=ob.get('available'),mode=mode,control=settings(o,d),observation=ob,
+                           desired=desired,reason=desired['reason'],offer=mem.get('offer'),approval=mem.get('approval'),
+                           manual_b1=mem.get('manual_b1'),manual_pump=mem.get('manual_pump'),recovery_pending=bool(rows),
+                           hardware_confirmed=o.get(ACK) is True,config=q,hypothetical=mode!='LIVE')
+    if mode!='LIVE':return False
+    if rows and (not desired['b1'] or rows.get('b1',{}).get('want')=='off'):
+        return await stop_owned(live,t)
+    for role,row in list(rows.items()):
+        rb=readback(live,role,row,t)
+        if row['want']=='off':
+            if rb and rb[0]=='off' and rb[1]>=row['sent']:
+                rows.pop(role);d['tuv_owned']=rows;mem.setdefault('timers',{}).setdefault(role,{})['off']=t
+                await live.persist();await live.event('tuv_off_confirmed',role=role)
+                return True
+            if t-row['sent']>=10:await switch(live,role,'off',t)
+            return True
+        if role=='pump' and not desired['pump']:
+            await switch(live,role,'off',t);return True
+        if not rb or rb[0]!='on' or rb[1]<row['sent']:
+            if t-row['sent']>=TIMEOUT:return await stop_owned(live,t)
+            return True
+    if desired['b1'] and 'b1' not in rows:
+        await switch(live,'b1','on',t);return True
+    if desired['pump'] and 'pump' not in rows:
+        await switch(live,'pump','on',t);return True
+    return bool(rows)
+
+async def command(live,body):
+    """Admin API, under the same controller gate. Requests never call ON."""
+    async with live.gate:
+        o=live.co.journal.options;d=live.data;t=time.time();mem=memory(live)
+        if not active(o) or live.closing or live.corrupt or live.backup_busy:raise ValueError('TUV není dostupná')
+        q=validate(o);cmd=body.get('action')
+        if cmd=='b1_enabled':
+            if type(body.get('value')) is not bool:raise ValueError('Neplatná volba B1')
+            if body['value'] and d['mode']=='STOP':raise ValueError('Nejprve odblokuj centrální STOP')
+            d['tuv_b1_enabled']=body['value'];mem.pop('hold_b1',None)
+            if not body['value']:mem.clear()
+            await live.persist()
+        elif cmd=='b2_mode':
+            value=body.get('value')
+            if value not in MODES or d['mode']=='STOP' and value!='Vypnuto':raise ValueError('Neplatný režim B2 nebo STOP')
+            d['tuv_b2_mode']=value;mem.pop('manual_pump',None);await live.persist()
+        elif cmd in ('manual_b1','manual_pump'):
+            if d['mode']=='STOP' or live.error:raise ValueError('STOP')
+            if not settings(o,d)['b1_enabled']:raise ValueError('B1 vypnut')
+            if cmd=='manual_pump' and settings(o,d)['b2_mode']!='Manuál':raise ValueError('Zvol Manuál')
+            if mem.get('approval'):raise ValueError('Probíhá schválený NT dohřev')
+            if cmd=='manual_b1' and mem.get('manual_b1') or cmd=='manual_pump' and mem.get('manual_pump'):raise ValueError('Ruční požadavek již běží')
+            mem.pop('hold_b1',None)
+            mem[cmd]=dict(start=t,end=t+min(q['tuv_manual_max_min']*60,q['tuv_'+('b1' if cmd=='manual_b1' else 'pump')+'_max_run_s']))
+        elif cmd=='stop_b1':
+            mem.clear();d['tuv_b1_enabled']=False;await live.persist()
+            if recovery(d):await stop_owned(live,t)
+        elif cmd=='stop_pump':
+            mem.pop('manual_pump',None);d['tuv_b2_mode']='Vypnuto';await live.persist()
+            if recovery(d).get('pump'):await switch(live,'pump','off',t)
+        elif cmd in ('nt_approve','nt_reject'):
+            offer_now=mem.get('offer')
+            if d['mode']=='STOP' or not offer_now or body.get('id')!=offer_now['id'] or offer_now['id'] in mem.get('resolved',[]):raise ValueError('Nabídka NT již neplatí')
+            raw=live.raw();ob=observe(raw,t,o,live.mode_config())
+            current=offer(q,ob,raw,t,o,getattr(live.co.journal,'config_revision',None),live.settings().get('nakup_cena',3.5))
+            if not current or current['id']!=offer_now['id']:raise ValueError('Podmínky NT se změnily')
+            if cmd=='nt_approve':
+                scope=body.get('scope')
+                if scope not in ('b1','both') or scope=='both' and (not current['circulation_possible'] or settings(o,d)['b2_mode']=='Vypnuto'):raise ValueError('Nepřípustný rozsah NT')
+                if body.get('confirm')!='TUV NT':raise ValueError('Výslovně schval NT')
+                mem.pop('hold_b1',None);mem.pop('manual_b1',None);mem.pop('manual_pump',None)
+                mem['approval']=dict(id=current['id'],end=t+current['max_seconds'],nt_end=current['nt_end'],circulation=scope=='both')
+            mem.setdefault('resolved',[]).append(current['id']);mem['resolved']=mem['resolved'][-16:];mem.pop('offer',None)
+        else:raise ValueError('Neznámý TUV příkaz')
+        await live.event('tuv_request',action=cmd,scope=body.get('scope'),hypothetical=d['mode']=='SIM')
+        # Do not call cycle here: only the regular controller loop may start ON.
+        return dict(status(live),control=settings(o,d),offer=mem.get('offer'),approval=mem.get('approval'),manual_b1=mem.get('manual_b1'),manual_pump=mem.get('manual_pump'))

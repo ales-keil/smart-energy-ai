@@ -256,7 +256,7 @@ def physical_idle(folder):
     if live.is_symlink():raise ValueError('Neplatný fyzický žurnál')
     if not live.exists():return None
     data=json.loads(live.read_text())
-    if not isinstance(data,dict) or data.get('mode') not in ('STOP','SIM') or not isinstance(data.get('snapshot'),dict) or data.get('snapshot') or data.get('pending') or data.get('native_cancelled_writes') or data.get('phase')=='restore':
+    if not isinstance(data,dict) or data.get('mode') not in ('STOP','SIM') or not isinstance(data.get('snapshot'),dict) or data.get('snapshot') or data.get('tuv_owned') or data.get('pending') or data.get('native_cancelled_writes') or data.get('phase')=='restore':
         raise ValueError('Nelze obnovit data při aktivní fyzické obnově')
     return data
 

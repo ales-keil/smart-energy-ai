@@ -236,7 +236,11 @@ class Live:
     pending=old.get('pending')
     if pending is not None and (not isinstance(pending,dict) or not {'entity','value','at'}<=pending.keys() or not isinstance(pending['entity'],str) or pending['entity'] not in old['snapshot'] or n.number(pending['at']) is None):raise ValueError('pending without valid recovery snapshot')
     if old.get('phase') not in ('idle','prepare','enable','run','restore','charge','sell','wait','cooldown',None):raise ValueError('unknown journal phase')
+    from .tuv_control import recovery as tuv_recovery
+    tuv_recovery(old)
     self.data.update(old);self.data['version']=VERSION;self.pending=pending
+    if self.data.get('tuv_b2_mode')=='Manuál':self.data['tuv_b2_mode']='Vypnuto'
+    if old.get('tuv_owned'):self.data['mode']='STOP';self.status='Restart – TUV obnova bez startu'
     if old.get('mode')=='LIVE' or old.get('snapshot'):
      self.data['mode']='STOP';self.data['phase']='restore' if old.get('snapshot') else 'idle';self.status='Restart – bez automatického startu'
      for key in ('native_stop_since','native_stop_report','native_disable_since'):self.data.pop(key,None)
@@ -319,7 +323,7 @@ class Live:
  def deviation_status(self):
   from .engine.energy_adaptive import deviation_view
   return deviation_view(self.data.get('adaptive_runtime',{}),time.time()) if self.data['mode']=='LIVE' else {}
- def public(self):return dict(export_limit=dict(configuration=export_configuration(self.settings(),self.mode_config()),measurement=copy.deepcopy(getattr(self.co.journal,'export_alert_state',None))),deviation=self.deviation_status(),layout=copy.deepcopy((getattr(self.co.journal,'config_cache',None) or {}).get('layout',{})),layout_revision=getattr(self.co.journal,'config_revision',None),simulation=copy.deepcopy(getattr(self.co.journal,'simulation_context',{})) if self.data['mode']=='SIM' else {},backup_busy=self.backup_busy,replan_pending=self.data['mode']=='LIVE' and self.data.get('adaptive_runtime',{}).get('manual_request') is not None,replan_result=self.data.get('adaptive_runtime',{}).get('manual_result'),car_flow_confirmed=bool(self.data.get('car_flow_confirmed')),configuration_pending=getattr(self.co,'configuration_pending',False),corrupt=self.corrupt,command_pending=bool(self.pending),adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.data['mode'],phase=self.data['phase'],status=self.status,error=self.error,settings=self.settings(),preview=self.preview,plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot')),legacy_locked=interlock(self.raw()),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL,'presentation':presentation_schema()})
+ def public(self):return dict(tuv=copy.deepcopy(getattr(self,'_tuv_status',{})),tuv_recovery_pending=bool(self.data.get('tuv_owned')),export_limit=dict(configuration=export_configuration(self.settings(),self.mode_config()),measurement=copy.deepcopy(getattr(self.co.journal,'export_alert_state',None))),deviation=self.deviation_status(),layout=copy.deepcopy((getattr(self.co.journal,'config_cache',None) or {}).get('layout',{})),layout_revision=getattr(self.co.journal,'config_revision',None),simulation=copy.deepcopy(getattr(self.co.journal,'simulation_context',{})) if self.data['mode']=='SIM' else {},backup_busy=self.backup_busy,replan_pending=self.data['mode']=='LIVE' and self.data.get('adaptive_runtime',{}).get('manual_request') is not None,replan_result=self.data.get('adaptive_runtime',{}).get('manual_result'),car_flow_confirmed=bool(self.data.get('car_flow_confirmed')),configuration_pending=getattr(self.co,'configuration_pending',False),corrupt=self.corrupt,command_pending=bool(self.pending),adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.data['mode'],phase=self.data['phase'],status=self.status,error=self.error,settings=self.settings(),preview=self.preview,plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot')),legacy_locked=interlock(self.raw()),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL,'presentation':presentation_schema()})
  async def start(self):
   if not self.error:
    try:await self.persist()
@@ -411,7 +415,7 @@ class Live:
   if cmd=='preview':
    async with self.gate:
     if self.closing:raise ValueError('Integrace se ukončuje')
-    if self.data['mode']=='LIVE' or self.data.get('snapshot'):raise ValueError('Nejdřív STOP a obnova')
+    if self.data['mode']=='LIVE' or self.data.get('snapshot') or self.data.get('tuv_owned'):raise ValueError('Nejdřív STOP a obnova')
     if self.error:raise ValueError(self.error)
     settings=copy.deepcopy(self.settings());raw=self.raw();t=time.time();opts=copy.deepcopy(self.co.journal.options);generation=self.generation;cfg=self.mode_config();standalone=self.native_profile()
    result=await self.hass.async_add_executor_job(self.co.journal.activation_preview,raw,t,opts,settings,cfg)
@@ -427,23 +431,28 @@ class Live:
     if cmd=='stop_all_modes':
      cfg=self.mode_config();cfg['enabled']={k:False for k in cfg['enabled']};self.data['mode_config']=cfg
     self.generation+=1;self.preview=None
+    from .tuv_control import memory as tuv_memory,stop_owned as tuv_stop
+    tuv_memory(self).clear()
     cancelled=[]
     for controller in (self,self.simulator):
      if controller is not None:
       ctx=controller.data.get('adaptive_runtime',{})
       if ctx.pop('manual_request',None) is not None and ctx.get('manual_request_id'):cancelled.append(ctx['manual_request_id'])
     self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle';self.status='STOP – obnova' if self.data.get('snapshot') else 'STOP – bez zápisu';await self.persist();await self.event('stop')
+    if self.data.get('tuv_owned'):await tuv_stop(self,time.time())
     for ident in set(cancelled):
      try:await self.hass.async_add_executor_job(self.co.journal.finish_manual_request,ident,'cancelled',time.time(),'CENTRÁLNÍ STOP')
      except Exception:await self.event('manual_recalculate_finalize_error',request_id=ident)
    elif cmd=='ack_error':
-    if self.corrupt or self.data.get('snapshot') or self.data['mode']=='LIVE':raise ValueError('Nejdříve ověřte a dokončete obnovu')
+    if self.corrupt or self.data.get('snapshot') or self.data.get('tuv_owned') or self.data['mode']=='LIVE':raise ValueError('Nejdříve ověřte a dokončete obnovu')
     self.error='';self.status='STOP – vyžaduje nové schválení';self.data['mode']='STOP';await self.persist()
    elif cmd=='unblock':
-    if self.data['mode']!='STOP' or self.error or self.corrupt or self.data.get('snapshot') or self.pending:raise ValueError('Nejdřív STOP a potvrzená obnova bez chyby')
+    if self.data['mode']!='STOP' or self.error or self.corrupt or self.data.get('snapshot') or self.data.get('tuv_owned') or self.pending:raise ValueError('Nejdřív STOP a potvrzená obnova bez chyby')
     cfg=self.mode_config();cfg['enabled']={k:False for k in cfg['enabled']};self.data.update(mode='SIM',mode_config=cfg);self.status='Simulace – odblokováno bez startu';self.generation+=1;self.preview=None;await self.persist();await self.event('unblock')
    elif cmd=='sim':
-    if self.error or self.data.get('snapshot'):raise ValueError('Nejdřív dokončete obnovu a vyřešte chybu')
+    from .tuv_control import memory as tuv_memory
+    tuv_memory(self).clear()
+    if self.error or self.data.get('snapshot') or self.data.get('tuv_owned'):raise ValueError('Nejdřív dokončete obnovu a vyřešte chybu')
     self.simulator=None;self.co.journal.simulation_context={}
     self.data['mode']='SIM';self.status='Simulace – bez zápisu';await self.persist()
    elif cmd=='live_recalculate':
@@ -506,7 +515,7 @@ class Live:
     self.co.journal.mode_config=cfg;self.co.journal.force=True
     self.generation+=1;self.preview=None;await self.event('mode_settings',settings=cfg)
    elif cmd=='data_restore':
-    if self.data['mode']=='LIVE' or self.data.get('snapshot') or self.data.get('native_cancelled_writes') or self.data.get('phase')=='restore' or self.pending or self.error or self.corrupt or self.backup_busy:raise ValueError('Úplná obnova vyžaduje SIM nebo STOP bez aktivní transakce či zálohy')
+    if self.data['mode']=='LIVE' or self.data.get('snapshot') or self.data.get('tuv_owned') or self.data.get('native_cancelled_writes') or self.data.get('phase')=='restore' or self.pending or self.error or self.corrupt or self.backup_busy:raise ValueError('Úplná obnova vyžaduje SIM nebo STOP bez aktivní transakce či zálohy')
     if body.get('confirm')!=cmd:raise ValueError('Nutné potvrzení zálohy/obnovy')
     from .data_backup import maintenance, recover_interrupted, fsync_dir
     self.generation+=1;self.preview=None
@@ -550,7 +559,7 @@ class Live:
     self.maintenance_result={'command':cmd,'path':str(path)};await self.event(cmd,path=str(Path(path).name))
    elif cmd=='arm':
     if self.health_errors():raise ValueError('Self-check blokuje LIVE: '+'; '.join(self.health_errors()))
-    if self.error or self.data.get('snapshot') or self.data['mode']=='LIVE':raise ValueError('Nejdříve bezpečný STOP bez obnovy')
+    if self.error or self.data.get('snapshot') or self.data.get('tuv_owned') or self.data['mode']=='LIVE':raise ValueError('Nejdříve bezpečný STOP bez obnovy')
     if not self.native_profile() and (not self.mode_config()['enabled']['battery_ai'] or any(v for k,v in self.mode_config()['enabled'].items() if k!='battery_ai')):raise ValueError('V párovém LIVE povol jen baterii AI')
     if body.get('confirm')!='OSTRY PROVOZ' or not self.preview or body.get('id')!=self.preview['id']:raise ValueError('Nutný schválený náhled a výslovné potvrzení')
     raw=self.raw();t=time.time();standalone=self.native_profile();cfg=self.mode_config()
@@ -566,6 +575,8 @@ class Live:
     if e:raise ValueError('; '.join(dict.fromkeys(e)))
     from .device_profile import aliases
     self.data['device_registers']=aliases(self.co.journal.options) if standalone else None
+    from .tuv_control import memory as tuv_memory
+    tuv_memory(self).clear()
     self.data.update(mode='LIVE',native=standalone,native_memory={},adaptive_runtime={},adaptive_status='Čekám na podmínky',phase='idle',plan=self.preview['plan'],plan_id=self.preview['id'],run_id=digest([self.preview['id'],t]),done=[]);self.status='LIVE – schválený plán';await self.persist();await self.event('arm',plan_id=self.data['plan_id'],plan=self.data['plan'],settings=self.settings())
     if self.settings()['notify_plan']:await self.notify_phone('Plán schválen','LIVE – schválený plán a režimy')
    else:raise ValueError('Neznámý příkaz')
@@ -757,6 +768,8 @@ class Live:
    await self.notify_phone('Ruční prodej ukončen','Obnova Deye potvrzena. '+str((self.data.get('last_sale_end') or {}).get('reason','')))
  async def tick(self):
   if not getattr(self,'hypothetical',False):
+   from .tuv_control import cycle as tuv_cycle
+   if await tuv_cycle(self):return
    if self.data['mode']=='SIM' and not self.data.get('snapshot') and not self.pending and not self.corrupt and not self.error:
     from .simulation_runtime import simulation_step
     await simulation_step(self)

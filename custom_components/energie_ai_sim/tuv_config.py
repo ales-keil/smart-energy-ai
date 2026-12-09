@@ -42,6 +42,7 @@ NUM={
 }
 BOOL={
     'tuv_enabled':False,
+    'tuv_live_confirmed':False,
     'tuv_priority':False,
     'tuv_b2_enabled':False,
     'tuv_adaptive':False,

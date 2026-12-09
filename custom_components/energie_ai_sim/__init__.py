@@ -532,6 +532,10 @@ class ControlView(HomeAssistantView):
                         if result['changed']:
                             co.variant_batch=None;co.live.preview=None;co.live.generation+=1
                 return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
+            if cmd=='tuv_control':
+                from .tuv_control import command
+                result=await command(co.live,body)
+                return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
             if cmd=='variant_save':
                 from .variant_selection import save
                 result=await save(co,body)
@@ -696,7 +700,7 @@ async def async_setup_entry(hass,entry):
         # Best effort only; persisted recovery intent is authoritative after reboot.
         # Preserve a read-only SIM or explicit STOP across routine HA restarts.
         # Never resume LIVE: active or pending control must still recover.
-        if co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.pending:
+        if co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.data.get('tuv_owned') or co.live.pending:
             try:await asyncio.wait_for(co.live.command({'command':'stop'}),timeout=15)
             except Exception:LOG.exception('STOP during HA shutdown failed')
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP,shutdown))
@@ -756,7 +760,7 @@ async def async_unload_entry(hass,entry):
     audit=entry.runtime_data.audit
     await audit.record(hass,'unload_requested',mode=live.data['mode'])
     async with live.gate:
-        if live.data.get('snapshot') or live.data['mode']=='LIVE' or live.pending or live.backup_busy or live.corrupt:
+        if live.data.get('snapshot') or live.data.get('tuv_owned') or live.data['mode']=='LIVE' or live.pending or live.backup_busy or live.corrupt:
             LOG.error('Nejdříve STOP a potvrzená obnova Smart Energy AI; odmítám unload')
             return False
         live.closing=True
