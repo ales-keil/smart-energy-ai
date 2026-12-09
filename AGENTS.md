@@ -17,7 +17,10 @@
 - Po každém bloku zkontroluj shodu zadání, skutečného UI, backendu, testů a dokumentace; rozliš „evidováno“, „implementováno“, „technicky ověřeno“, „ověřeno vlastníkem na hardware“, „odloženo“. Neoznačuj opravu za hotovou pouze proto, že prošla CI. Před vydáním zkontroluj otevřené vady a explicitní rozsah schválený vlastníkem. Před přerušením ulož stav, přesný další krok a vizuální artefakty; ověř, že zápis na GitHubu skutečně existuje.
 - Historické PDF exporty a soukromé konverzace sanitizuj před zápisem do veřejného repo. Pokud nelze zachovat originální soubor nebo interaktivní návrh, zaznamenej omezení; nepředstírej úplný archiv. Žádná změna runtime/release pouhým dokumentačním zápisem.
 
-## Povinné načtení v tomto pořadí
+## Aktuální schválený plán po 1.4.0 — 2026-12-09 (má přednost před historickými plány)
+Po načtení registru a předání je jediným aktivním realizačním plánem [PLAN_OPRAV_PO_1_4_0.md](docs/vyvoj/PLAN_OPRAV_PO_1_4_0.md), 10 bloků / 11 FIX. Povinně načíst [UI_SCHVALENO_2026_12_09.md](docs/vyvoj/UI_SCHVALENO_2026_12_09.md) a jeho grafickou referenci; finální výslovné korekce vlastníka mají přednost. Stav a další krok ber z nejnovějšího deníku a předání, nikoliv z uzavřeného 1.3.x nebo N14-01..24. Zahájit pouze vyžádaný blok, aktualizovat dokumentaci, ověřit funkční UI, backend a testy. Při dokumentačním commitu žádná změna verze, release ani merge.
+
+## Povinné načtení v tomto pořadí (starší podklady; aktuální plán výše)
 1. [PŘEDÁNÍ — aktuální stav a další krok](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/PREDANI.md).
 2. [Závazný plán 00–30 a kumulativní deník](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/PLAN_STABILIZACE_1_3_X.md).
 3. [Pracovní postup a akceptační brány](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/POSTUP.md).

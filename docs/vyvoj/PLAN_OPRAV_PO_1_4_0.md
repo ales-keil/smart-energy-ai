@@ -1,0 +1,65 @@
+# Realizační plán oprav po 1.4.0 — uzavřené zadání vlastníka
+Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x, HEAD před uzavřením zadání aff5d33b1f63c7c23fe2d46325150d1fc72da1b5. Číslo další verze stanoví vlastník až při vydání. Stav 0/10 bloků realizace, 0/11 FIX požadavků implementováno v rámci tohoto plánu. Evidence zadání a vizuální schválení dokončeny; to není implementace. Starší plány 1.3.x a 1.4.0 jsou historický kontext. Pracovat po jednom vyžádaném bloku; nezahajovat automaticky další a nevydávat bez pokynu.
+ 
+## Povinné vstupy v pořadí
+1. [AGENTS.md](../../AGENTS.md) a [PREDANI.md](PREDANI.md).
+2. [ZAVAZNE_POZADAVKY.md](ZAVAZNE_POZADAVKY.md) a tento plán.
+3. [Schválený vzhled a poslední korekce](UI_SCHVALENO_2026_12_09.md) a [SVG](ui-navrhy/prehled-schvaleno-nt.svg); originál v Library projektu pod názvem Neonový dashboard s tarify VT a NT.png, podrobnosti a omezení přenosu v dokumentu vzhledu.
+4. [Audit 1.4.0](AUDIT_SHODY_1_4_0.md), [UI/diagnostika](ROZVOJ_UI_DIAGNOSTIKA.md), [Přehled](ROZVOJ_PREHLED_PLAN.md), [doplnění](ROZVOJ_PREHLED_DOPLNENI.md), [rozbor exportů](historie_pozadavku/2026-12-09_EXPORTY.md) a relevantní původní R01–R19, [TUV](ROZVOJ_TUV.md). Novější výslovné korekce mají přednost; staré obrázky jsou historické. Zkontrolovat aktuální HEAD, Latest, manifest, CI a skutečné zdroje.
+ 
+## Deset pracovních bloků
+| Blok | Obsah | Závazné ID | Stav |
+|---|---|---|---|
+| 01 | Výchozí audit, inventura dat a testů, návrh kompatibilních schémat | všechny | ČEKÁ |
+| 02 | Baterie AI Vypnuto / Manuál / AI, autonomie backendu | 02 | ČEKÁ |
+| 03 | Skutečné varianty plánu, ekonomická neúplnost, výběr, preference | 01, 09 část | ČEKÁ |
+| 04 | Rozložení, samostatné napojení, test a filtry | 03, 04 | ČEKÁ |
+| 05 | Diagnostika LOW/MED/HIGH/DEBUG, stručnost, sloučení nástrojů | 05, 06 | ČEKÁ |
+| 06 | Energetická evidence a jednotná statistika | 08, 07/11 data | ČEKÁ |
+| 07 | Dynamické animované živé měření a stav, stručný plán bez kandidáta | 07, 10 | ČEKÁ |
+| 08 | Spot Dnes/Zítra, NT, baterie/auto, přímý výběr a preference | 09 | ČEKÁ |
+| 09 | Historický skutečný graf a kontextová mini tabulka | 11 | ČEKÁ |
+| 10 | Celková regrese, akceptace vzhledu, přímý upgrade a příprava vydání | všechny | ČEKÁ |
+
+### 01 — inventura a bezpečný základ
+Ověřit vydaný tag i aktivní větev, historii změn, skutečný runtime a CI. Sepsat mapu FIX-140-01..11 na soubory, testy, UI a datové zdroje, konflikty, rozhodnutí a závislosti; změřit základní regresi na reálném solveru, schema/storage, frontend a pokud dostupné HA Core. Reprodukovat 5→1 s chybějící ekonomií; dva stavy Baterie; kandidát fallback; ověřit možnost čtení historických samples, timestamps, kvalitu, účely importu a zpětnou kompatibilitu. Vyjasnit stávající mapování fyzických senzorů a volitelné moduly, ne vyžadovat soukromé údaje v Git. Navrhnout persistentní schéma preference intervalu, rozšíření ledgeru, historické dotazy, layout migraci, log levels; bez změny hard limitů. Výstup baseline a cílené akceptační scénáře. Další blok pouze po pokynu.
+ 
+### 02 — Baterie AI
+FIX-140-02. Třípolohový posuvník a odpovídající backend, Manuál = automatické plánování podle vlastních parametrů, AI = volí strategie v mezích povolení, Vypnuto = bezpečná obnova a žádné automatické povely této funkce. Uložit manuální hodnoty odděleně, kompatibilní migrace bool, nepovolit LIVE implicitně. Zobrazit účinné AI hodnoty a důvody; nezaměnit hlavní režim se samostatností, šetrností nebo STOP/SIM/LIVE. Test přechody, restart, stará konfigurace, koordinace auta/domácnosti, safety/recovery, SIM bez zápisu, skutečná změna strategie.
+ 
+### 03 — varianty, výběr a preference
+FIX-140-01, backend část FIX-140-09. Na společném snapshotu skutečně různé kombinace přípustných strategií a nastavení (1–10); absence ekonomiky neblokuje bezpečné alternativy, neznámé metriky označit, vysvětlit méně variant, dedup a test reálného solveru, nikoli jen mock. Úplná karta rozdílů a metrik, přesně vybraný plán, žádné tiché změny globálních parametrů, učení pouze po potvrzeném uložení. Prověřit stale guard na běžných změnách se zachováním bezpečnosti, rozlišit riziko z auditu od schválené změny; 15min pouze v bezpečně povolené vrstvě, ne uvolnit fyzický prodej bez ověření. Implementovat časově omezenou soft preferenci nabíjení baterie pro zvolený budoucí úsek, uložení/zrušení/důvod, expirace, žádný fyzický povel ani změna autorizace. UI samotného označení v bloku 08. Otestovat více variant, N=1/5/10, chybějící data, skutečný snapshot, uložené ID, STOP a bezpečnostní konflikty.
+ 
+### 04 — rozložení a napojení
+FIX-140-03/04. Číselné pořadí 1..N, přesun a automatické přečíslování, zachovat drag/šířku/viditelnost/PC-mobil. Nová záložka vedle Nastavení automatizací, test napojení read-only, přehled a filtry nenastavené povinné/volitelné/chybné. Reuse existující mapping_status a OptionsFlow, zachovat bezpečnou konfiguraci. Migrace identit karet a stránek, ochrana kritických položek. Test persistence/restart, číselné přesuny, PC/mobil, nepřipojené volitelné moduly, nedostupné povinné údaje, test bez zápisů.
+ 
+### 05 — diagnostika
+FIX-140-05/06. První pevná karta, skutečné čtyři úrovně LOW/MED/HIGH/DEBUG, sloučit Prohlížeč logů, Export pro rozbor, Správa modelu AI, Úplná záloha provozních dat do rozbalitelných skupin. Zachovat bezpečnostní audit, provozní vzorky nutné pro statistiku/historii/učení, ochrany, zálohy bez ohledu na úroveň; nepřidávat automatické mazání. Zkrátit Startovací kontrolu, Ekonomiku, Úložiště, Vysoké SOC, zbylé dlouhé tabulky mimo hlavní pohled, akce zachovat. Migrovat DEBUG/NORMAL. Test skutečně rozdílných logů, filtry, export/restore, restart, kritické chyby, STOP a UI.
+ 
+### 06 — energetická data
+FIX-140-08, podklady 07/11. Rozšířit existující ledger/úložiště o skutečné tarify, účel importu, spotřebu domu a volitelných modulů, denní kWh do/z baterie, výrobu a grid import/export; odlišit AC/DC, nezaměnit export přípojky s prodejem baterie. Účely prokazatelně přiřadit fyzickým transakcím; neznámé nerozlišeno. Dnešek průběžně, 7/30/celkem uzavřené dny, 1 a 60 dní zachovat v uzavřených souhrnech. Jedna tabulka = jeden řádek/období, všechny sloupce, mobil scroll. Kvalita a pokrytí, FIFO vs cashflow, nepřičítat UPS podruhé. Rozšířit historický sběr jen nutných skutečných signálů nezávisle na log levelu. Zpětná kompatibilita, historie a záloha. Test tarify/účel/souběhy/negative ceny/missing/DST/migrace, rozumné SQL náklady, součty, restart.
+ 
+### 07 — živý přehled
+FIX-140-07/10. Implementovat podle schváleného vizuálu kruhový graf toků s jemnými animovanými šipkami (včetně odděleného tepelného přenosu B1→B2 přes pumpu), BMS a vysoké SOC, miniatura EQV jako volitelná vizuální podoba. Na reálných hodnotách rozlišit kW/kWh, bez dvojí spotřeby, nakonfigurované nedostupné vs nepřítomné, dynamický layout, PC/mobil. Stav automatizací stručný, Baterie AI plán a řízení se zachováním tří tabulek a přepočtu, společná časová osa bez duplicit a bez kandidáta; žádné automatické fallbacky. Odstranit vyjmenované technické panely pouze z hlavního přehledu, funkce/audit zůstávají. Podmíněné budoucí akce nepředstírat jako skutečné. Screenshoty a funkční testy kombinací modulů, recovery/STOP, dostupnosti.
+ 
+### 08 — aktuální plán a NT
+FIX-140-09. Dnes/Zítra společná sekce, PC vedle sebe, mobil pod sebou, aktuální spot nezávisle na výběru, vybraný interval, průměr/max, NT překryv. Přímý klik/drag/dotyk v grafu, žádné viditelné posuvníky, stejné časové měřítko, stínování NT a samostatný NT pás, baterie/auto zarovnané podle skutečného plánu a HDO; zítřek bez ceny přiznat. Pouze aktuální SIM/LIVE plán, žádný původní ani kandidát. Preference z bloku 03 připojit na ovládání úseku. Test přesné hranice, 15min cenové sloty/DST, smíšený a neznámý tarif, chybějící plán, aktualizace měření bez ztráty výběru, myš/dotyk/klávesnice. Screenshot PC/mobil.
+ 
+### 09 — historie
+FIX-140-11. Jeden historický graf, výchozí poslední karta, datum, klik na minutu či drag na interval, mini tabulka nad označením. Skutečné jádro FVE/dům/baterie/síť/SOC dle relevance; auto, B1/B2/pumpa/nákup/prodej jako indikace skutečného běhu v mini tabulce, ne další grafy. Čas a kvalita měření, žádná vymyšlená historie ani přepis spotu, průměry vážené časem, začátek/konec, kWh s pokrytím. Čtecí ohraničené dotazy do stávající DB, využít samples a spolehlivé zdroje; agregace na serveru. Test prázdná/stará historie, díry, měření minuta/interval, DST, moduly, větší DB, PC/mobil, ochrana před ztrátou dat a bez zásahu do plánu.
+ 
+### 10 — závěrečná akceptace
+Provést souhrnnou regresi všech FIX a původních schválených R01–R19, porovnat implementaci se schváleným obrazem a scénáři včetně screenshotů PC/mobil, skutečně interaktivní výběr grafu, varianty reálného solveru a test upgrade z vydané 1.4.0 (a dříve podporovaných přímých verzí), zachování konfigurace/dat/záloh/modelu. Spustit dostupné offline, HA Core, Hassfest, zátěžové testy, CI; uvést přesná čísla a SHA, skutečné fyzické ověření zvlášť. Kritické nedostatky vrátit do příslušného bloku. Připravit changelog, dokumentaci, SHA256, konzistentní číslování a release pouze na výslovný pokyn, bez nové změny distribuce. Nepublikovat automaticky. Žádné nové vnější požadavky na uživatele bez důvodu.
+ 
+## Rozsah mimo plán a známé výhrady
+- TUV-NEXT-01 samostatná spirála B2: dříve povolený odklad, ne automaticky součást schválených 11 oprav. Zobrazování B2 a pumpy v UI není povolení nového hardwarového řízení.
+- AUD-140-03/04/05: 15min fyzický prodej neověřen, stale guard riziko, týdenní HH:MM návrh. Prověřit v příslušných blocích, ne zavádět nesouvisející změny bez schválení. Přednost mají aktuální výslovná zadání.
+- Zachovat maximální povolený nabíjecí výkon, 3 kW souběh EV, 4,6 kW smluvní limit, BMS/HDO, STOP/SIM/LIVE, výhradní vlastnictví, bezpečnou obnovu, ochrany bojlerů, schválené režimy, diagnostiku i data pro učení. Žádné fyzické povely v SIM, žádné vymyšlené hodnoty, nepoužívat návrh jako skutečný plán.
+- Aktuální verze 1.4.0 není fyzicky akceptovaná. Doklady předchozí CI jsou historické; tento commit pouze dokumentace.
+ 
+## Průběžný deník
+| Datum | Blok | Stav | Důkaz / další krok |
+|---|---|---|---|
+| 2026-12-09 | Příprava | Zadání uzavřeno, vizuál schválen, 0/10 | Uložení dokumentace a obrazové rekonstrukce. Po pokynu vlastníka začít blok 01. |
+ 
+Po každém bloku zaznamenat přesné soubory, testy a výsledky, SHA/CI, stav FIX, výhrady a další krok do tohoto deníku a PREDANI.md. Pokud limit chatu, před přerušením zapsat přesný bod návratu. Nedeklarovat testy, které nebyly provedeny.

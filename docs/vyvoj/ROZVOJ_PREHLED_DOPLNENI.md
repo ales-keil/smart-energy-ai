@@ -1,4 +1,6 @@
 # Závazné doplnění Přehled a plán — 2026-12-09
+
+**NEJNOVĚJŠÍ SCHVÁLENÁ KOREKCE:** [UI_SCHVALENO_2026_12_09.md](UI_SCHVALENO_2026_12_09.md) má přednost zejména v živém schématu, jediné tabulce, přímém výběru v grafu bez posuvníků, NT a historické mini tabulce. Tento dokument zůstává detailní podklad tam, kde není v rozporu.
 Novější výslovné požadavky vlastníka mají přednost před [ROZVOJ_PREHLED_PLAN](ROZVOJ_PREHLED_PLAN.md) v dotčených částech. Stav EVIDOVÁNO / neimplementováno. Výchozí SHA df3de39c886a92329fa53acbea800d5db983212d. [Aktualizovaný obrazový návrh](ui-navrhy/prehled-plan-v2.svg) je ilustrační, nikoli nasazené UI.
 
 ## FIX-140-07 — dynamická živá měření

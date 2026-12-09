@@ -2,7 +2,13 @@
 
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
-## Nejnovější předání po v1.4.0 — 2026-12-09
+## NEJNOVĚJŠÍ PŘEDÁNÍ — uzavřené zadání po 1.4.0, 2026-12-09
+- Vlastník schválil finální vizuální návrh (včetně NT) a ukončil sběr připomínek. Zadání a plán připraveny; **0/10 realizačních bloků, 0/11 FIX implementováno**, žádná změna funkčního kódu ani release.
+- **Aktivní plán: [PLAN_OPRAV_PO_1_4_0.md](PLAN_OPRAV_PO_1_4_0.md)**. Po pokynu vlastníka začít výhradně blokem 01. Starší plány a požadavky číst jako podklady, nikoli přeskočit do dříve dokončeného úseku.
+- Povinně načíst [ZAVAZNE_POZADAVKY](ZAVAZNE_POZADAVKY.md), [UI_SCHVALENO_2026_12_09](UI_SCHVALENO_2026_12_09.md), [schválenou SVG rekonstrukci](ui-navrhy/prehled-schvaleno-nt.svg), [audit](AUDIT_SHODY_1_4_0.md) a podrobné odkazy v plánu. Originální PNG v osobní Library projektu podle názvu Neonový dashboard s tarify VT a NT.png; přímý binární přenos do GitHubu se nepodařil, SVG není originál. Nové korekce mají přednost.
+- Latest v1.4.0 a manifest 1.4.0 byly znovu ověřeny, vývojová větev stabilization-1.3.x před tímto zápisem aff5d33b1f63c7c23fe2d46325150d1fc72da1b5. Ověř nový HEAD a stav CI; tento zápis neprovádí runtime testy ani fyzické ověření. Závislosti, bezpečnost a odloženou spirálu B2 zachovat. Žádný release bez výslovného pokynu.
+ 
+## Předchozí předání po v1.4.0 — 2026-12-09 (historie)
 - Aktuální Latest přímo ověřen: v1.4.0, manifest 1.4.0. Níže uvedené Latest 1.3.10 a stavy před publikací jsou historie.
 - **Nejdříve načti [ZAVAZNE_POZADAVKY.md](ZAVAZNE_POZADAVKY.md)**, nový registr včetně obrazových návrhů a rozboru dodaných PDF. Otevřené vady FIX-140-01 (skutečně odlišné varianty, neúplná ekonomika) a FIX-140-02 (hlavní Vypnuto/Manuál/AI), odložený TUV-NEXT-01 (druhá spirála). Vlastník nyní sbírá připomínky; zatím pouze evidence, žádná implementace ani vydání.
 - Závazné nové pravidlo: [AGENTS.md](../../AGENTS.md) — zaznamenávat průběžně i vizuální návrhy, stav a akceptační scénáře, aby šlo pokračovat bez historie chatu.
