@@ -9,7 +9,7 @@ import datetime as dt
 from .compare import inputs,calculate,digest,state,n
 from .monitoring import validity
 
-def candidate(raw,t,opts,cfg,settings,model,trace=None):
+def candidate(raw,t,opts,cfg,settings,model,trace=None,*,deadline=None,cancel=None,sale_preference=None,allow_sale=True,variant_bias=0.):
     from .live import own_states,trusted_prices
     from .mode_coordinator import inject
     s=own_states(copy.deepcopy(raw),t,opts,settings)
@@ -21,7 +21,14 @@ def candidate(raw,t,opts,cfg,settings,model,trace=None):
     if dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat() not in prices:
         errors.append('Chybí aktuální ověřená čtvrthodinová cena')
     if errors:raise ValueError(' · '.join(dict.fromkeys(errors)))
-    plan=calculate(s,t,model,h,prices,trace)
+    if sale_preference is not None:
+        from .engine import energy_preferences as pref
+        if sale_preference not in (pref.LEGACY,pref.CONT,pref.PEAK,pref.MIX):raise ValueError('Neplatná vyhledávací preference')
+        s[pref.SALE]={'state':sale_preference}
+    if deadline is None and cancel is None and allow_sale and not variant_bias:
+        plan=calculate(s,t,model,h,prices,trace)
+    else:
+        plan=calculate(s,t,model,h,prices,trace,deadline=deadline,cancel=cancel,allow_sale=allow_sale,variant_bias=variant_bias)
     return plan,b['soc']
 
 def initial_plan(raw,t,opts,cfg,settings,model,trace=None):

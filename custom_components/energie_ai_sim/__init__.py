@@ -510,6 +510,14 @@ class ControlView(HomeAssistantView):
                     if co.closed or co.live.closing or co.live.backup_busy:raise ValueError('Úložiště je právě zaneprázdněno')
                     result=await self.hass.async_add_executor_job(save_layout,co.journal,body.get('layout'),body.get('expected'))
                 return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
+            if cmd in ('variant_generate','variant_cancel'):
+                from .variant_generation import start, cancel_job
+                result=await start(co,body) if cmd=='variant_generate' else cancel_job(co,body.get('job_id'))
+                return web.json_response(plain(result),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
+            if cmd=='stop':
+                from .variant_generation import cancel_job
+                job=getattr(co,'variant_job',None)
+                if job:cancel_job(co,job['id'])
             if cmd=='simulation_preview':
                 async with co.live.gate:
                     if co.closed or co.live.closing:raise ValueError('Integrace se ukončuje')

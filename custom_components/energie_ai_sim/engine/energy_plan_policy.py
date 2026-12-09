@@ -245,6 +245,9 @@ def _saving_plan(s,hdo,prices,model,now,*,allow_sale=True):
  from .battery_saving import settings,choose
  profile,budget=settings(s)
  base=dict(s);base.pop('__saving_trade_penalty__',None)
+ # Only explicit read-only variant searches supply this objective bias. It is
+ # not a configured degradation cost and never changes the hardware limits.
+ if base.get('__variant_trade_penalty__'):base['__saving_trade_penalty__']=base['__variant_trade_penalty__']
  plan=_commercial_plan(base,hdo,prices,model,now,allow_sale=allow_sale)
  candidates=[];complete=profile=='LOW' or plan.get('economic_projection',{}).get('complete') is True
  if profile!='LOW' and allow_sale and plan.get('economic_projection',{}).get('complete') and any(w['mode']=='sell' for w in plan.get('windows',[])):

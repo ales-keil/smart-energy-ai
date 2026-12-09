@@ -275,7 +275,9 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  def solve(i,e,mode):
   key=(i,e,mode)
   if key in memo:return memo[key]
-  if len(memo)%1024==0 and s.get('__compute_deadline__') is not None and time.monotonic()>s['__compute_deadline__']:raise TimeoutError('Překročen časový rozpočet plánovače')
+  if len(memo)%1024==0:
+   if s.get('__compute_cancel__') is not None and s['__compute_cancel__']():raise TimeoutError('Generování zrušeno')
+   if s.get('__compute_deadline__') is not None and time.monotonic()>s['__compute_deadline__']:raise TimeoutError('Překročen časový rozpočet plánovače')
   if i==n:return -1e8 if mode in (3,4) else (0 if cash_only else max(0,e-house_floor if max_nt else e)*step*terminal_value)
   x=slots[i];h=x['h'];load=x['load'];opts=[]
   avoided=(buy*x['charge_h']+vt*max(0,h-x['charge_h']))/h if max_nt and h>0 else buy
