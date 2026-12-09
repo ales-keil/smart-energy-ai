@@ -691,7 +691,7 @@ class SimPanel extends HTMLElement{
  historyToday(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
  historyBlock(){
  const today=this.historyToday(),day=this.historyDate||today;this.historyDate=day;
- return block('Historie energie – skutečný průběh','<div class="history-dashboard"><div class="history-head"><label>Datum <input id="history-date" type="date" min="1970-01-01" max="'+today+'" value="'+esc(day)+'" aria-label="Datum historie"></label><div><button id="history-prev" aria-label="Předchozí den">‹</button> <button id="history-next" aria-label="Další den"'+(day>=today?' disabled':'')+'>›</button> <button id="history-reload">Obnovit</button></div></div><div id="history-summary" aria-live="polite"></div><div id="history-chart"></div><div id="history-status" class="history-status" role="status"></div><small>Jeden graf skutečnosti. Klikni na minutu nebo označ úsek přímo v grafu; šipky, Shift + šipky a Home / End umožňují přesný výběr. Mezery nejsou nula. Žádné povely ani přepočet plánu.</small></div>');
+ return block('Historie energie – skutečný průběh','<div class="history-dashboard"><div class="history-head"><label>Datum <input id="history-date" type="date" min="1970-01-01" max="'+today+'" value="'+esc(day)+'" aria-label="Datum historie"></label><div><button id="history-prev" aria-label="Předchozí den">‹</button> <button id="history-next" aria-label="Další den"'+(day>=today?' disabled':'')+'>›</button> <button id="history-reload">Obnovit</button></div></div><div id="history-summary" class="history-summary" aria-live="polite"></div><div id="history-chart"></div><div id="history-status" class="history-status" role="status"></div><small>Jeden graf skutečnosti. Klikni na minutu nebo označ úsek přímo v grafu; šipky, Shift + šipky a Home / End umožňují přesný výběr. Mezery nejsou nula. Žádné povely ani přepočet plánu.</small></div>');
  }
  historyShift(delta){const d=new Date(this.historyDate+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+delta);const day=d.toISOString().slice(0,10);if(day<=this.historyToday()&&day>='1970-01-01')this.historyChoose(day)}
  historyChoose(day){
@@ -734,23 +734,24 @@ class SimPanel extends HTMLElement{
  }
  historySummary(){
  const out=this.q('#history-summary');if(!out)return;
+ const f=(v,u='')=>fmt(typeof v==='number'&&Math.abs(v)<.005?0:v,u);
  const d=this.historyData,sel=this.historySelection,s=this.historyDetail,m=s?.metrics||{},a=s?.activities||{},stamp=t=>new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZoneName:'shortOffset'}).format(new Date(t*1000));
  if(!d||!sel){out.innerHTML='<small>Vyber den s uloženými měřeními.</small>';return}
  const cell=(label,v,note='',state='')=>'<div class="history-cell"'+(state?' data-state="'+state+'"':'')+'><span>'+esc(label)+'</span><b>'+esc(v)+'</b>'+(note?'<small>'+esc(note)+'</small>':'')+'</div>';
- let html=cell('Od–Do',stamp(sel.start)+' – '+stamp(sel.end),fmt((sel.end-sel.start)/60,'min'));
+ let html=cell('Od–Do',stamp(sel.start)+' – '+stamp(sel.end),f((sel.end-sel.start)/60,'min'));
  if(!s||s.start!==sel.start||s.end!==sel.end){out.innerHTML=html+cell('Detail',this.historyError?'Nedostupný':'Načítám…','Pouze vybraný úsek');return}
- const q=k=>m[k]||{},coverage=k=>'Pokrytí '+fmt(q(k).coverage,'%'),last=(k,u)=>q(k).last?fmt(q(k).last.value,u):'—';
- const soc=q('soc');html+=cell('SOC zač. → konec',(soc.first?fmt(soc.first.value,'%'):'—')+' → '+(soc.last?fmt(soc.last.value,'%'):'—'),(soc.first?'Reporty '+stamp(soc.first.reported)+' → '+stamp(soc.last.reported)+' · ':'')+'prům. '+fmt(soc.avg,'%')+' · '+coverage('soc'));
- const price=q('spot');html+=cell('Průměr spot',fmt(price.avg,'Kč/kWh'),(price.avg==null&&price.last?'Vzorek '+last('spot','Kč/kWh')+' '+stamp(price.last.at)+' · ':'')+coverage('spot'));
+ const q=k=>m[k]||{},coverage=k=>'Pokrytí '+f(q(k).coverage,'%'),last=(k,u)=>q(k).last?f(q(k).last.value,u):'—';
+ const soc=q('soc');html+=cell('SOC zač. → konec',(soc.first?f(soc.first.value,'%'):'—')+' → '+(soc.last?f(soc.last.value,'%'):'—'),(soc.first?'Reporty '+stamp(soc.first.reported)+' → '+stamp(soc.last.reported)+' · ':'')+'prům. '+f(soc.avg,'%')+' · '+coverage('soc'));
+ const price=q('spot');html+=cell('Průměr spot',f(price.avg,'Kč/kWh'),(price.avg==null&&price.last?'Vzorek '+last('spot','Kč/kWh')+' '+stamp(price.last.at)+' · ':'')+coverage('spot'));
  for(const [k,label] of [['pv','FVE'],['house','Dům / UPS'],['battery','Baterie DC'],['grid','Síť AC']]){
- const v=q(k);html+=cell(label,fmt(v.avg,'kW'),(v.avg==null&&v.last?'Vzorek '+last(k,'kW')+' '+stamp(v.last.reported)+' · ':'')+(v.positive_kwh!=null?(k==='battery'?'Vybití '+fmt(v.positive_kwh,'kWh')+' / nabití '+fmt(v.negative_kwh,'kWh')+' · ':k==='grid'?'Odběr '+fmt(v.positive_kwh,'kWh')+' / export '+fmt(v.negative_kwh,'kWh')+' · ':fmt(v.positive_kwh,'kWh')+' · '):'')+coverage(k));
+ const v=q(k);html+=cell(label,f(v.avg,'kW'),(v.avg==null&&v.last?'Vzorek '+last(k,'kW')+' '+stamp(v.last.reported)+' · ':'')+(v.positive_kwh!=null?(k==='battery'?'Vybití '+f(v.positive_kwh,'kWh')+' / nabití '+f(v.negative_kwh,'kWh')+' · ':k==='grid'?'Odběr '+f(v.positive_kwh,'kWh')+' / export '+f(v.negative_kwh,'kWh')+' · ':f(v.positive_kwh,'kWh')+' · '):'')+coverage(k));
  }
  for(const [k,label] of [['battery_charge','Nabíjení baterie'],['grid_import','Nákup ze sítě'],['grid_export','Dodávka / prodej'],['car','Auto'],['heater','B1 ohřev'],['water2','B2'],['pump_power','Cirkulace']]){
  // Day configuration comes from recorded history; selected detail may
  // have no samples. Keep configured/historical modules as unknown.
  if(!a[k]&&!(['car','heater','pump_power'].includes(k)&&d.roles?.[k])&&!(k==='water2'&&d.roles?.pump_power))continue;
  const v=a[k]||{state:'unknown'},state=v.state==='yes'?'Probíhalo':v.state==='no'?'Neprobíhalo':'Neznámo',relay=v.relay;
- const note=[v.kwh!=null?fmt(v.kwh,'kWh'):null,v.coverage!=null?'Pokrytí '+fmt(v.coverage,'%'):null,relay?.on_seen?'Relé ON zaznamenáno':relay?.off_seen?'Relé OFF zaznamenáno':null,k==='heater'&&q('water').last?'B1 '+last('water','°C'):null,k==='water2'&&q('water2').last?'B2 '+last('water2','°C'):null,k==='water2'?'Přenos tepla neměřen':null].filter(Boolean).join(' · ');
+ const note=[v.kwh!=null?f(v.kwh,'kWh'):null,v.coverage!=null?'Pokrytí '+f(v.coverage,'%'):null,relay?.on_seen?'Relé ON zaznamenáno':relay?.off_seen?'Relé OFF zaznamenáno':null,k==='heater'&&q('water').last?'B1 '+last('water','°C'):null,k==='water2'&&q('water2').last?'B2 '+last('water2','°C'):null,k==='water2'?'Přenos tepla neměřen':null].filter(Boolean).join(' · ');
  html+=cell(label,state,note,v.state);
  }
  out.innerHTML=html;

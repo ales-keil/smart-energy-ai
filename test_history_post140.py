@@ -93,7 +93,8 @@ class HistorySQLite(unittest.TestCase):
         self.assertEqual(m['grid']['seconds'],30)
         self.assertAlmostEqual(m['grid']['positive_kwh'],.025)
         self.assertEqual(a['grid_export']['state'],'unknown')
-        self.assertEqual(m['battery']['seconds'],30)
+        self.assertEqual(m['battery']['seconds'],150)
+        self.assertAlmostEqual(m['battery']['negative_kwh'],150/3600,places=5)
         # 150-second outage and explicit missing value break graph lines.
         d=self.read();i=(t-d['day_start'])//60
         self.assertIsNone(d['series'][i+4][4])
@@ -127,6 +128,28 @@ class HistorySQLite(unittest.TestCase):
         r=dict(rows[0],ts=t+600,profile_id=None,price_reported=t+600)
         add(j,[r,dict(r,ts=t+630,price_reported=t+630)])
         self.assertIsNone(self.read(t+600,t+660)['summary']['metrics']['grid']['positive_kwh'])
+
+    def test_history_from_real_journal_tick_all_levels(self):
+        from test_live_110 import fixtures
+        from energie_ai_sim.compare import POWER
+        from energie_ai_sim.fields import MAPPED
+        t=self.t;j=self.j
+        states,options=fixtures(t);options['paired']=False
+        j.options=options;j.local_settings,j.mode_config,_=activate(j,DEFAULT,MODES)
+        j.runtime_mode='STOP'
+        for i,level in enumerate(LEVELS):
+            at=t+i*30
+            j.local_settings['logovani']=level
+            for value in states.values():value['reported']=at
+            states[POWER['grid']]=dict(state='3000',reported=at,attributes={'unit_of_measurement':'W'})
+            states[POWER['battery']]=dict(state='-1000',reported=at,attributes={'unit_of_measurement':'W'})
+            j.tick(copy.deepcopy(states),at)
+        with j.storage.transaction() as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM samples').fetchone()[0],4)
+        d=self.read();self.assertEqual(d['sample_count'],4)
+        s=self.read(t,t+60)['summary'];self.assertAlmostEqual(s['metrics']['grid']['positive_kwh'],.05)
+        self.assertEqual(s['activities']['battery_charge']['state'],'yes')
+        self.assertTrue(d['read_only'])
 
     def test_bounded_index_large_db_and_restore_guard(self):
         t=self.t;j=self.j
@@ -222,6 +245,10 @@ class HistoryBrowser(unittest.TestCase):
                     page.evaluate("""()=>{el.q('#body').innerHTML=el.historyBlock();el.bindHistory();el.scrollTop=0;window.scrollTo(0,0)}""")
                     self.assertEqual(page.locator('.history-dashboard svg').count(),1)
                     self.assertIn('B2',page.locator('#history-summary').inner_text())
+                    cols=page.locator('#history-summary').evaluate("el=>getComputedStyle(el).gridTemplateColumns.split(' ').length")
+                    self.assertGreaterEqual(cols,2)
+                    self.assertEqual(page.locator('#history-summary').evaluate("el=>getComputedStyle(el).display"),'grid')
+                    if width==1600:self.assertGreaterEqual(cols,5)
                     self.assertIn('Relé ON zaznamenáno',page.locator('#history-summary').inner_text())
                     self.assertIn('Neznámo',page.locator('#history-summary').inner_text())
                     import base64,sys,time
