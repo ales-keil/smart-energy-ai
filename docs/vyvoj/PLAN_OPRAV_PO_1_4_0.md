@@ -1,5 +1,5 @@
 # Realizační plán oprav po 1.4.0 — uzavřené zadání vlastníka
-Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x, HEAD před uzavřením zadání aff5d33b1f63c7c23fe2d46325150d1fc72da1b5. Číslo další verze stanoví vlastník až při vydání. Stav 6/10 bloků technicky uzavřeno s výhradami (01–06), 07 implementace čeká na CI; fyzická akceptace nezjištěna. Evidence zadání a vizuální schválení dokončeny; to není implementace. Starší plány 1.3.x a 1.4.0 jsou historický kontext. Pracovat po jednom vyžádaném bloku; nezahajovat automaticky další a nevydávat bez pokynu.
+Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x, HEAD před uzavřením zadání aff5d33b1f63c7c23fe2d46325150d1fc72da1b5. Číslo další verze stanoví vlastník až při vydání. Stav 7/10 bloků technicky uzavřeno s výhradami (01–07); fyzická akceptace nezjištěna. Evidence zadání a vizuální schválení dokončeny; to není implementace. Starší plány 1.3.x a 1.4.0 jsou historický kontext. Pracovat po jednom vyžádaném bloku; nezahajovat automaticky další a nevydávat bez pokynu.
  
 ## Povinné vstupy v pořadí
 1. [AGENTS.md](../../AGENTS.md) a [PREDANI.md](PREDANI.md).
@@ -16,7 +16,7 @@ Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x,
 | 04 | Rozložení, samostatné napojení, test a filtry | 03, 04 | UZAVŘENO — technické CI ověřeno s výhradami |
 | 05 | Diagnostika LOW/MED/HIGH/DEBUG, stručnost, sloučení nástrojů | 05, 06 | UZAVŘENO — technické CI ověřeno s výhradami |
 | 06 | Energetická evidence a jednotná statistika | 08, 07/11 data | UZAVŘENO — technické CI ověřeno s výhradami |
-| 07 | Dynamické animované živé měření a stav, stručný plán bez kandidáta | 07, 10 | ROZPRACOVÁNO — implementace čeká na CI |
+| 07 | Dynamické animované živé měření a stav, stručný plán bez kandidáta | 07, 10 | UZAVŘENO — technické CI ověřeno s výhradami |
 | 08 | Spot Dnes/Zítra, NT, baterie/auto, přímý výběr a preference | 09 | ČEKÁ |
 | 09 | Historický skutečný graf a kontextová mini tabulka | 11 | ČEKÁ |
 | 10 | Celková regrese, akceptace vzhledu, přímý upgrade a příprava vydání | všechny | ČEKÁ |
@@ -83,3 +83,5 @@ Po každém bloku zaznamenat přesné soubory, testy a výsledky, SHA/CI, stav F
 
 | 2026-12-09 | 06 | Technicky uzavřeno | SHA a249fca full 48368609449: 502/466 OK/36 skipped/0 chyb, Core 48368609467, storage 48368609463/load 48368609444 OK, katalog 48368609531 failure. |
 | 2026-12-09 | 07 | Implementace předána do CI | [FIX_140_BLOK_07_DASHBOARD.md](FIX_140_BLOK_07_DASHBOARD.md). Neonové měření, BMS, stručný aktivní plán bez kandidáta. Bez release; ověřit regresi a vizuální akceptaci. |
+
+| 2026-12-09 | 07 | Druhá regrese technicky uzavřena | 506/470 OK/36 skipped/0 chyb, SHA 61bd67b. [Snímek PC](ui-navrhy/dashboard-blok-07-pc-ci.jpg); podrobnosti v FIX_140_BLOK_07_DASHBOARD.md. |
