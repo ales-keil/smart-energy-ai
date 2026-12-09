@@ -4,7 +4,7 @@
 - Baterie AI Vypnuto / Manuál / AI; skutečné varianty plánu i s neúplnou ekonomikou, měkká preference nabíjení.
 - Číselné rozložení karet, samostatné napojení a read-only test, čtyři úrovně diagnostiky.
 - Jednotná energetická statistika, neonové živé toky, spot Dnes/Zítra s NT, přímý výběr, skutečná historie s jedním grafem.
-- Závěrečná akceptace probíhá, přímý upgrade 1.4.0 úspěšný na HA Core 2026.11.0 a 2026.12.0, souhrnný browser prošel; korekce -0 a plný screenshot ověřeny, poslední kontrast tabulek čeká na CI. [Doklad](docs/vyvoj/FIX_140_BLOK_10_FINAL.md). Bez změny verze a release.
+- Závěrečná technická akceptace 10/10 bloků a 11 FIX: SHA 36f8936, 515 testů (479 OK, 36 skipped, 0 chyb), přímé upgrady 1.3.0/1.3.10/1.4.0 na obou Core, PC/mobil a čitelnost tabulek ověřeny, fyzický LIVE a Marketplace UI/download neověřeny, katalog licence/topics. [Doklad](docs/vyvoj/FIX_140_BLOK_10_FINAL.md). Bez změny verze a release.
 
 ## 1.4.0 — 2026-12-09
 - Nové nastavení, adaptivní autonomie, exportní limit 4,6 kW, optimalizace prodeje, maximální nabíjení, noční statistiky, šetrnost a týdenní SOC.

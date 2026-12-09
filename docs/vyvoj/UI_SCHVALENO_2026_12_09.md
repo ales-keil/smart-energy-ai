@@ -1,5 +1,5 @@
 # Schválený vizuální návrh — 9. 12. 2026
-Stav: SCHVÁLENO VLASTNÍKEM jako cílový vzhled a chování; NEIMPLEMENTOVÁNO. Vlastník po doplnění NT do grafů výslovně potvrdil „tak todle je pekne ... to tam zarad a myslim ze mame hotovo ted to ulozt vse s planem na git a zacnu v jinem chatu ...“. Jde o uzavření zadání, nikoliv souhlas s vydáním či potvrzení fyzického provozu.
+Stav: SCHVÁLENO VLASTNÍKEM jako cílový vzhled a chování; implementováno a technicky ověřeno s výhradami v bloku 10, nikoli fyzicky přijato. Vlastník po doplnění NT do grafů výslovně potvrdil „tak todle je pekne ... to tam zarad a myslim ze mame hotovo ted to ulozt vse s planem na git a zacnu v jinem chatu ...“. Jde o uzavření zadání, nikoliv souhlas s vydáním či potvrzení fyzického provozu.
  
 ## Obrazová reference
 [Editovatelná SVG rekonstrukce schváleného návrhu s NT](ui-navrhy/prehled-schvaleno-nt.svg).
@@ -31,3 +31,6 @@ Návrh je vizuální reference, ne datový model ani nasazený screenshot. Ilust
 
 ## Akceptace vzhledu
 Před dokončením bloků pořídit skutečné screenshoty funkčního UI na PC/mobilu, porovnat s obrazovou předlohou a testovat interakci v prohlížeči, ne pouze string testy. Všechny varianty modulů, stavy chyb, prázdná historie, BMS a SOC, NT dnes/zítra, dotykové označení úseků, tabulka jeden řádek/období, historie minuta/interval a bez duplicitních grafů. Grafika nesmí překrýt aktivní alarmy. Bez této kontroly neoznačovat vizuální zadání za splněné.
+
+## Finální důkaz implementace 2026-12-09
+Finální funkční SHA 36f89360586de9988d5c320d51fb09879727a76c; full 48409523412 515 testů / 479 OK / 36 skipped / 0 chyb (74.200 s); Core 48409523629 oba skutečné HA 2026.11.0 a 2026.12.0 PASS včetně čisté instalace, 1.3.0 / 1.3.10 / 1.4.0 přímého upgrade a restartu; storage 48409523466 success, load 48409523420 success, Hassfest 48409523716 success, katalog failure (historická licence/topics). [pc-full](ui-navrhy/final-blok-10-pc-full.jpg) · [pc-stats](ui-navrhy/final-blok-10-pc-stats.jpg) · [pc-flow](ui-navrhy/final-blok-10-pc-flow.jpg) · [pc-spot](ui-navrhy/final-blok-10-pc-spot.jpg) · [mobil-full](ui-navrhy/final-blok-10-mobil-full.jpg) · [mobil-stats](ui-navrhy/final-blok-10-mobil-stats.jpg) · [mobil-flow](ui-navrhy/final-blok-10-mobil-flow.jpg) · [mobil-spot](ui-navrhy/final-blok-10-mobil-spot.jpg). Vizuální porovnání původního PNG a skutečného PC/mobil browseru provedeno, originál z knihovny dostupný vizuálně, raw-byte přenos není autorizován. Ilustrační data a pixel-identická kopie nejsou požadavek; respektovat HA téma a správné naměřené údaje. [Doklad 10](FIX_140_BLOK_10_FINAL.md). Bez release.

@@ -2,7 +2,10 @@
 
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
-## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 10, finální kontrast
+## NEJNOVĚJŠÍ PŘEDÁNÍ — 10/10 bloků technicky uzavřeno
+- Finální funkční SHA 36f89360586de9988d5c320d51fb09879727a76c; full 48409523412 515 testů / 479 OK / 36 skipped / 0 chyb (74.200 s); Core 48409523629 oba skutečné HA 2026.11.0 a 2026.12.0 PASS včetně čisté instalace, 1.3.0 / 1.3.10 / 1.4.0 přímého upgrade a restartu; storage 48409523466 success, load 48409523420 success, Hassfest 48409523716 success, katalog failure (historická licence/topics). [Finální akceptace](FIX_140_BLOK_10_FINAL.md), [PC](ui-navrhy/final-blok-10-pc-full.jpg), [mobil](ui-navrhy/final-blok-10-mobil-full.jpg). Kompletní UI, kontrast, bez -0, matice 11 FIX a R01–R19, upgrade zachová data. 36 soukromých testů neprovedeno, fyzická akceptace a Marketplace UI/download neověřeny; 15min fyzicky nepovoleno, B2 samostatná spirála odložena. Větev připravena k vydání po explicitním pokynu a určení verze; žádný release, tag ani merge v bloku 10. Poslední dokumentační commit bez runtime změny.
+
+## Historie — blok 10, finální kontrast
 - SHA 9599fbddcab107b12bdf3b60ebf747c3c69f6f16 full 48408724955 515/479 OK/36 skipped/0 chyb, storage/load/Hassfest OK, katalog pouze licence/topics. Vizuálně zkontrolovány úplné PC/mobil snímky, záporná nula odstraněna; nízký kontrast tabulek opraven, test kontrastu a backend active_view fixture doplněny. Ověřit poslední CI a screenshot, uložit matici a uzavřít. Bez release.
 
 ## Historie — blok 10, souhrnný browser prošel

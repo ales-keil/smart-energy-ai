@@ -1,5 +1,5 @@
 # Realizační plán oprav po 1.4.0 — uzavřené zadání vlastníka
-Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x, HEAD před uzavřením zadání aff5d33b1f63c7c23fe2d46325150d1fc72da1b5. Číslo další verze stanoví vlastník až při vydání. Stav 9/10 bloků technicky uzavřeno s výhradami (01–09); fyzická akceptace nezjištěna. Evidence zadání a vizuální schválení dokončeny; to není implementace. Starší plány 1.3.x a 1.4.0 jsou historický kontext. Pracovat po jednom vyžádaném bloku; nezahajovat automaticky další a nevydávat bez pokynu.
+Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x, HEAD před uzavřením zadání aff5d33b1f63c7c23fe2d46325150d1fc72da1b5. Číslo další verze stanoví vlastník až při vydání. Stav 10/10 bloků technicky uzavřeno s výhradami (01–10); fyzická akceptace nezjištěna. Evidence zadání a vizuální schválení dokončeny; to není implementace. Starší plány 1.3.x a 1.4.0 jsou historický kontext. Pracovat po jednom vyžádaném bloku; nezahajovat automaticky další a nevydávat bez pokynu.
  
 ## Povinné vstupy v pořadí
 1. [AGENTS.md](../../AGENTS.md) a [PREDANI.md](PREDANI.md).
@@ -19,7 +19,7 @@ Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x,
 | 07 | Dynamické animované živé měření a stav, stručný plán bez kandidáta | 07, 10 | UZAVŘENO — technické CI ověřeno s výhradami |
 | 08 | Spot Dnes/Zítra, NT, baterie/auto, přímý výběr a preference | 09 | UZAVŘENO — technické CI ověřeno s výhradami |
 | 09 | Historický skutečný graf a kontextová mini tabulka | 11 | UZAVŘENO — technické CI ověřeno s výhradami |
-| 10 | Celková regrese, akceptace vzhledu, přímý upgrade a příprava vydání | všechny | ROZPRACOVÁNO — upgrade a souhrnný browser OK, poslední kontrast čeká |
+| 10 | Celková regrese, akceptace vzhledu, přímý upgrade a příprava vydání | všechny | UZAVŘENO — technicky ověřeno s výhradami |
 
 ### 01 — inventura a bezpečný základ
 Ověřit vydaný tag i aktivní větev, historii změn, skutečný runtime a CI. Sepsat mapu FIX-140-01..11 na soubory, testy, UI a datové zdroje, konflikty, rozhodnutí a závislosti; změřit základní regresi na reálném solveru, schema/storage, frontend a pokud dostupné HA Core. Reprodukovat 5→1 s chybějící ekonomií; dva stavy Baterie; kandidát fallback; ověřit možnost čtení historických samples, timestamps, kvalitu, účely importu a zpětnou kompatibilitu. Vyjasnit stávající mapování fyzických senzorů a volitelné moduly, ne vyžadovat soukromé údaje v Git. Navrhnout persistentní schéma preference intervalu, rozšíření ledgeru, historické dotazy, layout migraci, log levels; bez změny hard limitů. Výstup baseline a cílené akceptační scénáře. Další blok pouze po pokynu.
@@ -101,3 +101,5 @@ Po každém bloku zaznamenat přesné soubory, testy a výsledky, SHA/CI, stav F
 | 2026-12-09 | 10 | Souhrnný browser prošel | SHA 15657c3 full 515/479 OK/36 skipped; snímky oříznuté testovacím hostem, formát -0 opraven, opakovat CI a vizuální akceptaci. |
 
 | 2026-12-09 | 10 | Druhý browser prošel, úplné snímky | SHA 9599fbd full 515/479 OK/36 skipped; kontrast tabulky opraven, nový assert a plný backend timeline fixture, poslední CI čeká. |
+
+| 2026-12-09 | 10 | Technicky uzavřeno, 10/10 | SHA 36f8936 full 48409523412 515/479 OK/36 skipped/0 chyb, Core 48409523629 oba PASS včetně v1.4.0, storage/load/Hassfest OK, katalog licence/topics. [Doklad a snímky](FIX_140_BLOK_10_FINAL.md). Bez release. |
