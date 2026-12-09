@@ -357,6 +357,31 @@ class View(HomeAssistantView):
             await co.audit.record(self.hass,'status_read_error','ERROR',error=str(exc),traceback=traceback.format_exc())
             return web.json_response({'version':VERSION,'error':str(exc)},status=503,headers={'Cache-Control':'no-store'})
 
+class HistoryView(HomeAssistantView):
+    url='/api/energie_ai_sim/history'
+    name='api:energie_ai_sim:history'
+    requires_auth=True
+    def __init__(self,hass):self.hass=hass;self.gate=asyncio.Lock()
+    async def get(self,request):
+        if not request['hass_user'].is_admin:raise web.HTTPForbidden()
+        co=self.hass.data.get(DOMAIN,{}).get('monitor')
+        if not co or co.closed:return web.json_response({'error':'Historie není dostupná'},status=503,headers={'Cache-Control':'no-store'})
+        if self.gate.locked():return web.json_response({'error':'Probíhá čtení historie; zkus znovu'},status=429,headers={'Cache-Control':'no-store'})
+        from .energy_history import query
+        try:
+            day=request.query.get('date')
+            start=request.query.get('start');end=request.query.get('end')
+            start=int(start) if start is not None else None
+            end=int(end) if end is not None else None
+            async with self.gate:
+                result=await self.hass.async_add_executor_job(query,co.journal,day,start,end,time.time())
+            return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
+        except (ValueError,TypeError,OverflowError) as exc:
+            return web.json_response({'error':str(exc)},status=400,headers={'Cache-Control':'no-store'})
+        except Exception:
+            LOG.exception('Čtení historie energie selhalo')
+            return web.json_response({'error':'Historii nelze načíst; ověř stav SQLite nebo obnovy'},status=503,headers={'Cache-Control':'no-store'})
+
 class HealthView(HomeAssistantView):
     url='/api/energie_ai_sim/health'
     name='api:energie_ai_sim:health'
@@ -624,6 +649,7 @@ async def async_setup(hass,config):
         hass.http.register_view(View(hass))
         hass.http.register_view(ControlView(hass))
         hass.http.register_view(HealthView(hass))
+        hass.http.register_view(HistoryView(hass))
         await audit.stage(hass,'API a statické soubory','OK','Registrováno; nejedná se o fyzický test')
     except Exception as exc:
         LOG.exception('Registrace API selhala')

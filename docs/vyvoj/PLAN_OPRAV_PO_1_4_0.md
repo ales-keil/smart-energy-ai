@@ -1,5 +1,5 @@
 # Realizační plán oprav po 1.4.0 — uzavřené zadání vlastníka
-Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x, HEAD před uzavřením zadání aff5d33b1f63c7c23fe2d46325150d1fc72da1b5. Číslo další verze stanoví vlastník až při vydání. Stav 8/10 bloků technicky uzavřeno s výhradami (01–08); fyzická akceptace nezjištěna. Evidence zadání a vizuální schválení dokončeny; to není implementace. Starší plány 1.3.x a 1.4.0 jsou historický kontext. Pracovat po jednom vyžádaném bloku; nezahajovat automaticky další a nevydávat bez pokynu.
+Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x, HEAD před uzavřením zadání aff5d33b1f63c7c23fe2d46325150d1fc72da1b5. Číslo další verze stanoví vlastník až při vydání. Stav 8/10 bloků technicky uzavřeno s výhradami (01–08), 09 implementace čeká na CI; fyzická akceptace nezjištěna. Evidence zadání a vizuální schválení dokončeny; to není implementace. Starší plány 1.3.x a 1.4.0 jsou historický kontext. Pracovat po jednom vyžádaném bloku; nezahajovat automaticky další a nevydávat bez pokynu.
  
 ## Povinné vstupy v pořadí
 1. [AGENTS.md](../../AGENTS.md) a [PREDANI.md](PREDANI.md).
@@ -18,7 +18,7 @@ Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x,
 | 06 | Energetická evidence a jednotná statistika | 08, 07/11 data | UZAVŘENO — technické CI ověřeno s výhradami |
 | 07 | Dynamické animované živé měření a stav, stručný plán bez kandidáta | 07, 10 | UZAVŘENO — technické CI ověřeno s výhradami |
 | 08 | Spot Dnes/Zítra, NT, baterie/auto, přímý výběr a preference | 09 | UZAVŘENO — technické CI ověřeno s výhradami |
-| 09 | Historický skutečný graf a kontextová mini tabulka | 11 | ČEKÁ |
+| 09 | Historický skutečný graf a kontextová mini tabulka | 11 | ROZPRACOVÁNO — implementace čeká na CI |
 | 10 | Celková regrese, akceptace vzhledu, přímý upgrade a příprava vydání | všechny | ČEKÁ |
 
 ### 01 — inventura a bezpečný základ
@@ -89,3 +89,5 @@ Po každém bloku zaznamenat přesné soubory, testy a výsledky, SHA/CI, stav F
 | 2026-12-09 | 08 | Implementace předána do CI | [FIX_140_BLOK_08_SPOT.md](FIX_140_BLOK_08_SPOT.md). Přesné HDO, dva grafy, přímý výběr, měkká preference. Bez release; ověřit regresi. |
 
 | 2026-12-09 | 08 | Technicky uzavřeno | 508/472 OK/36 skipped/0 chyb, SHA 8cc8afb, snímky PC/mobil a výhrady v FIX_140_BLOK_08_SPOT.md. |
+
+| 2026-12-09 | 09 | Implementace předána do CI | [FIX_140_BLOK_09_HISTORIE.md](FIX_140_BLOK_09_HISTORIE.md). Čtecí API SQLite, minutový graf, detail intervalu, bez dalších grafů a bez povelů. |
