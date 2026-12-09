@@ -93,7 +93,7 @@ def confirmed(j,body):
 def guard(live):
     j=live.co.journal
     ready(j)
-    if (live.data.get('mode')!='STOP' or live.data.get('snapshot') or live.pending or live.error or live.corrupt or live.closing
+    if (live.data.get('mode')!='STOP' or live.data.get('snapshot') or live.data.get('tuv_owned') or live.pending or live.error or live.corrupt or live.closing
         or live.backup_busy or live.maintenance_fault or getattr(live.co,'configuration_pending',False) or getattr(j,'candidate_requests',[])):
         raise ValueError('Obnova revize vyžaduje STOP, dokončenou obnovu a žádnou probíhající operaci')
 
@@ -103,7 +103,7 @@ def restore_local(j,body,data,path):
     with j.lock:
         p=confirmed(j,body)
         if p['mapping_changed']:raise ValueError('Mapování je vlastnictví HA config entry')
-        if data.get('mode')!='STOP' or data.get('snapshot') or data.get('pending'):raise ValueError('Neplatný bezpečný checkpoint')
+        if data.get('mode')!='STOP' or data.get('snapshot') or data.get('tuv_owned') or data.get('pending'):raise ValueError('Neplatný bezpečný checkpoint')
         settings,modes,opts,layout=decode_config(p['config'])
         if canonical(opts)!=canonical(j.options):raise RevisionConflict('Aktuální mapování se změnilo')
         new=copy.deepcopy(data)

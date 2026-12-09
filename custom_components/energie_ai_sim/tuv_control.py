@@ -32,24 +32,34 @@ def recovery(data):
     if len({x['entity'] for x in rows.values()})!=len(rows):raise ValueError('Duplicitní TUV recovery')
     return rows
 
-def tariff(raw,t,o):
+def hdo(raw,t,o):
     h=n.hdo_info(raw,t)
-    if o.get('hdo_source')=='manual' or not h.get('valid') or h.get('conflict') or not h.get('live_fresh') or state(raw,n.NT) not in ('on','off'):
+    if o.get('hdo_source')=='manual' or not h.get('valid') or h.get('conflict') or state(raw,n.NT) not in ('on','off'):
         return None
-    if state(raw,n.NT)=='on' and h.get('nt') and number(h.get('current_end')) is not None and h['current_end']>t:
-        return h['current_end']
-    return None
+    if not all(0<=t-(number(raw.get(k,{}).get('reported')) or -1e20)<=180 for k in (n.NT,n.DUR)):
+        return None
+    return h
+
+def tariff(raw,t,o):
+    h=hdo(raw,t,o)
+    if not h or state(raw,n.NT)!='on' or not h.get('nt') or not (h.get('current_end') or 0)>t:return None
+    return next((w['end'] for w in h['calendar_intervals'] if w['tariff']=='NT' and w['start']<=t<w['end']),None)
 
 def offer(q,ob,raw,t,o,revision,buy):
-    end=tariff(raw,t,o)
-    if not ob.get('available') or ob['t1']>=q['tuv_b1_min'] or end is None:return None
-    # Stable token for this NT interval. Approval is bounded at acceptance,
-    # not extended by later ticks or further temperature changes.
-    cap=min(end-t,q['tuv_nt_approval_min']*60,q['tuv_b1_max_run_s'])
+    h=hdo(raw,t,o)
+    if not h or not ob.get('available') or ob['t1']>=q['tuv_b1_min']:return None
+    if ob.get('available_kw',0)>=q['heater_kw']:return None
+    window=next((w for w in h['calendar_intervals'] if w['tariff']=='NT' and w['end']>t and w['start']<=t+q['tuv_nt_notice_min']*60),None)
+    if not window:return None
+    begin,end=window['start'],window['end']
+    cap=min(end-max(begin,t),q['tuv_nt_approval_min']*60,q['tuv_b1_max_run_s'])
+    if begin<=t:
+        if tariff(raw,t,o)!=end:return None
+        cap=min(cap,h['current_end']-t)
     if cap<=0:return None
     start,_=circulation_thresholds(q)
     can_pump=q['tuv_nt_target']>start and ob['t2']<q['tuv_b2_target']
-    return dict(id=digest(['tuv_nt',end,revision]),nt_end=end,max_seconds=cap,
+    return dict(id=digest(['tuv_nt',begin,end,revision]),nt_start=begin,nt_end=end,max_seconds=cap,
                 target=q['tuv_nt_target'],circulation_possible=can_pump,
                 max_b1_kwh=q['heater_kw']*cap/3600,
                 max_with_pump_kwh=(q['heater_kw']+q['tuv_pump_w']/1000)*cap/3600,
@@ -85,13 +95,17 @@ def decide(q,ob,control,memory,t,nt_end=None,blocked=False):
     if want_pump and not nt and not manual:target=q['tuv_b1_max']
     # No automatic resumption of a finished/expired manual B1 request this cycle.
     if req and not manual and not nt:return stop('Ruční B1 dokončen')
-    if approval and not nt and not manual:return stop('Kritický NT ukončen')
+    if approval and t>=approval.get('start',-1e20) and not nt and not manual:return stop('Kritický NT ukončen')
     if t1>=target:return stop('Cíl B1 dosažen')
     on=ob.get('heater_on',False);pump_on=ob.get('pump_on',False)
     margin=q['tuv_power_hysteresis_w']/1000
     def stable(k):
         return memory.get('stable',{}).get(k,0)>=q['tuv_power_confirm_s']
-    if source=='FVE' and (budget+1e-8<q['heater_kw']+(0 if on else margin) or not on and not stable('b1')):
+    # The current unmetered ON load remains in aggregate house power; never
+    # demand the same load a second time, never credit it as measured energy.
+    need_b1=0. if on and not ob.get('heater_measured') else q['heater_kw']
+    need_pump=0. if pump_on and not ob.get('pump_measured') else q['tuv_pump_w']/1000
+    if source=='FVE' and (ob.get('grid_kw',0)>1e-8 or budget+1e-8<need_b1+(0 if on else margin) or not on and not stable('b1')):
         return stop('Nedostatečný potvrzený přebytek FVE pro B1')
     timers=memory.get('timers',{})
     def ready(k,already):
@@ -103,7 +117,7 @@ def decide(q,ob,control,memory,t,nt_end=None,blocked=False):
     delta=q['tuv_delta_off'] if pump_on else q['tuv_delta_on']
     if (want_pump and on and t1>=(floor if pump_on else start) and t1>floor and t1-t2>=delta and
             t2<q['tuv_b2_max']-q['tuv_temp_hysteresis'] and ready('pump',pump_on)
-            and (source=='NT' or budget+1e-8>=q['heater_kw']+q['tuv_pump_w']/1000+(0 if pump_on else margin) and (pump_on or stable('both')))):
+            and (source=='NT' or budget+1e-8>=need_b1+need_pump+(0 if pump_on else margin) and (pump_on or stable('both')))):
         result.update(pump=True,reason='B1 + cirkulace '+source)
     return result
 
@@ -148,7 +162,7 @@ async def switch(live,role,want,t):
         if not rb or rb[0]!='off':raise ValueError('Relé není potvrzeně vypnuté')
     else:
         if not old:return
-        row=dict(old,want='off',sent=t)
+        row=dict(old,want='off',sent=t,off_since=old.get('off_since',t))
     rows[role]=row;d['tuv_owned']=rows
     if want=='on':
         await live.persist()
@@ -161,7 +175,9 @@ async def switch(live,role,want,t):
         # Re-evaluate the exact physical budget and temperatures after the
         # durable intent, immediately before submitting ON.
         q=validate(live.co.journal.options);ob=observe(raw,now,live.co.journal.options,live.mode_config())
-        permitted=decide(q,ob,settings(live.co.journal.options,d),memory(live),now,tariff(raw,now,live.co.journal.options))
+        ctl=settings(live.co.journal.options,d)
+        q=effective(live,q,ctl)
+        permitted=decide(q,ob,ctl,memory(live),now,tariff(raw,now,live.co.journal.options),blocked=blocked_now(live,raw,q,ob,memory(live),now))
         if not permitted[role]:raise ValueError('Podmínky TUV se změnily před startem')
     else:
         # A failed database write must never block emergency OFF.
@@ -181,11 +197,38 @@ async def stop_owned(live,t):
             memory(live).setdefault('timers',{}).setdefault(role,{})['off']=t
             await live.persist();await live.event('tuv_off_confirmed',role=role)
             continue
+        if role=='pump' and row.get('off_since') is not None and t-row['off_since']>=TIMEOUT and rows.get('b1',{}).get('want')!='off' and 'b1' in rows:
+            # Unconfirmed pump OFF is a fault, not permission to heat forever.
+            # The independent physical interlock is required for this failure.
+            await live.event('tuv_pump_off_unconfirmed',reason='Čerpadlo nepotvrzeno; nouzové vypnutí B1')
+            try:await switch(live,'b1','off',t)
+            except Exception as exc:await live.event('tuv_off_retry',role='b1',reason=str(exc))
         if row['want']!='off' or t-row['sent']>=10:
             try:await switch(live,role,'off',t)
             except Exception as exc:await live.event('tuv_off_retry',role=role,reason=str(exc))
         return True
     return False
+
+def effective(live,q,ctl):
+    # N14-21 installs calibrated estimates here. Configured limits unchanged.
+    return q
+
+def blocked_now(live,raw,q,ob,mem,t):
+    from .compare import policy
+    d=live.data
+    if d.get('snapshot') or live.pending or planning_priority({},raw,t):return True
+    # Reserve existing approved trade before normal TUV. Explicit priority
+    # may claim idle resources, never interrupt a transaction already running.
+    critical=ob.get('t1',100)<q['tuv_b1_min']+q['tuv_temp_hysteresis']
+    comfort=ob.get('t1',100)<q['water_target'] and ob.get('t2',100)<q['water_target']
+    explicit=bool(mem.get('manual_b1') or mem.get('manual_pump') or mem.get('approval'))
+    priority=q['tuv_priority'] and (critical or comfort)
+    if explicit or priority:return False
+    plan=d.get('plan',{}) if d['mode']=='LIVE' else (getattr(live.co.journal,'simulation_context',{}) or {}).get('plan',{})
+    w=policy.active(plan,t)
+    if w.get('mode') in ('charge','sell'):return True
+    soc=n.number(state(raw,n.SOC))
+    return q['tuv_priority_order']=='battery_first' and (soc is None or soc<q['summer_soc'])
 
 async def cycle(live):
     """Under existing Live.gate. Return True only while TUV owns transport."""
@@ -197,7 +240,9 @@ async def cycle(live):
     mode=d['mode'];previous=mem.get('last');mem['last']=t
     if previous is not None and not 0<=t-previous<=60:
         mem.clear()
-        if rows:return await stop_owned(live,t)
+        if rows:
+            d['mode']='STOP';await live.persist()
+            return await stop_owned(live,t)
     try:q=validate(o)
     except ValueError as exc:
         live._tuv_status=dict(enabled=True,reason=str(exc),control=settings(o,d))
@@ -216,17 +261,18 @@ async def cycle(live):
     if mem.get('manual_b1') and (t>=mem['manual_b1']['end'] or ob.get('t1',-1)>=q['tuv_manual_target']):
         mem.pop('manual_b1');mem['hold_b1']=True
     if mem.get('manual_pump') and (t>=mem['manual_pump']['end'] or ob.get('t2',-1)>=q['tuv_b2_target']):mem.pop('manual_pump')
-    if mem.get('approval') and (t>=mem['approval']['end'] or nt_end!=mem['approval']['nt_end'] or ob.get('t1',-1)>=q['tuv_nt_target']):
+    if mem.get('approval') and (t>=mem['approval']['end'] or t>=mem['approval'].get('start',-1e20) and nt_end!=mem['approval']['nt_end'] or ob.get('t1',-1)>=q['tuv_nt_target']):
         mem.pop('approval');mem['hold_b1']=True
     if mem.get('hold_b1') and not mem.get('manual_b1') and not mem.get('approval'):
         ctl=dict(ctl,b1_enabled=False)
     from . import native_runtime as native
-    blocked=bool(d.get('snapshot') or live.pending or planning_priority({},raw,t))
+    blocked=blocked_now(live,raw,q,ob,mem,t)
     if mode=='LIVE':
         blocked=blocked or not d.get('native') or not o.get(ACK) or not live.owns_device(raw) or bool(native.errors(raw,t,o,live.mode_config()))
         if any(ob.get(k) and role not in rows for role,k in [('b1','heater_on'),('pump','pump_on')]):blocked=True
     # Only live owned running time is authoritative. SIM uses no fictitious relay confirmations.
     for role,row in rows.items():mem.setdefault('timers',{}).setdefault(role,{})['on']=row['started']
+    q=effective(live,q,ctl)
     desired=decide(q,ob,ctl,mem,t,nt_end,blocked)
     live._tuv_status=dict(enabled=True,available=ob.get('available'),mode=mode,control=settings(o,d),observation=ob,
                            desired=desired,reason=desired['reason'],offer=mem.get('offer'),approval=mem.get('approval'),
@@ -259,7 +305,7 @@ async def command(live,body):
     """Admin API, under the same controller gate. Requests never call ON."""
     async with live.gate:
         o=live.co.journal.options;d=live.data;t=time.time();mem=memory(live)
-        if not active(o) or live.closing or live.corrupt or live.backup_busy:raise ValueError('TUV není dostupná')
+        if not active(o) or live.closing or live.corrupt or live.backup_busy or live.maintenance_fault or getattr(live.co,'configuration_pending',False):raise ValueError('TUV není dostupná')
         q=validate(o);cmd=body.get('action')
         if cmd=='b1_enabled':
             if type(body.get('value')) is not bool:raise ValueError('Neplatná volba B1')
@@ -296,9 +342,13 @@ async def command(live,body):
                 if scope not in ('b1','both') or scope=='both' and (not current['circulation_possible'] or settings(o,d)['b2_mode']=='Vypnuto'):raise ValueError('Nepřípustný rozsah NT')
                 if body.get('confirm')!='TUV NT':raise ValueError('Výslovně schval NT')
                 mem.pop('hold_b1',None);mem.pop('manual_b1',None);mem.pop('manual_pump',None)
-                mem['approval']=dict(id=current['id'],end=t+current['max_seconds'],nt_end=current['nt_end'],circulation=scope=='both')
+                begin=max(t,current['nt_start'])
+                # Bind to the displayed offer, never approve a larger budget.
+                cap=min(current['max_seconds'],offer_now['max_seconds'])
+                mem['approval']=dict(id=current['id'],start=begin,end=begin+cap,nt_end=current['nt_end'],circulation=scope=='both')
             mem.setdefault('resolved',[]).append(current['id']);mem['resolved']=mem['resolved'][-16:];mem.pop('offer',None)
         else:raise ValueError('Neznámý TUV příkaz')
+        live.generation+=1;live.preview=None
         await live.event('tuv_request',action=cmd,scope=body.get('scope'),hypothetical=d['mode']=='SIM')
         # Do not call cycle here: only the regular controller loop may start ON.
         return dict(status(live),control=settings(o,d),offer=mem.get('offer'),approval=mem.get('approval'),manual_b1=mem.get('manual_b1'),manual_pump=mem.get('manual_pump'))

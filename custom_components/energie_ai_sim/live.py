@@ -384,7 +384,7 @@ class Live:
   cmd=body['command']
   if body.get('confirm')!=cmd:raise ValueError('Nutné potvrzení zálohy')
   async with self.gate:
-   if self.closing or self.backup_busy or self.corrupt or self.maintenance_fault:raise ValueError('Záloha není nyní dostupná')
+   if self.closing or self.backup_busy or self.corrupt or self.maintenance_fault or self.data.get('tuv_owned'):raise ValueError('Záloha není nyní dostupná')
    settings=copy.deepcopy(self.settings());cfg=copy.deepcopy(self.mode_config())
    self.backup_busy=True
   try:
@@ -438,7 +438,7 @@ class Live:
      if controller is not None:
       ctx=controller.data.get('adaptive_runtime',{})
       if ctx.pop('manual_request',None) is not None and ctx.get('manual_request_id'):cancelled.append(ctx['manual_request_id'])
-    self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle';self.status='STOP – obnova' if self.data.get('snapshot') else 'STOP – bez zápisu';await self.persist();await self.event('stop')
+    self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle';self.status='STOP – obnova' if self.data.get('snapshot') or self.data.get('tuv_owned') else 'STOP – bez zápisu';await self.persist();await self.event('stop')
     if self.data.get('tuv_owned'):await tuv_stop(self,time.time())
     for ident in set(cancelled):
      try:await self.hass.async_add_executor_job(self.co.journal.finish_manual_request,ident,'cancelled',time.time(),'CENTRÁLNÍ STOP')
@@ -769,8 +769,8 @@ class Live:
  async def tick(self):
   if not getattr(self,'hypothetical',False):
    from .tuv_control import cycle as tuv_cycle
-   if await tuv_cycle(self):return
    if self.data['mode']=='SIM' and not self.data.get('snapshot') and not self.pending and not self.corrupt and not self.error:
+    await tuv_cycle(self)
     from .simulation_runtime import simulation_step
     await simulation_step(self)
     return
@@ -791,6 +791,7 @@ class Live:
    self.status='STOP – Self-check: '+'; '.join(self.health_errors());self.preview=None;self.generation+=1
    await self.persist();await self.event('self_check_stop',reason=self.status)
    return  # restoration continues on the next tick, never blocked by Self-check
+  if not getattr(self,'hypothetical',False) and await tuv_cycle(self):return
   if self.corrupt or (self.error and not self.data.get('snapshot')):return
   if self.data['mode']!='LIVE' and not self.data.get('snapshot'):return
   if self.data.get('native'):

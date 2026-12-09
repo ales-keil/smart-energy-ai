@@ -53,7 +53,7 @@ def validate(co,record,plan,mode,token,now):
     live=co.live
     if (getattr(co,'variant_batch',None)!=token or live.generation!=token['generation']
             or live.data['mode']!=mode or co.closed or live.closing or live.backup_busy
-            or live.corrupt or live.error or live.pending or live.data.get('snapshot')
+            or live.corrupt or live.error or live.pending or live.data.get('snapshot') or live.data.get('tuv_owned')
             or getattr(co,'configuration_pending',False) or live.health_errors()):
         raise ValueError('Změnil se stav řadiče nebo není bezpečné uložení')
     opts=co.journal.options;cfg=live.mode_config();settings=live.settings()
