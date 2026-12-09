@@ -52,3 +52,11 @@ class TuvConfig(unittest.TestCase):
         old={'paired':False,'summer':False,'entities':{}}
         _,_,recovered,_=decode_config(encode_config(DEFAULT,MODES,old))
         self.assertEqual(recovered,old)
+
+    def test_circulation_threshold_validation(self):
+        from energie_ai_sim.tuv_config import circulation_thresholds
+        o=options()
+        q=validate(o)
+        self.assertEqual(circulation_thresholds(q),(60,55))
+        with self.assertRaises(ValueError):validate(dict(o,tuv_pump_start_below_max=15,tuv_pump_stop_below_max=10))
+        with self.assertRaises(ValueError):validate(dict(o,tuv_b1_max=54,water_target=50,tuv_b2_target=48,tuv_manual_target=50))

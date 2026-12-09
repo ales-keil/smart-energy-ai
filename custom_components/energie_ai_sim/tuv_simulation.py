@@ -3,7 +3,7 @@ import copy
 import datetime as dt
 import math
 import time
-from .tuv_config import active,validate
+from .tuv_config import active,validate,circulation_thresholds
 from .fields import MAPPED
 from .compare import POWER, measured,state,digest,n
 from .engine import energy_forecast
@@ -28,8 +28,9 @@ def relay(s,key,now):
 
 def device_power(s,key,sw,now,opts):
     if not opts.get('entities',{}).get(key):
-        # Off can be assumed as zero for the forecast only; no fabricated reading.
-        return (0.,sw[1]) if sw is not None and not sw[0] else None
+        # Optional meter: zero *credit* in the measured budget even when ON.
+        # Do not subtract a nominal load from the house or reclaim it from grid.
+        return (0.,sw[1]) if sw is not None else None
     p=power(s,MAPPED[key],now)
     if p is None or sw is None or not coherent(p,sw):return None
     if sw[0]!=(p[0]>0):return None
@@ -57,9 +58,15 @@ def observe(s,now,o,cfg):
     base=max(0.,house[0]-hp[0]-pp[0]-car[0])
     actual=max(0.,min(pv[0]-base-car[0],-grid[0]+hp[0]+pp[0])-q['margin_kw'])
     if grid[0]>EPS or bat[0]>EPS:actual=0.
-    return dict(available=True,reason='Platný okamžitý rozpočet, nikoli povel',at=now,t1=t1[0],t2=t2[0],
-                heater_on=b1[0],pump_on=pump[0],heater_kw=hp[0],pump_kw=pp[0],
-                heater_measured=bool(o.get('entities',{}).get('heater')),pump_measured=bool(o.get('entities',{}).get('pump_power')),
+    heater_measured=bool(o.get('entities',{}).get('heater'));pump_measured=bool(o.get('entities',{}).get('pump_power'))
+    interlock=not pump[0] or b1[0]
+    if not interlock:actual=0.
+    return dict(available=True,reason='Platný okamžitý rozpočet, nikoli povel' if interlock else 'Cirkulace bez B1: nutné ukončit; SIM neposílá povel',at=now,t1=t1[0],t2=t2[0],
+                heater_on=b1[0],pump_on=pump[0],heater_kw=hp[0] if heater_measured else None,pump_kw=pp[0] if pump_measured else None,
+                heater_measured=heater_measured,pump_measured=pump_measured,
+                heater_estimated_kw=q['heater_kw'] if b1[0] and not heater_measured else None,
+                pump_estimated_kw=q['tuv_pump_w']/1000 if pump[0] and not pump_measured else None,
+                interlock_ok=interlock,
                 pv_kw=pv[0],base_house_kw=base,car_kw=car[0],grid_kw=grid[0],battery_kw=bat[0],
                 available_kw=actual,car_pending=planning_priority({},s,now) or any(cfg.get('enabled',{}).get(k) for k in ('auto_nt','auto_fve','auto_grid')))
 
@@ -95,6 +102,7 @@ def thermal(q,s,now,model,baseline,observation,stable_seconds=0):
     opening=e1+e2
     max1=q['tuv_b1_max']*cap1;max2=q['tuv_b2_max']*cap2
     heat_kw=q['heater_kw'];pump_kw=q['tuv_pump_w']/1000
+    pump_start,pump_stop=circulation_thresholds(q)
     run={k:dict(on=False,elapsed=0.,pause=q['tuv_'+k+'_pause_s']) for k in ('b1','pump')}
     # Existing device may be on; its past run length is not known. Analysis
     # starts at a hypothetical off boundary; no physical continuation assumed.
@@ -102,6 +110,9 @@ def thermal(q,s,now,model,baseline,observation,stable_seconds=0):
     slots=[];overlay={};blocks=[];checks=[];loss=draw=thermal_in=transfer=ac=pump_ac=0.
     low1=ob['t1'];low2=ob['t2'];initial_soc=n.number(state(s,n.SOC))
     flags=set()
+    if not ob.get('interlock_ok',True):flags.add('Pozor: skutečná cirkulace bez potvrzeného B1')
+    if (ob.get('heater_on') and not ob.get('heater_measured')) or (ob.get('pump_on') and not ob.get('pump_measured')):
+        flags.add('Chybí volitelné měření TUV: běžící příkon zůstává v rozpočtu domu, žádný odhad se neodečítá')
     def confirmed(k):
         seconds=stable_seconds.get(k,0.) if isinstance(stable_seconds,dict) else stable_seconds
         return seconds>=q['tuv_power_confirm_s']
@@ -176,18 +187,19 @@ def thermal(q,s,now,model,baseline,observation,stable_seconds=0):
             after=e1+heat if heater else e1
             # Transfer is bounded by equalisation and both individual limits.
             # Preserve B1's evening OR if B2 does not already satisfy it.
-            floor=q['tuv_b1_min']+q['tuv_transfer_reserve']
+            floor=pump_stop
             if cursor<deadline and t2<safe2 and after/cap1>=safe1:floor=max(floor,safe1)
             delta=after/cap1-t2
             required=q['tuv_delta_off'] if run['pump']['on'] else q['tuv_delta_on']
             amount=max(0.,min(q['tuv_transfer_kw']*h,
                               (delta-q['tuv_delta_off'])/(1/cap1+1/cap2),
                               after-floor*cap1,min(max2,q['tuv_b2_target']*cap2)-e2))
-            pump=permitted and want_b2 and ready('pump') and delta>=required and amount>EPS and available+EPS>=(heat_kw if heater else 0)+pump_kw+(0 if run['pump']['on'] else start_margin)
+            threshold=pump_stop if run['pump']['on'] else pump_start
+            pump=heater and permitted and want_b2 and ready('pump') and t1>=threshold and delta>=required and amount>EPS and available+EPS>=heat_kw+pump_kw+(0 if run['pump']['on'] else start_margin)
             # First reach at least one evening target. A colder B2 cannot
             # consume the only achievable comfort target while B1 is warming.
             if pump and (critical or comfort_due):pump=False
-            if pump and (run['pump']['elapsed']+secs>q['tuv_pump_max_run_s']+EPS or stamp==first and not confirmed('both' if heater else 'pump')):pump=False
+            if pump and (run['pump']['elapsed']+secs>q['tuv_pump_max_run_s']+EPS or stamp==first and not confirmed('both')):pump=False
             if heater:e1+=heat;row['thermal_in_kwh']+=heat;row['heater_kwh']+=heat_kw*h;row['b1_seconds']+=secs
             if pump:e1-=amount;e2+=amount;row['transfer_kwh']+=amount;row['pump_kwh']+=pump_kw*h;row['pump_seconds']+=secs
             for k,on in (('b1',heater),('pump',pump)):
@@ -220,6 +232,7 @@ def thermal(q,s,now,model,baseline,observation,stable_seconds=0):
                 b1_min_risk=low1<q['tuv_b1_min'],b2_min_risk=low2<q['tuv_b2_min'],
                 nt_approval_needed=ob['t1']<q['tuv_b1_min'],nt_approved=False,grid_heat_kwh=0.,battery_heat_kwh=0.,
                 thermal_model='Ruční výchozí parametry; kvalifikované učení TUV zatím nedostupné' if q['tuv_adaptive'] else 'Ruční parametry',
+                pump_start_c=pump_start,pump_stop_c=pump_stop,
                 flags=sorted(flags),reason='Modelový plán z FVE; termín není zaručen')
 
 def joint(s,now,o,cfg,model,h,prices,baseline,observation,stable_seconds=0):

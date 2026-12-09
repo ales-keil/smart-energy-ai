@@ -255,7 +255,9 @@
           "tuv_house_includes": "Confirm house meter includes B1 and pump",
           "tuv_hydraulic_confirmed": "Confirm B1 to B2 transfer without second heater",
           "tuv_windows": "Allowed heating windows HH:MM-HH:MM (empty = all day)",
-          "tuv_priority_order": "Normal priority: battery_first / surplus_first"
+          "tuv_priority_order": "Normal priority: battery_first / surplus_first",
+          "tuv_pump_start_below_max": "Start circulation below B1 maximum (°C)",
+          "tuv_pump_stop_below_max": "Stop circulation below B1 maximum (°C)"
         },
         "data_description": {
           "water": "Volitelné. Bez aktuální teploty se ukáže jen dostupný přebytek, bez doporučení topit.",
@@ -307,7 +309,9 @@
           "tuv_loss_b1_kw": "0–5. User-confirmed operating parameter; not a measured value.",
           "tuv_loss_b2_kw": "0–5. User-confirmed operating parameter; not a measured value.",
           "tuv_draw_kw": "0–20. User-confirmed operating parameter; not a measured value.",
-          "tuv_efficiency": "1–100. User-confirmed operating parameter; not a measured value."
+          "tuv_efficiency": "1–100. User-confirmed operating parameter; not a measured value.",
+          "tuv_pump_start_below_max": "Default 10 °C below B1 maximum. B1 heating must be on.",
+          "tuv_pump_stop_below_max": "Proposed default 15 °C below maximum, never below protected B1 minimum."
         }
       },
       "limits": {
@@ -690,7 +694,9 @@
           "tuv_house_includes": "Confirm house meter includes B1 and pump",
           "tuv_hydraulic_confirmed": "Confirm B1 to B2 transfer without second heater",
           "tuv_windows": "Allowed heating windows HH:MM-HH:MM (empty = all day)",
-          "tuv_priority_order": "Normal priority: battery_first / surplus_first"
+          "tuv_priority_order": "Normal priority: battery_first / surplus_first",
+          "tuv_pump_start_below_max": "Start circulation below B1 maximum (°C)",
+          "tuv_pump_stop_below_max": "Stop circulation below B1 maximum (°C)"
         },
         "data_description": {
           "water": "Volitelné. Bez aktuální teploty se ukáže jen dostupný přebytek, bez doporučení topit.",
@@ -742,7 +748,9 @@
           "tuv_loss_b1_kw": "0–5. User-confirmed operating parameter; not a measured value.",
           "tuv_loss_b2_kw": "0–5. User-confirmed operating parameter; not a measured value.",
           "tuv_draw_kw": "0–20. User-confirmed operating parameter; not a measured value.",
-          "tuv_efficiency": "1–100. User-confirmed operating parameter; not a measured value."
+          "tuv_efficiency": "1–100. User-confirmed operating parameter; not a measured value.",
+          "tuv_pump_start_below_max": "Default 10 °C below B1 maximum. B1 heating must be on.",
+          "tuv_pump_stop_below_max": "Proposed default 15 °C below maximum, never below protected B1 minimum."
         }
       },
       "limits": {

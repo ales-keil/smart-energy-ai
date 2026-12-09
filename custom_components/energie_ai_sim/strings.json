@@ -255,7 +255,9 @@
           "tuv_house_includes": "Potvrzuji, že měření domu zahrnuje B1 i čerpadlo",
           "tuv_hydraulic_confirmed": "Potvrzuji přenos B1 → B2 bez druhé spirály",
           "tuv_windows": "Povolená okna HH:MM-HH:MM (prázdné = celý den)",
-          "tuv_priority_order": "Běžná priorita: baterie / přebytky (battery_first / surplus_first)"
+          "tuv_priority_order": "Běžná priorita: baterie / přebytky (battery_first / surplus_first)",
+          "tuv_pump_start_below_max": "Start cirkulace pod maximem B1 (°C)",
+          "tuv_pump_stop_below_max": "Stop cirkulace pod maximem B1 (°C)"
         },
         "data_description": {
           "water": "Volitelné. Bez aktuální teploty se ukáže jen dostupný přebytek, bez doporučení topit.",
@@ -307,7 +309,9 @@
           "tuv_loss_b1_kw": "0–5. Uživatelem zadaný provozní parametr, nikoli naměřená hodnota.",
           "tuv_loss_b2_kw": "0–5. Uživatelem zadaný provozní parametr, nikoli naměřená hodnota.",
           "tuv_draw_kw": "0–20. Uživatelem zadaný provozní parametr, nikoli naměřená hodnota.",
-          "tuv_efficiency": "1–100. Uživatelem zadaný provozní parametr, nikoli naměřená hodnota."
+          "tuv_efficiency": "1–100. Uživatelem zadaný provozní parametr, nikoli naměřená hodnota.",
+          "tuv_pump_start_below_max": "Výchozí 10 °C pod maximem B1. Ohřev B1 musí být zapnutý.",
+          "tuv_pump_stop_below_max": "Navržená výchozí hodnota 15 °C pod maximem, nikdy pod ochranným minimem B1."
         }
       },
       "limits": {
@@ -690,7 +694,9 @@
           "tuv_house_includes": "Potvrzuji, že měření domu zahrnuje B1 i čerpadlo",
           "tuv_hydraulic_confirmed": "Potvrzuji přenos B1 → B2 bez druhé spirály",
           "tuv_windows": "Povolená okna HH:MM-HH:MM (prázdné = celý den)",
-          "tuv_priority_order": "Běžná priorita: baterie / přebytky (battery_first / surplus_first)"
+          "tuv_priority_order": "Běžná priorita: baterie / přebytky (battery_first / surplus_first)",
+          "tuv_pump_start_below_max": "Start cirkulace pod maximem B1 (°C)",
+          "tuv_pump_stop_below_max": "Stop cirkulace pod maximem B1 (°C)"
         },
         "data_description": {
           "water": "Volitelné. Bez aktuální teploty se ukáže jen dostupný přebytek, bez doporučení topit.",
@@ -742,7 +748,9 @@
           "tuv_loss_b1_kw": "0–5. Uživatelem zadaný provozní parametr, nikoli naměřená hodnota.",
           "tuv_loss_b2_kw": "0–5. Uživatelem zadaný provozní parametr, nikoli naměřená hodnota.",
           "tuv_draw_kw": "0–20. Uživatelem zadaný provozní parametr, nikoli naměřená hodnota.",
-          "tuv_efficiency": "1–100. Uživatelem zadaný provozní parametr, nikoli naměřená hodnota."
+          "tuv_efficiency": "1–100. Uživatelem zadaný provozní parametr, nikoli naměřená hodnota.",
+          "tuv_pump_start_below_max": "Výchozí 10 °C pod maximem B1. Ohřev B1 musí být zapnutý.",
+          "tuv_pump_stop_below_max": "Navržená výchozí hodnota 15 °C pod maximem, nikdy pod ochranným minimem B1."
         }
       },
       "limits": {

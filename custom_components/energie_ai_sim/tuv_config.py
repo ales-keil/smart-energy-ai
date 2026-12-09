@@ -15,6 +15,8 @@ NUM={
     'tuv_delta_on':(None,0.1,50),
     'tuv_delta_off':(None,0,50),
     'tuv_transfer_reserve':(None,0,30),
+    'tuv_pump_start_below_max':(10,0.1,50),
+    'tuv_pump_stop_below_max':(15,0.1,60),
     'tuv_temp_hysteresis':(None,0.1,20),
     'tuv_power_hysteresis_w':(None,0,5000),
     'tuv_power_confirm_s':(None,0,3600),
@@ -102,9 +104,19 @@ def validate(o, *, complete=None):
         raise ValueError('Večerní cíl nelze obnovit elektrickým ohřevem B1 ani pasivním přenosem')
     if g('tuv_b2_enabled') and g('tuv_b2_target')>g('tuv_b1_max')-g('tuv_delta_off'):
         raise ValueError('Cíl B2 není dosažitelný pasivním přenosem z B1')
+    if g('tuv_pump_stop_below_max')<=g('tuv_pump_start_below_max'):
+        raise ValueError('Cirkulace: vypínací pokles musí být větší než spouštěcí')
+    if g('tuv_b2_enabled') and circulation_thresholds(out)[0]<=circulation_thresholds(out)[1]:
+        raise ValueError('Cirkulace: spouštěcí teplota musí být nad ochranným minimem B1')
     if int(g('tuv_evening_minute'))!=g('tuv_evening_minute'):
         raise ValueError('Termín musí být celá minuta')
     for k in ('b1','pump'):
         if g('tuv_'+k+'_min_run_s')>g('tuv_'+k+'_max_run_s'):
             raise ValueError('Minimální běh je delší než maximální')
     return out
+
+def circulation_thresholds(q):
+    """User-editable start/stop offsets; independent protected B1 minimum."""
+    start=q['tuv_b1_max']-q['tuv_pump_start_below_max']
+    stop=max(q['tuv_b1_max']-q['tuv_pump_stop_below_max'],q['tuv_b1_min']+q['tuv_transfer_reserve'])
+    return start,stop

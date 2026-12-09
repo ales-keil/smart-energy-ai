@@ -85,7 +85,13 @@ class TuvSimulation(unittest.TestCase):
         o['entities'].pop('heater');o['entities'].pop('pump_power')
         self.assertTrue(observe(s,t,o,cfg)['available'])
         s[MAPPED['heater_switch']]['state']='on'
-        self.assertFalse(observe(s,t,o,cfg)['available'])
+        ob=observe(s,t,o,cfg)
+        self.assertTrue(ob['available'])
+        self.assertIsNone(ob['heater_kw'])
+        self.assertFalse(ob['heater_measured'])
+        self.assertEqual(ob['heater_estimated_kw'],2)
+        self.assertEqual(ob['base_house_kw'],1)
+        self.assertEqual(ob['available_kw'],3.8)
     def test_priority_does_not_change_physical_soc_or_override_manual(self):
         s,t,o,cfg,p=frame()
         p['windows'][0]['mode']='sell'
@@ -161,3 +167,27 @@ class TuvSimulation(unittest.TestCase):
                 self.assertFalse(refresh(j,db,s,t,opts,cfg,{},h,prices,baseline)['available'])
             self.assertEqual(raw,before)
             self.assertEqual(j.model()[0],{})
+
+    def test_pump_requires_simultaneous_heater_and_temperature_threshold(self):
+        s,t,o,cfg,p=frame(61,35,pv=1.5,house=1,grid=-.5)
+        with patch('energie_ai_sim.tuv_simulation.energy_forecast.predict',return_value=dict(pv_kw=1.5,house_kw=1.,house_samples=3)):
+            ob=observe(s,t,o,cfg)
+            r=thermal(validate(o),s,t,{},p,ob)
+        self.assertEqual(r['heater_kwh'],0)
+        self.assertEqual(r['pump_kwh'],0)
+        s,t,o,cfg,p=frame(45,35)
+        r=self.run_thermal(s,t,o,cfg,p)
+        self.assertEqual(r['pump_start_c'],60)
+        self.assertEqual(r['pump_stop_c'],55)
+        self.assertEqual(r['slots'][0]['pump_seconds'],0)
+        self.assertGreater(r['pump_kwh'],0)
+        for row in r['slots']:
+            self.assertLessEqual(row['pump_seconds'],row['b1_seconds'])
+        s,t,o,cfg,p=frame(62,35)
+        o['entities'].pop('pump_power')
+        s[MAPPED['pump_switch']]['state']='on'
+        ob=observe(s,t,o,cfg)
+        self.assertTrue(ob['available'])
+        self.assertFalse(ob['interlock_ok'])
+        self.assertEqual(ob['available_kw'],0)
+        self.assertIsNone(ob['pump_kw'])
