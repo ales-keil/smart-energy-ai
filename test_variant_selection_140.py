@@ -51,6 +51,10 @@ class Selection(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rows[0]['stored_result']['plan'],self.plan)
         f=rows[0]['stored_result']['preference_feedback']
         self.assertEqual(f['selected_id'],body['candidate_id'])
+        from energie_ai_sim.planning_history import replay
+        from energie_ai_sim.preference_runtime import status
+        self.assertEqual(replay(rows[0]),self.plan)
+        self.assertEqual(status(self.co.journal,self.live.settings(),self.live.mode_config(),self.co.t,True)['history'][0]['selected_id'],body['candidate_id'])
         self.assertFalse(f['informative'])
         from energie_ai_sim.preference_runtime import load
         with self.co.journal.storage.transaction() as db:self.assertEqual(load(db)['total'],1)

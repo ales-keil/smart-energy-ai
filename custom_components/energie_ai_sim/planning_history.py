@@ -186,6 +186,11 @@ def write_run(db,record):
     ident=r['calculation_id'];t=r['now'];model=r.get('model')
     model_id=None
     if isinstance(model,dict):
+        from .engine.user_preferences import KEY
+        if KEY in model:
+            # The input copy includes separate user-choice evidence, but the
+            # physical model must keep its original content-addressed FK.
+            r['_planning_preference']=model.pop(KEY)
         from .storage import canonical
         model_hash=hashlib.sha256(canonical(model)).hexdigest()
         match=db.execute('SELECT id FROM model_revisions WHERE payload_hash=? ORDER BY id DESC LIMIT 1',(model_hash,)).fetchone()
@@ -234,6 +239,9 @@ def read_runs(db,run_id=None):
         if record.pop('_model_ref',False):
             model_hash=db.execute('SELECT payload_hash FROM model_revisions WHERE id=?',(model,)).fetchone()[0]
             record['model']=Storage.get(db,model_hash)
+        if '_planning_preference' in record:
+            from .preference_runtime import attach
+            record['model']=attach(record.get('model') or {},record.pop('_planning_preference'))
         if record.pop('_old_ref',False):record['previous_plan']=Storage.get(db,old_hash)
         if record.pop('_variants_ref',False):record['variants']=record['stored_variants']
         yield record

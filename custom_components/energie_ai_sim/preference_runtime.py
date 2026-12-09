@@ -1,7 +1,6 @@
 """Durable, bounded preference evidence in existing SQLite monitor and plan_runs."""
 import copy
 import datetime as dt
-import math
 from .compare import digest
 from .monitoring import get,put
 from .planning_history import TZ
@@ -14,9 +13,10 @@ def empty():
     return dict(version=1,enabled=True,revision=0,samples=[],total=0,reset_at=None)
 
 def context(settings,options,cfg):
-    # A change in decision settings or mapping is a new context, not a physical
-    # battery change. Diagnostic and notification choices have no bearing.
-    relevant={k:v for k,v in (settings or {}).items() if k not in ('logovani','export_obdobi') and not k.startswith('notify_')}
+    # Hard decision settings/mapping define a context. Soft explicit overrides
+    # suppress application but must not hide learned evidence on switching back.
+    ignored=('logovani','export_obdobi','strategie_prodeje','ai_autonomy','battery_saving')
+    relevant={k:v for k,v in (settings or {}).items() if k not in ignored and not k.startswith('notify_')}
     return digest([relevant,(options or {}).get('entities',{}),
                    {k:(options or {}).get(k) for k in ('paired','invert_grid','invert_battery','hdo_source')},cfg])
 

@@ -113,3 +113,44 @@ class PreferenceApplication(unittest.TestCase):
             self.assertEqual(out['samples'],0);self.assertEqual(out['total'],1)
             self.assertEqual(j.model()[0],physical)
             with j.storage.transaction() as db:self.assertEqual(len([r for r in read_runs(db) if r.get('trigger')=='preference_config']),2)
+
+    def test_context_override_and_real_planner_replay(self):
+        import threading
+        from test_shared_controller_132 import setup_frame
+        from energie_ai_sim.preference_runtime import context,attach
+        from energie_ai_sim.engine import energy_preferences as pref
+        from energie_ai_sim.engine.user_preferences import KEY as PLAN_KEY
+        from energie_ai_sim.storage_runtime import store_model
+        from energie_ai_sim.planning_history import read_runs,replay
+        from energie_ai_sim.variant_generation import generate_audited,fingerprint
+        raw,t,opts,cfg=setup_frame('battery_ai')
+        with tempfile.TemporaryDirectory() as d:
+            j=Journal(d,opts)
+            settings,cfg,_=activate(j,dict(DEFAULT,strategie_prodeje=pref.AI),cfg)
+            base_context=context(settings,j.options,cfg)
+            self.assertEqual(base_context,context(dict(settings,strategie_prodeje=pref.PEAK,ai_autonomy='LOW',battery_saving='HIGH'),j.options,cfg))
+            self.assertNotEqual(base_context,context(dict(settings,kapacita=settings['kapacita']+1),j.options,cfg))
+            physical={'test_evidence':1}
+            model_id=store_model(j.storage,physical)
+            with j.storage.transaction(write=True) as db:
+                for i in range(5):
+                    at=t-(5-i)*86400
+                    r=record(at);r.update(settings=settings,options=j.options,mode_config=cfg)
+                    feedback(db,r,dict(run_id='training-'+str(i),snapshot_id='s',candidate_id='b'),'',at)
+            augmented,_=j.planning_model(settings,cfg,t)
+            self.assertEqual(augmented[PLAN_KEY]['learned'],'throughput')
+            j.record_calculation(dict(calculation_id='model-reference-test',now=t,mode='SIM',trigger='test',model=augmented,status='completed'))
+            with j.storage.transaction() as db:
+                stored=next(read_runs(db,'model-reference-test'))
+                self.assertEqual(stored['model_id'],model_id)
+                self.assertEqual(stored['model'],augmented)
+            snap=dict(now=t,mode='SIM',inputs=raw,options=j.options,settings=settings,mode_config=cfg,
+                      config_revision=j.config_revision,reference={},controller={})
+            batch=generate_audited(j,snap,1,'real-replay',threading.Event())
+            self.assertEqual(batch['count'],1,batch['reason'])
+            p=batch['candidates'][0]['plan']
+            self.assertEqual(p['user_preference']['learned'],'throughput')
+            with j.storage.transaction() as db:stored=next(read_runs(db,batch['run_id']))
+            self.assertEqual(stored['model_id'],model_id)
+            self.assertEqual(fingerprint(replay(stored)),fingerprint(p))
+            self.assertEqual(j.model()[0],physical)

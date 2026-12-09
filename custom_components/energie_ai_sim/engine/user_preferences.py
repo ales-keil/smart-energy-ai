@@ -60,7 +60,7 @@ def explanation(model,settings,reason=None):
     configured=pref.state(settings,pref.SALE)
     out=dict(evidence,configured=configured,applied=False,used=None,
              reason=reason or 'Bez přípustné alternativy s prokázaným přínosem')
-    if not evidence.get('enabled'):out['reason']='Učení vypnuto'
+    if not evidence.get('enabled'):out['reason']=evidence.get('reason') or 'Učení vypnuto'
     elif configured!=pref.AI:out['reason']='Ruční strategie prodeje má přednost'
     elif pref.state(settings,'input_select.nt_baterie_battery_saving','LOW')!='LOW':
         out['reason']='Výslovně nastavené šetření baterie má přednost'
