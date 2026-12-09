@@ -230,7 +230,7 @@ class Journal:
                     # Real charge observations in SIM are permitted only when
                     # actual physical reports and registers independently prove the flow.
                     confirmed=confirmed and energy_charge.physical_grid_charge(learning,t)
-                    energy_charge.observe(model,learning,t,confirmed)
+                    energy_charge.observe(model,learning,t,confirmed,hdo=h if self.options.get('hdo_source')!='manual' else None)
                     energy_charge.test_observe(model,learning,t,confirmed)
                     if self.storage is not None:
                         from .storage_runtime import store_model
@@ -405,7 +405,7 @@ class Journal:
                 for label,key in [('Výkon programu 1',POWERS[0]),('Nabíjecí proud ze sítě','number.deye_stridac_battery_grid_charging_current'),('Low SOC',LOW),('Exportní výkon',EXPORT)]:
                     st=readings.get(key,{})
                     registers.append({'label':label,'entity':mapped.get(key,key) if st else None,'value':st.get('state'),'unit':st.get('attributes',{}).get('unit_of_measurement'),'reported':st.get('reported')})
-                limits=energy_charge.estimate(planning,model,t,n.number(state(planning,'input_number.nt_baterie_nabijeni_kw'),0))
+                limits=energy_charge.estimate(planning,model,t,n.number(state(planning,'input_number.nt_baterie_nabijeni_kw'),0),hdo=h if self.options.get('hdo_source')!='manual' else None)
                 from .learning_view import summary as learning_summary
                 from .engine.adaptive_policy import evidence_context
                 from .engine import price_statistics

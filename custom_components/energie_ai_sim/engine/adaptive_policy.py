@@ -6,7 +6,7 @@ import statistics
 from . import energy_preferences as pref
 
 PROFILES = ('Vlastní', 'LOW', 'MED', 'HIGH', 'EXTRA HIGH')
-NEW_DEFAULTS = {'ai_autonomy': 'Vlastní', 'odchylka_auto': False, 'sale_duration': '30 min', 'battery_saving': 'LOW', 'battery_saving_budget': 0.0}
+NEW_DEFAULTS = {'ai_autonomy': 'Vlastní', 'odchylka_auto': False, 'sale_duration': '30 min', 'battery_saving': 'LOW', 'battery_saving_budget': 0.0, 'weekly_policy': 'Dosavadní 95 %', 'weekly_target_soc': 99.0, 'weekly_interval_days': 7.0, 'weekly_start_minute': 1320.0, 'weekly_end_minute': 360.0}
 EVIDENCE_SOURCE = 'live_soc_boundary'
 EVIDENCE_LIMIT = 32
 EVIDENCE_MIN = 12

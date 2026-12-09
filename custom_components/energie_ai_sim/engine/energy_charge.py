@@ -56,9 +56,11 @@ def physical_grid_charge(s,now):
    active=True
  return active
 
-def observe(model,s,now,charging=False):
+def observe(model,s,now,charging=False,hdo=None):
+ from . import weekly_charge
+ weekly_charge.observe(model,s,now,hdo)
  r=read(s,now);hist=model.setdefault('charge_characteristic',{})
- if r['fresh'] and r['soc'] is not None and 95<=r['soc']<=100:
+ if weekly_charge.verified(s,now) is not None and r['fresh'] and r['soc'] is not None and 95<=r['soc']<=100:
   old=number(model.get('last_soc95'),0);stamp=number(s[P+'battery'].get('reported'),0)
   if old>now or stamp>old:model['last_soc95']=stamp
  report=number(s.get(P+'battery',{}).get('reported'))
@@ -74,7 +76,7 @@ def observe(model,s,now,charging=False):
  # retain last observed reliable limit for a temporary missing report
  # last_bms_at is the physical report timestamp, not polling time.
 
-def estimate(s,model,now,requested,soc=None):
+def estimate(s,model,now,requested,soc=None,hdo=None):
  r=read(s,now);limit=requested;source='nastavený výkon'
  if pref.dynamic(s) or (pref.state(s,pref.CHARGE)==pref.MAX_SALE and pref.state(s,pref.POWER)!=pref.FIXED):
   b=r['bms_kw'];previous=model.get('last_bms_kw')
@@ -92,7 +94,9 @@ def estimate(s,model,now,requested,soc=None):
     limit=min(limit,test['kw']);source+=' + pětiminutové měření'
  last95=number(model.get('last_soc95'))
  if last95 is not None and not 0<last95<=now:last95=None
- r.update(requested_kw=requested,available_kw=round(max(0,limit),3),source=source,last_soc95=last95,weekly_due=enabled(s,WEEK) and (last95 is None or now-last95>=7*86400))
+ from . import weekly_charge
+ weekly=weekly_charge.status(s,model,now,hdo)
+ r.update(requested_kw=requested,available_kw=round(max(0,limit),3),source=source,last_soc95=last95,weekly_due=weekly['due'],weekly=weekly)
  return r
 
 def register_power(raw,entities,ceiling_kw,now):

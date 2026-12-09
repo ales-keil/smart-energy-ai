@@ -35,8 +35,8 @@ CONTROLS=CHARGING+TIMES+POWERS+SOCS+[TOU,GRID,LOW,EXPORT]
 ALARMS=sorted(k for k in KEYS if k.startswith('binary_sensor.') and 'battery' in k and k.endswith(('_alarm','_fault')))
 EXTRA=set(CONTROLS+['sensor.el999hb_state_of_charge']+[SOLAR,LOCK,MARK,STOP,OWNER,WALL,ZAPPI,PLUG,n.NT,n.DUR,n.HDO_VALID,n.HDO_SCHEDULE,n.SOC,n.BP,'sensor.nt_baterie_plan','input_text.auto_rizeni_zurnal','input_text.fve_prodej_zurnal','input_text.nt_baterie_prodej','binary_sensor.energie_centralni_stop_aktivni','sensor.energie_rizeni_posledni_ok']+['script.'+k for k in SCRIPT_KEYS]+['input_boolean.'+k for k in FLAGS]+ALARMS)
 # Only whitelisted local settings are imported, never old enables/journals or secrets.
-NUM={'kapacita':(50,1,1000),'nabijeni_kw':(12,.1,15),'prodej_kw':(4.6,.1,15),'min_soc':(20,20,95),'nakup_cena':(3.5,0,50),'ucinnost_cyklu':(85,50,100),'min_cena':(7,0,100),'spotreba_kw':(.7,0,30),'dum_rezerva_soc':(10,0,70),'hystereze_prodeje':(5,1,70),'pred_koncem_nt':(5,2,60),'nocni_cil_soc':(95,0,99),'nocni_rezerva_min':(30,0,120),'min_vysledek_kc':(10,0,10000),'ucinnost':(90,50,100),'prepocet_interval':(15,5,60),'cena_vt':(6,0,50),'odchylka_soc':(5,1,50),'auto_doplnit_minuta':(870,0,1439),'battery_saving_budget':(0,0,10000)}
-SELECT={'ekonomika':list(policy.MODES),'vykon_rezim':['Dosavadní nastavení','Nastavený výkon','Aktuální BMS','Adaptivní BMS a historie'],'strategie_nabijeni':['Dosavadní nastavení','Pouze pro plánovaný prodej','Maximální využití NT','Adaptivní podle cen a domu','Maximalizace následného prodeje'],'strategie_prodeje':['Dosavadní nastavení','Souvislý prodej','Cenové špičky','Kombinace podle cen','AI preference'],'rezerva_rezim':['Dosavadní nastavení','Pevná rezerva','Dynamická podle spotřeby','Pevná + dynamická'],'spotreba_rezim':['Dosavadní nastavení','Pevná spotřeba','Historie','Historie + aktuální trend'],'odchylka_rezim':[pref.NOTIFY,pref.REPLAN,pref.MAJOR],'logovani':['DEBUG','NORMAL'],'export_obdobi':['7 dní','24 hodin','30 dní','Vše'],'ai_autonomy':list(PROFILES),'sale_duration':list(pref.SALE_DURATIONS),'battery_saving':['LOW','MED','HIGH','EXTRA HIGH']}
+NUM={'kapacita':(50,1,1000),'nabijeni_kw':(12,.1,15),'prodej_kw':(4.6,.1,15),'min_soc':(20,20,95),'nakup_cena':(3.5,0,50),'ucinnost_cyklu':(85,50,100),'min_cena':(7,0,100),'spotreba_kw':(.7,0,30),'dum_rezerva_soc':(10,0,70),'hystereze_prodeje':(5,1,70),'pred_koncem_nt':(5,2,60),'nocni_cil_soc':(95,0,99),'nocni_rezerva_min':(30,0,120),'min_vysledek_kc':(10,0,10000),'ucinnost':(90,50,100),'prepocet_interval':(15,5,60),'cena_vt':(6,0,50),'odchylka_soc':(5,1,50),'auto_doplnit_minuta':(870,0,1439),'battery_saving_budget':(0,0,10000),'weekly_target_soc':(99,95,99),'weekly_interval_days':(7,1,30),'weekly_start_minute':(1320,0,1439),'weekly_end_minute':(360,0,1439)}
+SELECT={'ekonomika':list(policy.MODES),'vykon_rezim':['Dosavadní nastavení','Nastavený výkon','Aktuální BMS','Adaptivní BMS a historie'],'strategie_nabijeni':['Dosavadní nastavení','Pouze pro plánovaný prodej','Maximální využití NT','Adaptivní podle cen a domu','Maximalizace následného prodeje'],'strategie_prodeje':['Dosavadní nastavení','Souvislý prodej','Cenové špičky','Kombinace podle cen','AI preference'],'rezerva_rezim':['Dosavadní nastavení','Pevná rezerva','Dynamická podle spotřeby','Pevná + dynamická'],'spotreba_rezim':['Dosavadní nastavení','Pevná spotřeba','Historie','Historie + aktuální trend'],'odchylka_rezim':[pref.NOTIFY,pref.REPLAN,pref.MAJOR],'logovani':['DEBUG','NORMAL'],'export_obdobi':['7 dní','24 hodin','30 dní','Vše'],'ai_autonomy':list(PROFILES),'sale_duration':list(pref.SALE_DURATIONS),'battery_saving':['LOW','MED','HIGH','EXTRA HIGH'],'weekly_policy':['Dosavadní 95 %','Noční NT – libovolné skutečné dosažení','Noční NT – dosažení v nočním NT']}
 BOOL={'rezerva_dum':True,'bms_plan':True,'nt_do99':True,'nocni_dve_faze':True,'tyden95':False,'test_nabijeni':False,'prepocet_behem':False,'prepocet_po':False,'prepocet_vstupy':True,'auto_doplnit':True,'notify_plan':False,'notify_odchylka':False,'notify_navrat':False,'notify_sale_end':True,'odchylka_auto':NEW_DEFAULTS['odchylka_auto']}
 DEFAULT={**{k:v[0] for k,v in NUM.items()},**{k:(policy.OPT if k=='ekonomika' else v[0]) for k,v in SELECT.items()},**BOOL}
 DEFAULT['export_obdobi']='Vše'
@@ -52,6 +52,7 @@ def clean_settings(raw):
   if out[k] not in v:raise ValueError('Neplatná volba '+k)
  for k in BOOL:
   if type(out[k]) is not bool:raise ValueError('Neplatný přepínač '+k)
+ if out['weekly_policy']!='Dosavadní 95 %' and int(out['weekly_start_minute'])==int(out['weekly_end_minute']):raise ValueError('Začátek a konec nočního okna musí být odlišné')
  return out
 
 def own_states(raw,t,opts,settings):
@@ -177,6 +178,7 @@ def action_for(plan,s,raw,t,settings):
  block=policy.runtime_block(plan,s,prices,t)
  if block:return None,block
  if mode=='charge':
+  if plan.get('__weekly_block__'):return None,plan['__weekly_block__']
   if not h['nt'] or h['remaining'] is None or h['remaining']<=settings['pred_koncem_nt']:return None,'Čekám na potvrzený NT'
   target=min(99,math.ceil(n.number(w.get('end_soc'),-1)))
   # Old approved windows stay locked to their original power; newly generated
@@ -279,6 +281,16 @@ class Live:
   except Exception:
    logging.getLogger(__name__).exception('Live journal write failed');return False
  def raw(self):return self.co.collect(extra=True)
+ async def weekly_plan(self,raw,t):
+  # Read-only gate shared by LIVE/SIM and final write revalidation. Never
+  # rewrite the approved plan, never authorize new actions from the model.
+  from .engine import weekly_charge
+  plan=self.data.get('plan',{});w=policy.active(plan,t);settings=self.settings()
+  if not w.get('weekly_charge') or not w.get('reserve_charge') or settings.get('nt_do99',True) or settings.get('weekly_policy',weekly_charge.LEGACY)==weekly_charge.LEGACY:return plan
+  s=own_states(raw,t,self.co.journal.options,settings);h=n.hdo_info(s,t)
+  model,source=await self.hass.async_add_executor_job(self.co.journal.model)
+  reason='Model týdenního SOC nedostupný' if 'bez přepsání' in source else weekly_charge.guard(w,s,model,t,h if self.co.journal.options.get('hdo_source')!='manual' else None)
+  return dict(plan,__weekly_block__=reason) if reason else plan
  def health_errors(self):
   check=getattr(self.co,'production_blockers',None)
   return check() if callable(check) else []
@@ -616,7 +628,7 @@ class Live:
    if self.data.get('native'):
     if e not in self.data.get('action',{}).get('values',{}) or not equal(self.data['action']['values'][e],v):raise ValueError('Povel není součástí schválené akce')
     cfg=self.mode_config()
-    frame=native.decision_frame(check,now,self.co.journal.options,cfg,self.settings(),self.data['plan'],self.data.get('native_memory',{}),self.data.get('action'))
+    frame=native.decision_frame(check,now,self.co.journal.options,cfg,self.settings(),await self.weekly_plan(check,now),self.data.get('native_memory',{}),self.data.get('action'))
     if frame['blockers']:raise ValueError('Bezpečnostní podmínky se změnily před zápisem')
     a=frame['action']
     if e==ZAPPI and v=='Fast' and self.data['action'].get('kind')=='car':
@@ -629,7 +641,7 @@ class Live:
      if not native.overlap_start_safe(check,now,self.data['action'],self.data.get('native_memory',{})):raise ValueError('FAST bez potvrzeného souběhu je zakázán')
    else:
     if safety(check,now,self.co.journal.options):raise ValueError('Bezpečnostní podmínky se změnily před zápisem')
-    normalized=own_states(check,now,self.co.journal.options,self.settings());a,_=action_for(self.data['plan'],normalized,check,now,self.settings())
+    normalized=own_states(check,now,self.co.journal.options,self.settings());a,_=action_for(await self.weekly_plan(check,now),normalized,check,now,self.settings())
    if not a or a['key']!=self.data.get('action',{}).get('key'):raise ValueError('Platné okno se změnilo před zápisem')
    old=self.data['action']
    if (old.get('kw') is not None and (a.get('kw') or 0)+.1<old['kw']) or a['end']+5<old['end']:raise ValueError('Dostupný výkon nebo časové okno se zkrátilo před zápisem')
@@ -780,7 +792,7 @@ class Live:
   if not valid_plan(d['plan'],t):
    d['mode']='STOP';d['phase']='restore' if d.get('snapshot') else 'idle';self.status='Schválený plán vypršel nebo je neplatný';await self.persist();return
   s=own_states(raw,t,self.co.journal.options,self.settings())
-  desired,why=action_for(d['plan'],s,raw,t,self.settings());self.status=why
+  desired,why=action_for(await self.weekly_plan(raw,t),s,raw,t,self.settings());self.status=why
   if d.get('snapshot'):
    a=d['action'];mode=a['mode'];w=policy.active(d['plan'],t)
    # Use original snapshot for bounds during active operation; never re-arm or extend window.

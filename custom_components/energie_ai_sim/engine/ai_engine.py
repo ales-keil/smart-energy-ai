@@ -130,7 +130,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  if (s.get('binary_sensor.energie_auto_rezerva',{}).get('state')=='on' if 'binary_sensor.energie_auto_rezerva' in s else s.get('input_boolean.nabijeni_auta_nizky_tarif',{}).get('state')=='on' or val(s,'sensor.myenergi_wallbox1_power_charging',0)>100):kw=min(kw,3)
  # Configured power stays the actuator ceiling; a separate optional BMS
  # and learned characteristic estimate is used for scheduling.
- charge_info=energy_charge.estimate(s,model,now,kw)
+ charge_info=energy_charge.estimate(s,model,now,kw,hdo=hdo)
  requested_kw=kw
  kw=charge_info['available_kw']
  buy=cfg(s,'nakup_cena',3.5);vt=val(s,'input_number.energie_bilance_cena_vt',None);vt=buy if vt is None or vt<0 else vt;threshold=cfg(s,'min_cena',7);margin=cfg(s,'pred_koncem_nt',5)*60
@@ -239,18 +239,23 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  for i,x in enumerate(slots):
   x['night_end']=x['night_priority'] and (i+1==n or not slots[i+1]['night_priority'])
   x['boost_end']=x['boost'] and (i+1==n or not slots[i+1]['boost'])
- weekly=charge_info['weekly_due']
- weekly_goal=min(top,math.ceil((95-minimum)*cap/100/step))
- weekly_slots=[i for i,x in enumerate(slots) if x['nt'] and not x['manual'] and not x['trade_blocked']]
+ from . import weekly_charge
+ weekly_config=charge_info['weekly']
+ weekly=weekly_config['due']
+ weekly_target=weekly_config['target']
+ weekly_goal=min(top,math.ceil((weekly_target-minimum)*cap/100/step))
+ weekly_slots=[i for i,x in enumerate(slots) if x['nt'] and not x['manual'] and not x['trade_blocked'] and weekly_charge.eligible(x['charge_start'],x['charge_end'],weekly_config)]
  # First available contiguous NT block; if impossible report deficit and try again after new plan.
- if weekly_slots:
+ if weekly_slots and weekly_config['mode']==weekly_charge.LEGACY:
   contiguous=[weekly_slots[0]]
   for i in weekly_slots[1:]:
    previous=contiguous[-1]
    if i!=previous+1 or slots[i]['charge_start']>slots[previous]['charge_end']+1:break
    contiguous.append(i)
   weekly_slots=contiguous
- weekly_end=weekly_slots[-1] if weekly and weekly_slots else -1
+ # Retry in each eligible fragment; only real evidence confirms completion.
+ weekly_set=set(weekly_slots)
+ weekly_ends={i for i in weekly_slots if i+1 not in weekly_set or slots[i+1]['charge_start']>slots[i]['charge_end']+1} if weekly else set()
  for i,x in enumerate(slots):
   x['weekly']=weekly and i in weekly_slots
   x['early_checkpoint']=False;x['night_early']=False
@@ -328,7 +333,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
    score=reward+solve(i+1,ne,nm)
    if x['night_end'] and not cash_only:score-=max(0,(top if two else night_goal)-ne)*step*readiness_value
    if x['early_checkpoint']:score-=max(0,night_goal-ne)*step*(.02 if cash_only else readiness_value)
-   if i==weekly_end:score-=max(0,weekly_goal-ne)*step*100
+   if i in weekly_ends:score-=max(0,weekly_goal-ne)*step*100
    if x['boost_end']:score-=max(0,top-ne)*step*1000
    switches=int(action=='sell' and mode not in (2,3))+starts.get((i+1,ne,nm),0) if experiment else 0
    if score>best[0] or experiment and abs(score-best[0])<=1e-9 and switches<best_starts:
@@ -373,7 +378,9 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
   e,mode=ne,nm
  for w in windows:
   w['avg']=round(w.pop('price_sum')/w.pop('hours'),4)
-  if w['mode']=='charge':w['charge_command_ceiling_kw']=max(w['power'],command_ceiling)
+  if w['mode']=='charge':
+   w['charge_command_ceiling_kw']=max(w['power'],command_ceiling)
+   if w.get('weekly_charge') and weekly_config['mode']!=weekly_charge.LEGACY:w.update(weekly_policy=weekly_config['mode'],weekly_target=weekly_target,weekly_window=weekly_charge.window_key(weekly_config))
  target=next((w['end_soc'] for w in windows if w['mode']=='charge'),99)
  result=dict(windows=windows,target=min(99,math.ceil(max(minimum,target))),capacity_kwh=cap,sale_floor=minimum,night_target_soc=night_target,night_priority=any(x['night_priority'] for x in slots),reason='Plán podle cen, NT, rezervy a spotřeby; přednost nočnímu NT při výhodném denním prodeji',horizon_end=horizon,replan_after_manual=bool(manual),manual_reservations=manual,created=now,confidence='historie' if model.get('load') else 'výchozí odhad',charge_kw=kw,charge_availability=charge_info,sell_kw=sell,pv_forecast_kwh=round(sum(x['pv']*x['h'] for x in slots),2),forecast=energy_forecast.predict(model,s,now,now),efficiency_cycle=round(eta*eta*100,2),boost_nt=bool(boost))
  if cash_only:result['house_forecast_floor_soc']=20
@@ -389,7 +396,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
   forecast_only=True,prices_not_invented=True)
  result['resource_estimates']=path_resources(slots,choices,initial,step,eta,minimum,cap,house_floor,hdo,buy,vt,sell)
  if experiment:result['analysis_only']=True
- result['objective_score']=round(score,4);result['preferences']=dict(charge=charge_strategy,sale=sale_strategy,reserve=pref.state(s,pref.RESERVE),load=pref.state(s,pref.LOAD));result['weekly95']=dict(due=weekly,last_reached=charge_info['last_soc95'],planned=any(w.get('end_soc',0)>=95 and w['mode']=='charge' for w in windows),target=95,eligible_nt_hours=round(sum(slots[i]['charge_h'] for i in weekly_slots),3) if weekly else None)
+ result['objective_score']=round(score,4);result['preferences']=dict(charge=charge_strategy,sale=sale_strategy,reserve=pref.state(s,pref.RESERVE),load=pref.state(s,pref.LOAD));result['weekly95']=dict(weekly_config,planned=any(w.get('end_soc',0)>=weekly_target and w['mode']=='charge' and (weekly_config['mode']==weekly_charge.LEGACY or w.get('weekly_charge')) for w in windows),eligible_nt_hours=round(sum(slots[i]['charge_h'] for i in weekly_slots),3) if weekly else None,forecast_only=True)
  result['nt_notes']=[]
  for w in sorted(nt_windows,key=lambda w:w['start']):
   a,b=w['start'],w['end']

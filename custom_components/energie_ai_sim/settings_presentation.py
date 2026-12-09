@@ -14,12 +14,12 @@ SETTING_GROUPS = {
         'ai_autonomy', 'battery_saving', 'nabijeni_kw', 'prodej_kw', 'min_soc', 'dum_rezerva_soc',
         'rezerva_dum', 'nakup_cena', 'cena_vt', 'min_cena',
         'min_vysledek_kc', 'auto_doplnit', 'auto_doplnit_minuta',
-        'notify_plan', 'notify_odchylka', 'notify_sale_end',
+        'notify_plan', 'notify_odchylka', 'notify_sale_end', 'tyden95', 'weekly_target_soc',
     ),
     'advanced': (
         'ekonomika', 'battery_saving_budget', 'sale_duration', 'strategie_nabijeni', 'hystereze_prodeje',
         'pred_koncem_nt', 'nocni_cil_soc', 'nt_do99', 'nocni_dve_faze',
-        'tyden95', 'notify_navrat', 'odchylka_soc',
+        'weekly_policy', 'weekly_interval_days', 'weekly_start_minute', 'weekly_end_minute', 'notify_navrat', 'odchylka_soc',
     ),
     'ai': (
         'kapacita', 'ucinnost_cyklu', 'ucinnost', 'spotreba_kw',
