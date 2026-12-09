@@ -2,7 +2,10 @@
 
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
-## NEJNOVĚJŠÍ PŘEDÁNÍ — schválené vydání 1.4.1
+## NEJNOVĚJŠÍ PŘEDÁNÍ — VYDÁNO 1.4.1
+- Standardní [Latest v1.4.1](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.1) přímo potvrzen přes Releases/latest: draft=false, prerelease=false; tag i main SHA 492c4adccc97507c75f5daba2e94b7d9c6927740, manifest v tagu 1.4.1. Publikační run 48417343704 success; první pokus HTTP 502, druhý zastaven po dočasném BlockingIOError výpisu testovacího screenshotu v CI; opakovaný full na přesném main SHA 48417335879 (515/479 OK/36 skipped/0 chyb), Core 48417335662 oba OK, load 48417335588 OK, Hassfest 48417335765 OK, katalog licence/topics. Vlastník odložil A01–A06, žádná změna runtime kromě verze/cache identity, žádná změna trvalého distribučního workflow. Skutečné stažení/instalace Marketplace u vlastníka a fyzický LIVE neověřeny. Další vývoj pozastaven dle vlastníka. Tento následný záznam pouze na vývojové větvi, tag a main nedotčeny.
+
+## Historie — schválené vydání 1.4.1
 - Vlastník 2026-12-09: „Tak to je v pohode nic ted delat uz nebudem uvolni ji na githubu“. A01–A06 a dlouhodobý replay odloženy, žádné další funkční změny; zvoleno následující patch číslo 1.4.1. Auditovaný SHA e360ba4, CI 48414214356/48414214347/48414214346/48414214547 success; Hassfest OK, katalog licence/topics. Pouze verze manifest/const/frontend, cache identity, odpovídající testy a dokumentace. Po technických kontrolách main použít dříve schválenou jednorázovou publikační větev, standardní Latest, bez změny trvalých workflow. Dokud Releases/latest nepotvrdí 1.4.1, nevydáno. Fyzické LIVE neověřeno.
 
 ## Historie — hloubkový audit po bloku 10
