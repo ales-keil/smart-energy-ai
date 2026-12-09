@@ -157,3 +157,58 @@ class TuvModeValidation(unittest.TestCase):
         o.update(tuv_b2_enabled=False,tuv_b1_max=54,water_target=50,tuv_b2_target=48,tuv_manual_target=50,tuv_nt_target=50)
         self.assertFalse(control_config(o,{},'Vypnuto')['tuv_b2_enabled'])
         with self.assertRaises(ValueError):control_config(o,{},'AI')
+
+class TuvApprovalAndFault(unittest.IsolatedAsyncioTestCase):
+    async def test_approval_scope_reject_and_expiration(self):
+        import tempfile
+        from unittest.mock import patch
+        from test_live_110 import FakeCo,fixtures,epoch
+        from energie_ai_sim.live import Live
+        from energie_ai_sim.tuv_control import offer,command,memory,decide,tariff
+        from energie_ai_sim.fields import MAPPED
+        from energie_ai_sim.compare import POWER
+        from energie_ai_sim.tuv_config import validate
+        raw,t0,o,cfg,p=frame(40,35,pv=0,grid=1)
+        t=epoch(2)
+        physical,opts=fixtures(t)
+        for k in (MAPPED['water'],MAPPED['water2'],MAPPED['heater_switch'],MAPPED['pump_switch'],MAPPED['heater'],MAPPED['pump_power']):
+            physical[k]=dict(raw[k],reported=t)
+        o['tuv_nt_target']=68
+        with tempfile.TemporaryDirectory() as d:
+            co=FakeCo(d,t);co.s=physical;co.journal.options=o
+            live=Live(co,co.journal.folder)
+            q=validate(o);ob=observe(physical,t,o,cfg)
+            proposal=offer(q,ob,physical,t,o,None,live.settings()['nakup_cena'])
+            self.assertTrue(proposal['circulation_possible'])
+            with patch('energie_ai_sim.tuv_control.time.time',side_effect=lambda:co.t):
+                memory(live)['offer']=proposal
+                with self.assertRaises(ValueError):await command(live,{'action':'nt_approve','id':proposal['id'],'scope':'both'})
+                r=await command(live,{'action':'nt_approve','id':proposal['id'],'scope':'both','confirm':'TUV NT'})
+                self.assertTrue(r['approval']['circulation'])
+                self.assertLessEqual(r['approval']['end'],proposal['nt_end'])
+                self.assertEqual(co.hass.services.calls,[])
+                with self.assertRaises(ValueError):await command(live,{'action':'nt_approve','id':proposal['id'],'scope':'both','confirm':'TUV NT'})
+                self.assertFalse(decide(q,ob,r['control'],memory(live),r['approval']['end']+1,proposal['nt_end'])['b1'])
+                memory(live).clear();memory(live)['offer']=proposal
+                await command(live,{'action':'nt_reject','id':proposal['id']})
+                self.assertNotIn('approval',memory(live))
+                with self.assertRaises(ValueError):await command(live,{'action':'nt_approve','id':proposal['id'],'scope':'b1','confirm':'TUV NT'})
+
+    async def test_unconfirmed_pump_off_forces_b1_stop(self):
+        import tempfile
+        from unittest.mock import patch,AsyncMock
+        from test_live_110 import FakeCo
+        from energie_ai_sim.live import Live
+        from energie_ai_sim.tuv_control import stop_owned
+        raw,t,o,cfg,p=frame(62,35)
+        with tempfile.TemporaryDirectory() as d:
+            co=FakeCo(d,t);co.s=raw;co.journal.options=o
+            live=Live(co,co.journal.folder)
+            live.data.update(mode='LIVE',native=True,tuv_owned={
+                'b1':dict(entity=o['entities']['heater_switch'],want='on',started=t-100,sent=t-100),
+                'pump':dict(entity=o['entities']['pump_switch'],want='off',started=t-80,sent=t-10,off_since=t-25)})
+            with patch('energie_ai_sim.tuv_control.readback',return_value=('on',t)),patch('energie_ai_sim.tuv_control.switch',new_callable=AsyncMock) as send:
+                self.assertTrue(await stop_owned(live,t))
+                self.assertEqual(live.data['mode'],'STOP')
+                self.assertIn('nepotvrzené',live.error)
+                self.assertEqual(send.await_args_list[0].args[1:3],('b1','off'))

@@ -225,6 +225,7 @@ async def stop_owned(live,t):
             # The independent physical interlock is required for this failure.
             live.data['mode']='STOP';live.error='TUV: nepotvrzené vypnutí čerpadla'
             await live.event('tuv_pump_off_unconfirmed',reason='Čerpadlo nepotvrzeno; nouzové vypnutí B1')
+            await live.notify_phone('TUV – porucha cirkulace','Vypnutí čerpadla nepotvrzeno. Nouzové vypnutí B1; ověř skutečný stav a místní interlock.')
             try:await switch(live,'b1','off',t)
             except Exception as exc:await live.event('tuv_off_retry',role='b1',reason=str(exc))
         elif role=='pump' and row.get('off_since') is not None and t-row['off_since']>=TIMEOUT and rows.get('b1',{}).get('want')=='off':
@@ -333,6 +334,9 @@ async def cycle(live):
                 rows.pop(role);d['tuv_owned']=rows;mem.setdefault('timers',{}).setdefault(role,{})['off']=t
                 await live.persist();await live.event('tuv_off_confirmed',role=role)
                 return True
+            if role=='pump' and t-row.get('off_since',row['sent'])>=TIMEOUT:
+                # Also fault when B1 would otherwise continue normally.
+                return await stop_owned(live,t)
             if t-row['sent']>=10:await switch(live,role,'off',t)
             return True
         if role=='pump' and not desired['pump']:
