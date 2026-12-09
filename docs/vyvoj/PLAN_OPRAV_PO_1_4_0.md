@@ -1,5 +1,5 @@
 # Realizační plán oprav po 1.4.0 — uzavřené zadání vlastníka
-Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x, HEAD před uzavřením zadání aff5d33b1f63c7c23fe2d46325150d1fc72da1b5. Číslo další verze stanoví vlastník až při vydání. Stav 2/10 bloků technicky uzavřeno s výhradami (01 audit, 02 Baterie AI), 03 implementace čeká na CI; fyzická akceptace nezjištěna. Evidence zadání a vizuální schválení dokončeny; to není implementace. Starší plány 1.3.x a 1.4.0 jsou historický kontext. Pracovat po jednom vyžádaném bloku; nezahajovat automaticky další a nevydávat bez pokynu.
+Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x, HEAD před uzavřením zadání aff5d33b1f63c7c23fe2d46325150d1fc72da1b5. Číslo další verze stanoví vlastník až při vydání. Stav 3/10 bloků technicky uzavřeno s výhradami (01 audit, 02 Baterie AI, 03 varianty), 04 implementace čeká na CI; fyzická akceptace nezjištěna. Evidence zadání a vizuální schválení dokončeny; to není implementace. Starší plány 1.3.x a 1.4.0 jsou historický kontext. Pracovat po jednom vyžádaném bloku; nezahajovat automaticky další a nevydávat bez pokynu.
  
 ## Povinné vstupy v pořadí
 1. [AGENTS.md](../../AGENTS.md) a [PREDANI.md](PREDANI.md).
@@ -12,8 +12,8 @@ Datum 2026-12-09. Vydaný základ v1.4.0, vývojová větev stabilization-1.3.x,
 |---|---|---|---|
 | 01 | Výchozí audit, inventura dat a testů, návrh kompatibilních schémat | všechny | UZAVŘENO — technicky ověřeno s výhradami |
 | 02 | Baterie AI Vypnuto / Manuál / AI, autonomie backendu | 02 | UZAVŘENO — technické CI ověřeno s výhradami |
-| 03 | Skutečné varianty plánu, ekonomická neúplnost, výběr, preference | 01, 09 část | ROZPRACOVÁNO — implementace a testy čekají na CI |
-| 04 | Rozložení, samostatné napojení, test a filtry | 03, 04 | ČEKÁ |
+| 03 | Skutečné varianty plánu, ekonomická neúplnost, výběr, preference | 01, 09 část | UZAVŘENO — technické CI ověřeno s výhradami |
+| 04 | Rozložení, samostatné napojení, test a filtry | 03, 04 | ROZPRACOVÁNO — implementace čeká na CI |
 | 05 | Diagnostika LOW/MED/HIGH/DEBUG, stručnost, sloučení nástrojů | 05, 06 | ČEKÁ |
 | 06 | Energetická evidence a jednotná statistika | 08, 07/11 data | ČEKÁ |
 | 07 | Dynamické animované živé měření a stav, stručný plán bez kandidáta | 07, 10 | ČEKÁ |
@@ -71,3 +71,6 @@ Po každém bloku zaznamenat přesné soubory, testy a výsledky, SHA/CI, stav F
 
 | 2026-12-09 | 02 | Technicky uzavřeno | SHA 1221259: full 48334926683 (473/437 OK/36 skipped/0 chyb), Core 48334926636 oba OK, storage 48334926769 a load 48334926730 OK, katalog 48334926710 failure. Fyzické ověření chybí. |
 | 2026-12-09 | 03 | Implementace předána do CI | [FIX_140_BLOK_03_VARIANTY.md](FIX_140_BLOK_03_VARIANTY.md), nové hledání a preference. Neuzavřeno do ověření; žádný release. |
+
+| 2026-12-09 | 03 | Technicky uzavřeno | SHA 70aeba0 full 48337732322: 480/444 OK/36 skipped/0 chyb, skutečný solver 1→1, 5→4, 10→4; 12 duplicit/3 zamítnutí z 19. Core 48337732008, storage 48337732016 a load 48337731976 OK; katalog 48337732013 failure. Fyzické ověření chybí. |
+| 2026-12-09 | 04 | Implementace předána do CI | [FIX_140_BLOK_04_ROZLOZENI_NAPOJENI.md](FIX_140_BLOK_04_ROZLOZENI_NAPOJENI.md). Číselné pořadí, samostatná záložka, read-only test a filtry. Neuzavřeno do ověření, bez release. |

@@ -2,7 +2,10 @@
 
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
-## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 03 implementace, CI dosud neověřeno
+## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 04 implementace čeká na CI
+- Vlastník požádal o další blok. 03 technicky uzavřen: SHA 70aeba0cd8aa8d289672a6d391d39d08d1fd74d8 full 48337732322 480/444 OK/36 skipped/0 chyb; reálný solver N=1/5/10 -> 1/4/4 (19 pokusů, 12 duplicit, 3 odmítnuté readiness); Core 48337732008 oba OK, storage/load OK, katalog 48337732013 failure. Preference v NT a čerstvá běžná měření OK. [04](FIX_140_BLOK_04_ROZLOZENI_NAPOJENI.md): pořadí 1..N ze seznamu, zachování šipek/drag/PC-mobil/CAS, první karta diagnostiky pevná, nová záložka 4 a read-only test přes existující health GET, souhrn, filtry, kontext požadavků, registrace služeb, nativní OptionsFlow. Ověřit přesné CI a opravit případné chyby pouze 04. Žádné zahájení 05 ani release. Fyzický hardware a finální screenshot akceptace chybí.
+
+## Historie — blok 03 implementace
 - Pokyn vlastníka pokračovat dalším blokem. [FIX_140_BLOK_03_VARIANTY](FIX_140_BLOK_03_VARIANTY.md). Blok 02 uzavřen: SHA 1221259e0833d5efed624bc50f45c6e74ee7be08, full 48334926683 473/437 OK/36 skipped/0 chyb, Core 48334926636 oba OK, storage 48334926769/load 48334926730 OK, katalog 48334926710 failure. Blok 03: pokračování hledání i při neúplné ekonomice, skutečné kombinace soft strategií, metriky a parametry, SQLite preference intervalu (přímé označení grafu až 08). První SHA 1eafaf5 full 48336607668 (478/442 OK/36 skipped/0 chyb), Core 48336607698 oba OK, storage 48336607463 a load 48336607487 OK, katalog 48336607376 failure. Doplněna individuální úplnost metrik, konkrétní důvody a test pozitivní NT preference/čerstvých měření/UI detailu/log skutečných počtů N. Ověřit druhé CI a případné chyby opravit v 03, nepublikovat a nezačínat 04. Přesná ochrana modelu/stale guard zachována do ověření reálného problému. Fyzický hardware a soukromé diagnostiky neověřeny.
 
 ## Historie — blok 02 zahájen

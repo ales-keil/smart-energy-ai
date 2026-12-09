@@ -376,7 +376,7 @@ class HealthView(HomeAssistantView):
         if co is not None and getattr(co,'journal',None) is not None:
             try:
                 from .mapping_status import mapping_status
-                result['mapping_status']=mapping_status(co.journal.options,self.hass.states.get,time.time(),self.hass.services.has_service)
+                result['mapping_status']=mapping_status(co.journal.options,self.hass.states.get,time.time(),self.hass.services.has_service,co.live.mode_config() if getattr(co,'live',None) is not None else None)
             except Exception as exc:
                 result['mapping_status']={'error':str(exc)}
         return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
@@ -488,7 +488,7 @@ class ControlView(HomeAssistantView):
                 result['config_missing']=[CONFIG_LABELS[k] for k in (co._missing_config or [])]
                 try:
                     from .mapping_status import mapping_status
-                    result['mapping_status']=mapping_status(co.journal.options,self.hass.states.get,time.time(),self.hass.services.has_service)
+                    result['mapping_status']=mapping_status(co.journal.options,self.hass.states.get,time.time(),self.hass.services.has_service,co.live.mode_config() if getattr(co,'live',None) is not None else None)
                 except Exception as exc:
                     result['mapping_status']={'error':str(exc)}
                 return web.json_response(plain(result),headers={'Cache-Control':'no-store'})
