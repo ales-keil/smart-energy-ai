@@ -263,7 +263,9 @@ def direct_1310_upgrade(config,source):
             assert len(new_settings)==77,len(new_settings)
             assert new_settings['parameters:battery_ai_policy']=='manual'
             assert new['decision']['enabled:battery_ai']==old_config['decision']['enabled:battery_ai']
-            assert {k:new_settings[k] for k in old_settings}==old_settings
+            expected_old=dict(old_settings)
+            if expected_old.get('setting:logovani')=='NORMAL':expected_old['setting:logovani']='MED'
+            assert {k:new_settings[k] for k in old_settings}==expected_old
             for key,expected in {'ai_autonomy':'Vlastní','odchylka_auto':False,'sale_duration':'30 min','battery_saving':'LOW','battery_saving_budget':0,'weekly_policy':'Dosavadní 95 %'}.items():
                 assert new_settings['setting:'+key]==expected,(key,new_settings['setting:'+key])
             opts=new['mapping']['options']

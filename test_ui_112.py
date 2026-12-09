@@ -22,7 +22,7 @@ class UI(unittest.TestCase):
             page.locator('#settings').click();self.assertTrue(page.locator('#arm').is_disabled());page.locator('#confirm').fill('OSTRY PROVOZ');page.locator('#risk').check();page.locator('#arm').click();page.locator('#settings.mode-live').wait_for();self.assertFalse(page.locator('#activation').is_visible())
             page.locator('#stop').click();page.locator('#stop.mode-stop').wait_for();page.locator('#sim').click();page.locator('#sim.mode-sim').wait_for()
             page.locator('nav button').nth(1).click();self.assertIn('Spotové ceny a plán',page.locator('#body').inner_text())
-            page.locator('nav button').nth(2).click();page.locator('#generate').click();page.get_by_text('Diagnostika vytvořena:',exact=False).wait_for();self.assertEqual(page.evaluate('ctrl.mode'),'SIM')
+            page.locator('nav button').nth(2).click();page.locator('[data-diag-group=export] summary').click();page.locator('#generate').click();page.get_by_text('Diagnostika vytvořena:',exact=False).wait_for();self.assertEqual(page.evaluate('ctrl.mode'),'SIM')
             page.locator('nav button').nth(3).click();self.assertFalse(page.locator('#body #arm').count());self.assertIn('Auto – nízký tarif',page.locator('#body').inner_text());self.assertFalse(errors,errors)
             browser.close()
 
@@ -44,4 +44,4 @@ class UI(unittest.TestCase):
             page.set_viewport_size({'width':1600,'height':1000})
             page.locator('#settings').click();page.locator('#preview').click();page.wait_for_function("ctrl.preview?.id==='p1'");page.locator('#confirm').fill('OSTRY PROVOZ');page.locator('#risk').check();self.assertTrue(page.locator('#arm').is_disabled());page.locator('#exclusive').check();page.locator('#arm').click();page.locator('#settings.mode-live').wait_for()
             page.locator('nav button').nth(0).click();page.locator('#stop-all').click();page.locator('#stop.mode-stop').wait_for();self.assertFalse(page.evaluate('Object.values(ctrl.mode_config.enabled).some(Boolean)'))
-            page.locator('nav button').nth(2).click();page.on('dialog',lambda dialog:dialog.accept());page.locator('[data-data=backup]').click();page.get_by_text('Záloha vytvořena: /config/backup/data.zip',exact=True).wait_for();self.assertFalse(errors,errors);browser.close()
+            page.locator('nav button').nth(2).click();page.on('dialog',lambda dialog:dialog.accept());page.locator('[data-diag-group=backup] summary').click();page.locator('[data-data=backup]').click();page.get_by_text('Záloha vytvořena: /config/backup/data.zip',exact=True).wait_for();self.assertFalse(errors,errors);browser.close()

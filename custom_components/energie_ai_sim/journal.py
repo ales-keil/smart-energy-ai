@@ -400,12 +400,9 @@ class Journal:
                 stamp=r['soc_reported']
                 c.execute('UPDATE forecasts SET observed=?,actual=? WHERE observed IS NULL AND until BETWEEN ? AND ? AND created<?',
                           (stamp,r['soc'],stamp-90,stamp,stamp))
-            # Keep all core measurements and safety events in both modes. DEBUG retains the full raw input snapshot and SIM trace.
-            stored=copy.deepcopy(r)
-            if (self.local_settings or {}).get('logovani','DEBUG')=='DEBUG':stored['debug_inputs']=redact({**(physical or {}),**raw})
-            else:
-                stored.pop('input_quality',None)
-                if 'automation_sim' in stored:stored['automation_sim']={k:v for k,v in stored['automation_sim'].items() if k in ('mode','owner','decisions','blocked','error')}
+            # Operational evidence is independent of verbosity; only optional trace differs.
+            from .diagnostic_policy import sample_record,DEFAULT_LEVEL
+            stored=sample_record(r,raw,physical,(self.local_settings or {}).get('logovani',DEFAULT_LEVEL))
             c.execute('INSERT INTO samples(ts,data,matched) VALUES(?,?,?)',(t,pack(redact(stored)),r['match']))
             recent=[unpack(x[0]) for x in c.execute('SELECT data FROM samples WHERE ts>=? ORDER BY ts DESC LIMIT 60',(t-86400,))]
             f=c.execute('SELECT created,until,soc,observed,actual FROM forecasts WHERE observed IS NOT NULL AND observed>=? ORDER BY observed DESC,created DESC LIMIT 1',(t-86400,)).fetchone()

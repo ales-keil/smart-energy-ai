@@ -12,3 +12,6 @@ test_mapping_layout_post140.py: kontextová povinnost, volitelnost, BMS, ruční
 
 ## První CI
 SHA 05bdc33abf25124f1c285cb2dc0f7f0a73dfe119: full 48342050883, 485 testů / 448 OK / 36 skipped / 1 failure (historický browser kontrakt čtyř záložek). Nové testy 04 prošly. Opravena očekávaná pátá záložka ve starém testu, žádná změna runtime. Core 48342050975 oba OK, storage 48342050790/load 48342050805 OK, katalog 48342050813 failure. Druhé CI nutno ověřit před uzavřením.
+
+## Druhé CI — technicky uzavřeno
+SHA 89bab5865285301c03ea1c5d9cd2cba775919bb7: [full](https://github.com/ales-keil/smart-energy-ai/actions/runs/48347945730) 485 / 449 OK / 36 skipped / 0 chyb (48,645 s), všech pět nových testů OK. Storage 48347945525, load 48347945534 OK, katalog 48347946469 failure. Core původního identického runtime 05bdc33 obě verze OK; opakovaný Core běh 48347945491 v době zápisu ještě běžel. Fyzické napojení vlastníka a screenshot akceptace chybí. Vlastník povolil 05.

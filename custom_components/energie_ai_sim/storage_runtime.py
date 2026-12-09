@@ -146,7 +146,8 @@ def activate(journal,settings,modes):
         # The HA entry, including a newly saved OptionsFlow, is authoritative for mapping.
         candidate=encode_config(settings,modes,journal.options,layout)
         missing_new=any('setting:'+key not in stored['adaptive'] for key in NEW_DEFAULTS)
-        source='safety_sale_after_upgrade' if safety_migration else 'settings_140_upgrade' if missing_new else 'ha_mapping_or_startup'
+        old_verbosity=stored.get('diagnostics',{}).get('setting:logovani')
+        source='safety_sale_after_upgrade' if safety_migration else 'settings_140_upgrade' if missing_new else 'diagnostic_verbosity_upgrade' if old_verbosity=='NORMAL' else 'ha_mapping_or_startup'
         ident=revisions.save(candidate,expected=current['id'],source=source)
         journal.safety_migration=safety_migration
         from .live import atomic
@@ -247,6 +248,7 @@ def archive_configuration(stage,manifest):
         for key,value in NEW_DEFAULTS.items():
             if key not in manifest_settings and 'setting:'+key not in current['config']['adaptive']:
                 manifest_settings[key]=value
+        if manifest_settings.get('logovani')=='NORMAL':manifest_settings['logovani']='MED'
         manifest_modes=deepcopy(manifest['mode_config'])
         if isinstance(manifest_modes,dict) and isinstance(manifest_modes.get('parameters'),dict):
             manifest_modes['parameters'].setdefault('battery_ai_policy','manual')
