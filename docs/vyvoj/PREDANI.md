@@ -2,7 +2,10 @@
 
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
-## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 05 implementace čeká na CI
+## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 06 implementace čeká na CI
+- Vlastník požádal o další blok. 05 technicky uzavřen: SHA 373204bb28041826c6bc19a71ac9694de54c0cd7 full 48350128371 492/456 OK/36 skipped/0 chyb, Core 48350128378 oba OK, storage/load OK, katalog 48350128284 failure. [06](FIX_140_BLOK_06_STATISTIKA.md): rozšíření site_ledger (flows, tariff_costs, import_purpose, flow_samples, energy_roles), evidence skutečných vzorků nezávisle na log levelu, 6 období a jedna tabulka, 30 dní FIFO. Pouze striktní potvrzený LIVE účel, zbytek unknown. Ověřit nové CI a případně opravit v 06, nezačínat 07 ani nevydávat. Fyzické měření a vizuální akceptace chybí.
+
+## Historie — blok 05 implementace
 - Vlastník požádal o další blok. 04 technicky uzavřen: SHA 89bab5865285301c03ea1c5d9cd2cba775919bb7, full 48347945730 485/449 OK/36 skipped/0 chyb, storage/load OK, Core 05bdc33 stejný runtime obě verze OK, opakovaný 48347945491 dosud běžel. [05](FIX_140_BLOK_05_DIAGNOSTIKA.md): LOW/MED/HIGH/DEBUG skutečný zápis, NORMAL→MED, nový default MED, DEBUG zachován, bezpečnostní/operativní evidence nezávislá, 4 sbalené skupiny v pevné kartě, krátké souhrny a podrobnosti. První CI d699ce4 full 48349361433 490/453 OK/36 skipped/1 failure (historický browser test neotevřel detail), nových 5 OK; storage/load OK. Opraven kontrakt, doplněna kontrola skutečného Journal.tick a staré zálohy NORMAL, zachování kritického alarmu. Opakovaný Core 04 oba OK. Ověřit druhé CI a případné chyby opravit v 05; nezačínat 06 a nevydávat. Fyzický hardware a screenshot akceptace chybí.
 
 ## Historie — blok 04 implementace

@@ -345,9 +345,17 @@ class Journal:
             def info(e):return s.get(e,{})
             site=get(c,'site_ledger',{})
             energy=get(c,'live_ledger',{})
+            from .actual_energy import observation,update_flows,statistics as energy_statistics
+            observed=observation(s,t,self.options,live,approved,self.runtime_mode)
+            r['actual_energy']=observed
             try:
-                sample=dict(time=t,grid_w=state(s,POWER['grid']),grid_unit=info(POWER['grid']).get('attributes',{}).get('unit_of_measurement'),grid_reported=info(POWER['grid']).get('reported'),tariff=state(s,n.NT),tariff_reported=info(n.NT).get('reported'),tariff_changed=info(n.NT).get('changed'),schedule=info(n.HDO_SCHEDULE).get('attributes',{}).get('schedule'),schedule_expiry=state(s,n.HDO_VALID),nt=state(planning,'input_number.nt_baterie_nakup_cena'),vt=state(planning,'input_number.energie_bilance_cena_vt'),sell=state(s,PRICE),sell_unit=info(PRICE).get('attributes',{}).get('unit_of_measurement'),sell_reported=info(PRICE).get('reported'),sell_attrs=dict(prices,unit_of_measurement='Kč/MWh'))
-                site_stats.update(site,sample);put(c,'site_ledger',site)
+                sample=dict(time=t,energy_evidence=observed,grid_w=state(s,POWER['grid']),grid_unit=info(POWER['grid']).get('attributes',{}).get('unit_of_measurement'),grid_reported=info(POWER['grid']).get('reported'),tariff=state(s,n.NT),tariff_reported=info(n.NT).get('reported'),tariff_changed=info(n.NT).get('changed'),schedule=info(n.HDO_SCHEDULE).get('attributes',{}).get('schedule'),schedule_expiry=state(s,n.HDO_VALID),nt=state(planning,'input_number.nt_baterie_nakup_cena'),vt=state(planning,'input_number.energie_bilance_cena_vt'),sell=state(s,PRICE),sell_unit=info(PRICE).get('attributes',{}).get('unit_of_measurement'),sell_reported=info(PRICE).get('reported'),sell_attrs=dict(prices,unit_of_measurement='Kč/MWh'))
+                update_flows(site,observed)
+                site_stats.update(site,sample)
+                tariff_evidence=site_stats.sample(sample)
+                observed['tariff']={'on':'NT','off':'VT'}.get(tariff_evidence['tariff'])
+                observed['spot_kc_kwh']=tariff_evidence['sell']
+                put(c,'site_ledger',site)
                 mode=live.get('action') if live.get('mode')=='LIVE' and live.get('phase')=='run' and live.get('run_id') else 'idle'
                 if mode=='charge_car':mode='charge'
                 if mode not in ('charge','sell'):mode='idle'
@@ -365,6 +373,9 @@ class Journal:
             r['mode']=self.runtime_mode
             r['site_stats']=site_stats.summary(site,t)
             r['trade_stats']=energy_accounts.summary(energy,t)
+            # Summary is returned separately rather than duplicating years of
+            # cumulative statistics in every compressed physical sample.
+            energy_summary=energy_statistics(site,r['trade_stats'],t,observed)
             r['soc_at_plan']=self.soc_at_plan if p else None
             enabled=evaluate(c,s,t,r,p,ref,self.options,errors)
             from .tuv_config import active as tuv_active
@@ -470,7 +481,7 @@ class Journal:
                 # Remove pending clicks only after durable commit.
                 c.commit()
                 self.candidate_requests=[x for x in getattr(self,'candidate_requests',[]) if x not in requests]
-            return dict(tuv_simulation=tuv,tuv_learning=getattr(self,'tuv_learning_cache',None) if tuv_active(self.options) else None,weekly95=p.get('weekly95'),battery_saving=p.get('battery_saving'),night_readiness=p.get('night_readiness'),economic_projection=p.get('economic_projection'),peak_summary=p.get('peak_summary'),sale_comparison=p.get('sale_comparison'),sale_comparison_complete=p.get('sale_comparison_complete'),sale_duration_comparison=p.get('sale_duration_comparison'),calendar_days=calendar,plan_history=history,financial=finance,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
+            return dict(tuv_simulation=tuv,tuv_learning=getattr(self,'tuv_learning_cache',None) if tuv_active(self.options) else None,weekly95=p.get('weekly95'),battery_saving=p.get('battery_saving'),night_readiness=p.get('night_readiness'),economic_projection=p.get('economic_projection'),peak_summary=p.get('peak_summary'),sale_comparison=p.get('sale_comparison'),sale_comparison_complete=p.get('sale_comparison_complete'),sale_duration_comparison=p.get('sale_duration_comparison'),calendar_days=calendar,plan_history=history,financial=finance,energy_statistics=energy_summary,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
                         timeline=own_timeline(self.mode_config,h,timeline_plan,t,active) if not self.options.get('paired',True) else timeline.build(s,h,p,t) if p else [],prices=prices,nt=h.get('windows',[]),
                         recent=[{k:x.get(k) for k in ('ts','soc','battery','grid','sim','legacy','match','status','execution','phase')} for x in recent[:60]],
                         series=[[x['ts'],x['soc']] for x in reversed(recent[::6])])

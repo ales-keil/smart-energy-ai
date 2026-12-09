@@ -291,6 +291,7 @@ def restore_operational(journal,stage,manifest,reset_session):
             row=db.execute('SELECT value FROM monitor WHERE key=?',(key,)).fetchone()
             if row:
                 ledger=json.loads(row[0]);last=ledger.pop('sample',None)
+                if key=='site_ledger':ledger.pop('flow_samples',None)
                 if key=='live_ledger' and (last is not None or ledger.get('lots') or ledger.get('inventory_initialized')):
                     evidence={k:ledger.get(k) for k in ('lots','inventory_dc_kwh','inventory_known_cost','inventory_unknown_dc_kwh','inventory_initialized')}
                     evidence.update(sample=last,reason=source,at=time.time())

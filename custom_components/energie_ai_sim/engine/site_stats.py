@@ -17,7 +17,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 TZ = ZoneInfo('Europe/Prague')
-PERIODS = (7, 30, 60)
+PERIODS = (1, 7, 30, 60)
 MAX_GAP = 90
 GRID = 'sensor.deye_stridac_external_power'
 HDO = 'binary_sensor.cez_hdo_lowtariffactive_2850_601d25h2190000000001_1'
@@ -140,7 +140,7 @@ def sample(raw):
     exact=price_points(raw.get('sell_attrs'),t) if fresh(t,raw.get('sell_reported'),86400) else {}
     if sell is not None:exact.setdefault(str(int(t//900)),sell)
     sell=exact.get(str(int(t//900)))
-    return dict(t=t,w=w,report=num(raw.get('grid_reported')),tariff=tariff,tariff_changed=num(raw.get('tariff_changed')),rate=rate,sell=sell,prices=exact,nt=nt,vt=vt,schedule=schedule,tariff_conflict=conflict)
+    return dict(t=t,w=w,report=num(raw.get('grid_reported')),tariff=tariff,tariff_changed=num(raw.get('tariff_changed')),rate=rate,sell=sell,prices=exact,nt=nt,vt=vt,schedule=schedule,tariff_conflict=conflict,evidence=raw.get('energy_evidence'))
 
 
 def blank():
@@ -166,6 +166,11 @@ def update(ledger, raw):
     t = x['t']
     if old and t <= old['t']:
         return  # duplicate/out-of-order sample
+    # If new evidence identifies a different measurement boundary, do not
+    # interpolate between the old and new meter (including the first upgrade).
+    def scope(v):return ((v.get('evidence') or {}).get('meters',{}).get('grid') or {}).get('scope')
+    if old and scope(old)!=scope(x):
+        ledger['sample']=x;record_gap(ledger,old['t'],t);return
     # A poll is not a new physical meter report.
     if old and old['w'] is not None and x['w'] is not None and old.get('report') is not None and x['report']<=old['report']:
         return
@@ -199,9 +204,6 @@ def update(ledger, raw):
         middle = (start+end)/2
         imp, exp = integrate_signed(power(start), power(end), end-start)
         row = upgrade_row(days.setdefault(local_day(start).isoformat(), blank()))
-        row['seconds'] += end-start
-        row['import_kwh'] += imp
-        row['export_kwh'] += exp
         if known_switch:
             source=old if middle<changed else x;tariff=source['tariff'];rate=source['rate']
         elif old['tariff']==x['tariff']:
@@ -216,6 +218,12 @@ def update(ledger, raw):
             k='nt' if tariff=='on' else 'vt'
             rate=x.get(k) if old.get(k)==x.get(k) else None
             if rate is not None and rate<0:rate=None
+        if old.get('evidence') is not None or x.get('evidence') is not None:
+            from ..actual_energy import account_segment
+            account_segment(row,old,x,start,end,imp,tariff,rate)
+        row['seconds'] += end-start
+        row['import_kwh'] += imp
+        row['export_kwh'] += exp
         tariff_add(row,tariff,imp)
         if rate is None:
             row['unpriced_import_kwh'] += imp
