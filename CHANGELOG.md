@@ -1,6 +1,13 @@
 # Historie verzí – Smart Energy AI
 
-## Rozpracováno — 1.4 (vývojová větev, nevydáno)
+## 1.4.0 — 2026-12-09
+- Nové nastavení, adaptivní autonomie, exportní limit 4,6 kW, optimalizace prodeje, maximální nabíjení, noční statistiky, šetrnost a týdenní SOC.
+- Ruční simulační varianty, výběr přesného plánu a učení preferencí.
+- Volitelný dvoubojlerový modul B1 + cirkulace B2, čtyři režimy, individuální kritický NT, samostatné učení. Druhá nezávislá spirála odložena.
+- Přímý upgrade z 1.3.0 i 1.3.10, zachování dat a nastavení. 464 testů (428 OK, 36 skipped) na funkčním SHA; opakovaná CI pro číslovací commit a main před publikací. Fyzický LIVE neověřen. [Audit](docs/vyvoj/N14_24_FINAL_AUDIT.md).
+- Vlastník schválil standardní Latest release. Publikaci ověřit v GitHub Releases; žádné prerelease ani meziverze.
+
+### Vývojové záznamy 1.4 (historické)
 - N14-14: společný dialog ručního přepočtu, jeden graf Dnes/Zítra, karty a auditní přegenerování; uložení teprve N14-15. CI čeká.
 - N14-13: omezené ruční generování variant s auditní sadou, deduplikací, zrušením a společnou metrikou; bez aktivace. CI čeká.
 - N14-05: strop nových exportních povelů 4600 W a trvalé upozornění na skutečné překročení, konfigurace zachována. CI čeká.

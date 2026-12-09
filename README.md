@@ -1,6 +1,6 @@
 # Smart Energy AI
 
-**Publikovaný základ 1.3.0 — pouze SIM do reálné akceptace.** Vývojová větev stabilizace má 1.3.10 (30/30 implementováno a technicky přijato s výhradami; finální funkční CI úspěšná), nevydáno. Aktuální vývoj: [předání](docs/vyvoj/PREDANI.md) a [plán](PLAN_STABILIZACE_1_3_X.md). Kód ve větvi, vydání až po kontrole CI a schválení. Viz [závěrečný audit](AUDIT.md). Viz [rozsah, bezpečnost a rozdíly](DEV_1_2_0.md). Není to stabilní náhrada řízení 2.6.4.
+**Smart Energy AI 1.4.0 — standardní číselné vydání po schválení vlastníkem.** Stav publikace ověřte v [GitHub Releases](https://github.com/ales-keil/smart-energy-ai/releases/latest). 24/24 úseků technicky přijato s výhradami; [audit 1.4](docs/vyvoj/N14_24_FINAL_AUDIT.md), [předání](docs/vyvoj/PREDANI.md). Fyzický LIVE provoz zatím neověřen.
 
 Energetická integrace pro Home Assistant: Deye, HDO, spotové ceny, baterie, skutečná měření a samostatný adaptivní model.
 
@@ -11,7 +11,7 @@ Předchozí stabilizační základ 1.1.2 je dostupný v commitu `8114ee3d6fe1074
 1. Zálohujte HA; před aktualizací ukončete LIVE přes STOP a ověřte obnovu Deye.
 2. Nastavení → Marketplace → Přidat z odkazu: `https://github.com/ales-keil/smart-energy-ai` (u nainstalované integrace použijte aktualizaci).
 3. Nainstalujte / aktualizujte Smart Energy AI a restartujte HA. Při první instalaci přidejte integraci přes Nastavení → Zařízení a služby. Při aktualizaci ji neodebírejte.
-4. Zkontrolujte nainstalovanou verzi a režim SIM. Pro kandidáta 1.3.10 povolte zobrazení prerelease v Marketplace, je-li vyžadováno. Na čistém HA se vlastní entity a panel vytvářejí automaticky. Namapujte skutečné externí zdroje, pokud jsou dostupné; při chybějících zdrojích pokračuje diagnostika. Nepotřebujete 2.6.4, HACS ani YAML. Pokud 2.6.4 již běží, ponechte ji beze změny a nepovolujte souběžné produkční řízení.
+4. Zkontrolujte nainstalovanou verzi a režim SIM. Pro standardní vydání 1.4.0 nejsou prerelease ani meziverze potřeba. Na čistém HA se vlastní entity a panel vytvářejí automaticky. Namapujte skutečné externí zdroje, pokud jsou dostupné; při chybějících zdrojích pokračuje diagnostika. Nepotřebujete 2.6.4, HACS ani YAML. Pokud 2.6.4 již běží, ponechte ji beze změny a nepovolujte souběžné produkční řízení.
 
 Nejde o ověřenou bezobslužnou náhradu původního řadiče. LIVE vyžaduje konkrétní profil Deye, zámek a dozor. Skutečné izolované HA Core 2026.11.0/2026.12.0 ověřeny v CI; fyzická zařízení a Marketplace UI neověřeny. Podrobnosti viz instalační návod.
 
@@ -24,7 +24,7 @@ Nejde o ověřenou bezobslužnou náhradu původního řadiče. LIVE vyžaduje k
 - [Kumulativní historie](CHANGELOG.md)
 - [Audit](AUDIT.md) a [výsledky testů](TESTY.txt)
 
-Repozitář je veřejný, obsahuje identifikátory referenčního profilu. Neukládejte provozní data, zálohy ani exporty. Jde o vlastní integraci, nikoliv součást HA Core. Vydaný základ je 1.3.0; vývojový kandidát 1.3.10 není release. Číselné označení neznamená ověřený produkční provoz. Skutečné izolované HA Core starty a direct upgrade ověřeny, Marketplace UI a fyzická instalace ne.
+Repozitář je veřejný, obsahuje identifikátory referenčního profilu. Neukládejte provozní data, zálohy ani exporty. Jde o vlastní integraci, nikoliv součást HA Core. Přímá aktualizace z 1.3.10 i 1.3.0 byla ověřena na izolovaném HA Core. Číselné označení neznamená ověřený produkční provoz. Skutečné izolované HA Core starty a direct upgrade ověřeny, Marketplace UI a fyzická instalace ne.
 
 ## Rozsah 1.2.0-dev.6
 Čtyři desktopové panely, potvrzení LIVE v horní liště, diagnostický export přímo z panelu. Dev.2 přidal vlastní režimy Auto NT/FVE/Grid, domácnost NT, ruční nabití/prodej, SIM všech režimů, experimentální samostatný řadič a úplnou zálohu provozních dat. Plnou shodu s 2.6.4 a provoz na HA/Deye/Zappi zatím neprokazuje.
