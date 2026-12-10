@@ -7,6 +7,8 @@ Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozs
 
 - Upřesnění REQ-141-03: pouze jednoduchá konfigurace jedné roviny, jih, uveden sklon 15 % (8,53°, jednotku potvrdit), výkon panelů neznámý, lokace z HA / vlastní GPS. Automatická konfigurace nativních zdrojů po potvrzení, zachovat existující konfigurace, více rovin odloženo. Podrobnosti v registru po 1.4.1. Bez implementace.
 
+- Další upřesnění REQ-141-03: hlavní možnost zadat adresu elektrárny, geokódovat po potvrzení a ověřit nalezenou polohu; alternativa lokalita HA. Soukromá lokalita nevstupuje do veřejného repo. Podrobnosti v registru po 1.4.1, bez implementace.
+
 ## Historie — VYDÁNO 1.4.1
 - Standardní [Latest v1.4.1](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.1) přímo potvrzen přes Releases/latest: draft=false, prerelease=false; tag i main SHA 492c4adccc97507c75f5daba2e94b7d9c6927740, manifest v tagu 1.4.1. Publikační run 48417343704 success; první pokus HTTP 502, druhý zastaven po dočasném BlockingIOError výpisu testovacího screenshotu v CI; opakovaný full na přesném main SHA 48417335879 (515/479 OK/36 skipped/0 chyb), Core 48417335662 oba OK, load 48417335588 OK, Hassfest 48417335765 OK, katalog licence/topics. Vlastník odložil A01–A06, žádná změna runtime kromě verze/cache identity, žádná změna trvalého distribučního workflow. Skutečné stažení/instalace Marketplace u vlastníka a fyzický LIVE neověřeny. Další vývoj pozastaven dle vlastníka. Tento následný záznam pouze na vývojové větvi, tag a main nedotčeny.
 
