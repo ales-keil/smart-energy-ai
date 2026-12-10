@@ -12,3 +12,8 @@ CI a cílené numerické testy doplnit. Replay skutečného případu stále če
 
 ## Druhá etapa — numerické a browser testy
 Golden fixture 8 h × 15 kW × 3,50 = 420 Kč horní nákup versus 20 kWh × 3,50 = 70 Kč očekávaný nákup; rank a přísná ekonomika musí zachovat 420 Kč. Nejde o replay instalace. Test reálného DP u SOC 98,5 %, 50 kWh a cyklu 81 %: AC × 0,9 = přírůstek DC, očekávaná energie nižší než nominální, strop 15 kW beze změny. Test civilní půlnoci, 23/25h DST, čtvrthodinových cen, výpočtu vybraného úseku, starého nominálního odhadu, chybějících a překrývajících se dat, podmíněnosti. Browser test v existujícím dialogu: namísto 2 kWh nominálního výkonu zobrazit 0,5 kWh podle DP podkladů, průměr 1 kW za vybraných 30 min. UI navíc výslovně odlišuje metriku ranku s horním nákupem, očekávaný nákup a tok, historický nominální odhad a neúplný horizont. CI čeká.
+
+## Ověření a předání
+První funkční SHA 871fbf504920b9e2b702cbc86e12fc4fff7dfb39: full 48620547669, 532 testů / 496 OK / 36 skipped / 0 chyb (70.529 s), storage/load success. Poslední funkční SHA e76956a7d43a67231cf6e6f4c451a7e6174d40fb: Real Home Assistant Core smoke 48621238742: in_progress; CI and test release 48621238753: in_progress; Final storage load acceptance 48621238837: success; Stabilization storage tests 48621238801: success; Marketplace validation 48621238940: failure.
+Poslední cílené testy ještě čekají na potvrzení.
+Reálná diagnostika vlastníkovy částky 400+ Kč, kontrola skutečného AC měření a fyzická akceptace stále otevřené. Vlastní plán blok 05 má editor a vyhodnocení, nikoli aktivaci. Bez release. Další blok 07 jen po pokynu vlastníka.
