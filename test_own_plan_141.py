@@ -47,3 +47,44 @@ class OwnPlan141(unittest.TestCase):
         p,_=candidate(raw,t,opts,cfg,DEFAULT,{},variant_days=[0],variant_reference={},own_blocks=[dict(start=int(t),end=int(t+900),mode='charge')])
         self.assertEqual(p['own_plan']['charge_planned_hours'],0)
         self.assertIn('zkráceno',p['reason'])
+
+    def test_confirmed_own_live_limits_and_lock(self):
+        from energie_ai_sim.live import n
+        from energie_ai_sim.engine import energy_plan_policy as policy
+        from energie_ai_sim.native_runtime import decision_frame
+        from energie_ai_sim.adaptive_runtime import propose
+        raw,t,opts,cfg=setup_frame('battery_ai')
+        settings=dict(DEFAULT,ekonomika=policy.MODES[0])
+        p,_=candidate(raw,t,opts,cfg,settings,{},variant_days=[0],variant_reference={},own_blocks=[dict(start=int(t),end=int(t+1800),mode='charge')])
+        self.assertFalse(p['economics']['ok'])
+        def frame():
+            return decision_frame(raw,t,opts,cfg,settings,p,{})
+        self.assertIsNone(frame()['action'])
+        p['own_plan']['approved']=True
+        a=frame()['action']
+        self.assertIsNotNone(a,frame())
+        self.assertEqual(a['kind'],'charge')
+        self.assertLessEqual(a['end'],t+1800)
+        self.assertLessEqual(a['kw'],51*52.1/1000)
+        raw[n.SOC]['attributes']['BMS Charging Current']=20
+        a=frame()['action']
+        self.assertIsNotNone(a,frame())
+        self.assertLessEqual(a['kw'],20*52.1/1000)
+        raw[n.SOC]['attributes']['BMS Charging Current']=0
+        self.assertIsNone(frame()['action'])
+        raw[n.SOC]['attributes']['BMS Charging Current']=51
+        w=p['windows'][0];w['conditional']=True
+        self.assertIsNotNone(frame()['action'],frame())
+        raw[n.NT]['state']='off'
+        self.assertIsNone(frame()['action'])
+        raw[n.NT]['state']='on'
+        old=copy.deepcopy(p)
+        with patch('energie_ai_sim.engine.energy_plan_policy.commercial_plan',side_effect=AssertionError('own times must stay locked')):
+            q,reason=propose(raw,t,opts,cfg,settings,p,{}, {},None,'idle')
+        self.assertIsNone(q)
+        self.assertIn('Vlastní plán',reason)
+        self.assertEqual(p,old)
+        p['own_plan']['blocks']=[]
+        self.assertIsNone(frame()['action'])
+        from energie_ai_sim.own_plan import locked
+        self.assertFalse(locked(old,old['own_plan']['end']))

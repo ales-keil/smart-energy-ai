@@ -173,7 +173,10 @@ def action_for(plan,s,raw,t,settings):
  if plan.get('analysis_only') or w.get('analysis_only'):return None,'Experimentální prodejní varianta není povolena pro řízení'
  from .own_plan import approved_window
  own=approved_window(plan,w,t)
- if plan.get('own_plan') and plan['own_plan'].get('approved') is not True:return None,'Vlastní plán není potvrzen'
+ info=plan.get('own_plan')
+ if info is not None:
+  if not isinstance(info,dict) or info.get('approved') is not True:return None,'Vlastní plán není potvrzen'
+  if mode in ('charge','sell') and info.get('start',0)<=t<info.get('end',0) and not own:return None,'Akce mimo schválené vlastní intervaly'
  if not w or mode not in ('charge','sell') or (w.get('conditional') and not own) or w.get('manual'):return None,'Čekám podle schváleného plánu'
  if not h['valid'] or h['conflict'] or validity(s,t,h,{}) or state(raw,n.NT) not in ('on','off') or any(state(raw,k) in (None,'unknown','unavailable') for k in (n.HDO_SCHEDULE,n.HDO_VALID)):return None,'HDO: čekám na platné údaje; plán zachován'
  if any(not control_ok(raw,k,state(raw,k),t) for k in CONTROLS) or not fresh(raw,SOLAR,t,CONTROL_MAX_AGE) or state(raw,SOLAR)!='on':return None,'Neaktuální nebo neplatný registr Deye'
