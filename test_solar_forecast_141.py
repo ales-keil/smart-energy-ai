@@ -44,6 +44,18 @@ class Solar141(unittest.TestCase):
         raw['wh_period'][iso(t)]=-1
         with self.assertRaises(ValueError):solar.series(raw)
 
+    def test_hourly_sunrise_exact_quarter_and_invalid_status(self):
+        t=36000
+        raw=payload(t,2,count=3)
+        raw['watts'][iso(t-900)]=0
+        raw['wh_period'][iso(t-900)]=100
+        q=solar.series(raw)
+        self.assertEqual(len(q),13)
+        self.assertAlmostEqual(sum(q.values())*.25,6.1)
+        s={solar.KEY:dict(state='unavailable',attributes=None)}
+        self.assertIsNone(solar.raw_kw(s,t,t))
+        self.assertTrue(solar.status(s,t).startswith('Historie'))
+
     def test_fallback_and_calibration_without_double_count(self):
         t=int(dt.datetime(2026,6,19,12,tzinfo=forecast.TZ).timestamp())
         m={};local=dt.datetime.fromtimestamp(t,forecast.TZ)

@@ -39,7 +39,8 @@ def series(payload):
     keys=sorted(points);buckets={}
     # Real free forecasts include off-grid sunrise/sunset (e.g. 05:20).
     # At those edges accept a shorter interval only if an endpoint is zero.
-    nominal=900 if any(b-a==900 for a,b in zip(keys,keys[1:])) else 3600
+    durations=[b-a for a,b in zip(keys,keys[1:])]
+    nominal=900 if durations.count(900)>durations.count(3600) else 3600
     for a,b in zip(keys,keys[1:]):
         d=b-a
         if a not in energy or not (d==nominal or 0<d<nominal and (points[a]==0 or points[b]==0)):continue
@@ -82,8 +83,9 @@ def status(s,now):
     row=s.get(KEY)
     if not isinstance(row,dict):return 'Historie – externí předpověď není nastavena'
     if valid_row(s,now):return 'Forecast.Solar – platná časová řada'
-    if row.get('state')=='ok':return 'Historie – externí předpověď je stará'
-    return 'Historie – '+str(row.get('attributes',{}).get('reason','externí předpověď nedostupná'))
+    if row.get('state')=='ok':return 'Historie – externí předpověď je stará nebo neplatná'
+    a=row.get('attributes')
+    return 'Historie – '+str(a.get('reason','externí předpověď nedostupná') if isinstance(a,dict) else 'externí předpověď nedostupná')
 
 def calibrated(m,v):
     c=m.get('solar_calibration',{}).get(v['source_id'],{})
