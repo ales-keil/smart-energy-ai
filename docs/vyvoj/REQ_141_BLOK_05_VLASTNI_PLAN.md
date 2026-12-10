@@ -1,0 +1,7 @@
+# 1.4.2 — blok 05: vlastní plán (REQ-141-08)
+2026-12-10, výchozí SHA 14aaecd6533c1e9b5ecfdeec5f642adb77002ce9. Výslovný pokyn vlastníka. Manifest 1.4.1.
+## První backend etapa
+Původní zadání vyžaduje upřesnit životnost/adaptivitu před aktivací vlastního plánu. Proto implementace zatím jako auditovaný, pouze čtecí návrh pro SIM/LIVE, bez výjimky v runtime a bez možnosti aktivovat. Nezměněny fyzické brány, STOP, konfigurace, ekonomické politiky běžných AI plánů. Navazující potvrzení a runtime musí mít samostatně doloženou akceptaci.
+- API method own, blocks pouze start/end/mode, čtvrthodiny v civilním horizontu, nepřekrývající se, žádný výkon od klienta. Neoznačené úseky = hold. Výpočet přes stejný DP s filtrem dovolených akcí; žádné přesunutí vybrané akce mimo interval. Neúspěšná trajektorie odmítnuta. Min. 30 min prodeje, strop 4,6 kW, aktuální BMS, odhad domu, SOC a fyzický Low SOC, NT a margin, priority auta a existující rezervace. U nabíjení lokální použití naučených BMS/SOC/teplotních charakteristik, nikoliv změna globálního nastavení. Očekávaný výkon omezen i dosažitelným přírůstkem SOC; příkazový strop zůstává samostatný. Při chybějících cenách/HDO nebo neproveditelnosti vrátit důvod, návrh auditován.
+- Ekonomicky nevýhodný fyzicky vypočtený návrh se vrací k posouzení, nikoli jako autorizace. Spojení s nezvoleným dnem nadále podléhá stávajícím konzervativním podmínkám bloku 04. Žádné oslabení ekonomického runtime guardu. Uložení auditní stopy a zákaz aktivace i při pokusu o přímé API.
+- UI a testy budou následovat. Bez release.

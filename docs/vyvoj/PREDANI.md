@@ -2,7 +2,11 @@
 
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
-## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 04 verze 1.4.2 (2026-12-10)
+## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 05 verze 1.4.2 (2026-12-10)
+- Blok 04 full 526/490/36/0, Core 48611866689 success; otevřené fyzické výhrady.
+- Výslovný pokyn blok 05. [Záznam](REQ_141_BLOK_05_VLASTNI_PLAN.md): auditovaný návrh s pevnými akcemi v DP, bez aktivace. Životnost/adaptivita není přesně schválena; dokončit UI, testy a následně samostatnou bezpečnou aktivaci. Bez release.
+
+## Předchozí předání — blok 04 verze 1.4.2 (2026-12-10)
 - Blok 03 finální SHA 548e1fca2722f9a511569991c6ee1e6600da1910, full 521/485 OK/36 skipped, Core/storage/load success, katalog výhrada; fyzický HA/iOS neověřen.
 - Výslovný pokyn blok 04; [záznam](FIX_141_BLOK_04_VARIANTY.md). Backend i UI zapsány, skutečný rozsah dnů a metody, oba grafy, bilance, zachování nezvoleného dne. Funkční SHA 7a1eaae05e119b386f481c505813760425e0fa3a, full 526/490 OK/36 skipped, storage/load success; Core 48611866689: in_progress. Runtime akceptace samostatného zítřka a diagnostika vlastníka otevřené. Před blokem 05 ověřit výhrady. Bez release.
 

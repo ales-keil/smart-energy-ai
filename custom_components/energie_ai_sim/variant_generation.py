@@ -183,7 +183,12 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
     from .variant_scope import checked
     days,method=checked(frozen.get('variant_days',[0,1]),frozen.get('variant_method','combinations'))
     explicit='variant_days' in frozen
-    trials=list(searches(method if explicit else 'legacy'))[:MAX_ATTEMPTS]
+    own=method=='own'
+    if own:
+        from .own_plan import blocks_checked
+        frozen['own_blocks']=blocks_checked(frozen.get('own_blocks'),frozen['now'],days)
+        count=1
+    trials=[('Vlastní plán',None,None,0.,True)] if own else list(searches(method if explicit else 'legacy'))[:MAX_ATTEMPTS]
     snapshot_id=digest(frozen)
     deadline=time.monotonic()+min(seconds,BUDGET_SECONDS)
     rows=[];offered=[];seen=set();base=None;reason='Vyčerpány přípustné alternativy'
@@ -204,7 +209,7 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
             p,_=candidate(copy.deepcopy(frozen['inputs']),frozen['now'],
                           copy.deepcopy(frozen['options']),copy.deepcopy(frozen['mode_config']),
                           copy.deepcopy(frozen['settings']),attach_interval(attach(frozen['model'],frozen.get('preference_evidence') if i==0 or method=='ai' and explicit else None),frozen.get('interval_preference')),
-                          deadline=deadline,cancel=cancelled,**trial,**(dict(variant_days=days,variant_reference=frozen.get('reference')) if explicit else {}))
+                          deadline=deadline,cancel=cancelled,**trial,**(dict(variant_days=days,variant_reference=frozen.get('reference')) if explicit else {}),**(dict(own_blocks=frozen['own_blocks']) if own else {}))
         except TimeoutError:
             rows.append(dict(entry,status='incomplete',reason='Časový rozpočet nebo zrušení'))
             reason='Generování zrušeno' if cancelled() else 'Vyčerpán časový rozpočet'
@@ -219,6 +224,7 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
             reason='Generování zrušeno' if cancelled() else 'Vyčerpán časový rozpočet'
             break
         failure=admissible(p,frozen)
+        if own and p.get('own_plan') and failure=='Nesplněna přísná ekonomická podmínka':failure=None
         if failure is None and base is not None:
             if p.get('horizon_end')!=base.get('horizon_end') or p['windows'][0]['start']!=base['windows'][0]['start']:
                 failure='Nesrovnatelný horizont'
@@ -237,7 +243,7 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
         recommended=base is None
         if recommended:base=p
         ident=digest([snapshot_id,p])
-        item=dict(entry,id=ident,fingerprint=key,status='candidate',recommended=recommended,
+        item=dict(entry,id=ident,fingerprint=key,status='candidate',recommended=recommended and not own,
                   plan=p,metrics=metrics(p),settings_evidence=settings_evidence(frozen,trial,p),
                   reason=p.get('reason',''))
         rows.append(item);offered.append(item)
@@ -299,7 +305,7 @@ def generate_audited(journal,snapshot,count,job_id,cancel,previous_run=None):
                   options=snapshot['options'],model=snapshot['model'],
                   previous_plan=snapshot.get('reference'),controller=snapshot.get('controller'),
                   requested=count,previous_run_id=previous_run,snapshot_id=digest(snapshot),
-                  **({k:snapshot[k] for k in ('variant_days','variant_method') if k in snapshot}),
+                  **({k:snapshot[k] for k in ('variant_days','variant_method','own_blocks') if k in snapshot}),
                   preference_revision=snapshot['preference_revision'],preference_evidence=snapshot['preference_evidence'],interval_preference=snapshot['interval_preference'])
     def ready():
         if journal.storage is not storage or journal.storage_fault or journal.restore_fault or (journal.folder/'restore_pending.json').exists():
@@ -353,6 +359,10 @@ async def start(co,body):
                    options=co.journal.options,settings=live.settings(),mode_config=live.mode_config(),
                    config_revision=co.journal.config_revision,reference=data.get('plan') or {},
                    controller=controller_state(controller),variant_days=days,variant_method=method))
+        if method=='own':
+            from .own_plan import blocks_checked
+            snapshot['own_blocks']=blocks_checked(body.get('blocks'),snapshot['now'],days)
+            count=1
         job=dict(id=ident,cancel=threading.Event())
         co.variant_job=job
         co.variant_latest_job=job
@@ -372,7 +382,7 @@ async def start(co,body):
         async with live.gate:
             if (getattr(co,'variant_latest_job',None) is job and not job['cancel'].is_set()
                     and live.generation==generation and live.data['mode']==mode and not co.closed
-                    and result['status']=='completed'):
+                    and result['status']=='completed' and method!='own'):
                 co.variant_batch=dict(run_id=result['run_id'],snapshot_id=result['snapshot_id'],mode=mode,generation=generation)
         return result
     except asyncio.CancelledError:

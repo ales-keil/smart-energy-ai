@@ -61,7 +61,11 @@ def calculate(s,t,model,h,prices,trace=None,*,deadline=None,cancel=None,allow_sa
     key='input_number.nt_baterie_prodej_kw'
     if key in data:data[key]=dict(data[key],state=str(cap_kw(state(data,key))))
     data['binary_sensor.energie_auto_rezerva']={'state':'on' if car.planning_priority({},s,t) else 'off'}
-    result=policy.commercial_plan(data,h,prices,copy.deepcopy(model),t) if allow_sale else policy.commercial_plan(data,h,prices,copy.deepcopy(model),t,allow_sale=False)
+    if variant_scope is not None and 'own_blocks' in variant_scope:
+        from .own_plan import evaluate
+        result=evaluate(data,h,prices,model,t,variant_scope)
+    else:
+        result=policy.commercial_plan(data,h,prices,copy.deepcopy(model),t) if allow_sale else policy.commercial_plan(data,h,prices,copy.deepcopy(model),t,allow_sale=False)
     # Detailed solver evidence is returned through trace, not embedded in
     # every executable plan, checkpoint and measurement sample.
     from .planning_history import calendar_days

@@ -15,3 +15,6 @@ Výhrada: zítřek odvozený ze zachovaného dne používá existující podmín
 
 ## Výsledky technického ověření
 Funkční SHA 7a1eaae05e119b386f481c505813760425e0fa3a: full 48611866801, 526 testů / 490 OK / 36 skipped / 0 chyb (66.114 s). Všech pět Scope141 testů i variantový Playwright test PC/mobil prošlo. Storage 48611866905, load 48611866843 success; Core 48611866689: in_progress; katalog 48611866903 failure (dosavadní výhrada). Předchozí UI SHA 27713ab75b601f6eacd188db642d751dfe08d87e full 48611470003: 521/485/36/0. Cílené UI testy nejsou vizuální screenshot; soukromá diagnostika/replay, skutečný počet přípustných plánů, revalidace samostatného zítřka a fyzická akceptace stále otevřené. Žádný release. Před blokem 05 ověřit výhrady a poslední stav Core.
+
+## Doplňující ověření před blokem 05
+Core 48611866689 dokončen success; fyzická revalidace samostatného zítřka a diagnostika vlastníka stále otevřené.

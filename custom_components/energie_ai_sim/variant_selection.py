@@ -77,6 +77,8 @@ def validate(co,record,plan,mode,token,now):
     t=record['now']
     if not 0<=now-t<=MAX_AGE or int(t//900)!=int(now//900):
         raise ValueError('Snapshot je starý nebo se změnila čtvrthodina')
+    if record.get('variant_method')=='own' or plan.get('own_plan'):
+        raise ValueError('Vlastní plán je zatím pouze vyhodnocený návrh; aktivace vyžaduje samostatnou akceptaci životnosti a revalidace')
     if 'variant_days' in record:
         from .variant_scope import validate_retained
         validate_retained(plan,t,record.get('previous_plan') or {},record['variant_days'])

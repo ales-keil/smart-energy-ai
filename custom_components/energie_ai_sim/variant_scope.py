@@ -8,7 +8,7 @@ from .engine.economic_projection import evaluate
 def checked(days,method):
     if not isinstance(days,list) or not days or any(type(x) is not int or x not in (0,1) for x in days) or len(set(days))!=len(days):
         raise ValueError('Vyber Dnes, Zítra nebo oba dny')
-    if method not in ('ai','combinations'):
+    if method not in ('ai','combinations','own'):
         raise ValueError('Neplatný způsob generování')
     return sorted(days),method
 

@@ -103,12 +103,15 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  Optional new NT strategy prices household self-use separately from trade cashflow.
  """
  scope=s.get('__variant_scope__') or {};start=scope.get('start',now)
+ own=scope.get('own_blocks');forced=own is not None
+ requested_actions={t:w['mode'] for w in (own or []) for t in range(w['start'],w['end'],900)}
  cap=num(usable_capacity(s,model));minimum=sale_floor(s);charge_strategy=pref.state(s,pref.CHARGE);sale_strategy=pref.state(s,pref.SALE);soc=scope.get('soc') if scope.get('soc') is not None else val(s,P+'battery');cycle=num(model.get('efficiency_cycle',cfg(s,'ucinnost_cyklu',85)))
  if cap is None or cap<=0 or soc is None or not 0<=soc<=100 or cycle is None or not 0<cycle<=100:return dict(windows=[],reason='Čekám na SOC a platné parametry účinnosti/kapacity',target=99)
  eta=math.sqrt(cycle/100)
  if pref.state(s,pref.RESERVE) in ('Dynamická podle spotřeby','Pevná + dynamická') and cap>0:
   demand=sum(max(0,energy_forecast.predict(model,s,now+i*1800,now)['house_kw']-energy_forecast.predict(model,s,now+i*1800,now)['pv_kw'])*.5 for i in range(8))
   base=max(20,cfg(s,'min_soc',30));minimum=min(99,max(minimum,base+demand/cap*100) if pref.state(s,pref.RESERVE)=='Pevná + dynamická' else max(minimum,20+demand/cap*100))
+ if forced:minimum=max(minimum,val(s,'number.deye_stridac_battery_low_soc',minimum))
  if soc is None or cap<=0 or eta<=0:return dict(windows=[],reason='Čekám na SOC a platné parametry',target=99)
  max_e=max(0,(99-minimum)*cap/100)
  if max_e<=0:return dict(windows=[],reason='Rezerva a minimální SOC neponechávají energii pro prodej',target=99)
@@ -136,6 +139,13 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  charge_info=energy_charge.estimate(s,model,now,kw,soc=soc if scope else None,hdo=hdo)
  requested_kw=kw
  kw=charge_info['available_kw']
+ if forced:
+  if device is None or charge_info['bms_kw'] is None:raise ValueError('Chybí ověřený nabíjecí limit BMS nebo zařízení')
+  command_ceiling=min(command_ceiling,requested_kw)
+  attrs=s.get(P+'battery',{}).get('attributes',{})
+  amps=num(attrs.get('BMS Discharging Current'));maxamps=num(attrs.get('BMS Max Discharging Current'));volts=charge_info.get('voltage_v')
+  discharge=min(amps,maxamps)*volts/1000 if None not in (amps,maxamps,volts) else None
+  if any(w['mode']=='sell' for w in own) and (discharge is None or discharge<=0):raise ValueError('Chybí platný limit vybíjení BMS')
  buy=cfg(s,'nakup_cena',3.5);vt=val(s,'input_number.energie_bilance_cena_vt',None);vt=buy if vt is None or vt<0 else vt;threshold=cfg(s,'min_cena',7);margin=cfg(s,'pred_koncem_nt',5)*60
  points={}
  for key,v in prices.items():
@@ -170,6 +180,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
   a,b=max(spans,key=lambda ab:ab[1]-ab[0],default=(0,0))
   charge_h=max(0,b-a)/3600 if reservation is None else 0
   sale_kw=projected_power(power_scenario,prediction['house_kw'],sell) if power_scenario else sell
+  if forced:sale_kw=max(0,min(sell,4.6,(discharge or 0)-prediction['house_kw']))
   slots.append(dict(sale_kw=sale_kw,t=t,day=dt.datetime.fromtimestamp(t,TZ).date().isoformat(),start=max(t,start),end=t+900,h=seconds/3600,load=load,surplus=surplus,pv=solar,nt=charge_h>0,charge_start=a,charge_end=b,charge_h=charge_h,price=points[t],manual=reservation,trade_blocked=any(a<t+900 and b>max(t,start) for a,b in blocked_trade)))
  if not slots:return dict(windows=[],reason='Čekám na souvislá aktuální cenová data',target=99,created=now)
  horizon=slots[-1]['end']
@@ -326,7 +337,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
   begin=i+1<n and not slots[i+1]['manual'] and not slots[i+1]['trade_blocked'] and x['h']>=.249999 and slots[i+1]['h']>=.249999 and mean is not None and mean>=threshold
   single=short and x['h']>=.249999 and x['price']>=threshold
   allowed=mode!=4 and (mode==3 or begin or single)
-  if allow_sale and allowed and (not power_scenario or sale_kw>=.1) and not x['manual'] and not x['trade_blocked'] and x['day'] not in blocked_sale_days:
+  if allow_sale and allowed and (not power_scenario or sale_kw>=.1) and (not forced or sale_kw>=.1 and x['price']>=0) and not x['manual'] and not x['trade_blocked'] and x['day'] not in blocked_sale_days:
    need=math.ceil((sale_kw+load)*h/eta/step)
    if need<=e:
     reward=sale_kw*h*x['price']+(0 if cash_only else load*h*avoided) - (0.25 if sale_strategy==pref.CONT and mode not in (2,3) else 0.08 if sale_strategy==pref.MIX and mode not in (2,3) else 0) + (0.02*sale_kw*h*max(0,x['price']-threshold) if sale_strategy==pref.PEAK else 0)
@@ -340,6 +351,9 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
    else:opts=[o for o in opts if (o[0]=='sell')==(i in fixed_sales)]
    if not flex_boost and cash_only and x['start']<last_sale_end and not x['boost'] and i not in frozen_charge and i not in fixed_sales:
     opts=[o for o in opts if o[0]=='hold']
+  if forced:
+   wanted=requested_actions.get(x['t'],'hold')
+   opts=[o for o in opts if o[0]==wanted]
   best=(-1e9,None);best_starts=10**9
   for action,ne,nm,reward in opts:
    score=reward+solve(i+1,ne,nm)
@@ -354,8 +368,10 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
   if experiment:starts[key]=best_starts
   return best[0]
  score=solve(0,initial,0)
- if scope.get('target_soc') is not None and score<=-1e7:
+ if (forced or scope.get('target_soc') is not None) and score<=-1e7:
   if _baseline is not None:return _baseline
+  if forced:
+   return dict(windows=[],reason='Zvolená časová okna nejsou proveditelná: ověř NT a ochranný čas, SOC/rezervu, BMS, souběhy, minimální cenu a alespoň 30 min prodeje',target=99,created=now,horizon_end=horizon)
   return dict(windows=[],reason='Nelze dosáhnout půlnočního SOC zachovaného dne v povolených mezích',target=99,created=now,horizon_end=horizon)
  # Diagnostic-only path reconstruction. The optimiser's options, scores and result are untouched.
  if s.get('__trace__') is not None and s.get('input_select.nt_baterie_logovani',{}).get('state','DEBUG')=='DEBUG':
@@ -380,6 +396,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
    # outside a partial HDO slot. The emitted power is a forecast, not a command.
    base_e=e-min(max(0,e-house_floor),math.ceil(x['load']*max(0,x['h']-x['charge_h'])/eta/step))
    planned_power=power_by_band.get(int(max(0,min(99,minimum+base_e*step/cap*100))//10)*10,kw) if kind=='charge' else x['sale_kw'] if kind=='sell' else 0
+   if forced and kind=='charge':planned_power=min(planned_power,max(0,(energy-base_e)*step/max(1e-9,h*eta)))
    nonlocal night_charge_kwh
    if kind=='charge' and x['night_priority']:night_charge_kwh+=h*planned_power
    stage=('první' if x['night_early'] else 'dobití') if kind=='charge' and two and x['night_priority'] else ''
