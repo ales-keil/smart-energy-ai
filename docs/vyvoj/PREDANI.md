@@ -2,7 +2,10 @@
 
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
-## NEJNOVĚJŠÍ PŘEDÁNÍ — nové požadavky po 1.4.1
+## NEJNOVĚJŠÍ PŘEDÁNÍ — konsolidace dalšího vydání 2026-12-10
+- Vlastník požádal o souhrn a zápis na GitHub, výslovně zdůraznil miniaturu svého MB EQV jako ve schváleném obrázku. [Konsolidovaný plán 01–07](PLAN_DALSIHO_RELEASE.md) sjednocuje nejnovější požadavky, přednost před rozpory níže. Pracovní označení 1.4.2, 0/7 implementováno, manifest zůstává 1.4.1. Další krok: převzít soukromou diagnostiku a screenshot, reprodukovat výpočty/scroll, zahájit pouze vyžádaný blok. Žádná implementace ani release.
+
+## Předchozí evidence — nové požadavky po 1.4.1
 - 2026-12-10 vlastník hlásí dashboard ve skutečné instalaci odlišný od schválené předlohy a nedostatečný počet variant; požaduje počasí a předpokládanou FVE v plánování, logy dodá později. [Evidence FIX-141-01/02, REQ-141-03](POZADAVKY_PO_1_4_1.md). Ověřeno: stávající forecast používá historii a solver již používá odhad pv_kw; meteorologický zdroj chybí. Návrh využít volitelné zdroje HA a kalibraci, bez paralelního solveru. Žádné runtime změny, bez release, čeká na diagnostiku.
 
 - Upřesnění REQ-141-03: pouze jednoduchá konfigurace jedné roviny, jih, uveden sklon 15 % (8,53°, jednotku potvrdit), výkon panelů neznámý, lokace z HA / vlastní GPS. Automatická konfigurace nativních zdrojů po potvrzení, zachovat existující konfigurace, více rovin odloženo. Podrobnosti v registru po 1.4.1. Bez implementace.

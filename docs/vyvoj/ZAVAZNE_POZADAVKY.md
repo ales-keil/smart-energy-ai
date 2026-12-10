@@ -96,3 +96,6 @@ Na žádost vlastníka proveden [hloubkový audit A01–A06](HLUBKOVY_AUDIT_PO_B
 
 ## FIX-141-05 — korekce statistiky (2026-12-10)
 Vlastník odmítá nadbytečné údaje. Závazný přesný seznam sloupců a čtyř období dle originálního schváleného obrázku v [POZADAVKY_PO_1_4_1.md](POZADAVKY_PO_1_4_1.md), sekce FIX-141-05. Má přednost před staršími rozšířenými prezentačními návrhy. Backend a historické záznamy nemazat. Evidováno, bez implementace.
+
+## Konsolidace dalšího vydání — 2026-12-10
+[PLAN_DALSIHO_RELEASE.md](PLAN_DALSIHO_RELEASE.md) slučuje FIX-141-01/02/04/05/06/07 a REQ-141-03/08 do sedmi oblastí. Novější rozhodnutí mají přednost. Výslovná vizuální priorita: miniatura MB EQV v uzlu auta podle schválené předlohy, obecnou variantu ponechat ostatním. Pouze evidence, bez implementace a vydání, čeká na diagnostiku a pokyn.

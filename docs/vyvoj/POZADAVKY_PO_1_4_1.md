@@ -65,3 +65,6 @@ Vlastník výslovně odmítá ruční zadávání výkonů. Uživatel pouze ozna
 
 ## FIX-141-04 — potvrzený projev také v historickém grafu (2026-12-10)
 Vlastník hlásí, že při výběru v historickém grafu zobrazení odskočí na kartu Statistika energie. Zahrnout explicitně do již evidované opravy scrollu: reprodukovat výběr bodu/úseku v Historii energie v reálném scroll kontejneru HA; zachovat polohu historického grafu, výběr a fokus, aktualizovat pouze vybraný interval a informační souhrn. Ověřit i souběh automatického refresh, PC/mobil. Příčina zatím není potvrzena; neprohlašovat opraveno bez reprodukce a testu. Žádné nové funkce, pouze evidence, runtime a release beze změny.
+
+## FIX-141-01 — závazné upřesnění MB EQV a konsolidace 2026-12-10
+Vlastník výslovně žádá v Živých měřeních své auto MB EQV jako na schváleném návrhu. Originální předloha znovu vizuálně zkontrolována: modrá dodávka v kruhovém uzlu, ne generický piktogram. Zachovat existující volbu obecné/EQV ikony, pro vlastníkovu instalaci skutečně zvolenou miniaturu EQV; prověřit panel.js L621–622, L675–677 a výsledný vzhled v HA. Žádná nová integrace auta ani nevyžádaná nastavení. [Konsolidovaný souhrn dalšího vydání](PLAN_DALSIHO_RELEASE.md) má přednost při interpretaci starších rozporných návrhů. Vlastník žádá pouze shrnutí a dokumentaci; runtime a vydání beze změny.
