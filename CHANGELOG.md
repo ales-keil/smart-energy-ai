@@ -1,6 +1,7 @@
 # Historie verzí – Smart Energy AI
 
 ### Rozpracované změny po 1.4.1 (nevydáno)
+- REQ-141-03, blok 07: nativní Forecast.Solar a volitelný Open-Meteo, potvrzená lokalita a parametry jedné roviny, kalibrace a fallback ve stávající predikci AI, zobrazení v existujících kartách. [Záznam](docs/vyvoj/REQ_141_BLOK_07_POCASI_FVE.md), full 546/510/36/0 před posledním okrajovým doplněním; síťová/fyzická akceptace otevřené.
 - FIX-141-07, blok 06: očekávaná AC energie z vybrané DP trajektorie a denní bilance odděleně od ochranného nákupního stropu. [Záznam](docs/vyvoj/FIX_141_BLOK_06_EKONOMIKA.md), CI čeká.
 - REQ-141-08, blok 05: vlastní časový návrh, vyhodnocení a výslovné potvrzení SIM/LIVE, zachování časů a živé bezpečnostní limity. [Záznam](docs/vyvoj/REQ_141_BLOK_05_VLASTNI_PLAN.md).
 - FIX-141-02/06, blok 04: skutečný rozsah dnů, dvě metody hledání, současné grafy a bilance. [Záznam](docs/vyvoj/FIX_141_BLOK_04_VARIANTY.md), CI čeká.
