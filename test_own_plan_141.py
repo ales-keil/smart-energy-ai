@@ -22,7 +22,8 @@ class OwnPlan141(unittest.TestCase):
         p,_=candidate(raw,t,opts,cfg,DEFAULT,{},variant_days=[0],variant_reference={},own_blocks=blocks)
         self.assertEqual(raw,before)
         self.assertEqual(p['own_plan']['blocks'],blocks)
-        self.assertFalse(p['own_plan']['can_confirm'])
+        self.assertTrue(p['own_plan']['can_confirm'])
+        self.assertNotIn('approved',p['own_plan'])
         charge=[w for w in p['windows'] if w['mode']=='charge']
         self.assertTrue(charge)
         self.assertTrue(all(t<=w['start']<w['end']<=t+1800 for w in charge))

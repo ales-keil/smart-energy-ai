@@ -99,3 +99,6 @@ Vlastník odmítá nadbytečné údaje. Závazný přesný seznam sloupců a čt
 
 ## Konsolidace dalšího vydání — 2026-12-10
 [PLAN_DALSIHO_RELEASE.md](PLAN_DALSIHO_RELEASE.md) slučuje FIX-141-01/02/04/05/06/07 a REQ-141-03/08 do sedmi oblastí. Novější rozhodnutí mají přednost. Výslovná vizuální priorita: miniatura MB EQV v uzlu auta podle schválené předlohy, obecnou variantu ponechat ostatním. Pouze evidence, bez implementace a vydání, čeká na diagnostiku a pokyn.
+
+## REQ-141-08 — dokončení vlastního plánu (2026-12-10)
+Vlastník: „Tak ho udělej jednoduše ale funkčně.“ Použít stávající SIM/LIVE, schválení varianty a bezpečnostní brány; žádné nové režimy či nastavení. [Záznam implementace a rozhodnutí](REQ_141_BLOK_05_VLASTNI_PLAN.md). CI a fyzická akceptace čekají.

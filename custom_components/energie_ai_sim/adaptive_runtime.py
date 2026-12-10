@@ -35,12 +35,16 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None
     autonomy['inputs_valid']=False;ctx['autonomy_policy']=autonomy
     s=inject(own_states(raw,t,opts,settings,cfg),t,cfg)
     if trace is not None:s['__trace__']=trace
+    from .own_plan import locked
     h=ref.hdo_info(s,t);prices=trusted_prices(s,t)
     b,_,_,_,errors=inputs(s,t)
     if errors or validity(s,t,h,prices) or adapt.hdo_block(s,h) or dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat() not in prices:
         adapt.observe_power(ctx,s,old,t,None,'blocked')
         return None,'Neplatné vstupy adaptivního plánu'
     autonomy['inputs_valid']=True
+    if locked(old,t):
+        adapt.observe_power(ctx,s,old,t,active_action,phase)
+        return None,'Vlastní plán – časy zachovány, výkon podle aktuálních limitů'
     if not old.get('windows'):
         adapt.observe_power(ctx,s,old,t,None,'idle')
         return None,'Bez schváleného plánu'
@@ -154,6 +158,9 @@ async def request_manual(live,t,request_id=None):
     if live.data['mode']!='LIVE' or not live.data.get('native') or not live.mode_config()['enabled']['battery_ai'] or live.corrupt or live.error or live.health_errors() or getattr(live.co,'configuration_pending',False):
         error='Ruční přepočet vyžaduje aktivní samostatný řadič s povolenou baterií AI'
     elif not valid_plan(live.data.get('plan',{}),t):error='Neplatný horizont; vyžaduje nový plán'
+    else:
+        from .own_plan import locked
+        if locked(live.data.get('plan',{}),t):error='Vlastní plán je schválen; pro změnu potvrď nový plán'
     model=await live.hass.async_add_executor_job(live.co.journal.model)
     record=dict(calculation_id=new_id(),request_id=ident,trigger='manual_request',now=t,mode='SIM' if getattr(live,'hypothetical',False) else live.data['mode'],inputs=live.raw(),settings=live.settings(),mode_config=live.mode_config(),options=live.co.journal.options,model=model[0],previous_plan=live.data.get('plan',{}),status='rejected' if error else 'coalesced' if ctx.get('manual_request') is not None else 'requested',reason=error,linked_request_id=ctx.get('manual_request_id'))
     if getattr(live.co.journal,'storage',None) is not None:

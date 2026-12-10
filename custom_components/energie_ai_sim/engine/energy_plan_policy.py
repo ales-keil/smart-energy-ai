@@ -160,11 +160,22 @@ def runtime_block(p,s,prices,now):
  """
  w=active(p,now);mode=w.get('mode');e=p.get('economics',{})
  if mode not in ('charge','sell') or w.get('manual'):return ''
+ from ..own_plan import approved_window
+ own=approved_window(p,w,now)
  if e.get('strategy') and e['strategy']!=state(s,ECON,OPT):return 'Změnila se ekonomická strategie; uložte nový plán'
- if mode=='sell' and num(state(s,'input_number.nt_baterie_prodej_kw'),w['power'])+1e-8<w['power'] and strict(s):return 'Prodejní limit se snížil proti schválenému cyklu; uložte nový plán'
+ if mode=='sell' and num(state(s,'input_number.nt_baterie_prodej_kw'),w['power'])+1e-8<w['power'] and strict(s) and not own:return 'Prodejní limit se snížil proti schválenému cyklu; uložte nový plán'
  if mode=='charge' and w.get('reserve_charge') and state(s,'input_boolean.nt_baterie_nt_do99')!='on':
   if not (w.get('weekly_charge') and state(s,'input_boolean.nt_baterie_tyden95')=='on'):return 'Dobíjení rezervy bylo vypnuto; uložte nový plán'
- if strict(s):
+ if own:
+  # The user approves profitability, not a change of quoted prices. All
+  # physical checks and the configured minimum sale price remain in force.
+  if mode=='charge' and num(state(s,'input_number.nt_baterie_nakup_cena'),3.5)>num(e.get('buy_price'),-1)+1e-8:return 'Nákupní cena vzrostla; vlastní plán vyhodnoť znovu'
+  if mode=='sell':
+   live={int(dt.datetime.fromisoformat(k).timestamp()):v for k,v in prices.items()}
+   for q in range(int(now//900)*900,math.ceil(w['end']/900)*900,900):
+    old=p.get('approved_prices',{}).get(str(q));new=live.get(q)
+    if old is None or new is None or new<old-0.01:return 'Cena vlastního prodeje se změnila nebo chybí; vyhodnoť znovu'
+ if strict(s) and not own:
   if not e.get('enabled') or not e.get('ok') or e.get('scope','day')!=scope(s) or minimum(s)>num(e.get('minimum'))+1e-8:return 'Změnila se ekonomická podmínka; uložte nový plán'
   if mode=='charge' and num(state(s,'input_number.nt_baterie_nakup_cena'),3.5)>num(e.get('buy_price'))+1e-8:return 'Nákupní cena vzrostla proti uloženému plánu; uložte nový plán'
   # Check remaining sales in the approved aggregate period, not only one cycle.

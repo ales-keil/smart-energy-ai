@@ -2,7 +2,10 @@
 
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
-## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 06 verze 1.4.2 (2026-12-10)
+## NEJNOVĚJŠÍ PŘEDÁNÍ — dokončení bloku 05 (2026-12-10)
+- Vlastník výslovně žádá jednoduché funkční dokončení. Implementace potvrzení přes variant_save, zamčení časů, živé limity a omezená ekonomická výjimka; stávající STOP při restartu a dosavadní politika po horizontu. [Záznam](REQ_141_BLOK_05_VLASTNI_PLAN.md). CI a fyzické ověření čekají. Bez release.
+
+## Předchozí předání — blok 06 verze 1.4.2 (2026-12-10)
 - Blok 05 poslední full a Core success; aktivace/životnost stále otevřené, nezaměňovat za souhlas. Výslovný pokyn další blok 06.
 - [Záznam](FIX_141_BLOK_06_EKONOMIKA.md): oddělená očekávaná AC energie z DP, denní peněžní odhad, zachovaný ochranný horní odhad a runtime; První full 532/496/36/0, storage/load success. Poslední funkční SHA e76956a7d43a67231cf6e6f4c451a7e6174d40fb: Real Home Assistant Core smoke 48621238742: in_progress; CI and test release 48621238753: in_progress; Final storage load acceptance 48621238837: success; Stabilization storage tests 48621238801: success; Marketplace validation 48621238940: failure. Poslední cílené testy ještě čekají na potvrzení. Bez diagnostiky nelze potvrdit konkrétní částku 400+ Kč. Bez release. Další blok 07 na pokyn.
 

@@ -252,7 +252,7 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
         reason='Generování zrušeno'
         offered=[]
     elif len(offered)==count:
-        reason='Vlastní návrh vyhodnocen; aktivace není povolena' if own else 'Požadovaný počet dosažen'
+        reason='Vlastní plán vyhodnocen; potvrzením se použije přesně zvolený plán' if own else 'Požadovaný počet dosažen'
     incomplete=any(not x['metrics']['complete'] for x in offered)
     if incomplete:reason+='; Neúplná společná ekonomika – bez pořadí podle neznámých hodnot'
     search_summary=dict(attempted=len(rows),available=len(trials),
@@ -383,7 +383,7 @@ async def start(co,body):
         async with live.gate:
             if (getattr(co,'variant_latest_job',None) is job and not job['cancel'].is_set()
                     and live.generation==generation and live.data['mode']==mode and not co.closed
-                    and result['status']=='completed' and method!='own'):
+                    and result['status']=='completed'):
                 co.variant_batch=dict(run_id=result['run_id'],snapshot_id=result['snapshot_id'],mode=mode,generation=generation)
         return result
     except asyncio.CancelledError:

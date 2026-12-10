@@ -20,3 +20,6 @@ Backend SHA 3b659fc3f5bf799f9e9e592d3c3bb0aedbd39277: full 48614060264/Core 4861
 
 ## Ověření před blokem 06
 Poslední funkční SHA bad5311ff64f5f7d8991fadcec30a02f8633f804: full 48615154399 a Core 48615154101 success. Aktivace a životnost zůstávají otevřené; vlastník požaduje další blok, nikoli výslovné schválení návrhu.
+
+## Dokončení aktivace — pokyn vlastníka 2026-12-10
+„Tak ho udělej jednoduše ale funkčně.“ Bez dalších režimů a nastavení. Dosavadní zákaz aktivace nahrazen stejným auditovaným výběrem přesného serverového kandidáta jako u AI, navíc explicitní potvrzení vlastního plánu. Ekonomická výjimka pouze pro potvrzené vlastní akce v označeném intervalu; min. cena, čerstvost a pokles schválené ceny, SOC/BMS, NT, zařízení, souběhy, priority a STOP zůstávají. Podmíněné zítřejší vlastní okno vyžaduje stejné živé kontroly jako nepodmíněné, nepoužívá forecast SOC jako měření. Ostatní podmíněná okna zachovávají stávající blokaci. Zamčení do konce zvoleného horizontu, poté dosavadní politika automatického doplnění/přepočtu (žádné nové pravidlo či přepínač). Ruční změna potvrzením dalšího plánu. Restart LIVE zůstává bezpečnostní STOP, původní plán zůstane v žurnálu; SIM zůstává bez zápisů. Nejde o schválení samočinného restartu. Cílené testy a CI čekají. Bez release.
