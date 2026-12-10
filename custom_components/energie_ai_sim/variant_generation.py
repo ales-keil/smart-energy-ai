@@ -71,8 +71,9 @@ def metrics(plan):
     ws=plan.get('windows',[])
     scope=plan.get('variant_scope')
     if scope:ws=[w for w in ws if w['start']>=scope['start'] and w['end']<=scope['end']]
-    q['charge_kwh']=round(sum((w['end']-w['start'])*w['power']/3600
-                            for w in ws if w['mode']=='charge' and not w.get('manual')),6)
+    from .engine.economic_projection import expected_charge
+    charge=[expected_charge(w,w['start'],w['end']) for w in ws if w['mode']=='charge' and not w.get('manual')]
+    q['charge_kwh']=round(sum(charge),6) if all(v is not None for v in charge) else None
     soc=[w['end_soc'] for w in ws if type(w.get('end_soc')) in (int,float)]
     cap=plan.get('capacity_kwh');through=q.get('battery_throughput_dc_kwh')
     q.update(soc_min=min(soc) if soc else None,soc_max=max(soc) if soc else None,

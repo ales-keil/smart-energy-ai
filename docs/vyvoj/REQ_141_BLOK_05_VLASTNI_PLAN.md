@@ -17,3 +17,6 @@ Vlastní plán je zamčený po dobu vybraného horizontu; nové schválení plá
 
 ## Ověření a předání
 Backend SHA 3b659fc3f5bf799f9e9e592d3c3bb0aedbd39277: full 48614060264/Core 48614060260 success. Editor SHA c70a5bf5e2c76841f5cbd805fe42287214f164f4: full 48614436446, 530 testů / 494 OK / 36 skipped / 0 chyb (82.780 s); všechny tři OwnPlan141 a browser editor prošly. Core 48614436444, storage 48614436420, load 48614436227 success; katalog failure. Poslední funkční SHA bad5311ff64f5f7d8991fadcec30a02f8633f804: Real Home Assistant Core smoke 48615154101: in_progress; CI and test release 48615154399: in_progress; Stabilization storage tests 48615154105: success; Marketplace validation 48615154168: failure; Final storage load acceptance 48615154350: success. Nepovažovat za úplně hotový blok; explicitní aktivace a životnost/revalidace jsou zatím pouze návrhem k rozhodnutí vlastníka. Soukromá diagnostika a fyzická akceptace chybí. Bez release.
+
+## Ověření před blokem 06
+Poslední funkční SHA bad5311ff64f5f7d8991fadcec30a02f8633f804: full 48615154399 a Core 48615154101 success. Aktivace a životnost zůstávají otevřené; vlastník požaduje další blok, nikoli výslovné schválení návrhu.

@@ -411,11 +411,16 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
    planned_power=power_by_band.get(int(max(0,min(99,minimum+base_e*step/cap*100))//10)*10,kw) if kind=='charge' else x['sale_kw'] if kind=='sell' else 0
    if forced and kind=='charge':planned_power=min(planned_power,max(0,(energy-base_e)*step/max(1e-9,h*eta)))
    nonlocal night_charge_kwh
-   if kind=='charge' and x['night_priority']:night_charge_kwh+=h*planned_power
+   # Actual model-implied AC input from the selected quantised DC gain.
+   # Keep the existing executable window and command ceiling unchanged.
+   expected_ac=min(h*planned_power,max(0,(energy-base_e)*step/eta)) if kind=='charge' else 0.
+   if kind=='charge' and x['night_priority']:night_charge_kwh+=expected_ac
    stage=('první' if x['night_early'] else 'dobití') if kind=='charge' and two and x['night_priority'] else ''
    if windows and not (scope and a==scope.get('mid')) and windows[-1].get('reserve_candidate',False)==reserve and windows[-1]['mode']==kind and windows[-1].get('weekly_charge',False)==bool(kind=='charge' and x['weekly']) and windows[-1]['power']==planned_power and windows[-1].get('night_stage','')==stage and windows[-1]['end']==a and windows[-1].get('manual','')==label and windows[-1].get('conditional',False)==conditional:
     w=windows[-1];w['end']=b;w['price_sum']+=x['price']*h;w['hours']+=h;w['end_soc']=end_soc
    else:windows.append(dict(mode=kind,start=a,end=b,power=planned_power,night_stage=stage if kind=='charge' else '',weekly_charge=bool(kind=='charge' and x['weekly']),price_sum=x['price']*h,hours=h,end_soc=end_soc,manual=label,conditional=conditional,reserve_candidate=reserve))
+   if kind=='charge':
+    windows[-1].setdefault('charge_forecast',[]).append(dict(start=a,end=b,ac_kwh=expected_ac,dc_gain_kwh=max(0,(energy-base_e)*step),soc_before=round(minimum+base_e*step/cap*100,4),soc_after=end_soc,nominal_kw=planned_power))
   if action=='charge':
    a,b=x['charge_start'],x['charge_end'];emit('hold',x['start'],a,e);emit('charge',a,b,ne);emit('hold',b,x['end'],ne)
   else:emit(action,x['start'],x['end'],ne)
@@ -444,7 +449,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  result['objective_score']=round(score,4);result['preferences']=dict(charge=charge_strategy,sale=sale_strategy,reserve=pref.state(s,pref.RESERVE),load=pref.state(s,pref.LOAD));result['weekly95']=dict(weekly_config,planned=any(w.get('end_soc',0)>=weekly_target and w['mode']=='charge' and (weekly_config['mode']==weekly_charge.LEGACY or w.get('weekly_charge')) for w in windows),eligible_nt_hours=round(sum(slots[i]['charge_h'] for i in weekly_slots),3) if weekly else None,forecast_only=True)
  weekly_windows=[w for w in windows if w.get('weekly_charge') and w['mode']=='charge']
  result['weekly95'].update(planned_windows=[dict(start=w['start'],end=w['end'],end_soc=w['end_soc'],conditional=w.get('conditional',False)) for w in weekly_windows],
-  planned_charge_kwh=round(sum((w['end']-w['start'])*w['power']/3600 for w in weekly_windows),4),
+  planned_charge_kwh=round(sum(sum(q['ac_kwh'] for q in w['charge_forecast']) for w in weekly_windows),4),
   upper_purchase_cost_kc=round(sum((w['end']-w['start'])*energy_charge.charge_cost_power(w)/3600*buy for w in weekly_windows),2),
   cost_includes_other_purposes=True)
  result['nt_notes']=[]

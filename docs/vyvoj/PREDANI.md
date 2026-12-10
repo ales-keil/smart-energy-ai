@@ -2,7 +2,11 @@
 
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
-## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 05 verze 1.4.2 (2026-12-10)
+## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 06 verze 1.4.2 (2026-12-10)
+- Blok 05 poslední full a Core success; aktivace/životnost stále otevřené, nezaměňovat za souhlas. Výslovný pokyn další blok 06.
+- [Záznam](FIX_141_BLOK_06_EKONOMIKA.md): oddělená očekávaná AC energie z DP, denní peněžní odhad, zachovaný ochranný horní odhad a runtime; CI a numerické testy čekají. Bez diagnostiky nelze potvrdit konkrétní částku 400+ Kč. Bez release.
+
+## Předchozí předání — blok 05 verze 1.4.2 (2026-12-10)
 - Blok 04 full 526/490/36/0, Core 48611866689 success; otevřené fyzické výhrady.
 - Výslovný pokyn blok 05. [Záznam](REQ_141_BLOK_05_VLASTNI_PLAN.md): auditovaný návrh s pevnými akcemi v DP, bez aktivace. Životnost/adaptivita není přesně schválena; UI a vyhodnocení prošly full 530/494/36/0, Core/storage/load success na c70a5bf. Poslední funkční SHA bad5311ff64f5f7d8991fadcec30a02f8633f804, Real Home Assistant Core smoke 48615154101: in_progress; CI and test release 48615154399: in_progress; Stabilization storage tests 48615154105: success; Marketplace validation 48615154168: failure; Final storage load acceptance 48615154350: success. Aktivační a životnostní pravidla pouze návrh ke schválení v záznamu. Blok 05 není uzavřen; další krok potvrdit pravidla, implementovat a otestovat aktivaci. Bez release.
 
