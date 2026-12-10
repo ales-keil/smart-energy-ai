@@ -282,7 +282,9 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
   if len(memo)%1024==0:
    if s.get('__compute_cancel__') is not None and s['__compute_cancel__']():raise TimeoutError('Generování zrušeno')
    if s.get('__compute_deadline__') is not None and time.monotonic()>s['__compute_deadline__']:raise TimeoutError('Překročen časový rozpočet plánovače')
-  if i==n:return -1e8 if mode in (3,4) else (0 if cash_only else max(0,e-house_floor if max_nt else e)*step*terminal_value)
+  if i==n:
+   if mode in (3,4) or (scope.get('target_soc') is not None and round(minimum+e*step/cap*100,1)!=scope['target_soc']):return -1e8
+   return 0 if cash_only else max(0,e-house_floor if max_nt else e)*step*terminal_value
   x=slots[i];h=x['h'];load=x['load'];opts=[]
   avoided=(buy*x['charge_h']+vt*max(0,h-x['charge_h']))/h if max_nt and h>0 else buy
   if x['manual']:
@@ -352,6 +354,9 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
   if experiment:starts[key]=best_starts
   return best[0]
  score=solve(0,initial,0)
+ if scope.get('target_soc') is not None and score<=-1e7:
+  if _baseline is not None:return _baseline
+  return dict(windows=[],reason='Nelze dosáhnout půlnočního SOC zachovaného dne v povolených mezích',target=99,created=now,horizon_end=horizon)
  # Diagnostic-only path reconstruction. The optimiser's options, scores and result are untouched.
  if s.get('__trace__') is not None and s.get('input_select.nt_baterie_logovani',{}).get('state','DEBUG')=='DEBUG':
   try:

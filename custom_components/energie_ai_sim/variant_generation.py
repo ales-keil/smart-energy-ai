@@ -142,7 +142,7 @@ def settings_evidence(snapshot,trial,plan):
                 changes_global_settings=False)
 
 def searches(method='legacy'):
-    yield ('Doporučení AI',None,None,0.,True)
+    yield ('Doporučení AI',pref.AI if method=='ai' else None,None,0.,True)
     if method=='ai':
         for bias in (.10,.20,.30,.45,.60,.75,1.,1.5,2.,3.,4.,6.,8.,12.):
             yield ('AI – menší obchodní průtok',None,None,bias,True)
@@ -196,6 +196,8 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
         if cancelled():reason='Generování zrušeno';break
         if time.monotonic()>=deadline:reason='Vyčerpán časový rozpočet';break
         if len(offered)>=count:reason='Požadovaný počet dosažen';break
+        if explicit and method=='ai' and i>0 and sale is None:
+            sale=(base or {}).get('ai_sale_preference') or pref.AI
         trial=dict(sale_preference=sale,charge_strategy=charge,variant_bias=bias,allow_sale=allow_sale)
         entry=dict(variant=label,search=trial,status='rejected')
         try:
@@ -209,7 +211,8 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
             break
         except ValueError as exc:
             rows.append(dict(entry,reason=str(exc)))
-            if i==0:reason=str(exc);break
+            if i==0 and not explicit:reason=str(exc);break
+            if base is None:reason=str(exc)
             continue
         if cancelled() or time.monotonic()>deadline:
             rows.append(dict(entry,status='incomplete',reason='Výpočet dokončen po zrušení nebo limitu'))
@@ -223,16 +226,18 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
                 failure='Nižší připravenost, koncová zásoba nebo úspora domu'
         if failure:
             rows.append(dict(entry,reason=failure))
-            if i==0:reason=failure;break
+            if i==0 and not explicit:reason=failure;break
+            if base is None:reason=failure
             continue
         key=fingerprint(p)
-        if key in seen or (i!=0 and key in excluded):
+        if key in seen or (base is not None and key in excluded):
             rows.append(dict(entry,status='duplicate',fingerprint=key,reason='Stejná vykonatelná okna'))
             continue
         seen.add(key)
-        if i==0:base=p
+        recommended=base is None
+        if recommended:base=p
         ident=digest([snapshot_id,p])
-        item=dict(entry,id=ident,fingerprint=key,status='candidate',recommended=i==0,
+        item=dict(entry,id=ident,fingerprint=key,status='candidate',recommended=recommended,
                   plan=p,metrics=metrics(p),settings_evidence=settings_evidence(frozen,trial,p),
                   reason=p.get('reason',''))
         rows.append(item);offered.append(item)

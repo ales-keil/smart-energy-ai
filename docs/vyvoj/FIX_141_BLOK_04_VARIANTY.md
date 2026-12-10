@@ -8,3 +8,7 @@
 
 ## UI — druhá etapa
 Dnes/Zítra checkboxy, AI/kombinace v requestu, změna volby invaliduje dřívější sadu; oba grafy vedle sebe/na mobilu pod sebou. Výběr po datu, ukotvení scrollu, společná cenová křivka. Pod grafem očekávaný nákup/prodej/rozdíl (výkon plánu × čas, schválené čtvrthodiny), nikoli konzervativní horní odhad; neúplný horizont/ruční okno neznámo, podmíněnost viditelná. Nad výběrem kWh a průměr kW za celý interval. Stávající SOC body zachovány. Browser test dvou grafů, 2 kWh/4 kW v 30 min, A→B→A, obě metody, volba dnů a nulové POST při samotném výběru. CI a nové backendové testy čekají. Bez release.
+
+## Třetí etapa — cílená akceptace
+AI explicitně volí AI preferenci v prvním pokusu; další váhy vycházejí z vybrané měkké preference. Při neúspěchu prvního explicitního pokusu lze pokračovat, první přípustná je baseline. Dnes při zachování zítřka solver přímo vyžaduje půlnoční SOC jako terminální podmínku, nejen dodatečný filtr. Neproveditelná trajektorie se odmítne. Přidány cílené testy N=1/2/5/10, obě metody, skutečný solver pro tři horizonty, přesné zachování, DST, neznámý počátek a překročení půlnoci. Výsledky čekají.
+Výhrada: zítřek odvozený ze zachovaného dne používá existující podmíněná okna, jejich fyzické uvolnění vyžaduje stávající adaptivní revalidaci (auto_doplnit); bez ní zůstane plán podmíněný. Revalidace může změnit budoucí plán podle skutečných vstupů. Neprohlašovat shodu s očekávaným reálným chováním bez diagnostiky a cílené runtime akceptace. Starý plán přes půlnoc bez checkpointu se bezpečně odmítá. Bez release.

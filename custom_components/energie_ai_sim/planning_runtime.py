@@ -23,7 +23,7 @@ def candidate(raw,t,opts,cfg,settings,model,trace=None,*,deadline=None,cancel=No
     if errors:raise ValueError(' · '.join(dict.fromkeys(errors)))
     if sale_preference is not None:
         from .engine import energy_preferences as pref
-        if sale_preference not in (pref.LEGACY,pref.CONT,pref.PEAK,pref.MIX):raise ValueError('Neplatná vyhledávací preference')
+        if sale_preference not in (pref.LEGACY,pref.CONT,pref.PEAK,pref.MIX,pref.AI):raise ValueError('Neplatná vyhledávací preference')
         s[pref.SALE]={'state':sale_preference}
     if charge_strategy is not None:
         from .engine import energy_preferences as pref

@@ -4,7 +4,7 @@ Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozs
 
 ## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 04 verze 1.4.2 (2026-12-10)
 - Blok 03 finální SHA 548e1fca2722f9a511569991c6ee1e6600da1910, full 521/485 OK/36 skipped, Core/storage/load success, katalog výhrada; fyzický HA/iOS neověřen.
-- Výslovný pokyn blok 04; [záznam](FIX_141_BLOK_04_VARIANTY.md). Backend i UI zapsány, skutečný rozsah dnů a metody, oba grafy, bilance, zachování nezvoleného dne. Čeká CI a cílené backendové testy; další krok dokončit blok 04. Bez release.
+- Výslovný pokyn blok 04; [záznam](FIX_141_BLOK_04_VARIANTY.md). Backend i UI zapsány, skutečný rozsah dnů a metody, oba grafy, bilance, zachování nezvoleného dne. Cílené testy přidány; čeká CI a runtime akceptace zítřejšího podmíněného plánu, viz výhrady v záznamu. Další krok ověřit blok 04 před blokem 05. Bez release.
 
 ## Předchozí předání — blok 03 verze 1.4.2 (2026-12-10)
 - Blok 02 finální SHA ba026d77d7dd5d20c68ecfb9cd5e0d575e7b624d, full 521/485 OK/36 skipped, Core/storage/load success, katalog výhrada; PC/mobil screenshoty statistiky zkontrolovány. Fyzická topologie a akceptace vlastníka neověřeny.
