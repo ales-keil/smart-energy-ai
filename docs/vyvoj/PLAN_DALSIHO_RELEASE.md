@@ -1,7 +1,7 @@
 # Smart Energy AI — konsolidovaný plán dalšího vydání
 Datum: 2026-12-10. Pracovní označení 1.4.2 (návrh, nikoli schválené číslo ani vydání).
 Výchozí release v1.4.1, main/tag 492c4adccc97507c75f5daba2e94b7d9c6927740; vývojová větev stabilization-1.3.x, základ před dokumentačním zápisem 09b5f6b886cc19af975e58f480ccd3feea7ce384, manifest 1.4.1.
-Stav: blok 01 rozpracován (implementační změny zapsány, CI a vizuální akceptace čekají), 02–07 beze změny. Vlastník žádá shrnutí a zápis na GitHub; NEŽÁDÁ implementaci ani vydání. Čeká se na diagnostiku očekávanou 2026-12-11 a následný pokyn. Číslování 01–07 je organizační návrh; pořadí samotné implementace určit podle diagnostiky a závislostí, pouze na pokyn.
+Stav: 01 technicky uzavřen s výhradou akceptace vlastníka; 02 implementační změny zapsány, CI a screenshoty čekají; 03–07 beze změny. Vlastník žádá shrnutí a zápis na GitHub; NEŽÁDÁ implementaci ani vydání. Čeká se na diagnostiku očekávanou 2026-12-11 a následný pokyn. Číslování 01–07 je organizační návrh; pořadí samotné implementace určit podle diagnostiky a závislostí, pouze na pokyn.
 Tento dokument slučuje poslední platná rozhodnutí z [POZADAVKY_PO_1_4_1.md](POZADAVKY_PO_1_4_1.md); novější výslovná rozhodnutí vlastníka mají přednost. Nejde o nové funkce mimo zadání. Starší rozporné návrhy jsou překonány. [AGENTS](../../AGENTS.md), [PREDANI](PREDANI.md), [ZAVAZNE_POZADAVKY](ZAVAZNE_POZADAVKY.md).
 
 ## 01 — Živá měření a vzhled (FIX-141-01)
@@ -59,3 +59,6 @@ Akceptace: reálný Core, chybějící/stará/chybná předpověď, FVE slunečn
 
 ## Průběh 2026-12-10 — blok 01
 Výslovný pokyn vlastníka k implementaci. [Záznam bloku 01](FIX_141_BLOK_01_ZIVA_MERENI.md): EQV miniatura, živé kruhové schéma, browser testy; originální PNG vizuálně zkontrolován, čeká ověření CI a nových skutečných PC/mobil screenshotů a akceptace vlastníka. Manifest/release beze změny. Další krok: ověřit výsledky bloku 01 před zahájením 02.
+
+## Průběh 2026-12-10 — blok 02
+[Záznam FIX-141-05](FIX_141_BLOK_02_STATISTIKA.md): přesně schválená tabulka, samostatná konzervativní domácí evidence, uložení pořadí v layoutu, nápověda. Čeká ověření nové CI a vizuální akceptace; diagnostika skutečné topologie chybí. Další krok ověřit blok 02. Bez release.

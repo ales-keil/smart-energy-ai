@@ -2,7 +2,11 @@
 
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
-## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 01 verze 1.4.2 (2026-12-10)
+## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 02 verze 1.4.2 (2026-12-10)
+- Blok 01 finální SHA 9451ef884f539083bbfd704b228be5afd93da2a3, 515 testů / 479 OK / 36 skipped, skutečné Core, storage, load a Hassfest success; katalog licence/topics, finální screenshoty PC/mobil vizuálně zkontrolovány. Technicky uzavřen s výhradou vlastníka.
+- Výslovný pokyn pokračovat blokem 02; [záznam](FIX_141_BLOK_02_STATISTIKA.md). Přesně 14 sloupců + Období, 4 řádky, domácí evidence samostatně od obchodního FIFO, drag/drop a trvalé pořadí přes layout_save, nápověda. Nová CI a vizuální důkaz čekají, skutečná topologie/diagnostika chybí. Další krok ověřit blok 02; bez merge, tagu, release.
+ 
+## Předchozí předání — blok 01 verze 1.4.2 (2026-12-10)
 - Výslovný pokyn vlastníka zahájit blok 01; [záznam](FIX_141_BLOK_01_ZIVA_MERENI.md). Detailnější lokální SVG miniatura EQV, úprava kruhů a mobilní výšky, test persistence obou voleb a oprava testovacího výpisu JPEG. Ostatní bloky nedotčeny. Výchozí CI 48565854355 má chybu výpisu, nová CI zatím neověřena. Originál PNG vizuálně otevřen a porovnán s dřívějším screenshotem, raw materializace odmítnuta; druhá revize zpřesňuje poměr uzlů, neon a skutečný SOC proužek, viz záznam. Nový PC/mobil screenshot, CI a akceptace vlastníka zůstávají otevřené. Další krok: ověřit CI a vizuální akceptaci 01; bez merge, tagu, release.
  
 ## Předchozí předání — konsolidace dalšího vydání 2026-12-10

@@ -347,6 +347,7 @@ class Journal:
             energy=get(c,'live_ledger',{})
             from .actual_energy import observation,update_flows,tariff_source,statistics as energy_statistics
             observed=observation(s,t,self.options,live,approved,self.runtime_mode)
+            observed['house_capacity_kwh']=ai_engine.cfg(planning,'kapacita',50)
             r['actual_energy']=observed
             try:
                 sample=dict(time=t,energy_evidence=observed,grid_w=state(s,POWER['grid']),grid_unit=info(POWER['grid']).get('attributes',{}).get('unit_of_measurement'),grid_reported=info(POWER['grid']).get('reported'),tariff=state(s,n.NT),tariff_reported=info(n.NT).get('reported'),tariff_changed=info(n.NT).get('changed'),schedule=info(n.HDO_SCHEDULE).get('attributes',{}).get('schedule'),schedule_expiry=state(s,n.HDO_VALID),nt=state(planning,'input_number.nt_baterie_nakup_cena'),vt=state(planning,'input_number.energie_bilance_cena_vt'),sell=state(s,PRICE),sell_unit=info(PRICE).get('attributes',{}).get('unit_of_measurement'),sell_reported=info(PRICE).get('reported'),sell_attrs=dict(prices,unit_of_measurement='Kč/MWh'))
