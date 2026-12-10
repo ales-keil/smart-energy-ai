@@ -4,7 +4,7 @@ Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozs
 
 ## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 05 verze 1.4.2 (2026-12-10)
 - Blok 04 full 526/490/36/0, Core 48611866689 success; otevřené fyzické výhrady.
-- Výslovný pokyn blok 05. [Záznam](REQ_141_BLOK_05_VLASTNI_PLAN.md): auditovaný návrh s pevnými akcemi v DP, bez aktivace. Životnost/adaptivita není přesně schválena; UI a cílené testy zapsány, čeká CI; následně schválit a implementovat životnost, revalidaci a explicitní aktivaci. Bez release.
+- Výslovný pokyn blok 05. [Záznam](REQ_141_BLOK_05_VLASTNI_PLAN.md): auditovaný návrh s pevnými akcemi v DP, bez aktivace. Životnost/adaptivita není přesně schválena; UI a vyhodnocení prošly full 530/494/36/0, Core/storage/load success na c70a5bf. Poslední funkční SHA bad5311ff64f5f7d8991fadcec30a02f8633f804, Real Home Assistant Core smoke 48615154101: in_progress; CI and test release 48615154399: in_progress; Stabilization storage tests 48615154105: success; Marketplace validation 48615154168: failure; Final storage load acceptance 48615154350: success. Aktivační a životnostní pravidla pouze návrh ke schválení v záznamu. Blok 05 není uzavřen; další krok potvrdit pravidla, implementovat a otestovat aktivaci. Bez release.
 
 ## Předchozí předání — blok 04 verze 1.4.2 (2026-12-10)
 - Blok 03 finální SHA 548e1fca2722f9a511569991c6ee1e6600da1910, full 521/485 OK/36 skipped, Core/storage/load success, katalog výhrada; fyzický HA/iOS neověřen.
