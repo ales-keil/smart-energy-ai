@@ -15,6 +15,8 @@ Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozs
 
 - Upřesnění FIX-141-05: odstranit AI obchod/Rezerva z tabulky, nahradit souhrn Dům požadovaným NT/VT/BAT kWh, NT+VT Kč, BAT Kč a úsporou Kč vůči skutečnému tarifu v době odběru. Příklad NT 3,50/0,85=4,12 Kč/kWh, zohlednit doložené FVE nabití. Stávající FIFO neumožňuje všechny alokace; ověřit s logy. Nejnovější seznam v registru má přednost. Bez implementace.
 
+- Další upřesnění FIX-141-05: Nákup/Prodej/Rozdíl jako odhad vyúčtování celé přípojky, nikoli zisk obchodování; přesouvání sloupců myší, návrh trvalého pořadí, ikona ⓘ a detailní nápověda ke všem sloupcům. Bez dalších metrik, pouze evidence.
+
 ## Historie — VYDÁNO 1.4.1
 - Standardní [Latest v1.4.1](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.1) přímo potvrzen přes Releases/latest: draft=false, prerelease=false; tag i main SHA 492c4adccc97507c75f5daba2e94b7d9c6927740, manifest v tagu 1.4.1. Publikační run 48417343704 success; první pokus HTTP 502, druhý zastaven po dočasném BlockingIOError výpisu testovacího screenshotu v CI; opakovaný full na přesném main SHA 48417335879 (515/479 OK/36 skipped/0 chyb), Core 48417335662 oba OK, load 48417335588 OK, Hassfest 48417335765 OK, katalog licence/topics. Vlastník odložil A01–A06, žádná změna runtime kromě verze/cache identity, žádná změna trvalého distribučního workflow. Skutečné stažení/instalace Marketplace u vlastníka a fyzický LIVE neověřeny. Další vývoj pozastaven dle vlastníka. Tento následný záznam pouze na vývojové větvi, tag a main nedotčeny.
 
