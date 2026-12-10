@@ -77,6 +77,8 @@ class Monitor(DataUpdateCoordinator):
         self._source_checks=[]
         self._export_signature=None
         self._export_storage_error=None
+        from .solar_forecast import NativeSolar
+        self.solar=NativeSolar()
 
     @callback
     def check_configuration(self):
@@ -158,6 +160,8 @@ class Monitor(DataUpdateCoordinator):
             attrs=dict(st.attributes)
             if key=='sensor.nt_baterie_plan':attrs={k:attrs[k] for k in ('ai','nahled','spolecny_plan','faze','odchylka','vlastni_prodej') if k in attrs}
             states[key]=dict(state=st.state,attributes=plain(attrs),reported=getattr(st,'last_reported',st.last_updated).timestamp(),changed=st.last_changed.timestamp())
+        from .solar_forecast import KEY
+        if self.solar.row is not None:states[KEY]=plain(self.solar.row)
         return states
 
     def production_blockers(self):
@@ -318,6 +322,7 @@ class Monitor(DataUpdateCoordinator):
             try:self.check_configuration()
             except Exception:LOG.exception('Kontrola konfigurace selhala')
             await self.audit_checks()
+            await self.solar.refresh(self.hass,self.journal.options.get('solar_entry_id'),time.time())
             states=self.collect()
             # Read physical registers for reference SIM; mapped measurements keep priority.
             physical={k:v for k,v in self.collect(extra=True).items() if k not in states and k not in MAPPED.values()}

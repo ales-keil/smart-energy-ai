@@ -222,7 +222,7 @@ def update(m,s,now):
  for stamp in range((int(now//1800)+1)*1800,(int(now//1800)+49)*1800,1800):
   key=str(stamp//1800)
   if key not in pending or not isinstance(pending[key],dict):
-   pred=predict(m,s,stamp,now)
+   pred=predict(m,{k:v for k,v in s.items() if k!=external.KEY},stamp,now)
    pending[key]=dict(issued=now,pv=pred['pv_kw'],house=pred['house_kw'],pv_source=pred['pv_source'],house_source=pred['house_source'])
   a=external.raw_kw(s,stamp,now);b=external.raw_kw(s,stamp+900,now)
   if a is not None and b is not None and a['source_id']==b['source_id'] and a['issued']==b['issued'] and a['issued']<=now<stamp:

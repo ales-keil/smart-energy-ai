@@ -258,7 +258,8 @@ class Journal:
             if self.options.get('paused') or self.runtime_mode=='STOP':errors.insert(0,'STOP simulace')
             ref=reference(s,t)
             period=60*self.options.get('minutes',5)
-            key=digest([int(t//period),int(t//900),state(s,n.NT),prices,[(max(int(t//900)*900,w['start']) if w['start']>t else 0,w['end']) for w in h.get('windows',[])],round(b['bms_kw'] or 0,2),bool(b['bms_kw']),b['soc'],car.planning_priority({},s,t),
+            from .solar_forecast import signature as solar_signature
+            key=digest([int(t//period),int(t//900),state(s,n.NT),prices,solar_signature(planning,t),[(max(int(t//900)*900,w['start']) if w['start']>t else 0,w['end']) for w in h.get('windows',[])],round(b['bms_kw'] or 0,2),bool(b['bms_kw']),b['soc'],car.planning_priority({},s,t),
                         {k:state(planning,k) for k in planning if k.startswith(('input_number.','input_select.','input_boolean.','input_datetime.'))}])
             if errors:
                 if self.storage is not None and (requests or ((self.force or key!=self.key) and getattr(self,'last_rejected_key',None)!=key)):

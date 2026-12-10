@@ -470,7 +470,7 @@ def extend_plan(old,s,hdo,prices,model,now):
  # don't silently reinterpret old purchase costs and minimums.
  if old_e.get('enabled')!=strict(s) or old_e.get('scope','day')!=scope(s) or abs(num(old_e.get('buy_price'),-1)-num(state(s,'input_number.nt_baterie_nakup_cena'),3.5))>1e-8 or abs(num(old_e.get('minimum'))-minimum(s))>1e-8:return None
  if old.get('sale_floor') is not None and abs(num(old['sale_floor'])-ai_engine.sale_floor(s))>1e-8:return None
- projected=dict(s)
+ projected=dict(s,__solar_forecast_now__=now)
  if start>now:
   if not old.get('windows'):return None
   soc=old['windows'][-1].get('end_soc')

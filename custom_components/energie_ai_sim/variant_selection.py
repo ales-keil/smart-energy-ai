@@ -98,6 +98,8 @@ def validate(co,record,plan,mode,token,now):
     prices=trusted_prices(after,now)
     if old_errors or input_errors or validity(after,now,h,prices) or dt.datetime.fromtimestamp(int(now//900)*900,n.TZ).isoformat() not in prices:
         raise ValueError('Neplatné aktuální vstupy')
+    from .solar_forecast import signature as solar_signature
+    if solar_signature(before,t)!=solar_signature(after,now):raise ValueError('Změnila se předpověď FVE; vyhodnoť znovu')
     if (trusted_prices(before,t)!=prices or old_h.get('calendar_intervals')!=h.get('calendar_intervals')
             or state(before,n.NT)!=state(after,n.NT) or old_b['soc'] is None or b['soc'] is None
             or abs(old_b['soc']-b['soc'])>1 or old_b['bms_kw']!=b['bms_kw']

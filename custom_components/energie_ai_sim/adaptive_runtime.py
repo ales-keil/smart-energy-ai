@@ -11,7 +11,8 @@ from .engine.adaptive_policy import resolve as resolve_autonomy, evidence_contex
 
 
 def input_snapshot(s,t,h,prices,b,horizon):
-    return {'at':t,'prices':{k:v for k,v in prices.items() if int(t//900)*900<=dt.datetime.fromisoformat(k).timestamp()<horizon},
+    from .solar_forecast import signature
+    return {'at':t,'solar_forecast':signature(s,t,horizon),'prices':{k:v for k,v in prices.items() if int(t//900)*900<=dt.datetime.fromisoformat(k).timestamp()<horizon},
             'soc':measured(s,n.SOC,t),'house':measured(s,POWER['house'],t),'pv':measured(s,POWER['pv'],t),
             'bms':b['bms_kw'],'nt':state(s,n.NT),'ends':[w['end'] for w in h.get('windows',[]) if t<w['end']<=horizon]}
 
@@ -21,6 +22,8 @@ def input_changes(previous,current,t,settings):
     reasons=[]
     previous_prices={k:v for k,v in previous.get('prices',{}).items() if dt.datetime.fromisoformat(k).timestamp()>=int(t//900)*900}
     if previous_prices!=current['prices']:reasons.append('ceny')
+    previous_solar={k:v for k,v in previous.get('solar_forecast',{}).items() if int(k)>=int(t//900)*900}
+    if previous_solar!=current.get('solar_forecast',{}):reasons.append('předpověď FVE')
     if previous.get('nt')!=current['nt'] or [x for x in previous.get('ends',[]) if x>t]!=current['ends']:reasons.append('HDO')
     for key,threshold,label in [('soc',settings['odchylka_soc'],'SOC'),('house',500,'spotřeba'),('pv',500,'FVE'),('bms',.5,'BMS')]:
         a,b=previous.get(key),current.get(key)
@@ -233,8 +236,9 @@ async def update(live,raw,t):
         before=inject(own_states(raw,t,opts,settings,cfg),t,cfg);after=inject(own_states(current,now,opts,settings,cfg),now,cfg)
         b_after,h_after,_,_,input_errors=inputs(after,now)
         b_before=inputs(before,t)[0]
+        from .solar_forecast import signature as solar_signature
         old_soc=measured(before,n.SOC,t);new_soc=measured(after,n.SOC,now)
-        if (live.health_errors() or getattr(live.co,'configuration_pending',False) or errors(current,now,opts,cfg) or input_errors or validity(after,now,h_after,trusted_prices(after,now)) or b_before['bms_kw']!=b_after['bms_kw'] or not valid_plan(q,now) or trusted_prices(before,t)!=trusted_prices(after,now) or state(before,n.NT)!=state(after,n.NT) or old_soc is None or new_soc is None or abs(old_soc-new_soc)>1 or int(t//900)!=int(now//900) or any((x is None)!=(y is None) or x is not None and y is not None and abs(x-y)>500 for x,y in [(measured(before,POWER[k],t),measured(after,POWER[k],now)) for k in ('house','pv')])):
+        if (live.health_errors() or getattr(live.co,'configuration_pending',False) or errors(current,now,opts,cfg) or input_errors or validity(after,now,h_after,trusted_prices(after,now)) or b_before['bms_kw']!=b_after['bms_kw'] or not valid_plan(q,now) or trusted_prices(before,t)!=trusted_prices(after,now) or solar_signature(before,t)!=solar_signature(after,now) or state(before,n.NT)!=state(after,n.NT) or old_soc is None or new_soc is None or abs(old_soc-new_soc)>1 or int(t//900)!=int(now//900) or any((x is None)!=(y is None) or x is not None and y is not None and abs(x-y)>500 for x,y in [(measured(before,POWER[k],t),measured(after,POWER[k],now)) for k in ('house','pv')])):
             q=None;d['adaptive_status']='Podmínky se změnily; zachován původní plán'
             # Keep the after-charge trigger retryable when adoption was rejected.
             for key in ('input_baseline','manual_request','manual_result'):
