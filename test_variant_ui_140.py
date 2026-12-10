@@ -12,6 +12,7 @@ class VariantDialog(unittest.TestCase):
   days=calendar_days(start,{dt.datetime.fromtimestamp(start,TZ).isoformat():5000})
   def item(ident,mode,value):
    w=dict(start=start,end=start+900,mode=mode,power=8 if mode=='charge' else 4,end_soc=70)
+   if mode=='charge':w.update(charge_command_ceiling_kw=15,charge_forecast=[dict(start=start,end=start+900,ac_kwh=.5)])
    hold=dict(start=start+900,end=start+1800,mode='hold',power=0,end_soc=70)
    return dict(id=ident,variant=ident,recommended=ident=='a',reason='Model',
                plan=dict(created=start,windows=[w,hold],calendar_days=days,economics=dict(buy_price=3.5)),
@@ -43,7 +44,7 @@ class VariantDialog(unittest.TestCase):
    today.locator('svg').press('Shift+ArrowRight')
    sel=today.locator('[data-variant-selection]')
    self.assertEqual(float(sel.get_attribute('data-end'))-float(sel.get_attribute('data-start')),1800)
-   self.assertIn('Nákup 2 kWh / prům. 4 kW',today.locator('output').inner_text())
+   self.assertIn('Nákup 0,5 kWh / prům. 1 kW',today.locator('output').inner_text())
    selected=sel.get_attribute('data-end')
    curve=today.locator('[data-series=price]').get_attribute('d')
    self.assertEqual(today.locator('[data-band=Varianta]').get_attribute('fill'),'#328ce5')

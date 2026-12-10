@@ -107,7 +107,7 @@ def expected_cash(plan,sale_values):
             end=min(b,dt.datetime.combine(day+dt.timedelta(days=1),dt.time(),TZ).timestamp())
             row=daily.setdefault(day.isoformat(),dict(start=a,end=end,purchase_ac_kwh=0.,purchase_cost_kc=0.,upper_purchase_ac_kwh=0.,upper_purchase_cost_kc=0.,sale_ac_kwh=0.,revenue_kc=0.,complete=True,conditional=False))
             row['end']=end;row['conditional']|=bool(w.get('conditional'))
-            if w.get('manual'):row['complete']=False
+            if w.get('manual') or w.get('mode') not in ('charge','sell','hold','idle'):row['complete']=False
             elif w['mode']=='charge':
                 kwh=expected_charge(w,a,end);upper=(end-a)/3600*charge_cost_power(w)
                 if kwh is None or not finite(buy):row['complete']=False
@@ -116,6 +116,7 @@ def expected_cash(plan,sale_values):
                     row['upper_purchase_ac_kwh']+=upper;row['upper_purchase_cost_kc']+=upper*buy
             elif w['mode']=='sell':
                 try:
+                    if not finite(w.get('power')) or w['power']<0:raise ValueError('Neplatný prodejní výkon')
                     v,_=sale_values(dict(w,start=a,end=end),plan.get('approved_prices'))
                     row['revenue_kc']+=v;row['sale_ac_kwh']+=(end-a)/3600*w['power']
                 except (ValueError,TypeError,KeyError):row['complete']=False

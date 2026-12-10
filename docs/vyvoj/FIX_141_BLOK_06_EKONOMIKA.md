@@ -9,3 +9,6 @@ Reálná diagnostika 400+ Kč dosud chybí (v dostupných podkladech pouze histo
 - Aktivace vlastního plánu z bloku 05 zůstává otevřená, žádná změna runtime. Bez release.
 ## Ověření
 CI a cílené numerické testy doplnit. Replay skutečného případu stále čeká na podklady vlastníka.
+
+## Druhá etapa — numerické a browser testy
+Golden fixture 8 h × 15 kW × 3,50 = 420 Kč horní nákup versus 20 kWh × 3,50 = 70 Kč očekávaný nákup; rank a přísná ekonomika musí zachovat 420 Kč. Nejde o replay instalace. Test reálného DP u SOC 98,5 %, 50 kWh a cyklu 81 %: AC × 0,9 = přírůstek DC, očekávaná energie nižší než nominální, strop 15 kW beze změny. Test civilní půlnoci, 23/25h DST, čtvrthodinových cen, výpočtu vybraného úseku, starého nominálního odhadu, chybějících a překrývajících se dat, podmíněnosti. Browser test v existujícím dialogu: namísto 2 kWh nominálního výkonu zobrazit 0,5 kWh podle DP podkladů, průměr 1 kW za vybraných 30 min. UI navíc výslovně odlišuje metriku ranku s horním nákupem, očekávaný nákup a tok, historický nominální odhad a neúplný horizont. CI čeká.
