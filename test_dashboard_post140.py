@@ -72,9 +72,16 @@ class DashboardBrowser(unittest.TestCase):
                 page.evaluate("()=>{el.vehicleIcon=null;el.draw()}")
                 self.assertEqual(visible.locator('[data-vehicle-art=eqv]').count(),1)
                 self.assertTrue(visible.locator('[data-flow-node=car]').evaluate("""n=>{const ring=n.querySelector('.flow-ring').getBBox(),art=n.querySelector('.flow-icon').getBBox(),y=Number(n.querySelector('.flow-icon').getAttribute('transform').match(/translate\\(0 (-?\\d+)\\)/)[1]);return art.x>=ring.x&&art.x+art.width<=ring.x+ring.width&&art.y+y>=ring.y&&art.y+art.height+y<=ring.y+ring.height}"""))
+                self.assertTrue(visible.locator('[data-flow-node=car]').evaluate("""n=>{const art=n.querySelector('.flow-icon').getBoundingClientRect(),label=n.querySelector('.flow-label').getBoundingClientRect();return art.bottom<=label.top+1}"""))
                 # Render the actual component with synthetic data, not a reconstruction.
                 import base64
+                # Keep the 390px mobile width; extend only the evidence viewport
+                # so the screenshot includes the full BMS panel instead of blank clipping.
+                if width==390:
+                    page.set_viewport_size({'width':390,'height':1800})
                 jpg=page.locator('.flow-dashboard').screenshot(type='jpeg',quality=60,animations='disabled')
+                if width==390:
+                    page.set_viewport_size({'width':390,'height':1000})
                 encoded=base64.b64encode(jpg).decode('ascii')
                 # Playwright/tee may leave the output pipe nonblocking. Write each
                 # complete chunk with retry instead of failing the functional test on EAGAIN.

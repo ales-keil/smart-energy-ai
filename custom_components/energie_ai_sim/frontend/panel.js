@@ -667,7 +667,7 @@ class SimPanel extends HTMLElement{
  links+='<path data-flow-role="thermal" data-flow-state="'+(heat?'active':unknown?'unknown':'idle')+'" class="flow-edge flow-heat" d="'+d+'" stroke="'+(heat?'#ffc46b':'#657481')+'"'+(heat?' marker-end="url(#'+id+'-heat)"':'')+'/>'+(heat?'<path class="flow-motion" d="'+d+'" stroke="#ffd28c"/>':'')
  }
  const render=k=>{const n=nodes[k],[x,y,rad]=pos[k],state=k==='water2'?(st('water2')==null?'unknown':'idle'):n.power==null?'unknown':n.power===0?'idle':'active',color=n.color,lines=n.sub;
- const labels=k==='pump_power'?['Cirkulační','čerpadlo']:[n.name],iconY=-rad+30,labelY=-rad+61,valueY=labelY+19+(labels.length-1)*15,subY=valueY+15;
+ const labels=k==='pump_power'?['Cirkulační','čerpadlo']:[n.name],iconY=-rad+32,labelY=-rad+(k==='car'&&vehicle?75:65),valueY=labelY+19+(labels.length-1)*15,subY=valueY+15;
  const soc=st('soc'),showSOC=k==='battery'&&Number.isFinite(soc)&&soc>=0&&soc<=100,socY=subY+lines.length*13+2;
  const gauge=showSOC?'<g data-soc-bar="true"><rect x="-53" y="'+socY+'" width="106" height="8" rx="4" fill="#284550"/><rect x="-53" y="'+socY+'" width="'+(1.06*soc)+'" height="8" rx="4" fill="#51e5b4"/></g>':'';
  const art=icons[n.icon].replaceAll('EQV_ID',id+'-eqv');
