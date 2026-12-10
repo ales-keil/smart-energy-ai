@@ -3,7 +3,7 @@
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
 ## NEJNOVĚJŠÍ PŘEDÁNÍ — dokončení bloku 05 (2026-12-10)
-- Vlastník výslovně žádá jednoduché funkční dokončení. Implementace potvrzení přes variant_save, zamčení časů, živé limity a omezená ekonomická výjimka; stávající STOP při restartu a dosavadní politika po horizontu. [Záznam](REQ_141_BLOK_05_VLASTNI_PLAN.md). CI a fyzické ověření čekají. Bez release.
+- Vlastník výslovně žádá jednoduché funkční dokončení. Implementace potvrzení přes variant_save, zamčení časů, živé limity a omezená ekonomická výjimka; stávající STOP při restartu a dosavadní politika po horizontu. [Záznam](REQ_141_BLOK_05_VLASTNI_PLAN.md). Full CI 538/502 OK/36 skipped/0 chyb na 40b10dc7fec414deed257fa3c22e51a6765ba267; Marketplace validation 48624429091: failure; Real Home Assistant Core smoke 48624429030: in_progress; Stabilization storage tests 48624429061: success; Final storage load acceptance 48624429206: success; CI and test release 48624428959: success. Aktivace implementována, cílené testy prošly, fyzická akceptace a soukromá diagnostika stále otevřené. Blok 06 finální full a Core success na e76956a. Další blok 07 na pokyn. Bez release.
 
 ## Předchozí předání — blok 06 verze 1.4.2 (2026-12-10)
 - Blok 05 poslední full a Core success; aktivace/životnost stále otevřené, nezaměňovat za souhlas. Výslovný pokyn další blok 06.

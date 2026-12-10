@@ -102,3 +102,5 @@ Vlastník odmítá nadbytečné údaje. Závazný přesný seznam sloupců a čt
 
 ## REQ-141-08 — dokončení vlastního plánu (2026-12-10)
 Vlastník: „Tak ho udělej jednoduše ale funkčně.“ Použít stávající SIM/LIVE, schválení varianty a bezpečnostní brány; žádné nové režimy či nastavení. [Záznam implementace a rozhodnutí](REQ_141_BLOK_05_VLASTNI_PLAN.md). CI a fyzická akceptace čekají.
+
+Aktualizace REQ-141-08: výslovné potvrzení bezpečného vlastního plánu SIM/LIVE, výjimka pouze ekonomická pro zvolený interval, pevné časy a živé ochrany. Full 538/502/36/0 na 40b10dc7fec414deed257fa3c22e51a6765ba267; fyzické ověření chybí.

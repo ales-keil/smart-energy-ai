@@ -2,7 +2,7 @@
 
 ### Rozpracované změny po 1.4.1 (nevydáno)
 - FIX-141-07, blok 06: očekávaná AC energie z vybrané DP trajektorie a denní bilance odděleně od ochranného nákupního stropu. [Záznam](docs/vyvoj/FIX_141_BLOK_06_EKONOMIKA.md), CI čeká.
-- REQ-141-08, blok 05: vlastní časový návrh a jeho vyhodnocení, zatím bez aktivace. [Záznam](docs/vyvoj/REQ_141_BLOK_05_VLASTNI_PLAN.md).
+- REQ-141-08, blok 05: vlastní časový návrh, vyhodnocení a výslovné potvrzení SIM/LIVE, zachování časů a živé bezpečnostní limity. [Záznam](docs/vyvoj/REQ_141_BLOK_05_VLASTNI_PLAN.md).
 - FIX-141-02/06, blok 04: skutečný rozsah dnů, dvě metody hledání, současné grafy a bilance. [Záznam](docs/vyvoj/FIX_141_BLOK_04_VARIANTY.md), CI čeká.
 - FIX-141-04, blok 03: stabilní grafové souhrny, zachování scrollu a přímý výběr i v dialogu variant; [záznam](docs/vyvoj/FIX_141_BLOK_03_SCROLL.md), CI čeká.
 - FIX-141-05, blok 02: přesně schválená kompaktní statistika, domácí AC/DC FIFO evidence mimo obchodní ledger, trvalé pořadí sloupců a nápověda; [záznam](docs/vyvoj/FIX_141_BLOK_02_STATISTIKA.md). CI čeká.
