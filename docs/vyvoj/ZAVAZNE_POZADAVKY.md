@@ -90,3 +90,6 @@ Všech 11 FIX technicky implementováno a ověřeno s výhradami na vývojové v
 
 ## Hloubková kontrola po uzavření bloků — 2026-12-09
 Na žádost vlastníka proveden [hloubkový audit A01–A06](HLUBKOVY_AUDIT_PO_BLOKU_10.md). Nejde o nové schválené funkce ani souhlas s vydáním. Závazky STOP, zachování evidence, ochrany, nezávislé režimy a skutečné UI vyžadují navazující cílené ověření; doporučené opravy předloženy vlastníkovi. Stav a důkaz v auditu a nejnovějším PREDANI.
+
+## Nové požadavky po 1.4.1 — 2026-12-10
+[FIX-141-01/02 a REQ-141-03](POZADAVKY_PO_1_4_1.md): nesoulad nasazeného dashboardu se schváleným návrhem, nedostatečný počet variant, požadavek meteorologické a solární předpovědi v AI. Čeká na logy a konkrétní implementační pokyn; dosud neprovedeno.

@@ -2,7 +2,10 @@
 
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
-## NEJNOVĚJŠÍ PŘEDÁNÍ — VYDÁNO 1.4.1
+## NEJNOVĚJŠÍ PŘEDÁNÍ — nové požadavky po 1.4.1
+- 2026-12-10 vlastník hlásí dashboard ve skutečné instalaci odlišný od schválené předlohy a nedostatečný počet variant; požaduje počasí a předpokládanou FVE v plánování, logy dodá později. [Evidence FIX-141-01/02, REQ-141-03](POZADAVKY_PO_1_4_1.md). Ověřeno: stávající forecast používá historii a solver již používá odhad pv_kw; meteorologický zdroj chybí. Návrh využít volitelné zdroje HA a kalibraci, bez paralelního solveru. Žádné runtime změny, bez release, čeká na diagnostiku.
+
+## Historie — VYDÁNO 1.4.1
 - Standardní [Latest v1.4.1](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.1) přímo potvrzen přes Releases/latest: draft=false, prerelease=false; tag i main SHA 492c4adccc97507c75f5daba2e94b7d9c6927740, manifest v tagu 1.4.1. Publikační run 48417343704 success; první pokus HTTP 502, druhý zastaven po dočasném BlockingIOError výpisu testovacího screenshotu v CI; opakovaný full na přesném main SHA 48417335879 (515/479 OK/36 skipped/0 chyb), Core 48417335662 oba OK, load 48417335588 OK, Hassfest 48417335765 OK, katalog licence/topics. Vlastník odložil A01–A06, žádná změna runtime kromě verze/cache identity, žádná změna trvalého distribučního workflow. Skutečné stažení/instalace Marketplace u vlastníka a fyzický LIVE neověřeny. Další vývoj pozastaven dle vlastníka. Tento následný záznam pouze na vývojové větvi, tag a main nedotčeny.
 
 ## Historie — schválené vydání 1.4.1
