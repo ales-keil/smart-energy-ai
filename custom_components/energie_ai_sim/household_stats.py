@@ -58,12 +58,24 @@ def segment(ledger,row,old,new,start,end,tariff,rate):
     if not valid:
         inv.clear()
         return
+    # A DC direction change within the physical reporting interval makes
+    # ordering of provenance uncertain even when a tariff boundary splits it.
+    if lm['battery']['w']*rm['battery']['w']<0:
+        inv.clear()
+        return
+    g0,g1=lm['grid']['w'],rm['grid']['w']
+    if g0*g1<0:
+        zero=a+(b-a)*(-g0)/(g1-g0)
+        if start+EPS<zero<end-EPS:
+            segment(ledger,row,old,new,start,zero,tariff,rate)
+            segment(ledger,row,old,new,zero,end,tariff,rate)
+            return
     scope=[lm[k]['scope'] for k in KEYS]
     cap=site.num(left.get('house_capacity_kwh'))
     if cap!=site.num(right.get('house_capacity_kwh')):cap=None
-    if inv.get('end')!=start or inv.get('scope')!=scope or inv.get('capacity')!=cap:
+    if inv.get('end')!=start or inv.get('scope')!=scope or inv.get('capacity')!=cap or (start==a and not inv.get('initialized')):
         inv.clear()
-        initial=opening(left) if cap is not None else None
+        initial=opening(left) if cap is not None and start==a else None
         inv.update(scope=scope,capacity=cap,initialized=initial is not None,lots=[])
         if initial is not None:fifo.add(inv,initial,None)
     inv['end']=end
@@ -78,8 +90,10 @@ def segment(ledger,row,old,new,start,end,tariff,rate):
     h=seconds/7200000
     direct0,bat0,charge0=classify(m0)
     direct1,bat1,charge1=classify(m1)
+    direct_mid,bat_mid,charge_mid=classify(at((start+end)/2))
     def energy(x,y):return (x+y)*h if x is not None and y is not None else None
-    direct=energy(direct0,direct1);delivered=energy(bat0,bat1)
+    direct=energy(direct0,direct1) if direct_mid is not None else None
+    delivered=energy(bat0,bat1) if bat_mid is not None else None
     if direct is not None:
         for key,t in (('nt_kwh','on'),('vt_kwh','off')):
             if tariff in ('on','off') or direct<=EPS:
@@ -88,7 +102,7 @@ def segment(ledger,row,old,new,start,end,tariff,rate):
     dc=(m0['battery']['w']+m1['battery']['w'])*h
     consumed=None
     if dc< -EPS and inv.get('initialized'):
-        ac=energy(charge0,charge1)
+        ac=energy(charge0,charge1) if charge_mid is not None else None
         # Pure PV origin only when neither endpoint imports and measured PV
         # can supply house, export and battery DC (losses remain unpriced).
         pure_pv=all(m['grid']['w']<=0 and m['pv']['w']>0 and m['pv']['w']+1>=m['house']['w']-m['grid']['w']-m['battery']['w'] for m in (m0,m1))

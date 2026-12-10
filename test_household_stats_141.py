@@ -72,6 +72,34 @@ class Household141(unittest.TestCase):
         old=site.blank();old['seconds']=3600
         self.assertIsNone(period([old],3600)['household']['nt_kwh']['value'])
         self.assertNotIn('household',old)
+    def test_export_split_and_nt_negative_saving(self):
+        t=epoch(2);l={}
+        for n in (0,60):
+            feed(l,t+n,evidence(t+n,n/1000,grid=3000,battery=-1800,house=1000,pv=0))
+        feed(l,t+90,evidence(t+90,.075,grid=1000,battery=0,house=1000,pv=0))
+        # One interval changes grid direction. Only positive grid power can
+        # supply direct consumption. The subsequent export shares DC FIFO.
+        feed(l,t+120,evidence(t+120,.06,grid=-900,battery=1800,house=800,pv=0))
+        feed(l,t+150,evidence(t+150,.03,grid=-900,battery=1800,house=800,pv=0))
+        q=daily(l,t)
+        self.assertGreater(q['battery_kwh']['value'],0)
+        self.assertLess(q['saving']['value'],0)
+        self.assertAlmostEqual(q['saving']['value'],q['battery_kwh']['value']*3.5-q['battery_cost']['value'])
+        self.assertLessEqual(q['nt_kwh']['value'],l['days'][site.local_day(t).isoformat()]['import_nt_kwh']+1e-8)
+        self.assertLess(q['battery_cost']['value'],7/60)
+    def test_missing_tariff_and_reseed_after_unknown_soc(self):
+        t=epoch(2);l={}
+        for n in (0,60):
+            e=evidence(t+n,0,grid=1000,battery=0,house=1000,pv=0)
+            e['states']={}
+            feed(l,t+n,e,tariff=None)
+        self.assertFalse(l['household_fifo']['initialized'])
+        self.assertNotIn('nt_kwh',daily(l,t))
+        self.assertTrue(daily(l,t)['grid_cost']['missing'])
+        feed(l,t+90,evidence(t+90,0,grid=1000,battery=0,house=1000,pv=0))
+        feed(l,t+120,evidence(t+120,0,grid=1000,battery=0,house=1000,pv=0))
+        self.assertTrue(l['household_fifo']['initialized'])
+        self.assertIsNone(statistics(l,{},t+120)['periods'][0]['household']['grid_cost']['value'])
     def test_persist_order_with_existing_layout(self):
         with tempfile.TemporaryDirectory() as d:
             j=Journal(d,{'paired':False});_,_,rev=activate(j,DEFAULT,MODES)

@@ -320,7 +320,8 @@ class HistoryBrowser(unittest.TestCase):
                     self.assertEqual(page.locator('.flow-map svg:visible').count(),1)
                     self.assertEqual(page.locator('.flow-map svg:visible [data-flow-node]').count(),8)
                     self.assertEqual(page.locator('.energy-stats-table').count(),1)
-                    self.assertEqual(page.locator('.energy-stats-table tbody tr').count(),6)
+                    self.assertEqual(page.locator('.energy-stats-table tbody tr').count(),4)
+                    self.assertEqual(page.locator('.energy-stats-table thead th').count(),15)
                     self.assertEqual(page.locator('#chart-tomorrow [data-band=Aktuální]').count(),2)
                     self.assertGreater(page.locator('#chart-tomorrow [data-band=NT]').count(),0)
                     self.assertEqual(page.locator('#chart-tomorrow [data-band=Auto]').count(),1)
@@ -344,7 +345,7 @@ class HistoryBrowser(unittest.TestCase):
                     page.set_viewport_size({'width':width,'height':max(1000,height)})
                     page.evaluate("()=>{el.scrollTop=0;window.scrollTo(0,0)}")
                     page.locator('#body').wait_for()
-                    self.assertEqual(page.locator('.energy-stats-table td:not(.partial)').first.evaluate('e=>getComputedStyle(e).color'),'rgb(228, 246, 251)')
+                    self.assertEqual(page.locator('.energy-stats-table tbody tr').first.locator('td[data-energy-column=nt]').evaluate('e=>getComputedStyle(e).color'),'rgb(230, 194, 120)')
                     self.assertNotIn('undefined',page.locator('#body').inner_text())
                     # Preserve full dashboard and separate evidence at native viewport.
                     # Emit chunks with hash; no synthetic image reconstruction.
