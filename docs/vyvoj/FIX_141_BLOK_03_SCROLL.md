@@ -8,3 +8,9 @@ Příčina z kódu: historySummary při změně výběru odstraní téměř vše
 - Ochrany, plánovač, backend, statistika, zdroje ceny a skutečné historie beze změny. Vizuální úprava pouze stabilní výška výběrových souhrnů s posunem dlouhého obsahu. Nová CI čeká. Akceptace skutečného HA a iOS Safari chybí.
 ## Testy
 Rozšířen skutečný Playwright test historie (PC/mobil, pevný HA-like scroll host, pozice SVG i scrollTop po tažení a GET, zachování identity SVG, refresh) a dialog variant (DST 100/96 slotů, výběr rozsahu klávesnicí, A→B a změny dne bez POST). Ještě ověřit úplnou CI, screenshoty a cílený test spot grafu v scroll hostu. Bez release.
+
+## Druhá revize
+Doplněno ukotvení při změně výšky stavového panelu i chybového textu během refresh, ne pouze při přestavbě #body. Variantový výběr respektuje známé části NT/VT a neznámý tarif u částečných slotů. Rozšířen existující browser test spot grafu na reálný 840px scroll host s obsahem nad grafem, Dnes/Zítra, přesný výběr po refreshi a záměrný souběh již probíhajícího GET status s pointer capture na PC i dotyku. Test vyžaduje identitu SVG v průběhu tažení, stabilní polohu po dokončení, nulové POST před explicitní volbou preference. CI druhé revize čeká.
+
+## První CI a oprava syntaxe
+První full 48584531380 na 8a4e9560ea543dc3d1f3d2638eb735f989f79339: integrita souborů OK, Node syntax check selhal na dvojité deklaraci band v calendarChart; regrese neběžela. Storage 48584531152 a load 48584531175 success. Opraveno v 5d00e406b192c6ac9d8e78c81dc7ebf448f273ac, následně znovu zahrnuta druhá revize s testem refresh/drag po dočasné chybě konektoru při zápisu reference. Nová CI čeká; nepovažovat za technicky uzavřené bez potvrzení.
