@@ -1,5 +1,8 @@
 # Historie verzí – Smart Energy AI
 
+### Rozpracované změny po 1.4.1 (nevydáno)
+- FIX-141-01, blok 01: detailnější lokální miniatura EQV, neonové kruhy, mobilní rozložení a testy výběru ikony; stav akceptace viz [záznam](docs/vyvoj/FIX_141_BLOK_01_ZIVA_MERENI.md). Bez změny řadiče, manifestu a release.
+
 ## 1.4.1 — 2026-12-09
 - Baterie AI Vypnuto / Manuál / AI; skutečné varianty plánu i s neúplnou ekonomikou, měkká preference nabíjení.
 - Číselné rozložení karet, samostatné napojení a read-only test, čtyři úrovně diagnostiky.

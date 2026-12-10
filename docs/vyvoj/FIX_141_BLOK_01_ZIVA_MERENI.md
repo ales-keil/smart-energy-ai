@@ -1,0 +1,11 @@
+# 1.4.2 — blok 01: živá měření (FIX-141-01)
+2026-12-10, výchozí HEAD 6bd742799775833842661e11c8ff9d3c485cb9a6, manifest 1.4.1. Vlastník výslovně zahájil blok 01, bez souhlasu k vydání.
+## Výchozí kontrola
+Načten AGENTS, konsolidovaný plán, předání, registr a SVG rekonstrukce. Originální PNG nalezen v knihovně podle jména, raw materializace odmítnuta (neautorizovaná cesta). Originál tedy v tomto kroku nebylo možné vizuálně znovu porovnat; použita schválená specifikace a SVG, neprohlašovat shodu s PNG. Soukromý diagnostický export a skutečný screenshot nasazeného HA chybí.
+Výchozí CI 48565854355: 515 testů, 1 chyba (BlockingIOError při výpisu JPEG po prvním screenshotu), 36 skipped, zbylých 478 OK; nejde o doloženou chybu řadiče. Core 48565853751, storage 48565853472 a load 48565853658 success, katalog 48565854043 failure. Viz Actions.
+## Implementace
+- Původní jednoduchý obrys EQV nahrazen vlastní detailnější modrou vektorovou miniaturou dodávky s perspektivou, okny, koly, maskou a světly; výhradně lokální SVG, bez cizích fotografií nebo síťových závislostí. Jedinečná ID gradientů v desktop/mobil SVG. Zachována dosavadní obecná ikona jako výchozí a existující přepínač (nyní výslovně pojmenován Mercedes-Benz EQV), lokální explicitní volba se načítá i při nové instanci. Není možné automaticky identifikovat vlastníkovo auto; pokud volba nebyla uložena, je nutné jednou zvolit EQV. Žádné nové nastavení.
+- Vizuální úprava neonových kruhů, vnitřních prstenců, centrálního rozvodu, čitelného svislého rozložení ikon a textů, výšky mobilního schématu podle viditelných uzlů; základní kompozice dle SVG. BMS a dostupnost údajů zůstaly beze změny. Směry a čerstvost skutečných měření, denní energie, teploty, SOC, relé a ochrany beze změny.
+- Rozšířen existující browser test o EQV grafiku a uložení obou voleb na skutečném originu, kontrolu velikosti miniatury v uzlu a zachování původních směrů a dynamických modulů. Robustní výpis JPEG s retry EAGAIN, bez změny CI workflow. Statistika a ostatní bloky nedotčeny.
+## Stav akceptace
+Implementace zapsána; nové CI a vizuální důkazy zatím nepotvrzené. Neuzavírat blok ani nepublikovat, dokud nejsou výsledky ověřeny a zaznamenány; vizuální shodu s originálem ověřit, až je dostupný. Fyzický HA a potvrzení vlastníka odděleně.

@@ -1,7 +1,7 @@
 # Smart Energy AI — konsolidovaný plán dalšího vydání
 Datum: 2026-12-10. Pracovní označení 1.4.2 (návrh, nikoli schválené číslo ani vydání).
 Výchozí release v1.4.1, main/tag 492c4adccc97507c75f5daba2e94b7d9c6927740; vývojová větev stabilization-1.3.x, základ před dokumentačním zápisem 09b5f6b886cc19af975e58f480ccd3feea7ce384, manifest 1.4.1.
-Stav: 0/7 oblastí implementováno. Vlastník žádá shrnutí a zápis na GitHub; NEŽÁDÁ implementaci ani vydání. Čeká se na diagnostiku očekávanou 2026-12-11 a následný pokyn. Číslování 01–07 je organizační návrh; pořadí samotné implementace určit podle diagnostiky a závislostí, pouze na pokyn.
+Stav: blok 01 rozpracován (implementační změny zapsány, CI a vizuální akceptace čekají), 02–07 beze změny. Vlastník žádá shrnutí a zápis na GitHub; NEŽÁDÁ implementaci ani vydání. Čeká se na diagnostiku očekávanou 2026-12-11 a následný pokyn. Číslování 01–07 je organizační návrh; pořadí samotné implementace určit podle diagnostiky a závislostí, pouze na pokyn.
 Tento dokument slučuje poslední platná rozhodnutí z [POZADAVKY_PO_1_4_1.md](POZADAVKY_PO_1_4_1.md); novější výslovná rozhodnutí vlastníka mají přednost. Nejde o nové funkce mimo zadání. Starší rozporné návrhy jsou překonány. [AGENTS](../../AGENTS.md), [PREDANI](PREDANI.md), [ZAVAZNE_POZADAVKY](ZAVAZNE_POZADAVKY.md).
 
 ## 01 — Živá měření a vzhled (FIX-141-01)
@@ -56,3 +56,6 @@ Akceptace: reálný Core, chybějící/stará/chybná předpověď, FVE slunečn
 - Stávající A01–A06, dlouhodobý replay, TUV-NEXT-01 a více rovin FVE zůstávají odloženy. Zachovat existující funkce, SIM/STOP/LIVE, bezpečnost, data a distribuční postup; žádné další samovolné úpravy.
 - Po každém bloku skutečné testy, commit/CI a dokumentace, PC/mobil screenshoty a přesné výhrady; na závěr regrese, skutečné HA Core, přímá aktualizace, zachování dat a vizuální porovnání. Vydání pouze po výslovném souhlasu, standardní Latest, nativní Marketplace, bez změny trvalého mechanismu.
 - Stav k 10.12.: pouze dokumentační zápis. Diagnostika nedodána, přesný původ částky a scrollu nepotvrzen, zdroje FVE a rozdělení spotřeby neověřeny na instalaci. Žádný runtime kód, testy nové implementace, změna manifestu, merge, tag ani release.
+
+## Průběh 2026-12-10 — blok 01
+Výslovný pokyn vlastníka k implementaci. [Záznam bloku 01](FIX_141_BLOK_01_ZIVA_MERENI.md): EQV miniatura, živé kruhové schéma, browser testy; čeká ověření CI, porovnání s originálním PNG a skutečný screenshot vlastníka. Manifest/release beze změny. Další krok: ověřit výsledky bloku 01 před zahájením 02.
