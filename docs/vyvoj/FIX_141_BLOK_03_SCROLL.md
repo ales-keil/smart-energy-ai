@@ -14,3 +14,6 @@ Doplněno ukotvení při změně výšky stavového panelu i chybového textu b�
 
 ## První CI a oprava syntaxe
 První full 48584531380 na 8a4e9560ea543dc3d1f3d2638eb735f989f79339: integrita souborů OK, Node syntax check selhal na dvojité deklaraci band v calendarChart; regrese neběžela. Storage 48584531152 a load 48584531175 success. Opraveno v 5d00e406b192c6ac9d8e78c81dc7ebf448f273ac, následně znovu zahrnuta druhá revize s testem refresh/drag po dočasné chybě konektoru při zápisu reference. Nová CI čeká; nepovažovat za technicky uzavřené bez potvrzení.
+
+## Finální technická akceptace
+SHA 548e1fca2722f9a511569991c6ee1e6600da1910: full 48585255658, 521 testů / 485 OK / 36 skipped / 0 chyb (73.493 s); Core 48585255409, storage 48585256145, load 48585255717 success; katalog 48585255483 failure. Skutečné prohlížečové testy scrollu a souběhu refresh/pointer capture prošly. Fyzický HA a iOS Safari zůstávají otevřené. Další výslovný pokyn blok 04.

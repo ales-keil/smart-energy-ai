@@ -2,7 +2,11 @@
 
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
-## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 03 verze 1.4.2 (2026-12-10)
+## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 04 verze 1.4.2 (2026-12-10)
+- Blok 03 finální SHA 548e1fca2722f9a511569991c6ee1e6600da1910, full 521/485 OK/36 skipped, Core/storage/load success, katalog výhrada; fyzický HA/iOS neověřen.
+- Výslovný pokyn blok 04; [záznam](FIX_141_BLOK_04_VARIANTY.md). První backend etapa, skutečný rozsah dnů a odlišné metody, zachování nezvoleného dne a validační výhrady. UI a testy ještě nehotové; další krok dokončit tento blok. Bez release.
+
+## Předchozí předání — blok 03 verze 1.4.2 (2026-12-10)
 - Blok 02 finální SHA ba026d77d7dd5d20c68ecfb9cd5e0d575e7b624d, full 521/485 OK/36 skipped, Core/storage/load success, katalog výhrada; PC/mobil screenshoty statistiky zkontrolovány. Fyzická topologie a akceptace vlastníka neověřeny.
 - Výslovný pokyn blok 03; [záznam](FIX_141_BLOK_03_SCROLL.md). Zachování scrollu v composed hostech, stabilní souhrny a cílené aktualizace historie, přímý interval variant bez časového slideru. Čeká CI a ověření scrollu; další krok dokončit akceptaci 03, teprve na pokyn blok 04. Bez merge/tag/release.
  

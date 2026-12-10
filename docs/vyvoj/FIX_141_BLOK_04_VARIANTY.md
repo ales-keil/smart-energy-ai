@@ -1,0 +1,7 @@
+# 1.4.2 — blok 04: varianty (FIX-141-02/06)
+2026-12-10, výchozí SHA 548e1fca2722f9a511569991c6ee1e6600da1910. Výslovný pokyn vlastníka. Manifest 1.4.1.
+## Backend — první etapa
+- Explicitní days [0], [1], [0,1] a method ai/combinations, přísná validace, audit ve frozen snapshotu; kompatibilita starého API.
+- AI: základní naučené preference + změna váhy obchodního průtoku, bez prodeje; kombinace: všechny čtyři nabíjecí a čtyři prodejní měkké preference samostatně i křížem, váhy, bez prodeje. 45 s a hard guards zachovány, žádné globální změny, duplicitní skutečná okna odmítnuta. Bez podkladů vlastníka nelze slíbit N ani reprodukovat jeho konkrétní vstupy.
+- Skutečný omezený civilní horizont přímo ve stávajícím solveru; reálný snapshot času a čerstvosti zůstává. Zítřejší start z doloženého očekávaného SOC na konci dnešního plánu. Nové explicitní varianty rozdělují sloučení oken na půlnoci. Nezvolený den se kopíruje přesně a kontroluje i při uložení; konzervativní odmítnutí starého okna přes půlnoc bez mezilehlého SOC, neznámého SOC, chybějících cen nebo nesouhlasící návaznosti/ekonomiky. Zítřek je podmíněný, jako stávající extend_plan; neobejde revalidaci. V přísné ekonomice odmítnout neprokazatelné využití rezervy jako bezplatné zásoby. Segmentové a celkové odhady oddělené. Žádné oslabení stávajících runtime kontrol.
+- UI a testy budou následovat v rámci stejného bloku. Tato etapa není samostatně akceptována, nevydávat.

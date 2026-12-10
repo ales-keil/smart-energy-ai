@@ -102,7 +102,8 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  Energy discretization floors all gains and ceils withdrawals to avoid overstating SOC.
  Optional new NT strategy prices household self-use separately from trade cashflow.
  """
- cap=num(usable_capacity(s,model));minimum=sale_floor(s);charge_strategy=pref.state(s,pref.CHARGE);sale_strategy=pref.state(s,pref.SALE);soc=val(s,P+'battery');cycle=num(model.get('efficiency_cycle',cfg(s,'ucinnost_cyklu',85)))
+ scope=s.get('__variant_scope__') or {};start=scope.get('start',now)
+ cap=num(usable_capacity(s,model));minimum=sale_floor(s);charge_strategy=pref.state(s,pref.CHARGE);sale_strategy=pref.state(s,pref.SALE);soc=scope.get('soc') if scope.get('soc') is not None else val(s,P+'battery');cycle=num(model.get('efficiency_cycle',cfg(s,'ucinnost_cyklu',85)))
  if cap is None or cap<=0 or soc is None or not 0<=soc<=100 or cycle is None or not 0<cycle<=100:return dict(windows=[],reason='Čekám na SOC a platné parametry účinnosti/kapacity',target=99)
  eta=math.sqrt(cycle/100)
  if pref.state(s,pref.RESERVE) in ('Dynamická podle spotřeby','Pevná + dynamická') and cap>0:
@@ -132,7 +133,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  if (s.get('binary_sensor.energie_auto_rezerva',{}).get('state')=='on' if 'binary_sensor.energie_auto_rezerva' in s else s.get('input_boolean.nabijeni_auta_nizky_tarif',{}).get('state')=='on' or val(s,'sensor.myenergi_wallbox1_power_charging',0)>100):kw=min(kw,3)
  # Configured power stays the actuator ceiling; a separate optional BMS
  # and learned characteristic estimate is used for scheduling.
- charge_info=energy_charge.estimate(s,model,now,kw,hdo=hdo)
+ charge_info=energy_charge.estimate(s,model,now,kw,soc=soc if scope else None,hdo=hdo)
  requested_kw=kw
  kw=charge_info['available_kw']
  buy=cfg(s,'nakup_cena',3.5);vt=val(s,'input_number.energie_bilance_cena_vt',None);vt=buy if vt is None or vt<0 else vt;threshold=cfg(s,'min_cena',7);margin=cfg(s,'pred_koncem_nt',5)*60
@@ -143,7 +144,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
    if stamp.tzinfo is not None and num(v) is not None:points[int(stamp.timestamp())]=num(v)/1000
   except (ValueError,TypeError):pass
  # Do not plan across missing price data; today's and tomorrow's actual timestamps only.
- anchor=int(now//900)*900;end=dt.datetime.combine(dt.datetime.fromtimestamp(now,TZ).date()+dt.timedelta(days=2),dt.time(),TZ).timestamp()
+ anchor=int(start//900)*900;end=min(scope.get('end',float('inf')),dt.datetime.combine(dt.datetime.fromtimestamp(now,TZ).date()+dt.timedelta(days=2),dt.time(),TZ).timestamp())
  # The manual-sale schedule checkbox only selects the time constraint; it
  # does not arm a sale. Reserve only a real armed/active sale, as the HA
  # sale state machine does. Forecast past reservations without crediting
@@ -156,20 +157,20 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  if hdo['nt'] and hdo['current_end'] is not None:nt_windows.append(dict(start=now,end=hdo['current_end']))
  for t in range(anchor,int(end),900):
   if t not in points or t+900>horizon:break
-  seconds=900 if t>=now else t+900-now
+  seconds=900 if t>=start else t+900-start
   if seconds<1:continue
   hour=dt.datetime.fromtimestamp(t,TZ).hour;r=model.get('load',{}).get(str(hour),{})
   prediction=energy_forecast.predict(model,s,t,now)
   solar=prediction['pv_kw'];load=max(0,prediction['house_kw']-solar)
   surplus=max(0,solar-prediction['house_kw'])
-  reservation=next((v for v in manual if v['start']<t+900 and v['end']>max(t,now)),None)
+  reservation=next((v for v in manual if v['start']<t+900 and v['end']>max(t,start)),None)
   # The tariff can start/end between price quarters (e.g. 16:10–19:10).
   # A charge uses only its actual allowed subinterval. No charge/sale overlap.
-  spans=[(max(w['start'],t,now),min(w['end']-margin,t+900)) for w in nt_windows]
+  spans=[(max(w['start'],t,start),min(w['end']-margin,t+900)) for w in nt_windows]
   a,b=max(spans,key=lambda ab:ab[1]-ab[0],default=(0,0))
   charge_h=max(0,b-a)/3600 if reservation is None else 0
   sale_kw=projected_power(power_scenario,prediction['house_kw'],sell) if power_scenario else sell
-  slots.append(dict(sale_kw=sale_kw,t=t,day=dt.datetime.fromtimestamp(t,TZ).date().isoformat(),start=max(t,now),end=t+900,h=seconds/3600,load=load,surplus=surplus,pv=solar,nt=charge_h>0,charge_start=a,charge_end=b,charge_h=charge_h,price=points[t],manual=reservation,trade_blocked=any(a<t+900 and b>max(t,now) for a,b in blocked_trade)))
+  slots.append(dict(sale_kw=sale_kw,t=t,day=dt.datetime.fromtimestamp(t,TZ).date().isoformat(),start=max(t,start),end=t+900,h=seconds/3600,load=load,surplus=surplus,pv=solar,nt=charge_h>0,charge_start=a,charge_end=b,charge_h=charge_h,price=points[t],manual=reservation,trade_blocked=any(a<t+900 and b>max(t,start) for a,b in blocked_trade)))
  if not slots:return dict(windows=[],reason='Čekám na souvislá aktuální cenová data',target=99,created=now)
  horizon=slots[-1]['end']
  power_by_band={k:energy_charge.estimate(s,model,now,requested_kw,k)['available_kw'] for k in range(0,100,10)} if pref.dynamic(s) or pref.state(s,pref.CHARGE)==pref.MAX_SALE else {}
@@ -377,7 +378,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
    nonlocal night_charge_kwh
    if kind=='charge' and x['night_priority']:night_charge_kwh+=h*planned_power
    stage=('první' if x['night_early'] else 'dobití') if kind=='charge' and two and x['night_priority'] else ''
-   if windows and windows[-1].get('reserve_candidate',False)==reserve and windows[-1]['mode']==kind and windows[-1].get('weekly_charge',False)==bool(kind=='charge' and x['weekly']) and windows[-1]['power']==planned_power and windows[-1].get('night_stage','')==stage and windows[-1]['end']==a and windows[-1].get('manual','')==label and windows[-1].get('conditional',False)==conditional:
+   if windows and not (scope and a==scope.get('mid')) and windows[-1].get('reserve_candidate',False)==reserve and windows[-1]['mode']==kind and windows[-1].get('weekly_charge',False)==bool(kind=='charge' and x['weekly']) and windows[-1]['power']==planned_power and windows[-1].get('night_stage','')==stage and windows[-1]['end']==a and windows[-1].get('manual','')==label and windows[-1].get('conditional',False)==conditional:
     w=windows[-1];w['end']=b;w['price_sum']+=x['price']*h;w['hours']+=h;w['end_soc']=end_soc
    else:windows.append(dict(mode=kind,start=a,end=b,power=planned_power,night_stage=stage if kind=='charge' else '',weekly_charge=bool(kind=='charge' and x['weekly']),price_sum=x['price']*h,hours=h,end_soc=end_soc,manual=label,conditional=conditional,reserve_candidate=reserve))
   if action=='charge':

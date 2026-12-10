@@ -21,7 +21,7 @@ from .planning_history import new_id, read_runs, write_run, finish_run
 MAX_COUNT = 10
 DEFAULT_COUNT = 5
 BUDGET_SECONDS = 45.
-MAX_ATTEMPTS = 20
+MAX_ATTEMPTS = 36
 
 def controller_state(controller):
     """Include completed transaction history, not only the current phase."""
@@ -67,8 +67,10 @@ def admissible(plan,snapshot):
     return None
 
 def metrics(plan):
-    q=copy.deepcopy(plan.get('economic_projection') or {})
+    q=copy.deepcopy(plan.get('scope_projection') or plan.get('economic_projection') or {})
     ws=plan.get('windows',[])
+    scope=plan.get('variant_scope')
+    if scope:ws=[w for w in ws if w['start']>=scope['start'] and w['end']<=scope['end']]
     q['charge_kwh']=round(sum((w['end']-w['start'])*w['power']/3600
                             for w in ws if w['mode']=='charge' and not w.get('manual')),6)
     soc=[w['end_soc'] for w in ws if type(w.get('end_soc')) in (int,float)]
@@ -76,7 +78,7 @@ def metrics(plan):
     q.update(soc_min=min(soc) if soc else None,soc_max=max(soc) if soc else None,
              soc_end=ws[-1].get('end_soc') if ws else None,model_only=True,
              efc=round(through/(2*cap),5) if finite(through) and finite(cap) and cap>0 else None)
-    if rank(plan) is None:
+    if rank(q) is None:
         q['complete']=False
         # A partial projection must never appear to be a common valuation.
         q['total_value_kc']=None
@@ -116,6 +118,10 @@ def readiness(base,p):
         if finite(a) and ((field!='house_avoided_kc' and not finite(b)) or (finite(b) and b+1e-6<a)):return False
     return True
 
+def scoped_readiness(plan):
+    if not plan.get('scope_projection'):return plan
+    return dict(plan,economic_projection=plan['scope_projection'],night_readiness=plan.get('scope_readiness') or {},weekly95=plan.get('scope_weekly95') or {})
+
 def settings_evidence(snapshot,trial,plan):
     from .mode_coordinator import battery_settings
     baseline=battery_settings(snapshot['settings'],snapshot['mode_config'])
@@ -135,8 +141,25 @@ def settings_evidence(snapshot,trial,plan):
                 limits={k:snapshot['settings'].get(k) for k in ('nabijeni_kw','prodej_kw','min_soc','min_cena','pred_koncem_nt')},
                 changes_global_settings=False)
 
-def searches():
+def searches(method='legacy'):
     yield ('Doporučení AI',None,None,0.,True)
+    if method=='ai':
+        for bias in (.10,.20,.30,.45,.60,.75,1.,1.5,2.,3.,4.,6.,8.,12.):
+            yield ('AI – menší obchodní průtok',None,None,bias,True)
+        yield ('AI – bez obchodního prodeje',None,None,0.,False)
+        return
+    if method=='combinations':
+        for charge in (pref.MAX_NT,pref.NEEDED,pref.SMART,pref.MAX_SALE):
+            yield (charge,None,charge,0.,True)
+        for sale in (pref.PEAK,pref.CONT,pref.MIX,pref.LEGACY):
+            yield (sale,sale,None,0.,True)
+        for sale in (pref.PEAK,pref.CONT,pref.MIX,pref.LEGACY):
+            for charge in (pref.MAX_NT,pref.NEEDED,pref.SMART,pref.MAX_SALE):
+                yield (charge+' / '+sale,sale,charge,0.,True)
+        for bias in (.3,1.,3.,6.):
+            yield ('Menší obchodní průtok',None,None,bias,True)
+        yield ('Bez obchodního prodeje',None,None,0.,False)
+        return
     # Do not change economic mode, hard reserve, power ceilings or consents.
     for name in (pref.MAX_NT,pref.NEEDED,pref.SMART,pref.MAX_SALE):
         yield (name,None,name,0.,True)
@@ -157,6 +180,10 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
     """
     count=count_checked(count)
     frozen=copy.deepcopy(snapshot)
+    from .variant_scope import checked
+    days,method=checked(frozen.get('variant_days',[0,1]),frozen.get('variant_method','combinations'))
+    explicit='variant_days' in frozen
+    trials=list(searches(method if explicit else 'legacy'))[:MAX_ATTEMPTS]
     snapshot_id=digest(frozen)
     deadline=time.monotonic()+min(seconds,BUDGET_SECONDS)
     rows=[];offered=[];seen=set();base=None;reason='Vyčerpány přípustné alternativy'
@@ -164,7 +191,7 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
     from .preference_runtime import attach
     from .charge_preference import attach as attach_interval
     cancelled=lambda: cancel is not None and cancel.is_set()
-    for i,(label,sale,charge,bias,allow_sale) in enumerate(searches()):
+    for i,(label,sale,charge,bias,allow_sale) in enumerate(trials):
         if i>=MAX_ATTEMPTS:break
         if cancelled():reason='Generování zrušeno';break
         if time.monotonic()>=deadline:reason='Vyčerpán časový rozpočet';break
@@ -174,8 +201,8 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
         try:
             p,_=candidate(copy.deepcopy(frozen['inputs']),frozen['now'],
                           copy.deepcopy(frozen['options']),copy.deepcopy(frozen['mode_config']),
-                          copy.deepcopy(frozen['settings']),attach_interval(attach(frozen['model'],frozen.get('preference_evidence') if i==0 else None),frozen.get('interval_preference')),
-                          deadline=deadline,cancel=cancelled,**trial)
+                          copy.deepcopy(frozen['settings']),attach_interval(attach(frozen['model'],frozen.get('preference_evidence') if i==0 or method=='ai' and explicit else None),frozen.get('interval_preference')),
+                          deadline=deadline,cancel=cancelled,**trial,**(dict(variant_days=days,variant_reference=frozen.get('reference')) if explicit else {}))
         except TimeoutError:
             rows.append(dict(entry,status='incomplete',reason='Časový rozpočet nebo zrušení'))
             reason='Generování zrušeno' if cancelled() else 'Vyčerpán časový rozpočet'
@@ -192,7 +219,7 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
         if failure is None and base is not None:
             if p.get('horizon_end')!=base.get('horizon_end') or p['windows'][0]['start']!=base['windows'][0]['start']:
                 failure='Nesrovnatelný horizont'
-            elif not readiness(base,p):
+            elif not readiness(scoped_readiness(base),scoped_readiness(p)):
                 failure='Nižší připravenost, koncová zásoba nebo úspora domu'
         if failure:
             rows.append(dict(entry,reason=failure))
@@ -216,12 +243,15 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
         reason='Požadovaný počet dosažen'
     incomplete=any(not x['metrics']['complete'] for x in offered)
     if incomplete:reason+='; Neúplná společná ekonomika – bez pořadí podle neznámých hodnot'
-    search_summary=dict(attempted=len(rows),available=min(MAX_ATTEMPTS,len(list(searches()))),
-                        unsearched=max(0,min(MAX_ATTEMPTS,len(list(searches())))-len(rows)),
+    search_summary=dict(attempted=len(rows),available=len(trials),
+                        unsearched=max(0,len(trials)-len(rows)),
                         duplicates=sum(x['status']=='duplicate' for x in rows),
                         rejected=sum(x['status']=='rejected' for x in rows),
                         reasons=list(dict.fromkeys(x.get('reason','') for x in rows if x['status']!='candidate'))[:12])
-    return dict(snapshot_id=snapshot_id,requested=count,count=len(offered),
+    if len(offered)<count and not cancelled():
+        reason+=f'; {search_summary["duplicates"]} shodných, {search_summary["rejected"]} odmítnutých, {search_summary["unsearched"]} neprohledaných pokusů'
+        if search_summary['reasons']:reason+='; '+ ' · '.join(search_summary['reasons'][:3])
+    return dict(snapshot_id=snapshot_id,requested=count,count=len(offered),variant_days=days,variant_method=method,
                 economics_incomplete=incomplete,search_summary=search_summary,
                 status='cancelled' if cancelled() else 'completed' if offered else 'rejected',
                 complete=len(offered)==count,reason=reason,
@@ -254,6 +284,7 @@ def generate_audited(journal,snapshot,count,job_id,cancel,previous_run=None):
         prior=next(read_runs(db,previous_run),None) if previous_run else None
         if previous_run and (not prior or prior.get('trigger')!='variant_generation' or prior.get('mode')!=snapshot['mode']):
             raise ValueError('Předchozí sada neexistuje v tomto režimu')
+        if prior and (prior.get('variant_days',[0,1])!=snapshot.get('variant_days',[0,1]) or prior.get('variant_method','combinations')!=snapshot.get('variant_method','combinations')):raise ValueError('Předchozí sada má jiný horizont nebo metodu')
         excluded=[v['fingerprint'] for v in (prior or {}).get('stored_variants',[])
                   if v.get('status')=='candidate' and not v.get('recommended') and v.get('fingerprint')]
     request_id=new_id();run_id=new_id()
@@ -263,6 +294,7 @@ def generate_audited(journal,snapshot,count,job_id,cancel,previous_run=None):
                   options=snapshot['options'],model=snapshot['model'],
                   previous_plan=snapshot.get('reference'),controller=snapshot.get('controller'),
                   requested=count,previous_run_id=previous_run,snapshot_id=digest(snapshot),
+                  **({k:snapshot[k] for k in ('variant_days','variant_method') if k in snapshot}),
                   preference_revision=snapshot['preference_revision'],preference_evidence=snapshot['preference_evidence'],interval_preference=snapshot['interval_preference'])
     def ready():
         if journal.storage is not storage or journal.storage_fault or journal.restore_fault or (journal.folder/'restore_pending.json').exists():
@@ -297,6 +329,8 @@ def cancel_job(co,ident):
 async def start(co,body):
     count=count_checked(body.get('count',DEFAULT_COUNT))
     ident=job_checked(body.get('job_id'))
+    from .variant_scope import checked
+    days,method=checked(body.get('days',[0,1]),body.get('method','combinations'))
     prior=body.get('previous_run_id')
     if prior is not None:job_checked(prior)
     async with co.live.gate:
@@ -313,7 +347,7 @@ async def start(co,body):
         snapshot=copy.deepcopy(dict(now=time.time(),mode=mode,inputs=co.collect(extra=True),
                    options=co.journal.options,settings=live.settings(),mode_config=live.mode_config(),
                    config_revision=co.journal.config_revision,reference=data.get('plan') or {},
-                   controller=controller_state(controller)))
+                   controller=controller_state(controller),variant_days=days,variant_method=method))
         job=dict(id=ident,cancel=threading.Event())
         co.variant_job=job
         co.variant_latest_job=job
