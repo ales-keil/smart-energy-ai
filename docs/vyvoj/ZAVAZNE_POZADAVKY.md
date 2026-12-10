@@ -93,3 +93,6 @@ Na žádost vlastníka proveden [hloubkový audit A01–A06](HLUBKOVY_AUDIT_PO_B
 
 ## Nové požadavky po 1.4.1 — 2026-12-10
 [FIX-141-01/02 a REQ-141-03](POZADAVKY_PO_1_4_1.md): nesoulad nasazeného dashboardu se schváleným návrhem, nedostatečný počet variant, požadavek meteorologické a solární předpovědi v AI. Čeká na logy a konkrétní implementační pokyn; dosud neprovedeno.
+
+## FIX-141-05 — korekce statistiky (2026-12-10)
+Vlastník odmítá nadbytečné údaje. Závazný přesný seznam sloupců a čtyř období dle originálního schváleného obrázku v [POZADAVKY_PO_1_4_1.md](POZADAVKY_PO_1_4_1.md), sekce FIX-141-05. Má přednost před staršími rozšířenými prezentačními návrhy. Backend a historické záznamy nemazat. Evidováno, bez implementace.
