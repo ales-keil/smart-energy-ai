@@ -181,7 +181,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
   charge_h=max(0,b-a)/3600 if reservation is None else 0
   sale_kw=projected_power(power_scenario,prediction['house_kw'],sell) if power_scenario else sell
   if forced:sale_kw=max(0,min(sell,4.6,(discharge or 0)-prediction['house_kw']))
-  slots.append(dict(sale_kw=sale_kw,t=t,day=dt.datetime.fromtimestamp(t,TZ).date().isoformat(),start=max(t,start),end=t+900,h=seconds/3600,load=load,surplus=surplus,pv=solar,nt=charge_h>0,charge_start=a,charge_end=b,charge_h=charge_h,price=points[t],manual=reservation,trade_blocked=any(a<t+900 and b>max(t,start) for a,b in blocked_trade)))
+  slots.append(dict(sale_kw=sale_kw,t=t,day=dt.datetime.fromtimestamp(t,TZ).date().isoformat(),start=max(t,start),end=t+900,h=seconds/3600,load=load,surplus=surplus,pv=solar,pv_source=prediction['pv_source'],nt=charge_h>0,charge_start=a,charge_end=b,charge_h=charge_h,price=points[t],manual=reservation,trade_blocked=any(a<t+900 and b>max(t,start) for a,b in blocked_trade)))
  if not slots:return dict(windows=[],reason='Čekám na souvislá aktuální cenová data',target=99,created=now)
  horizon=slots[-1]['end']
  power_by_band={k:energy_charge.estimate(s,model,now,requested_kw,k)['available_kw'] for k in range(0,100,10)} if pref.dynamic(s) or pref.state(s,pref.CHARGE)==pref.MAX_SALE else {}
@@ -433,6 +433,11 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
    if w.get('weekly_charge') and weekly_config['mode']!=weekly_charge.LEGACY:w.update(weekly_policy=weekly_config['mode'],weekly_target=weekly_target,weekly_window=weekly_charge.window_key(weekly_config))
  target=next((w['end_soc'] for w in windows if w['mode']=='charge'),99)
  result=dict(windows=windows,target=min(99,math.ceil(max(minimum,target))),capacity_kwh=cap,sale_floor=minimum,night_target_soc=night_target,night_priority=any(x['night_priority'] for x in slots),reason='Plán podle cen, NT, rezervy a spotřeby; přednost nočnímu NT při výhodném denním prodeji',horizon_end=horizon,replan_after_manual=bool(manual),manual_reservations=manual,created=now,confidence='historie' if model.get('load') else 'výchozí odhad',charge_kw=kw,charge_availability=charge_info,sell_kw=sell,pv_forecast_kwh=round(sum(x['pv']*x['h'] for x in slots),2),forecast=energy_forecast.predict(model,s,now,now),efficiency_cycle=round(eta*eta*100,2),boost_nt=bool(boost))
+ solar_days={}
+ for x in slots:
+  day=solar_days.setdefault(x['day'],dict(kwh=0.,external_hours=0.,fallback_hours=0.))
+  day['kwh']+=x['pv']*x['h'];day['external_hours' if x['pv_source']=='Forecast.Solar' else 'fallback_hours']+=x['h']
+ result['solar_forecast_days']={k:{n:round(v,4) for n,v in d.items()} for k,d in solar_days.items()}
  if cash_only:result['house_forecast_floor_soc']=20
  if max_nt:result['reason']='Maximální využití NT a výhodného prodeje; zbývající zásoba má hodnotu úspory VT';result['strategy']='max_nt';result['vt_value']=vt
  if manual:result['reason']+='; po ručním režimu je plán podmíněný skutečným SOC'
