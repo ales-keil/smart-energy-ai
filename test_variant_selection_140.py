@@ -134,3 +134,18 @@ class Selection(unittest.IsolatedAsyncioTestCase):
             await save(self.co,body)
         self.assertEqual(self.live.data['plan'],old)
         self.assertFalse(self.co.hass.services.calls)
+
+    async def test_own_draft_cannot_be_activated_even_with_forged_batch_token(self):
+        l=self.live;now=self.co.t
+        snapshot=dict(now=now,mode='SIM',inputs=self.co.collect(True),options=copy.deepcopy(self.co.journal.options),settings=l.settings(),mode_config=l.mode_config(),config_revision=self.co.journal.config_revision,reference={},controller=controller_state(None),variant_days=[0],variant_method='own',own_blocks=[dict(start=int(now),end=int(now+1800),mode='charge')])
+        r=generate_audited(self.co.journal,snapshot,1,'own',threading.Event())
+        self.assertEqual(r['count'],1,r['reason'])
+        body=dict(mode='SIM',run_id=r['run_id'],snapshot_id=r['snapshot_id'],candidate_id=r['candidates'][0]['id'])
+        self.co.variant_batch=dict(run_id=r['run_id'],snapshot_id=r['snapshot_id'],mode='SIM',generation=l.generation)
+        with self.assertRaisesRegex(ValueError,'pouze vyhodnocený návrh'):await save(self.co,body)
+        self.assertIsNone(l.simulator)
+        self.assertFalse(self.co.hass.services.calls)
+        with self.co.journal.storage.transaction() as db:
+            record=next(read_runs(db,r['run_id']))
+        self.assertEqual(record['own_blocks'],snapshot['own_blocks'])
+        self.assertFalse(record['adopted'])

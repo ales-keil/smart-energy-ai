@@ -70,12 +70,14 @@ def merge(segment,ctx,reference,s,prices):
     if policy.strict(s):
         for i,w in enumerate(q['windows']):
             if w.get('reserve_charge') and any(v['mode']=='sell' for v in q['windows'][i+1:]):
-                raise ValueError('Rezervní nákup by mohl být započten jako bezplatná obchodní zásoba; vyber oba dny')
+                if segment.get('own_plan'):
+                    q['own_plan']['combined_warning']='Rezervní nákup nelze při spojení považovat za bezplatnou obchodní zásobu; společná ekonomika neověřena.'
+                else:raise ValueError('Rezervní nákup by mohl být započten jako bezplatná obchodní zásoba; vyber oba dny')
     q['horizon_end']=q['windows'][-1]['end']
     q['approved_prices']={**approved,**old_prices}
     q['approved_prices'].update({k:v for k,v in approved.items() if ctx['start']//900*900<=int(k)<ctx['end']})
     q['economics']=policy.economics(q,s)
-    if policy.strict(s) and not q['economics']['ok']:raise ValueError('Spojený plán nesplňuje ekonomickou podmínku')
+    if policy.strict(s) and not q['economics']['ok'] and not segment.get('own_plan'):raise ValueError('Spojený plán nesplňuje ekonomickou podmínku')
     q['scope_projection']=copy.deepcopy(segment.get('economic_projection'))
     q['scope_readiness']=copy.deepcopy(segment.get('night_readiness'))
     q['scope_weekly95']=copy.deepcopy(segment.get('weekly95'))
@@ -83,6 +85,9 @@ def merge(segment,ctx,reference,s,prices):
     for key in ('resource_estimates','economic_projection','peak_summary','sale_comparison','sale_comparison_complete','night_readiness','battery_saving','weekly95','charge_interval_preference','sale_duration_comparison'):
         q.pop(key,None)
     q['economic_projection']=evaluate(q,policy.sale_values)
+    if q.get('own_plan',{}).get('combined_warning'):
+        q['economics']['ok']=False
+        q['economic_projection'].update(complete=False,total_value_kc=None)
     q['reason']=segment.get('reason','')+'; zachován nezvolený den'+('; zítřejší SOC podmíněný' if days==[1] else '')
     q['nt_notes']=[w for w in reference.get('nt_notes',[]) if (w['end']<=ctx['mid'] if days==[1] else w['start']>=ctx['mid'])]+segment.get('nt_notes',[])
     return q

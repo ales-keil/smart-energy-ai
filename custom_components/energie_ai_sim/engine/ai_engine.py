@@ -185,7 +185,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  if not slots:return dict(windows=[],reason='Čekám na souvislá aktuální cenová data',target=99,created=now)
  horizon=slots[-1]['end']
  power_by_band={k:energy_charge.estimate(s,model,now,requested_kw,k)['available_kw'] for k in range(0,100,10)} if pref.dynamic(s) or pref.state(s,pref.CHARGE)==pref.MAX_SALE else {}
- n=len(slots);memo={};choices={};starts={}
+ n=len(slots);memo={};choices={};starts={};own_fail=[]
  short=s.get('__sale_length_experiment__') is True
  experiment=short or bool(power_scenario)
  # New mode values retained energy at avoided VT cost, never counts it as cash revenue.
@@ -353,7 +353,18 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
     opts=[o for o in opts if o[0]=='hold']
   if forced:
    wanted=requested_actions.get(x['t'],'hold')
-   opts=[o for o in opts if o[0]==wanted]
+   # At the physical upper target there is nothing to charge. Do not
+   # invent an extra purchase or reject an otherwise safe idle remainder.
+   opts=[o for o in opts if o[0]==wanted or (wanted=='charge' and e>=top and o[0]=='hold' and not x['manual'] and not x['trade_blocked'] and x['nt'])]
+   if not opts and len(own_fail)<20:
+    why='SOC, dostupný výkon nebo minimální délka okna'
+    if x['manual'] or x['trade_blocked']:why='Kolize s prioritním režimem'
+    elif wanted=='charge' and not x['nt']:why='Mimo povolené NT / ochranný čas před koncem NT'
+    elif wanted=='sell' and sale_kw<.1:why='Nedostupný výkon vybíjení BMS po odečtení domu'
+    elif wanted=='sell' and x['price']<0:why='Záporná výkupní cena'
+    elif wanted=='sell' and mode!=3 and (not begin):why='Minimální délka 30 min nebo průměrná prodejní cena pod nastaveným limitem'
+    elif wanted=='sell' and math.ceil((sale_kw+load)*h/eta/step)>e:why='Nedostatek energie nad chráněným SOC'
+    own_fail.append((x['start'],wanted,why))
   best=(-1e9,None);best_starts=10**9
   for action,ne,nm,reward in opts:
    score=reward+solve(i+1,ne,nm)
@@ -371,7 +382,9 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  if (forced or scope.get('target_soc') is not None) and score<=-1e7:
   if _baseline is not None:return _baseline
   if forced:
-   return dict(windows=[],reason='Zvolená časová okna nejsou proveditelná: ověř NT a ochranný čas, SOC/rezervu, BMS, souběhy, minimální cenu a alespoň 30 min prodeje',target=99,created=now,horizon_end=horizon)
+   fail=min(own_fail,key=lambda v:v[0]) if own_fail else None
+   detail=(dt.datetime.fromtimestamp(fail[0],TZ).strftime('%d.%m. %H:%M')+' – '+fail[2]) if fail else 'Nesouhlasí konečný SOC nebo souvislý prodej alespoň 30 min'
+   return dict(windows=[],reason='Vlastní plán není proveditelný: '+detail,target=99,created=now,horizon_end=horizon)
   return dict(windows=[],reason='Nelze dosáhnout půlnočního SOC zachovaného dne v povolených mezích',target=99,created=now,horizon_end=horizon)
  # Diagnostic-only path reconstruction. The optimiser's options, scores and result are untouched.
  if s.get('__trace__') is not None and s.get('input_select.nt_baterie_logovani',{}).get('state','DEBUG')=='DEBUG':

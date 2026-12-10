@@ -38,3 +38,11 @@ class OwnPlan141(unittest.TestCase):
         self.assertTrue(all(w['mode']=='hold' for w in p['windows']))
         with self.assertRaises(ValueError):
             candidate(raw,t,opts,cfg,DEFAULT,{},variant_days=[0],variant_reference={},own_blocks=[dict(start=int(t+6*3600),end=int(t+6*3600+900),mode='charge')])
+
+    def test_full_battery_does_not_invent_charge(self):
+        from energie_ai_sim.live import n
+        raw,t,opts,cfg=setup_frame('battery_ai')
+        raw[n.SOC]['state']='99'
+        p,_=candidate(raw,t,opts,cfg,DEFAULT,{},variant_days=[0],variant_reference={},own_blocks=[dict(start=int(t),end=int(t+900),mode='charge')])
+        self.assertEqual(p['own_plan']['charge_planned_hours'],0)
+        self.assertIn('zkráceno',p['reason'])

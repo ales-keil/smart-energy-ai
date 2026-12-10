@@ -251,7 +251,7 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
         reason='Generování zrušeno'
         offered=[]
     elif len(offered)==count:
-        reason='Požadovaný počet dosažen'
+        reason='Vlastní návrh vyhodnocen; aktivace není povolena' if own else 'Požadovaný počet dosažen'
     incomplete=any(not x['metrics']['complete'] for x in offered)
     if incomplete:reason+='; Neúplná společná ekonomika – bez pořadí podle neznámých hodnot'
     search_summary=dict(attempted=len(rows),available=len(trials),

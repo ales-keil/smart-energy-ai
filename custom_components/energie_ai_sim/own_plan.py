@@ -46,7 +46,11 @@ def evaluate(s,h,prices,model,now,ctx):
     p['approved_prices']={str(int(dt.datetime.fromisoformat(k).timestamp())):v for k,v in prices.items()}
     p['economics']=policy.economics(p,s)
     p['economic_projection']=projection(p,policy.sale_values)
-    p['own_plan']=dict(blocks=copy.deepcopy(ctx['own_blocks']),start=ctx['start'],end=ctx['end'],
+    requested=sum((w['end']-max(w['start'],ctx['start']))/3600 for w in ctx['own_blocks'] if w['mode']=='charge')
+    actual=sum((w['end']-w['start'])/3600 for w in p['windows'] if w['mode']=='charge')
+    p['own_plan']=dict(charge_requested_hours=round(requested,6),charge_planned_hours=round(actual,6),
+                       economics_ok=p['economics']['ok'],blocks=copy.deepcopy(ctx['own_blocks']),start=ctx['start'],end=ctx['end'],
                        days=copy.deepcopy(ctx['days']),forecast_only=True,can_confirm=False)
     p['reason']='Vlastní plán – časy určil uživatel; výkon, SOC a ekonomika jsou modelový odhad'
+    if actual+1e-6<requested:p['reason']+='; nabíjení zkráceno dosažením cíle SOC nebo povoleným NT'
     return p
