@@ -25,6 +25,8 @@ Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozs
 
 - Závazné upřesnění REQ-141-08: vlastní plán bez ručního zadávání výkonu; nabíjení maximum v mezích konfigurace/BMS/souběhů, prodej dle konfigurovaného limitu (u vlastníka 4,6 kW). Uživatel určuje pouze čas a akci. Ruší dřívější návrh editačních polí výkonu. Pouze evidence.
 
+- Upřesnění FIX-141-04: vlastník hlásí při výběru v Historii energie odskok na Statistiku energie. Explicitně zahrnout reprodukci a zachování scrollu historického grafu při výběru a refresh. Pouze evidence.
+
 ## Historie — VYDÁNO 1.4.1
 - Standardní [Latest v1.4.1](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.1) přímo potvrzen přes Releases/latest: draft=false, prerelease=false; tag i main SHA 492c4adccc97507c75f5daba2e94b7d9c6927740, manifest v tagu 1.4.1. Publikační run 48417343704 success; první pokus HTTP 502, druhý zastaven po dočasném BlockingIOError výpisu testovacího screenshotu v CI; opakovaný full na přesném main SHA 48417335879 (515/479 OK/36 skipped/0 chyb), Core 48417335662 oba OK, load 48417335588 OK, Hassfest 48417335765 OK, katalog licence/topics. Vlastník odložil A01–A06, žádná změna runtime kromě verze/cache identity, žádná změna trvalého distribučního workflow. Skutečné stažení/instalace Marketplace u vlastníka a fyzický LIVE neověřeny. Další vývoj pozastaven dle vlastníka. Tento následný záznam pouze na vývojové větvi, tag a main nedotčeny.
 
