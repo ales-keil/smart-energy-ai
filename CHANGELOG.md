@@ -1,6 +1,7 @@
 # Historie verzí – Smart Energy AI
 
 ### Rozpracované změny po 1.4.1 (nevydáno)
+- FIX-141-02/06, blok 04: skutečný rozsah dnů, dvě metody hledání, současné grafy a bilance. [Záznam](docs/vyvoj/FIX_141_BLOK_04_VARIANTY.md), CI čeká.
 - FIX-141-04, blok 03: stabilní grafové souhrny, zachování scrollu a přímý výběr i v dialogu variant; [záznam](docs/vyvoj/FIX_141_BLOK_03_SCROLL.md), CI čeká.
 - FIX-141-05, blok 02: přesně schválená kompaktní statistika, domácí AC/DC FIFO evidence mimo obchodní ledger, trvalé pořadí sloupců a nápověda; [záznam](docs/vyvoj/FIX_141_BLOK_02_STATISTIKA.md). CI čeká.
 - FIX-141-01, blok 01: detailnější lokální miniatura EQV, neonové kruhy, mobilní rozložení a testy výběru ikony; stav akceptace viz [záznam](docs/vyvoj/FIX_141_BLOK_01_ZIVA_MERENI.md). Bez změny řadiče, manifestu a release.
