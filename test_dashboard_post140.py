@@ -51,6 +51,9 @@ class DashboardBrowser(unittest.TestCase):
                 visible=page.locator('.flow-map svg:visible')
                 self.assertEqual(visible.count(),1)
                 self.assertEqual(visible.locator('[data-flow-node]').count(),8)
+                self.assertEqual(visible.locator('[data-flow-node=battery] [data-soc-bar]').count(),1)
+                self.assertAlmostEqual(float(visible.locator('[data-soc-bar] rect').nth(1).get_attribute('width')),76.32)
+                self.assertEqual(visible.locator('[data-flow-node=pump_power] .flow-label').count(),2)
                 for k,direction in (('pv','to-bus'),('grid','from-bus'),('battery','from-bus'),('heater','from-bus')):
                     self.assertEqual(visible.locator('[data-flow-role='+k+']').get_attribute('data-flow-direction'),direction)
                 self.assertEqual(visible.locator('[data-flow-role=car]').get_attribute('data-flow-state'),'idle')
@@ -78,7 +81,7 @@ class DashboardBrowser(unittest.TestCase):
                 import select
                 import sys
                 for i in range(0,len(encoded),1500):
-                    pending=f'FIX140_DASHBOARD_JPEG {width} {i//1500} {encoded[i:i+1500]}\\n'.encode('ascii')
+                    pending=f'FIX140_DASHBOARD_JPEG {width} {i//1500} {encoded[i:i+1500]}\n'.encode('ascii')
                     while pending:
                         try:
                             pending=pending[os.write(sys.stdout.fileno(),pending):]
@@ -98,6 +101,7 @@ class DashboardBrowser(unittest.TestCase):
                 # Actual refresh failure, without calling draw manually.
                 page.evaluate("""async()=>{el.h={callApi:async(m,u)=>{if(u.endsWith('health'))return {stages:{}};if(u.endsWith('control'))return {mode:'STOP',settings:{}};throw Error('offline')}};await el.refresh()}""")
                 self.assertEqual(visible.locator('[data-flow-state=active]').count(),0)
+                self.assertEqual(visible.locator('[data-soc-bar]').count(),0)
                 page.evaluate("""async()=>{const t=Date.now()/1000;payload.row.ts=t;payload.row.actual_energy.ts=t;payload.row.actual_energy.meters.grid.reported=t-181;payload.row.actual_energy.meters.battery.reported=t;el.h={callApi:async(m,u)=>u.endsWith('health')?{stages:{}}:u.endsWith('control')?{mode:'STOP',settings:{}}:payload};await el.refresh()}""")
                 self.assertEqual(visible.locator('[data-flow-role=grid]').get_attribute('data-flow-state'),'unknown')
                 self.assertEqual(visible.locator('[data-flow-role=battery]').get_attribute('data-flow-state'),'active')

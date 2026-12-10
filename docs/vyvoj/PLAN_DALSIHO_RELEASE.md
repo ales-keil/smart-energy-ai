@@ -58,4 +58,4 @@ Akceptace: reálný Core, chybějící/stará/chybná předpověď, FVE slunečn
 - Stav k 10.12.: pouze dokumentační zápis. Diagnostika nedodána, přesný původ částky a scrollu nepotvrzen, zdroje FVE a rozdělení spotřeby neověřeny na instalaci. Žádný runtime kód, testy nové implementace, změna manifestu, merge, tag ani release.
 
 ## Průběh 2026-12-10 — blok 01
-Výslovný pokyn vlastníka k implementaci. [Záznam bloku 01](FIX_141_BLOK_01_ZIVA_MERENI.md): EQV miniatura, živé kruhové schéma, browser testy; čeká ověření CI, porovnání s originálním PNG a skutečný screenshot vlastníka. Manifest/release beze změny. Další krok: ověřit výsledky bloku 01 před zahájením 02.
+Výslovný pokyn vlastníka k implementaci. [Záznam bloku 01](FIX_141_BLOK_01_ZIVA_MERENI.md): EQV miniatura, živé kruhové schéma, browser testy; originální PNG vizuálně zkontrolován, čeká ověření CI a nových skutečných PC/mobil screenshotů a akceptace vlastníka. Manifest/release beze změny. Další krok: ověřit výsledky bloku 01 před zahájením 02.
