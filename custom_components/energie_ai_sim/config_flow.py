@@ -289,6 +289,8 @@ class Options(Wizard,config_entries.OptionsFlow):
             if user_input.get('confirm') is not True or user_input.get('candidate') not in choices:errors['base']='solar_consent'
             else:
                 coords=self._solar_candidates[int(user_input['candidate'])]['coordinates']
+                if self._solar_home and (coords['latitude'],coords['longitude'])!=(self.hass.config.latitude,self.hass.config.longitude):
+                    return self.async_abort(reason='solar_native_failed')
                 try:
                     source=await create_solar(self.hass,self._solar_plane,coords,self._solar_home)
                 except ValueError:return self.async_abort(reason='solar_native_failed')

@@ -20,7 +20,7 @@ def timestamp(value):
     t=dt.datetime.fromisoformat(value)
     if t.utcoffset() is None:raise ValueError('Chybí časové pásmo předpovědi')
     ts=t.timestamp()
-    if not math.isfinite(ts) or ts%900:raise ValueError('Neplatná hranice předpovědi')
+    if not math.isfinite(ts) or ts%1:raise ValueError('Neplatná hranice předpovědi')
     return int(ts)
 
 def series(payload):
@@ -36,12 +36,22 @@ def series(payload):
     energy={timestamp(k):v for k,v in wh.items()}
     if len(points)!=len(watts) or len(energy)!=len(wh) or any(not finite(v) or not 0<=v<=MAX_KW*1000 for v in points.values()) or any(not finite(v) or v<0 for v in energy.values()):
         raise ValueError('Neplatná energie nebo duplicitní čas')
-    keys=sorted(points);out={}
+    keys=sorted(points);buckets={}
+    # Real free forecasts include off-grid sunrise/sunset (e.g. 05:20).
+    # At those edges accept a shorter interval only if an endpoint is zero.
+    nominal=900 if any(b-a==900 for a,b in zip(keys,keys[1:])) else 3600
     for a,b in zip(keys,keys[1:]):
-        if a not in energy or b-a not in (900,3600):continue
-        kw=energy[a]*3.6/(b-a)
+        d=b-a
+        if a not in energy or not (d==nominal or 0<d<nominal and (points[a]==0 or points[b]==0)):continue
+        kw=energy[a]*3.6/d
         if not 0<=kw<=MAX_KW:raise ValueError('Neplatný průměrný výkon předpovědi')
-        for q in range(a,b,900):out[str(q)]=round(kw,6)
+        cursor=a
+        while cursor<b:
+            q=int(cursor//900)*900;end=min(b,q+900)
+            row=buckets.setdefault(str(q),[0.,0])
+            row[0]+=kw*(end-cursor);row[1]+=end-cursor;cursor=end
+    # Incompletely covered quarters fall back; never invent their missing seconds.
+    out={q:round(v[0]/900,6) for q,v in buckets.items() if v[1]==900}
     if not out:raise ValueError('Žádný úplný interval předpovědi')
     return out
 
@@ -73,7 +83,7 @@ def status(s,now):
     if not isinstance(row,dict):return 'Historie – externí předpověď není nastavena'
     if valid_row(s,now):return 'Forecast.Solar – platná časová řada'
     if row.get('state')=='ok':return 'Historie – externí předpověď je stará'
-    return 'Historie – externí předpověď nedostupná'
+    return 'Historie – '+str(row.get('attributes',{}).get('reason','externí předpověď nedostupná'))
 
 def calibrated(m,v):
     c=m.get('solar_calibration',{}).get(v['source_id'],{})

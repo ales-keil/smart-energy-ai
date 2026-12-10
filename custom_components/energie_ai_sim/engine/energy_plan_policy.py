@@ -513,6 +513,9 @@ def extend_plan(old,s,hdo,prices,model,now):
  previous=[w for w in result.get('windows',[]) if w['end']>cutoff]
  appended=[dict(w,conditional=True,appended=True) if start>now else dict(w,appended=True) for w in q['windows']]
  result['windows']=previous+appended;result['horizon_end']=q['horizon_end'];result['extended_at']=now
+ # Forecast summary belongs to the actual newly calculated segment. Do not
+ # label a prior same-day estimate as current or double count retained PV.
+ result['solar_forecast_days']=copy.deepcopy(q.get('solar_forecast_days',{}))
  # Analysis is scoped to the newly computed segment, not the combined historical plan.
  result.pop('sale_duration_comparison',None)
  # Prior purchase costs and retained windows alter the combined horizon.
