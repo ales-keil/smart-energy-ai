@@ -211,7 +211,12 @@ class HistoryBrowser(unittest.TestCase):
                     self.assertEqual(page.locator('.layout-grid > article').last.locator('h2').inner_text(),'Historie energie – skutečný průběh')
                     self.assertEqual(graph.locator('[data-history-series]').count(),5)
                     # Direct click/drag on actual graph and exact keyboard fallback.
+                    # Real scrollable HA-like host, not a document expanded to fit.
+                    page.set_viewport_size({'width':width,'height':840})
+                    page.evaluate("""()=>{document.body.style.margin='0';el.style.height='840px';el.style.overflow='auto';el.q('#body').insertAdjacentHTML('beforebegin','<div id="scroll-fixture" style="height:1000px"></div>')}""")
                     graph.scroll_into_view_if_needed();box=graph.bounding_box();W=390 if width==390 else 1000;left=40 if width==390 else 56;right=W-(35 if width==390 else 50)
+                    before=page.evaluate("()=>({top:el.scrollTop,y:el.q('#history-graph').getBoundingClientRect().top})")
+                    page.evaluate("()=>window.originalGraph=el.q('#history-graph')")
                     def x(minute):return box['x']+(left+(right-left)*(minute+.5)/1440)/W*box['width']
                     y=box['y']+box['height']*.4
                     if width==390:
@@ -223,6 +228,9 @@ class HistoryBrowser(unittest.TestCase):
                         page.mouse.move(x(360),y);page.mouse.down();page.mouse.move(x(180),y,steps=6);page.mouse.up()
                     page.wait_for_function("el.historyDetail && !el.historyLoading && el.historySelection.end-el.historySelection.start>10000")
                     sel=page.evaluate('el.historySelection');self.assertAlmostEqual(sel['start'],t+180*60,delta=360);self.assertAlmostEqual(sel['end'],t+361*60,delta=360)
+                    self.assertTrue(page.evaluate("()=>window.originalGraph===el.q('#history-graph')"))
+                    self.assertAlmostEqual(graph.bounding_box()['y'],before['y'],delta=2)
+                    self.assertAlmostEqual(page.evaluate('el.scrollTop'),before['top'],delta=2)
                     self.assertIn('Auto',page.locator('#history-summary').inner_text())
                     self.assertIn('Probíhalo',page.locator('#history-summary').inner_text())
                     graph.press('Home');page.wait_for_function("el.historyDetail && !el.historyLoading && el.historySelection.end-el.historySelection.start===60")
@@ -230,7 +238,9 @@ class HistoryBrowser(unittest.TestCase):
                     self.assertEqual(requests[-1],(d,t,t+120))
                     # Refresh is not a new history query and selection stays put.
                     count=len(requests)
+                    before=graph.bounding_box()['y']
                     page.evaluate("""async()=>{payload.row.ts=Date.now()/1000;payload.row.actual_energy.ts=payload.row.ts;await el.refresh()}""")
+                    self.assertAlmostEqual(graph.bounding_box()['y'],before,delta=2)
                     self.assertEqual(len(requests),count)
                     self.assertEqual(float(graph.locator('[data-history-selected]').get_attribute('data-end')),t+120)
                     # Empty previous day, then back, no implicit writes.
@@ -242,7 +252,7 @@ class HistoryBrowser(unittest.TestCase):
                     page.evaluate("""args=>{el.historySelection={start:args.a,end:args.b,anchor:args.a,head:args.b-60};el.historyDetail=null;el.historyRequest++;el.historyQueued={date:el.historyDate,start:args.a,end:args.b};el.historyPump()}""",dict(a=t+10*3600,b=t+16*3600))
                     page.wait_for_function("el.historyDetail && !el.historyLoading && el.historyDetail.end-el.historyDetail.start===21600")
                     page.set_viewport_size({'width':width,'height':2200})
-                    page.evaluate("""()=>{el.q('#body').innerHTML=el.historyBlock();el.bindHistory();el.scrollTop=0;window.scrollTo(0,0)}""")
+                    page.evaluate("""()=>{el.q('#scroll-fixture')?.remove();el.style.height='auto';el.style.overflow='visible';el.q('#body').innerHTML=el.historyBlock();el.bindHistory();el.scrollTop=0;window.scrollTo(0,0)}""")
                     self.assertEqual(page.locator('.history-dashboard svg').count(),1)
                     self.assertIn('B2',page.locator('#history-summary').inner_text())
                     cols=page.locator('#history-summary').evaluate("el=>getComputedStyle(el).gridTemplateColumns.split(' ').length")

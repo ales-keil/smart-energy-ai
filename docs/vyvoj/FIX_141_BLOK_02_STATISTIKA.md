@@ -11,3 +11,6 @@ Rozšířeny browser testy čtyř řádků, přesné hlavičky, skrytých modul�
 
 ## První CI a zpřesnění okrajových případů
 První full 48581172392 na bb833757acacaead15ae65588baea0282dbb5033: 519 testů, 1 selhání starého integračního kontraktu šesti řádků místo nově závazných čtyř, 36 skipped, zbylých 482 OK. Opraven historický test skutečného dashboardu na čtyři řádky a nový barevný kontrakt neúplných hodnot. Storage 48581172597 a load 48581172550 success. Zpřesněno rozdělení import/export při průchodu nulou, kontrola alokace uvnitř intervalu, neznámý počátek a opětovné zahájení evidence po získání SOC, záporná úspora a náklad při společném exportu. Záporný Rozdíl odlišen barvou, důvod neznámého původu v tooltipu. Přidány cílené testy. Nová plná CI dosud neověřena.
+
+## Finální technická akceptace
+SHA ba026d77d7dd5d20c68ecfb9cd5e0d575e7b624d: full 48581862177, 521 testů / 485 OK / 36 skipped / 0 chyb (51.256 s); Core 48581862165, storage 48581862234, load 48581862271 success; katalog 48581862286 failure. Z job 149277486280 získány skutečné JPEG statistiky 1600/390 px a vizuálně zkontrolovány: přesně čtyři řádky, 14 datových sloupců, mobilní posun. Skutečná topologie vlastníka a fyzická akceptace zůstávají otevřené. Technicky uzavřeno s výhradami, další pokyn blok 03.

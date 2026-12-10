@@ -2,7 +2,11 @@
 
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
-## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 02 verze 1.4.2 (2026-12-10)
+## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 03 verze 1.4.2 (2026-12-10)
+- Blok 02 finální SHA ba026d77d7dd5d20c68ecfb9cd5e0d575e7b624d, full 521/485 OK/36 skipped, Core/storage/load success, katalog výhrada; PC/mobil screenshoty statistiky zkontrolovány. Fyzická topologie a akceptace vlastníka neověřeny.
+- Výslovný pokyn blok 03; [záznam](FIX_141_BLOK_03_SCROLL.md). Zachování scrollu v composed hostech, stabilní souhrny a cílené aktualizace historie, přímý interval variant bez časového slideru. Čeká CI a ověření scrollu; další krok dokončit akceptaci 03, teprve na pokyn blok 04. Bez merge/tag/release.
+ 
+## Předchozí předání — blok 02 verze 1.4.2 (2026-12-10)
 - Blok 01 finální SHA 9451ef884f539083bbfd704b228be5afd93da2a3, 515 testů / 479 OK / 36 skipped, skutečné Core, storage, load a Hassfest success; katalog licence/topics, finální screenshoty PC/mobil vizuálně zkontrolovány. Technicky uzavřen s výhradou vlastníka.
 - Výslovný pokyn pokračovat blokem 02; [záznam](FIX_141_BLOK_02_STATISTIKA.md). Přesně 14 sloupců + Období, 4 řádky, domácí evidence samostatně od obchodního FIFO, drag/drop a trvalé pořadí přes layout_save, nápověda. Nová CI a vizuální důkaz čekají, skutečná topologie/diagnostika chybí. Další krok ověřit blok 02; bez merge, tagu, release.
  
