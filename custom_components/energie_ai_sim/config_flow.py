@@ -195,9 +195,13 @@ class Options(Wizard,config_entries.OptionsFlow):
         if user_input is None:
             missing=missing_settings(standalone_options({},self.config_entry.options),self.hass.states.get)
             if missing:
-                return self.async_show_menu(step_id='init_missing',menu_options=['repair_missing','full'],
+                return self.async_show_menu(step_id='init_missing',menu_options=['repair_missing','full','solar'],
                     description_placeholders={'missing':', '.join(CONFIG_LABELS[k] for k in missing)})
+            return self.async_show_menu(step_id='configure_menu',menu_options=['full','solar'])
         return await self.start('init',user_input)
+
+    async def async_step_configure_menu(self,user_input=None):
+        return await self.async_step_init()
 
     async def async_step_init_missing(self,user_input=None):
         # HA menus route the selected option via its step id.
@@ -207,6 +211,101 @@ class Options(Wizard,config_entries.OptionsFlow):
         if self.busy():return self.async_abort(reason='live_active')
         # Full wizard keeps the existing init form and defaults.
         return await self.start('init',user_input)
+
+    async def _save_solar(self,source):
+        updated=standalone_options({},self.config_entry.options)
+        if source:updated['solar_entry_id']=source
+        else:updated.pop('solar_entry_id',None)
+        co=getattr(self.config_entry,'runtime_data',None)
+        if co:
+            async with co.live.gate:
+                if self.busy():return self.async_abort(reason='live_active')
+                co.live.generation+=1
+                co.live.preview=None
+                co.configuration_pending=updated!=dict(self.config_entry.options)
+                return self.async_create_entry(title='',data=updated)
+        return self.async_create_entry(title='',data=updated)
+
+    async def async_step_solar(self,user_input=None):
+        if self.busy():return self.async_abort(reason='live_active')
+        entries=self.hass.config_entries.async_entries('forecast_solar')
+        choices={'off':'Vypnuto / historie','new':'Nová konfigurace jedné roviny'}
+        choices.update({e.entry_id:e.title+' ('+e.entry_id[-4:]+')' for e in entries})
+        errors={}
+        if user_input is not None:
+            v=user_input.get('solar_source')
+            if v=='off':return await self._save_solar(None)
+            if v=='new':return await self.async_step_solar_plane()
+            if v in {e.entry_id for e in entries}:return await self._save_solar(v)
+            errors['base']='invalid_solar'
+        old=self.config_entry.options.get('solar_entry_id','off')
+        return self.async_show_form(step_id='solar',data_schema=vol.Schema({vol.Required('solar_source',default=old if old in choices else 'off'):vol.In(choices)}),errors=errors)
+
+    async def async_step_solar_plane(self,user_input=None):
+        if self.busy():return self.async_abort(reason='live_active')
+        from .solar_setup import plane,location
+        errors={}
+        if user_input is not None:
+            try:
+                self._solar_plane=plane(user_input['azimuth'],user_input['tilt'],user_input['tilt_unit'],user_input['kwp'])
+                self._solar_home=user_input['location_mode']=='home'
+                if self._solar_home:
+                    coords=location(self.hass.config.latitude,self.hass.config.longitude)
+                    self._solar_candidates=[dict(label='Lokalita Home Assistantu',coordinates=coords)]
+                    return await self.async_step_solar_confirm()
+                return await self.async_step_solar_address()
+            except (ValueError,TypeError,KeyError):errors['base']='invalid_solar'
+        return self.async_show_form(step_id='solar_plane',data_schema=vol.Schema({
+            vol.Required('location_mode',default='address'):vol.In({'address':'Adresa FVE','home':'Lokalita Home Assistantu'}),
+            vol.Required('azimuth',default=180):vol.All(vol.Coerce(float),vol.Range(min=0,max=360)),
+            vol.Required('tilt',default=15):vol.All(vol.Coerce(float),vol.Range(min=0,max=1000)),
+            vol.Required('tilt_unit',default='percent'):vol.In({'percent':'%','deg':'°'}),
+            vol.Required('kwp'):vol.All(vol.Coerce(float),vol.Range(min=.1,max=100)),
+        }),errors=errors)
+
+    async def async_step_solar_address(self,user_input=None):
+        if self.busy():return self.async_abort(reason='live_active')
+        from .solar_setup import geocode
+        errors={}
+        if user_input is not None:
+            if user_input.get('consent') is not True:errors['base']='solar_consent'
+            else:
+                try:
+                    self._solar_candidates=await geocode(self.hass,user_input)
+                    return await self.async_step_solar_confirm()
+                except Exception:errors['base']='solar_geocode'
+        return self.async_show_form(step_id='solar_address',data_schema=vol.Schema({
+            vol.Required('street'):str,vol.Required('city'):str,vol.Required('postcode'):str,
+            vol.Required('country',default='CZ'):vol.In({'CZ':'Česká republika'}),
+            vol.Required('consent',default=False):bool,
+        }),errors=errors)
+
+    async def async_step_solar_confirm(self,user_input=None):
+        if self.busy():return self.async_abort(reason='live_active')
+        from .solar_setup import create_solar,create_weather
+        errors={}
+        choices={str(i):row['label']+' · '+format(row['coordinates']['latitude'],'.5f')+', '+format(row['coordinates']['longitude'],'.5f') for i,row in enumerate(self._solar_candidates)}
+        if user_input is not None:
+            if user_input.get('confirm') is not True or user_input.get('candidate') not in choices:errors['base']='solar_consent'
+            else:
+                coords=self._solar_candidates[int(user_input['candidate'])]['coordinates']
+                try:
+                    source=await create_solar(self.hass,self._solar_plane,coords,self._solar_home)
+                except ValueError:return self.async_abort(reason='solar_native_failed')
+                weather_ok=True
+                if user_input.get('open_meteo'):
+                    try:weather_ok=await create_weather(self.hass,coords)
+                    except ValueError:weather_ok=False
+                if not weather_ok:
+                    # No creation or alteration of zones without a separate user action.
+                    from homeassistant.components import persistent_notification
+                    persistent_notification.async_create(self.hass,'Open-Meteo: pro ověřenou polohu není dostupná odpovídající zóna nebo nativní průvodce. Nastav ji v HA → Zařízení a služby → Přidat integraci → Open-Meteo. Forecast.Solar může fungovat samostatně.',title='Smart Energy AI – počasí',notification_id='energie_ai_solar_weather')
+                return await self._save_solar(source)
+        return self.async_show_form(step_id='solar_confirm',data_schema=vol.Schema({
+            vol.Required('candidate',default='0'):vol.In(choices),
+            vol.Required('confirm',default=False):bool,
+            vol.Required('open_meteo',default=True):bool,
+        }),description_placeholders={'plane':str(self._solar_plane['declination'])+'° / '+str(self._solar_plane['azimuth'])+'° / '+str(self._solar_plane['modules_power']/1000)+' kWp'},errors=errors)
 
     async def async_step_repair_missing(self,user_input=None):
         if self.busy():return self.async_abort(reason='live_active')
