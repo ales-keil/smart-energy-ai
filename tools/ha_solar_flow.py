@@ -33,6 +33,12 @@ async def main(folder):
     hass.config_entries=config_entries.ConfigEntries(hass,{})
     await loader.async_get_custom_components(hass)
     assert await bootstrap.async_load_base_functionality(hass)
+    # This focused flow harness intentionally has no web server or UI. Their
+    # actual initialization is covered by the separate full Core smoke jobs.
+    # Only mark those unrelated dependencies as loaded; the native solar
+    # integration, flow manager, registry and service dispatch remain real.
+    for component in ('http','frontend','panel_custom','persistent_notification'):
+        hass.config.components.add(component)
     from custom_components.energie_ai_sim.solar_forecast import NativeSolar,KEY,valid_row
     from custom_components.energie_ai_sim.solar_setup import create_solar,plane
     t=dt.datetime(2026,12,11,10,tzinfo=dt.timezone.utc)
