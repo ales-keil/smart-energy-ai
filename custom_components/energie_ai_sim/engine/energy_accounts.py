@@ -86,7 +86,9 @@ def update(l,s,now,mode,cap=50,scope=None,*,mapping_valid=True):
   return
  l['sample']=x
  if old is None:
-  if x['ok']:reset_inventory(l,x,cap)
+  # Explicitly initialized legacy callers without a mapping retain their lots.
+  # A production mapping without a preceding sample cannot establish continuity.
+  if x['ok'] and (not l.get('inventory_initialized') or scope is not None):reset_inventory(l,x,cap)
   return
  elapsed=now-old['time']
  if not x['ok'] or not old['ok'] or elapsed>90 or not old.get('reports') or not all(0<a-b<=90 for a,b in zip(x['reports'],old['reports'])):
