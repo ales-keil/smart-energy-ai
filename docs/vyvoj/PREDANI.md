@@ -1,7 +1,7 @@
 # Předání vývoje — čti jako první
 
 ## Nejnovější blok 04 po 1.4.2
-[Dashboard a černý EQV](FIX_143_BLOK_04_DASHBOARD.md): skutečný licencovaný lokální foto výřez, centrální volba, kompaktnější schéma a historie, A06, regrese PC/mobil a scroll. Originální předloha z PDF znovu načtena. Blok 03 finální CI a Core/storage/load success. Blok 04 CI a nové screenshoty čekají na ověření; další blok 05 na pokyn. Bez release.
+[Dashboard a černý EQV](FIX_143_BLOK_04_DASHBOARD.md): skutečný licencovaný lokální foto výřez, centrální volba, kompaktnější schéma a historie, A06, regrese PC/mobil a scroll. Originální předloha z PDF znovu načtena. Blok 03 finální CI a Core/storage/load success. Blok 04 full 562/526/36/0, storage/load success; skutečné PC/mobil screenshoty ověřeny a uloženy v dokumentaci bloku. Core success; akceptace vlastníka otevřená. Další blok 05 na pokyn. Bez release.
 
 ## Nejnovější blok 03 po 1.4.2
 [Vlastní plán a výkon](FIX_143_BLOK_03_VLASTNI_PLAN.md): oddělené schválené NT časy a modelový odhad, živý výkon/99 %, bezpečná obnova při změně, konzervativní horní odhad; CI zatím nepotvrzeny. Blok 02 full 557/521/36/0, Core/storage/load success. Další krok po ověření CI a na pokyn blok 04 – dashboard a černý EQV podle originálu. Bez release.
