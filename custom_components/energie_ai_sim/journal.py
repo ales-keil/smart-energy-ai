@@ -346,7 +346,7 @@ class Journal:
             def info(e):return s.get(e,{})
             site=get(c,'site_ledger',{})
             energy=get(c,'live_ledger',{})
-            from .actual_energy import observation,update_flows,tariff_source,statistics as energy_statistics
+            from .actual_energy import observation,update_flows,tariff_source,meter_scope,statistics as energy_statistics
             observed=observation(s,t,self.options,live,approved,self.runtime_mode)
             observed['house_capacity_kwh']=ai_engine.cfg(planning,'kapacita',50)
             r['actual_energy']=observed
@@ -364,7 +364,8 @@ class Journal:
                 if mode not in ('charge','sell'):mode='idle'
                 # During non-LIVE periods track inventory as unknown cost basis, not trade revenue.
                 previous_eff=copy.deepcopy(energy.get('physical_efficiency',{}))
-                energy_accounts.update(energy,planning,t,mode,cap=ai_engine.cfg(planning,'kapacita',50));put(c,'live_ledger',energy)
+                scope=meter_scope(observed)
+                energy_accounts.update(energy,planning,t,mode,cap=observed['house_capacity_kwh'],scope=scope,mapping_valid=scope is not None and scope[-1] is not None);put(c,'live_ledger',energy)
                 if mode in ('charge','sell') and self.runtime_mode=='LIVE' and not self.options.get('paused') and 'bez přepsání' not in source:
                     from .engine.learning_quality import efficiency_update
                     if efficiency_update(model,previous_eff,energy.get('physical_efficiency',{}),t):

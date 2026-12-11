@@ -47,14 +47,15 @@ def classify(m):
     return (0. if g<=0 else None),None,None
 
 def segment(ledger,row,old,new,start,end,tariff,rate):
-    from .actual_energy import compatible
+    from .actual_energy import compatible,meter_scope
     left,right=old.get('evidence') or {},new.get('evidence') or {}
     lm,rm=left.get('meters',{}),right.get('meters',{})
     a,b=old['t'],new['t'];seconds=end-start
     inv=ledger.setdefault('household_fifo',{})
     valid=all(compatible(lm.get(k),rm.get(k),a,b) for k in KEYS)
+    left_scope,right_scope=meter_scope(left),meter_scope(right)
     if valid:
-        valid=all(len({m[k]['scope'] for k in KEYS})==len(KEYS) and max(m[k]['reported'] for k in KEYS)-min(m[k]['reported'] for k in KEYS)<=30 for m in (lm,rm))
+        valid=left_scope is not None and left_scope==right_scope and all(max(m[k]['reported'] for k in KEYS)-min(m[k]['reported'] for k in KEYS)<=30 for m in (lm,rm))
     if not valid:
         inv.clear()
         return
@@ -70,9 +71,9 @@ def segment(ledger,row,old,new,start,end,tariff,rate):
             segment(ledger,row,old,new,start,zero,tariff,rate)
             segment(ledger,row,old,new,zero,end,tariff,rate)
             return
-    scope=[lm[k]['scope'] for k in KEYS]
+    scope=left_scope
     cap=site.num(left.get('house_capacity_kwh'))
-    if cap!=site.num(right.get('house_capacity_kwh')):cap=None
+    if cap is None or not 0<cap<=1000 or cap!=site.num(right.get('house_capacity_kwh')):cap=None
     if inv.get('end')!=start or inv.get('scope')!=scope or inv.get('capacity')!=cap or (start==a and not inv.get('initialized')):
         inv.clear()
         initial=opening(left) if cap is not None and start==a else None

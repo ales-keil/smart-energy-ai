@@ -1,5 +1,8 @@
 # Předání vývoje — čti jako první
 
+## Nejnovější blok 05 po 1.4.2
+[Statistika a náklady](FIX_143_BLOK_05_STATISTIKA.md): soukromý export analyzován, historické součty ponechány, obě FIFO chráněny proti změně identity/kapacity, staré reporty evidují mezery. Čtyři řádky a 14 metrik zachovány. CI zatím nepotvrzeno. Další krok ověřit CI a na pokyn blok 06 – předpověď FVE. Bez release.
+
 ## Nejnovější blok 04 po 1.4.2
 [Dashboard a černý EQV](FIX_143_BLOK_04_DASHBOARD.md): skutečný licencovaný lokální foto výřez, centrální volba, kompaktnější schéma a historie, A06, regrese PC/mobil a scroll. Originální předloha z PDF znovu načtena. Blok 03 finální CI a Core/storage/load success. Blok 04 full 562/526/36/0, storage/load success; skutečné PC/mobil screenshoty ověřeny a uloženy v dokumentaci bloku. Core success; akceptace vlastníka otevřená. Další blok 05 na pokyn. Bez release.
 

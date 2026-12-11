@@ -170,16 +170,17 @@ def update(ledger, raw):
     # interpolate between the old and new meter (including the first upgrade).
     def scope(v):return ((v.get('evidence') or {}).get('meters',{}).get('grid') or {}).get('scope')
     if old and scope(old)!=scope(x):
-        ledger['sample']=x;record_gap(ledger,old['t'],t);return
+        ledger['sample']=x;record_gap(ledger,old['t'],t);ledger.pop('household_fifo',None);return
     # A poll is not a new physical meter report.
-    if old and old['w'] is not None and x['w'] is not None and old.get('report') is not None and x['report']<=old['report']:
+    if old and old['w'] is not None and x['w'] is not None and old.get('report') is not None and x.get('report') is not None and x['report']<=old['report'] and t-old['t']<=MAX_GAP:
         return
     ledger['sample'] = x
     days = ledger.setdefault('days', {})
     # Retain ALL closed days; the rolling 7/30/60 view is a filter, not deletion.
     if not old:return
-    if t-old['t'] > MAX_GAP or old['w'] is None or x['w'] is None or old.get('report') is None or x['report']-old['report']>MAX_GAP:
+    if t-old['t'] > MAX_GAP or old['w'] is None or x['w'] is None or old.get('report') is None or x.get('report') is None or not 0<x['report']-old['report']<=MAX_GAP:
         record_gap(ledger,old['t'],t)
+        ledger.pop('household_fifo',None)
         return
     a, b = old['t'], t
     changed = x['tariff_changed']

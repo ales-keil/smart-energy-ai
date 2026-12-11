@@ -65,6 +65,8 @@ def observation(states,t,options,live,approved,runtime_mode):
         enabled=roles[role]
         scope=digest([source,options.get('invert_'+role,False)]) if source and enabled else None
         meters[role]=reading(states if scope else {},key,t,scope,role in ('battery','grid'))
+        # Same physical entity mapped twice remains detectable even when one sign is inverted.
+        meters[role]['identity']=digest(source) if scope else None
     status={}
     for role,enabled,kind in (('water',summer,'temperature'),('water2',tuv,'temperature'),
                               ('heater_switch',summer,'switch'),('pump_switch',tuv,'switch'),
@@ -72,6 +74,7 @@ def observation(states,t,options,live,approved,runtime_mode):
                               ('plug',wallbox,'text'),('wallstatus',wallbox,'text')):
         source=ent.get(role) if enabled else None
         status[role]=scalar(states if source else {},MAPPED[role],t,source,kind)
+        if role=='soc':status[role]['identity']=digest(source) if source else None
     # Sole battery AI ownership and a confirmed run phase; no inferred
     # attribution from SIM, candidate, manual charge, PV or ambiguous owners.
     # The normal LIVE run intentionally holds a recovery snapshot throughout
@@ -93,6 +96,18 @@ def observation(states,t,options,live,approved,runtime_mode):
     return dict(version=VERSION,ts=t,meters=meters,roles=roles,states=status,purpose=purpose,
                 mode=runtime_mode,tariff_source='manual_schedule' if options.get('hdo_source')=='manual' else 'derived_schedule' if states.get('__hdo_inferred__') else 'measured_or_validated_schedule',
                 topology='UPS includes possible EV/TUV; do not sum overlapping meters')
+
+def meter_scope(obs):
+    """Stable identity of both measurement boundary and SOC source.
+    None is not a valid new mapping. Old snapshots without identity metadata
+    remain readable, but cannot carry a cost lot across a mapping transition."""
+    meters=obs.get('meters',{})
+    keys=('grid','house','battery','pv')
+    values=[(meters.get(k) or {}).get('scope') for k in keys]
+    ids=[(meters.get(k) or {}).get('identity') for k in keys]
+    if not all(values) or len(set(values))!=4:return None
+    if any(ids) and (not all(ids) or len(set(ids))!=4):return None
+    return values+[(obs.get('states',{}).get('soc') or {}).get('identity')]
 
 def compatible(old,new,a,b):
     if not old or not new or not old.get('scope') or old['scope']!=new.get('scope'):return False

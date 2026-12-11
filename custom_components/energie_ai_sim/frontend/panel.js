@@ -564,7 +564,7 @@ class SimPanel extends HTMLElement{
  openEnergyStatsHelp(){
  let d=this.q('#energy-stats-help');if(!d){d=document.createElement('dialog');d.id='energy-stats-help';d.setAttribute('aria-labelledby','energy-stats-help-title');this.q('main').append(d)}
  if(d.open)return;
- d.innerHTML='<h2 id="energy-stats-help-title">Statistika energie – nápověda</h2><p>Dnes průběžně; 7/30 dní a Celkem bez dneška (uzavřené místní dny). Hodnoty vznikají integrací měření, nikoliv z fakturačního elektroměru. * označuje pouze doložené úseky, — neznámou hodnotu. Nové členění domu nelze zpětně odvodit bez evidence. UPS může zahrnovat auto nebo TUV.</p><dl>'+this.energyColumns().map(c=>'<dt><b>'+esc(c.label+' '+c.unit)+'</b></dt><dd>'+esc(c.help)+'</dd>').join('')+'</dl><button id="energy-stats-help-close">Zavřít</button>';
+ d.innerHTML='<h2 id="energy-stats-help-title">Statistika energie – nápověda</h2><p>Dnes průběžně; 7/30 dní a Celkem bez dneška (uzavřené místní dny). Hodnoty vznikají integrací měření, nikoliv z fakturačního elektroměru. * označuje pouze doložené úseky, — neznámou hodnotu. Nové členění domu nelze zpětně odvodit bez evidence. UPS může zahrnovat auto nebo TUV. Při změně měřidel či kapacity se dosavadní ocenění zbývající energie nepřenáší; minulá účetní historie zůstává. Historické údaje bez doloženého původu se nedopočítávají z dnešních nastavení.</p><dl>'+this.energyColumns().map(c=>'<dt><b>'+esc(c.label+' '+c.unit)+'</b></dt><dd>'+esc(c.help)+'</dd>').join('')+'</dl><button id="energy-stats-help-close">Zavřít</button>';
  d.querySelector('button').onclick=()=>d.close();d.onclose=()=>this.q('#energy-stats-info')?.focus({preventScroll:true});d.showModal();
  }
  financialBlocks(f,trade,unified=false){

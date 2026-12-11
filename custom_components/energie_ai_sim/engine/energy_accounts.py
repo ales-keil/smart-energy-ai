@@ -59,7 +59,7 @@ def gap(l,start,end):
   row=l.setdefault('days',{}).setdefault(day,blank())
   row['gap_seconds']=row.get('gap_seconds',0)+seconds
 
-def update(l,s,now,mode,cap=50):
+def update(l,s,now,mode,cap=50,scope=None,*,mapping_valid=True):
  if l.get('schema')!=2:
   # Preserve earlier cashflow but never invent cost basis for historical exports.
   l['schema']=2;l.pop('sample',None);l['lots']=[];l['inventory_initialized']=False
@@ -67,13 +67,26 @@ def update(l,s,now,mode,cap=50):
    row.setdefault('unpriced_sell_kwh',row.get('sell_kwh',0));row.setdefault('cogs',0);row.setdefault('matched_revenue',0);row.setdefault('matched_sell_kwh',0)
  x=sample(s,now,mode);old=l.get('sample')
  if old is not None and now<=old['time']:return
+ # Keep historic money/day rows; only reset the cost basis of the current
+ # physical inventory. Do not mix two meter mappings or battery capacities.
+ capacity=number(cap)
+ valid_capacity=capacity is not None and 0<capacity<=1000
+ x['capacity']=capacity
+ x['scope']=scope
+ x['ok']=bool(x['ok'] and mapping_valid and valid_capacity)
+ if old and (old.get('capacity')!=capacity or old.get('scope')!=scope):
+  l['sample']=x;gap(l,old['time'],now);reset_inventory(l,x,capacity);return
+ if not mapping_valid or not valid_capacity:
+  if old:gap(l,old['time'],now)
+  l['sample']=x;reset_inventory(l,x,capacity);return
+ cap=capacity
  if old and old['ok'] and x['ok'] and old.get('reports') and not all(a>b for a,b in zip(x['reports'],old['reports'])) and now-old['time']<=90:
   # Wait for distinct reports from every power meter.
   if old['mode']!=mode:old['interrupted']=True
   return
  l['sample']=x
  if old is None:
-  if not l.get('inventory_initialized') and x['ok']:reset_inventory(l,x,cap)
+  if x['ok']:reset_inventory(l,x,cap)
   return
  elapsed=now-old['time']
  if not x['ok'] or not old['ok'] or elapsed>90 or not old.get('reports') or not all(0<a-b<=90 for a,b in zip(x['reports'],old['reports'])):
