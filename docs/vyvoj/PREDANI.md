@@ -1,5 +1,8 @@
 # Předání vývoje — čti jako první
 
+## Nejnovější blok 01 po 1.4.2
+[STOP opravy a testy](FIX_143_BLOK_01_STOP.md) implementační revize; CI a fyzická akceptace zatím nepotvrzeny. Černý Mercedes EQV výslovně upřesněn vlastníkem pro blok 04. Další krok: ověřit CI a po pokynu blok 02. Bez release.
+
 ## NEJNOVĚJŠÍ PŘEDÁNÍ — 2026-12-11 po 1.4.2
 Vydaná Latest 1.4.2. Vlastník žádá plán a srovnání podle konverzací. [Osm bloků oprav a matice shody](PLAN_OPRAV_PO_1_4_2.md), 0/8, pouze dokumentace. Původní schválený obrázek přímo z PDF str. 15 vyjmut a ověřen, předán v chatu; Git zatím rekonstrukce a přesný odkaz. Potvrzeny generická ikona na screenshotu, nedostatek unikátních variant a odmítnuté uložení. Ostatní výhrady dle auditu. Další krok na pokyn vlastníka blok 01 (STOP); žádný runtime, manifest, main, release.
 

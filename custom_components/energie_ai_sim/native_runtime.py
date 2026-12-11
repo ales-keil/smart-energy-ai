@@ -314,13 +314,14 @@ async def tick(live):
     await update(live,raw,t)
     # A rejected adaptive transaction or failed storage write can set STOP.
     # Do not create a new native snapshot after the shared mode has changed.
-    if d['mode']!='LIVE' or d['phase']=='restore':return
+    if d['mode']!='LIVE' or d['phase']=='restore' or getattr(live,'stop_requested',False):return
     if live.health_errors():
         await stop_fault(live,'Self-check po přepočtu: '+'; '.join(live.health_errors()));return
     raw=live.raw();t=time.time()
     mem=d.setdefault('native_memory',{});old=d.get('action') if d.get('snapshot') else None
     if old and LOW in d['snapshot']:old.setdefault('low_before',d['snapshot'][LOW])
     frame=decision_frame(raw,t,opts,cfg,live.settings(),await live.weekly_plan(raw,t),mem,old)
+    if getattr(live,'stop_requested',False):return
     mem.clear();mem.update(frame['memory']);action=frame['action'];why=frame['reason'];live.status=why
     if frame['blockers']:
         if old:d['mode']='STOP';d['phase']='restore';await live.persist()
@@ -330,6 +331,7 @@ async def tick(live):
         if not await live.event('native_decision',decision=audit,parameters=cfg['parameters']):
             await stop_fault(live,'audit rozhodnutí nedostupný');return
         live._native_decision=audit
+    if getattr(live,'stop_requested',False):return
     if old:
         # Atomic handoff: the household keeps its ORIGINAL Low SOC backup, not 99 %.
         if old['kind']=='house' and action and action['kind'] in ('car','charge_car') and action['values'].get(LOW)==99 and d['phase']=='run' and not live.pending and equal(state(raw,LOW),99):
@@ -406,7 +408,7 @@ async def tick(live):
 async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
     from .live import baseline
     d=live.data
-    if action['key'] in d.get('done',[]):return
+    if getattr(live,'stop_requested',False) or action['key'] in d.get('done',[]):return
     if retain and (set(retain)!={LOW} or action['values'].get(LOW)!=99):raise ValueError('Neplatné předání ochrany domácnosti')
     if action['kind'] in ('charge','charge_car','car') and (not stopped(raw,t) or not no_grid(raw,t)):
         live.status='Čekám na fyzický STOP a ukončení nabíjení před novým převzetím';return
@@ -422,7 +424,9 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
             reference_raw=dict(raw);reference_raw[LOW]=dict(raw[LOW],state=retain[LOW])
         reference_states=inject(own_states(reference_raw,t,opts,live.settings(),cfg),t,cfg)
         model=await live.hass.async_add_executor_job(live.co.journal.model)
-        reference=await live.hass.async_add_executor_job(ref.plan,{'states':reference_states,'now':t,'ai':copy.deepcopy(d.get('plan')), 'charge_model':model[0]},{})
+        from .live import stop_aware_executor
+        completed,reference=await stop_aware_executor(live,ref.plan,{'states':copy.deepcopy(reference_states),'now':t,'ai':copy.deepcopy(d.get('plan')), 'charge_model':copy.deepcopy(model[0])},{})
+        if not completed:return
         if action['kind'] in ('charge','charge_car') and reference.get('phase') not in ('prepare','adjust','charge'):
             live.status='2.6.4: '+reference.get('status','Bez požadavku');return
         if action['kind']=='sell' and reference.get('command')!='sale_start':
@@ -441,7 +445,7 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
     if 'manual_sale' in action.get('owners',[]):review_mem['sale_started']=sale_start
     frame=decision_frame(check,now,opts,cfg,live.settings(),weekly_plan,review_mem,existing)
     candidate=frame['action']
-    if (d['mode']!='LIVE' or live.health_errors() or not live.owns_device(check) or
+    if (getattr(live,'stop_requested',False) or d['mode']!='LIVE' or live.health_errors() or not live.owns_device(check) or
         frame['blockers'] or not candidate or candidate['key']!=action['key'] or
         restrictive_change(action,candidate) or candidate['end']+5<action['end'] or
         baseline(check,now) or any(state(check,k)!=state(raw,k) or not control_ok(check,k,v,now) for k,v in action['values'].items())):
@@ -468,7 +472,7 @@ def house_handoff(live,raw,snap,t):
     """
     from .live import equal, own_states
     d=live.data;cfg=live.mode_config();opts=live.co.journal.options
-    if (d['mode']!='LIVE' or live.error or live.pending or live.health_errors() or LOW not in snap or
+    if (getattr(live,'stop_requested',False) or d['mode']!='LIVE' or live.error or live.pending or live.health_errors() or LOW not in snap or
         LOW in d.get('native_cancelled_writes',{}) or not equal(state(raw,LOW),99) or
         not cfg['enabled']['house_nt'] or errors(raw,t,opts,cfg)):return None
     s=inject(own_states(raw,t,opts,live.settings(),cfg),t,cfg);h=ref.hdo_info(s,t)

@@ -169,6 +169,7 @@ async def switch(live,role,want,t):
     """Record ownership/recovery before ON. OFF only for a journalled entity."""
     d=live.data;rows=recovery(d);old=rows.get(role)
     if want=='on':
+        if getattr(live,'stop_requested',False):return
         o=live.co.journal.options
         if d['mode']!='LIVE' or not d.get('native') or not o.get(ACK) or live.closing or live.error or live.health_errors() or d.get('snapshot') or live.pending or live.backup_busy:
             raise ValueError('TUV LIVE není bezpečně povolen')
@@ -206,7 +207,11 @@ async def switch(live,role,want,t):
         # A failed database write must never block emergency OFF.
         try:await live.persist()
         except Exception:pass
-    await asyncio.wait_for(live.hass.services.async_call('switch','turn_'+want,{'entity_id':row['entity']},blocking=True),timeout=10)
+    async def transport():
+        if want=='on' and (getattr(live,'stop_requested',False) or d['mode']!='LIVE'):return False
+        await live.hass.services.async_call('switch','turn_'+want,{'entity_id':row['entity']},blocking=True)
+        return True
+    if not await asyncio.wait_for(transport(),timeout=10):return
     await live.event('tuv_command_sent',role=role,value=want,physical_confirmed=False)
 
 async def stop_owned(live,t):

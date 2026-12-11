@@ -501,7 +501,9 @@ class ControlView(HomeAssistantView):
         try:
             if not isinstance(body,dict):raise ValueError('Neplatný požadavek')
             cmd=str(body.get('command',''))[:100]
-            await co.audit.record(self.hass,'api_command',command=cmd,request=body)
+            # Central STOP must latch before any diagnostic IO.
+            if cmd not in ('stop','stop_all_modes'):
+                await co.audit.record(self.hass,'api_command',command=cmd,request=body)
             if body.get('command')=='diagnostics_export':
                 # Independent of the control gate: export never sends a device command.
                 try:
@@ -629,6 +631,8 @@ class ControlView(HomeAssistantView):
             if cmd in ('preview','arm') and not co.live.native_profile():
                 raise ValueError('Párový režim je ukončen. Dokonči případnou obnovu a znovu načti integraci.')
             result=await co.live.command(body)
+            if cmd in ('stop','stop_all_modes'):
+                await co.audit.record(self.hass,'api_command',command=cmd,request=body)
             co.journal.runtime_mode=result['mode']
             co.journal.local_settings=co.live.settings()
             co.journal.mode_config=co.live.mode_config()
