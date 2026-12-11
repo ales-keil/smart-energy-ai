@@ -674,7 +674,7 @@ class SimPanel extends HTMLElement{
  const metricRows=(rows)=>(['pv','house'].map(k=>{const x=rows?.[k]||{};return [k==='pv'?'FVE':'Dům / UPS',fmt(x.n),fmt(x.mae,'kW'),fmt(x.rmse,'kW'),fmt(x.bias,'kW')]}));
  const metricCols=['Veličina','Vzorky','MAE','RMSE','Bias (skutečnost − odhad)'];
  return block('Učení a předpověď',table(['Údaj','Hodnota'],[
- ['Odhad FVE',fmt(f.pv_kw,'kW')],['Zdroj FVE',f.pv_source||f.confidence],['Stav externí předpovědi',f.external_status],['Poslední doložená aktualizace',date(f.external_issued)],['Kalibrační faktor',fmt(f.external_factor)],['Kalibrační vzorky',fmt(f.external_samples)],['Historické vzorky FVE',fmt(f.pv_samples)],
+ ['Odhad FVE',fmt(f.pv_kw,'kW')],['Zdroj FVE',f.pv_source||f.confidence],['Stav externí předpovědi',f.external_status],['Poslední doložená aktualizace',date(f.external_last_issued??f.external_issued)],['Kalibrační faktor',fmt(f.external_factor)],['Kalibrační vzorky',fmt(f.external_samples)],['Historické vzorky FVE',fmt(f.pv_samples)],
  ['Odhad spotřeby',fmt(f.house_kw,'kW')],['Zdroj spotřeby',f.house_source],['Historické vzorky domu',fmt(f.house_samples)],
  ['Historie Recorderu',v.history||this.d?.presentation?.history],['Archivované generace zdrojů',fmt(v.archived_sources)],
  ['Kapacita nastavená / použitá',fmt(c.configured,'kWh')+' / '+fmt(c.used,'kWh')],['Zdroj kapacity',c.source],['Platné odhady kapacity',fmt(c.samples)],

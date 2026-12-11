@@ -909,7 +909,7 @@
       },
       "solar": {
         "title": "Weather and PV",
-        "description": "Optional forecast. Select an existing Forecast.Solar entry, create one or use the historical model. Existing integrations are never overwritten.",
+        "description": "Optional forecast. Select an existing Forecast.Solar entry, create one or use the historical model. Existing integrations are never overwritten. Current status: {status}. Select an existing entry or create one; after confirmation Smart Energy AI creates and links the native integration.",
         "data": {
           "solar_source": "Forecast source"
         }
@@ -949,7 +949,7 @@
     "abort": {
       "live_active": "Stop LIVE and complete device restoration first.",
       "nothing_missing": "No missing settings.",
-      "solar_native_failed": "Native setup could not finish. Use Settings → Devices and services → Add integration → Forecast.Solar, then select that entry here."
+      "solar_native_failed": "Automatic setup did not finish. Check whether Forecast.Solar was already created under Devices & services; if so, select it here. Otherwise add it using the official Forecast.Solar wizard, then select it here."
     },
     "error": {
       "invalid_schedule": "Invalid or overlapping intervals",

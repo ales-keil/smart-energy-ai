@@ -1,5 +1,8 @@
 # Předání vývoje — čti jako první
 
+## Nejnovější blok 06 po 1.4.2
+[Předpověď a Forecast.Solar](FIX_143_BLOK_06_PREDPOVED.md): retry bez falešného omlazení, skutečný stav zdroje a průvodce HA, cílený test skutečného Core 2026.12.2 s testovacím providerem. Blok 05 full/Core/storage/load success. Blok 06 implementace, CI ještě neověřeno; síťová a uživatelská akceptace otevřena. Další krok po ověření a na pokyn blok 07. Bez release.
+
 ## Nejnovější blok 05 po 1.4.2
 [Statistika a náklady](FIX_143_BLOK_05_STATISTIKA.md): soukromý export analyzován, historické součty ponechány, obě FIFO chráněny proti změně identity/kapacity, staré reporty evidují mezery. Čtyři řádky a 14 metrik zachovány. CI zatím nepotvrzeno. Další krok ověřit CI a na pokyn blok 06 – předpověď FVE. Bez release.
 

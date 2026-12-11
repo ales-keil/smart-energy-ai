@@ -9,6 +9,7 @@ from collections.abc import Mapping
 
 KEY='__solar_forecast__'
 MAX_AGE=7200
+RETRY_SECONDS=60
 MAX_KW=100.
 SOURCE='Forecast.Solar'
 
@@ -101,34 +102,52 @@ def observe(m,source,predicted,actual):
     c['n']+=1;c['expected']+=predicted;c['actual']+=min(actual,predicted*2)
 
 class NativeSolar:
-    """Observe actual native coordinator refreshes, never refresh age on cached reads."""
+    """Observe successful native refreshes. Retry reading the SAME estimate
+    after a transient local service failure without changing its original age.
+    The local service does not make an additional Forecast.Solar HTTP request."""
     def __init__(self):
-        self.entry_id=None;self.coordinator=None;self.seen=None;self.row=None
-    def unavailable(self,t,reason):
-        self.row=dict(state='unavailable',reported=t,attributes=dict(source=SOURCE,reason=reason))
+        self.entry_id=None;self.coordinator=None;self.revision=None
+        self.seen=None;self.issued=None;self.retry_at=0;self.row=None
+    def unavailable(self,reason):
+        self.row=dict(state='unavailable',reported=self.issued,attributes=dict(source=SOURCE,reason=reason))
+    def reset(self):
+        self.coordinator=None;self.revision=None;self.seen=None;self.issued=None;self.retry_at=0;self.row=None
     async def refresh(self,hass,entry_id,t):
-        if not entry_id:
-            self.entry_id=None;self.coordinator=None;self.seen=None;self.row=None;return
         if entry_id!=self.entry_id:
-            self.entry_id=entry_id;self.coordinator=None;self.seen=None;self.row=None
+            self.reset();self.entry_id=entry_id
+        if not entry_id:return
         entry=hass.config_entries.async_get_entry(entry_id)
         co=getattr(entry,'runtime_data',None) if entry is not None and entry.domain=='forecast_solar' and getattr(entry.state,'value',None)=='loaded' else None
-        if co is None or not hass.services.has_service('forecast_solar','get_forecast'):
-            self.coordinator=None;self.seen=None;self.unavailable(t,'nativní Forecast.Solar nedostupný');return
+        if co is None:
+            self.reset();self.unavailable('nativní Forecast.Solar nedostupný – zkontroluj Zařízení a služby');return
+        revision=getattr(entry,'modified_at',None)
         data=getattr(co,'data',None)
+        if self.coordinator is not co or self.revision!=revision:
+            self.reset();self.coordinator=co;self.revision=revision;self.seen=data
+            self.unavailable('čekám na první doloženou aktualizaci Forecast.Solar');return
         if data is None or getattr(co,'last_update_success',False) is not True:
-            self.unavailable(t,'aktualizace Forecast.Solar selhala');return
-        if self.coordinator is not co:
-            self.coordinator=co;self.seen=data
-            self.unavailable(t,'čekám na první doloženou aktualizaci Forecast.Solar');return
-        if self.seen is data:return
-        self.seen=data
+            self.unavailable('aktualizace Forecast.Solar selhala');return
+        if self.seen is not data:
+            # This is the first observation of a changed successful native
+            # estimate, not the later time the service eventually responds.
+            self.seen=data;self.issued=t;self.retry_at=0;self.row=None
+        if self.issued is None:
+            self.unavailable('čekám na první doloženou aktualizaci Forecast.Solar');return
+        if not 0<=t-self.issued<=MAX_AGE:
+            self.unavailable('externí předpověď je stará; čekám na novou aktualizaci');return
+        if self.row and self.row.get('state')=='ok':return
+        if t<self.retry_at:return
+        self.retry_at=t+RETRY_SECONDS
+        if not hass.services.has_service('forecast_solar','get_forecast'):
+            self.unavailable('nativní služba Forecast.Solar není dostupná');return
         try:
             result=await asyncio.wait_for(hass.services.async_call('forecast_solar','get_forecast',{'config_entry':entry_id,'resolution':'raw'},blocking=True,return_response=True),timeout=10)
-            if co.data is not data or not co.last_update_success:raise ValueError('Předpověď se změnila')
-            revision=getattr(entry,'modified_at',None)
+            current=hass.config_entries.async_get_entry(entry_id)
+            if (current is not entry or getattr(entry,'runtime_data',None) is not co
+                or getattr(entry,'modified_at',None)!=revision or co.data is not data
+                or not co.last_update_success):raise ValueError('Předpověď se změnila')
             source_id=entry_id+(':'+revision.isoformat() if isinstance(revision,dt.datetime) else '')
-            self.row=make_row(result,t,source_id)
+            self.row=make_row(result,self.issued,source_id)
         except asyncio.CancelledError:raise
         except Exception:
-            self.unavailable(t,'časová řada Forecast.Solar není platná')
+            self.unavailable('časová řada Forecast.Solar nedostupná nebo neplatná; místní čtení se zopakuje')

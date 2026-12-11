@@ -147,6 +147,11 @@ def predict(m,s,stamp,now):
  forecast_now=s.get('__solar_forecast_now__',now)
  raw=external.raw_kw(s,stamp,forecast_now)
  result['external_status']=external.status(s,forecast_now)
+ external_row=s.get(external.KEY)
+ if isinstance(external_row,dict) and external.finite(external_row.get('reported')):
+  result['external_last_issued']=external_row['reported']
+ if raw is None and external.valid_row(s,forecast_now):
+  result['external_status']+='; pro tento interval chybí data – použit historický odhad'
  if raw is not None:
   result.update(external.calibrated(m,raw))
   result['mae_kw']=number(m.get('solar_forecast_errors',{}).get('pv',{}).get('mae'))

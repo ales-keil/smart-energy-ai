@@ -11,3 +11,5 @@ Read-only audit sousedních vzorků podle současných hranic: 10.12. 2882 koher
 Další krok ověřit CI a na pokyn blok 06. Bez merge/release.
 
 - První CI storage 48827269796: 3 regresní selhání kvůli nepodmíněnému resetu předem inicializované FIFO bez předchozího vzorku v legacy volání. Zpřesněno: explicitně inicializovaná neidentifikovaná legacy volání zachovávají existující kontrakt; produkční cesta s mapováním resetuje jen při ztrátě důkazu kontinuity/změně identity. Opravné CI zatím neověřeno.
+
+- Finální opravný SHA 2f62c04: full 48827582176 success, Core 48827582321 success, storage 48827582209 a load 48827582163 success, katalog 48827582246 failure. Fyzické ověření a kompletní historický replay otevřeny.
