@@ -103,7 +103,8 @@ def economics(plan,s):
    current['ok']=bool(current['sell_kwh']>0 and net+1e-8>=limit) # informational only
    current['existing_stock']=current['buy_kwh']==0
    cycles.append(current);current=None
- for w in plan.get('windows',[]):
+ from ..own_plan import accounting_windows
+ for w in accounting_windows(plan):
   mode=w['mode']
   if w.get('manual'):close();continue
   if mode not in ('charge','sell'):continue
@@ -164,7 +165,7 @@ def runtime_block(p,s,prices,now):
  own=approved_window(p,w,now)
  if e.get('strategy') and e['strategy']!=state(s,ECON,OPT):return 'Změnila se ekonomická strategie; uložte nový plán'
  if mode=='sell' and num(state(s,'input_number.nt_baterie_prodej_kw'),w['power'])+1e-8<w['power'] and strict(s) and not own:return 'Prodejní limit se snížil proti schválenému cyklu; uložte nový plán'
- if mode=='charge' and w.get('reserve_charge') and state(s,'input_boolean.nt_baterie_nt_do99')!='on':
+ if mode=='charge' and not own and w.get('reserve_charge') and state(s,'input_boolean.nt_baterie_nt_do99')!='on':
   if not (w.get('weekly_charge') and state(s,'input_boolean.nt_baterie_tyden95')=='on'):return 'Dobíjení rezervy bylo vypnuto; uložte nový plán'
  if own:
   # The user approves profitability, not a change of quoted prices. All

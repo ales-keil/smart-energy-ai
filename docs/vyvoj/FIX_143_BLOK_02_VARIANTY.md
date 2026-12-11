@@ -6,3 +6,5 @@ Výslovný pokyn vlastníka 11.12.2026. Výchozí SHA 55e27147ea3603937cda0ccc74
 - Explicitní upozornění na neúplný horizont a chybějící ceny, konkrétní doporučení zkontrolovat spotové ceny; výběr/oba grafy a bilance zachovány, bez nových grafů. Replay doporučení nyní předává skutečný zvolený rozsah a referenci.
 - Nové regrese běžného učení, nedostupného modelu, materiální kapacity, AI nabíjení/časové alternativy, neduplikování, skutečný solver na syntetické obdobě nízkého SOC/chybějících cen. Původní test plošného odmítnutí jakékoli změny modelu upraven na skutečnou změnu efektivní kapacity; AI metoda nově ověřuje i nabíjecí strategie. Soukromý run byl analyzován, nikoli proveden kompletní deterministický replay s novým kódem (lokální klon nedostupný DNS). CI zatím čeká, nezaručovat N ani provozní funkčnost.
 - Další krok po ověření CI a na pokyn vlastníka blok 03. Bez release.
+
+- Ověření 11.12.: funkční SHA 97d0cdf; full 48788324390 success, 557 testů / 521 OK / 36 skipped / 0 chyb, všech pět nových testů OK; Core 48788324505, storage 48788324358, load 48788324335 success. Katalog 48788324334 failure; soukromý replay a fyzická akceptace otevřené.

@@ -156,6 +156,18 @@ def restrictive_change(old,new):
     return False
 
 
+def own_action_now(plan,t,action):
+    from .own_plan import approved_window,runtime_view
+    return bool(action and 'battery_ai' in action.get('owners',[]) and approved_window(plan,policy.active(runtime_view(plan,t),t),t))
+
+def own_power_increase(plan,t,old,new,phase):
+    # No in-place increase of an owned physical transaction. Use the same
+    # disable/readback/restore/re-arm path as a decrease. Avoid sub-100W churn.
+    return (phase=='run' and new is not None and old['key']==new['key']
+            and own_action_now(plan,t,new) and old.get('kw') is not None
+            and (new.get('kw') or 0)>=old['kw']+.1
+            and min(old['end'],new['end'])-t>=300)
+
 def combined(raw,s,t,cd,hd,cfg,settings,plan,mem,existing):
     from .live import action_for,POWERS
     if cd.mode not in ('auto_nt','auto_grid','auto_fve') or mem.get('pause_combined_until',0)>t:return None
@@ -336,10 +348,13 @@ async def tick(live):
         # Atomic handoff: the household keeps its ORIGINAL Low SOC backup, not 99 %.
         if old['kind']=='house' and action and action['kind'] in ('car','charge_car') and action['values'].get(LOW)==99 and d['phase']=='run' and not live.pending and equal(state(raw,LOW),99):
             await start_action(live,raw,t,opts,cfg,mem,action,retain={LOW:d['snapshot'][LOW]});return
-        if not action or action['key']!=old['key'] or t>=old['end'] or action['end']+5<old['end'] or (old.get('kw') is not None and (action.get('kw') or 0)+.1<old['kw']) or restrictive_change(old,action):
+        if not action or action['key']!=old['key'] or t>=old['end'] or action['end']+5<old['end'] or (old.get('kw') is not None and (action.get('kw') or 0)+.1<old['kw']) or restrictive_change(old,action) or own_power_increase(d.get('plan',{}),t,old,action,d['phase']):
             soc=measured(raw,n.SOC,t)
             if old['kind'] in ('charge','charge_car','sell') and (t>=old['end'] or (soc is not None and old.get('target') is not None and (soc>=old['target'] if old['kind'] in ('charge','charge_car') else soc<=old['target']+1))):
-                d.setdefault('done',[]).append(old['key'])
+                # A full/empty battery is an observation, not the end of the
+                # explicitly selected time. Permit re-evaluation if SOC changes.
+                if t>=old['end'] or not own_action_now(d.get('plan',{}),t,old):
+                    d.setdefault('done',[]).append(old['key'])
             reset_car_guard(mem);d['phase']='restore';await live.persist();await live.event('native_end_requested',reason=why,action=old);return
         # NT/Grid already own Low SOC 99%. House membership can change
         # without touching the charger or extending its committed deadline.
@@ -425,7 +440,13 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
         reference_states=inject(own_states(reference_raw,t,opts,live.settings(),cfg),t,cfg)
         model=await live.hass.async_add_executor_job(live.co.journal.model)
         from .live import stop_aware_executor
-        completed,reference=await stop_aware_executor(live,ref.plan,{'states':copy.deepcopy(reference_states),'now':t,'ai':copy.deepcopy(d.get('plan')), 'charge_model':copy.deepcopy(model[0])},{})
+        from .own_plan import runtime_view
+        reference_plan=runtime_view(d.get('plan',{}),t)
+        if own_action_now(d.get('plan',{}),t,action):
+            # Reference 2.6.4 must see the same live target/power as the
+            # native gateway, never the projected SOC/power as an extra cap.
+            reference_plan=dict(reference_plan,windows=[dict(w,end_soc=action['target'],power=action['kw']) if w['start']<=t<w['end'] and w['mode']=='charge' else dict(w,power=action['kw']) if w['start']<=t<w['end'] and w['mode']=='sell' else w for w in reference_plan['windows']])
+        completed,reference=await stop_aware_executor(live,ref.plan,{'states':copy.deepcopy(reference_states),'now':t,'ai':copy.deepcopy(reference_plan), 'charge_model':copy.deepcopy(model[0])},{})
         if not completed:return
         if action['kind'] in ('charge','charge_car') and reference.get('phase') not in ('prepare','adjust','charge'):
             live.status='2.6.4: '+reference.get('status','Bez požadavku');return

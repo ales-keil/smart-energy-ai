@@ -186,6 +186,8 @@ def trusted_prices(s, t):
 
 
 def action_for(plan,s,raw,t,settings):
+ from .own_plan import runtime_view
+ plan=runtime_view(plan,t)
  w=policy.active(plan,t);mode=w.get('mode');h=n.hdo_info(s,t);b=charge.read(s,t)
  if plan.get('analysis_only') or w.get('analysis_only'):return None,'Experimentální prodejní varianta není povolena pro řízení'
  from .own_plan import approved_window
@@ -205,13 +207,18 @@ def action_for(plan,s,raw,t,settings):
  block=policy.runtime_block(plan,s,prices,t)
  if block:return None,block
  if mode=='charge':
-  if plan.get('__weekly_block__'):return None,plan['__weekly_block__']
+  if plan.get('__weekly_block__') and not own:return None,plan['__weekly_block__']
+  if own and 'charge_intents' in info and not w.get('runtime_intent'):return None,'Mimo schválené nabíjecí okno NT'
   if not h['nt'] or h['remaining'] is None or h['remaining']<=settings['pred_koncem_nt']:return None,'Čekám na potvrzený NT'
-  target=min(99,math.ceil(n.number(w.get('end_soc'),-1)))
+  target=99 if own else min(99,math.ceil(n.number(w.get('end_soc'),-1)))
   # Old approved windows stay locked to their original power; newly generated
   # ones explicitly approve a conservative cost ceiling independent of estimate.
   ceiling=n.number(w.get('charge_command_ceiling_kw',w.get('power')),0)
   if w.get('charge_command_ceiling_kw') is not None and not 0<ceiling<=15:return None,'Neplatný schválený nabíjecí strop'
+  if own:
+   # New own intents approve the configured ceiling, not the forecast or
+   # the old snapshot's car/BMS restriction. Legacy own plans keep time bounds.
+   ceiling=w['charge_command_ceiling_kw'] if w.get('runtime_intent') else settings['nabijeni_kw']
   power=min(settings['nabijeni_kw'],ceiling,b['bms_kw'])
   device=charge.device_ceiling(raw,POWERS,power,t)
   registers=charge.register_power(raw,POWERS,device,t)
@@ -221,7 +228,12 @@ def action_for(plan,s,raw,t,settings):
   # The device-side timer ends independently of HA; never extend beyond approved end.
   scheduled_end=next((x['end'] for x in h['windows'] if x['start']<=t<x['end']),t)
   end=min(w['end'],min(h['current_end'] or t,scheduled_end,h['expiry'])-settings['pred_koncem_nt']*60)
-  layout=charge.time_layout(w['start'],end,t)
+  start=w['start']
+  if own:
+   current=next((x for x in h.get('calendar_intervals',[]) if x['tariff']=='NT' and x['start']<=t<x['end']),None)
+   if current is None:return None,'Chybí potvrzený interval NT'
+   start=max(start,current['start'])
+  layout=charge.time_layout(start,end,t)
   if layout is None or end-t<180:return None,'Nelze vytvořit bezpečné časové okno'
   vals={**{e:state(raw,e) for e in SOCS},**power_values,TOU:'Week',GRID:'on'}
   for i,(clock,ch) in enumerate(layout,1):
@@ -234,8 +246,12 @@ def action_for(plan,s,raw,t,settings):
  load=measured(s,POWER['house'],t)
  if load is None:return None,'Chybí měření spotřeby domu pro prodej'
  floor=max(n.number(plan.get('sale_floor'),100),ai_engine.sale_floor(s),n.number(state(raw,LOW),100))
- kw=min(cap_kw(settings['prodej_kw']),n.number(w.get('power'),0),max(0,min(amps,maxa)*volts/1000-max(0,load/1000)))
+ kw=min(cap_kw(settings['prodej_kw']),cap_kw(settings['prodej_kw']) if own else n.number(w.get('power'),0),max(0,min(amps,maxa)*volts/1000-max(0,load/1000)))
  step=max(1,n.number(raw[EXPORT]['attributes'].get('step'),1));watts=math.floor(kw*1000/step)*step
+ if own:
+  attrs=raw[EXPORT]['attributes'];lo=n.number(attrs.get('min'));hi=n.number(attrs.get('max'));step=n.number(attrs.get('step'))
+  if None in (lo,hi,step) or not 0<=lo<=hi or step<=0 or min(hi,kw*1000)<lo:return None,'Neplatný rozsah exportního registru'
+  watts=lo+math.floor((min(hi,kw*1000)-lo)/step+1e-10)*step
  if b['soc']<=floor+1 or watts<100 or w['end']-t<90:return None,'Prodej: nedostatek energie nebo času'
  return dict(mode=mode,end=w['end'],key=f'{w["start"]}:{w["end"]}',values={LOW:math.ceil(floor),EXPORT:watts},target=floor,kw=watts/1000),'Prodej'
 

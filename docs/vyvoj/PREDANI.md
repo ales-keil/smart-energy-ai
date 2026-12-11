@@ -1,5 +1,8 @@
 # Předání vývoje — čti jako první
 
+## Nejnovější blok 03 po 1.4.2
+[Vlastní plán a výkon](FIX_143_BLOK_03_VLASTNI_PLAN.md): oddělené schválené NT časy a modelový odhad, živý výkon/99 %, bezpečná obnova při změně, konzervativní horní odhad; CI zatím nepotvrzeny. Blok 02 full 557/521/36/0, Core/storage/load success. Další krok po ověření CI a na pokyn blok 04 – dashboard a černý EQV podle originálu. Bez release.
+
 ## Nejnovější blok 02 po 1.4.2
 [Varianty – výběr a generování](FIX_143_BLOK_02_VARIANTY.md) implementační změny; nové CI zatím nepotvrzeny. Blok 01 full 552/516/36/0, Core/storage/load success. Další krok po ověření výsledků a na pokyn blok 03. Bez release.
 

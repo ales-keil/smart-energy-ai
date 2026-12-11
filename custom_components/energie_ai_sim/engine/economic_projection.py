@@ -121,6 +121,22 @@ def expected_cash(plan,sale_values):
                     row['revenue_kc']+=v;row['sale_ac_kwh']+=(end-a)/3600*w['power']
                 except (ValueError,TypeError,KeyError):row['complete']=False
             a=end
+    upper_windows=None
+    if 'charge_intents' in (plan.get('own_plan') or {}):
+        # Expected AC still comes exclusively from the forecast. The protective
+        # upper bound reflects the whole approved NT charge intent.
+        from ..own_plan import accounting_windows
+        upper_windows=[]
+        for row in daily.values():
+            row['upper_purchase_ac_kwh']=row['upper_purchase_cost_kc']=0.
+        for w in accounting_windows(plan):
+            if w['mode']!='charge':continue
+            kw=charge_cost_power(w)
+            upper_windows.append(dict(start=w['start'],end=w['end'],ceiling_kw=kw,upper_ac_kwh=(w['end']-w['start'])/3600*kw))
+            for row in daily.values():
+                kwh=max(0,min(row['end'],w['end'])-max(row['start'],w['start']))/3600*kw
+                row['upper_purchase_ac_kwh']+=kwh
+                if finite(buy):row['upper_purchase_cost_kc']+=kwh*buy
     if not ws or cursor!=plan.get('horizon_end'):complete=False
     fields=('purchase_ac_kwh','purchase_cost_kc','upper_purchase_ac_kwh','upper_purchase_cost_kc','sale_ac_kwh','revenue_kc')
     for row in daily.values():
@@ -135,6 +151,7 @@ def expected_cash(plan,sale_values):
     return dict(result,complete=complete,conditional=conditional,legacy_nominal_estimate=legacy,
                 net_kc=round(result['revenue_kc']-result['purchase_cost_kc'],6) if complete else None,
                 days=[dict(date=day,**row) for day,row in daily.items()],charge_windows=details,
+                **({'upper_charge_windows':upper_windows} if upper_windows is not None else {}),
                 basis='DP quantised DC gain / charge efficiency; legacy nominal AC estimate; not invoice')
 
 def evaluate(plan,sale_values):
@@ -156,6 +173,9 @@ def evaluate(plan,sale_values):
         last=w;sale_kwh+=kwh
         try:amount,_=sale_values(w,plan.get('approved_prices'));revenue+=amount
         except (ValueError,TypeError,KeyError):price_valid=False
+    if 'charge_intents' in (plan.get('own_plan') or {}) and finite(buy):
+        from ..own_plan import accounting_windows
+        cost=sum((w['end']-w['start'])/3600*charge_cost_power(w)*buy for w in accounting_windows(plan) if w['mode']=='charge')
     if not ws or ws[-1].get('end')!=plan.get('horizon_end') or any(a['end']!=b['start'] for a,b in zip(ws,ws[1:])):path_valid=False
     cost_valid=path_valid and finite(buy)
     revenue_valid=path_valid and price_valid
