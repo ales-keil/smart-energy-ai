@@ -7,8 +7,10 @@ ENERGY_COLUMNS=['nt','vt','house_nt','house_vt','house_bat','house_grid_cost','h
 def clean_layout(value):
     if value == {} or value is None:
         return {'version':1,'profiles':{'desktop':{},'mobile':{}}}
-    if not isinstance(value,dict) or not {'version','profiles'}<=set(value) or set(value)-{'version','profiles','energy_stats_columns'} or type(value['version']) is not int or value['version']!=1:
+    if not isinstance(value,dict) or not {'version','profiles'}<=set(value) or set(value)-{'version','profiles','energy_stats_columns','vehicle_icon'} or type(value['version']) is not int or value['version']!=1:
         raise ValueError('Neplatná verze rozložení')
+    if 'vehicle_icon' in value and value['vehicle_icon'] not in ('generic','eqv'):
+        raise ValueError('Neplatná miniatura vozidla')
     if 'energy_stats_columns' in value:
         columns=value['energy_stats_columns']
         if not isinstance(columns,list) or len(columns)!=len(ENERGY_COLUMNS) or not all(isinstance(x,str) for x in columns) or set(columns)!=set(ENERGY_COLUMNS):

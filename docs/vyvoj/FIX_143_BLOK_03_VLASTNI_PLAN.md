@@ -8,3 +8,5 @@ Výslovný pokyn vlastníka 11.12.2026. Výchozí SHA 97d0cdf4a401082128c884fa33
 - Další krok ověřit CI a na výslovný pokyn blok 04. Bez merge/release.
 
 - První CI 48820966597: 562 celkem, 525 OK, 36 skipped, 1 selhání nového testu (očekával 0 h nabíjení při počátečních 99 % po celou půlhodinu, solver správně zohlednil odběr domu a naplánoval 0,25 h). Ostatní nové testy včetně reálného solveru přes půlnoc, souběhu a bezpečného referenčního převzetí prošly. Test izolován na jednu čtvrthodinu, bez změny runtime; ověření opravného commitu čeká. Storage/load prošly, katalog známé selhání.
+
+- Finální opravný SHA fb8d411: CI 48821506777 success, Core 48821506711, storage 48821506800, load 48821506692 success, katalog 48821506629 failure. Fyzická akceptace otevřená.

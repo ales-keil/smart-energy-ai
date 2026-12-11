@@ -1,0 +1,4 @@
+# EQV photograph (only the embedded image asset)
+Source: [Mercedes-Benz EQV 300 IMG 4871.jpg](https://commons.wikimedia.org/wiki/File:Mercedes-Benz_EQV_300_IMG_4871.jpg), Alexander Migl, 27 June 2021.
+License: [Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/).
+Changes: silhouette mask, background removed as far as practical, registration plate blurred, cropped and resized to 260 × 147, converted to WebP. Result is embedded in panel.js as a data URI. Derived image is distributed under CC BY-SA 4.0, independent of the software license. This is a representative black EQV, not a photograph of the owner's vehicle. No external runtime image request. Asset SHA256 8e4eaa0ab52b265134d937ab56ffed99dd4e9ab6b80a7a3756803ef6e602746a; preparation run 48823438072.

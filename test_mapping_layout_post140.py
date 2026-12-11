@@ -71,6 +71,9 @@ class MappingContract(unittest.TestCase):
             self.assertEqual(clean_layout(old),old)
             r=save_layout(j,old,rev)
             new=copy.deepcopy(old);new['profiles']['desktop']['4']=[dict(id='napojeni',span=12,hidden=False)]
+            new['vehicle_icon']='eqv'
+            self.assertEqual(clean_layout(new),new)
+            with self.assertRaises(ValueError):clean_layout(dict(new,vehicle_icon='invalid'))
             r=save_layout(j,new,r['layout_revision'])
             activate(j,DEFAULT,MODES)
             self.assertEqual(j.config_cache['layout'],new)

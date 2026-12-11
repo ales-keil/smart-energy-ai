@@ -313,7 +313,7 @@ class HistoryBrowser(unittest.TestCase):
             dashboard=active_view('SIM',{'SIM':dict(available=True,id='p',plan=plan)},cfg,{'windows':[dict(start=tomorrow,end=tomorrow+5*3600)]},now,{'mode':'SIM'},weekly=dict(target=99,enabled=True,next_due=tomorrow),observation=a)
             dashboard['bms']=dict(charge_kw=5,discharge_kw=10,reported=now)
             payload=dict(row=dict(ts=now,status='SIMULACE',notes=[],stop='samostatný profil',tariff='VT',price=3.2,actual_energy=a),energy_statistics=stats,calendar_days=days,dashboard=dashboard)
-            ctrl=dict(mode='SIM',status='Simulace – bez fyzických povelů',settings={},mode_config=cfg,mode_schema=dict(labels=LABELS),battery_ai=dict(mode='manual'),simulation=dict(plan=plan,plan_id='p',decisions=[]),charge_preference=dict(revision=0,preference=None,status='none',reason='Preference není nastavena'))
+            ctrl=dict(mode='SIM',status='Simulace – bez fyzických povelů',settings={},mode_config=cfg,mode_schema=dict(labels=LABELS),battery_ai=dict(mode='manual'),simulation=dict(plan=plan,plan_id='p',decisions=[]),charge_preference=dict(revision=0,preference=None,status='none',reason='Preference není nastavena'),layout=dict(version=1,profiles=dict(desktop={},mobile={}),vehicle_icon='eqv'),layout_revision=1)
             def read(url):
                 params=parse_qs(urlparse(url).query)
                 return query(j,params['date'][0],int(params['start'][0]) if 'start' in params else None,int(params['end'][0]) if 'end' in params else None,now)
@@ -329,6 +329,8 @@ class HistoryBrowser(unittest.TestCase):
                     page.locator('#history-graph').wait_for()
                     self.assertEqual(page.locator('.flow-map svg:visible').count(),1)
                     self.assertEqual(page.locator('.flow-map svg:visible [data-flow-node]').count(),8)
+                    self.assertEqual(page.locator('.flow-map svg:visible [data-photo=black-eqv]').count(),1)
+                    self.assertTrue(page.locator('.flow-layout').evaluate("e=>e.scrollWidth<=e.clientWidth+2"))
                     self.assertEqual(page.locator('.energy-stats-table').count(),1)
                     self.assertEqual(page.locator('.energy-stats-table tbody tr').count(),4)
                     self.assertEqual(page.locator('.energy-stats-table thead th').count(),15)
