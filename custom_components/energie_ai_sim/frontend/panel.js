@@ -81,7 +81,7 @@ class SimPanel extends HTMLElement{
  el.showModal();this.updateVariantControls();
  }
  updateVariantControls(){const s=this.variantState,el=this.q('#variants');if(!s||!el?.open)return;
- const same=this.live?.mode===s.mode,canGenerate=same&&!s.busy&&!s.saving&&(s.method==='own'||s.validCount)&&s.days.length>0&&!this.live?.recovery_pending&&!this.live?.error;
+ const same=this.live?.mode===s.mode,canGenerate=same&&!this.live?.stop_requested&&!s.busy&&!s.saving&&(s.method==='own'||s.validCount)&&s.days.length>0&&!this.live?.recovery_pending&&!this.live?.error;
  el.querySelector('#variant-generate').disabled=!canGenerate;
  const own=s.method==='own';el.querySelector('#own-help').hidden=!own;el.querySelector('.variant-count').hidden=own;el.querySelector('#variant-generate').textContent=own?'Vyhodnotit plán':s.priorRun?'Přegenerovat plány':'Generovat';
  el.querySelector('#variant-count').disabled=s.busy;el.querySelector('#variant-count-range').disabled=s.busy;for(const b of el.querySelectorAll('[data-variant-day],#variant-method'))b.disabled=s.busy||!!s.saving;
@@ -89,7 +89,7 @@ class SimPanel extends HTMLElement{
  el.querySelector('#variant-cancel-job').hidden=!s.busy;el.querySelector('#variant-cancel-job').disabled=s.cancelRequested;
  const save=el.querySelector('#variant-save'),enabled=!!this.live?.mode_config?.enabled?.battery_ai;
  const chosen=s.batch?.candidates?.find(v=>v.id===s.selected);save.textContent=own?'Potvrdit vlastní plán':'Uložit vybraný plán';
- save.disabled=(own&&chosen?.plan?.own_plan?.can_confirm!==true)||!(same&&enabled&&!s.busy&&!s.saving&&!s.saved&&!s.stale&&!s.cancelRequested&&!this.live?.recovery_pending&&!this.live?.error&&s.batch?.status==='completed'&&s.selected);
+ save.disabled=(own&&chosen?.plan?.own_plan?.can_confirm!==true)||!(same&&enabled&&!this.live?.stop_requested&&!s.busy&&!s.saving&&!s.saved&&!s.stale&&!s.cancelRequested&&!this.live?.recovery_pending&&!this.live?.error&&s.batch?.status==='completed'&&s.selected);
  save.title=enabled?'Uloží přesně zvolenou variantu po kontrole platnosti.':'Pro aktivní uložení musí být povolen režim Baterie AI.';
  el.querySelector('#variant-close').disabled=!!s.saving;el.querySelector('#variant-reason').disabled=!!s.saving||!!s.saved;
  for(const b of el.querySelectorAll('[data-variant-id]'))b.disabled=!!s.saving||!!s.saved;for(const button of el.querySelectorAll('[data-own-action]'))button.disabled=s.busy||!!s.saving;

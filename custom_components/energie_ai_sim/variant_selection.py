@@ -18,6 +18,18 @@ def ready(j,storage):
     if storage is None or j.storage is not storage or j.storage_fault or j.restore_fault or (j.folder/'restore_pending.json').exists():
         raise ValueError('Auditní úložiště není dostupné')
 
+def model_constraints(model,record):
+    """Only material physical/readiness evidence, not learning counters/forecasts.
+    Keep the immutable forecast used to evaluate the explicitly selected plan.
+    Current measured inputs and all actuator guards are separately rechecked."""
+    from .engine import ai_engine,weekly_charge,energy_charge
+    t=record['now'];opts=record['options'];cfg=record['mode_config']
+    s=inject(own_states(copy.deepcopy(record['inputs']),t,opts,record['settings'],cfg),t,cfg)
+    now=time.time()
+    return (ai_engine.usable_capacity(s,model),
+            ai_engine.num(model.get('efficiency_cycle',energy_charge.cfg(s,'ucinnost_cyklu',85))),
+            weekly_charge.status(s,model,now,inputs(s,t)[1])['due'])
+
 def check_revision(j,db,record):
     current=db.execute('SELECT revision_id FROM config_current WHERE singleton=1').fetchone()
     if not current or current[0]!=record['revision_id']:
@@ -29,8 +41,10 @@ def check_revision(j,db,record):
     if record.get('interval_preference',dict(revision=0,preference=None))!=interval_snapshot(db,record['options'],record['mode_config'],time.time()):
         raise ValueError('Změnila se nebo vypršela preference nabíjení; přegeneruj varianty')
     model,source=j.model(db)
-    if 'bez přepsání' in source or digest(model)!=digest(record.get('model')):
-        raise ValueError('Změnil se model nebo je nedostupný')
+    if 'bez přepsání' in source or not isinstance(model,dict) or not isinstance(record.get('model'),dict):
+        raise ValueError('Naučený model není dostupný; ověř diagnostiku')
+    if model_constraints(model,record)!=model_constraints(record['model'],record):
+        raise ValueError('Změnila se kapacita, účinnost nebo potřeba vysokého SOC; přegeneruj varianty')
 
 def read_selection(j,storage,ids,mode,ident):
     ready(j,storage)
@@ -55,7 +69,7 @@ def read_selection(j,storage,ids,mode,ident):
 def validate(co,record,plan,mode,token,now):
     live=co.live
     if (getattr(co,'variant_batch',None)!=token or live.generation!=token['generation']
-            or live.data['mode']!=mode or co.closed or live.closing or live.backup_busy
+            or live.data['mode']!=mode or co.closed or live.closing or getattr(live,'stop_requested',False) or live.backup_busy
             or live.corrupt or live.error or live.pending or live.data.get('snapshot') or live.data.get('tuv_owned')
             or getattr(co,'configuration_pending',False) or live.health_errors()):
         raise ValueError('Změnil se stav řadiče nebo není bezpečné uložení')

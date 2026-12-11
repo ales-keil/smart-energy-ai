@@ -1,5 +1,8 @@
 # Předání vývoje — čti jako první
 
+## Nejnovější blok 02 po 1.4.2
+[Varianty – výběr a generování](FIX_143_BLOK_02_VARIANTY.md) implementační změny; nové CI zatím nepotvrzeny. Blok 01 full 552/516/36/0, Core/storage/load success. Další krok po ověření výsledků a na pokyn blok 03. Bez release.
+
 ## Nejnovější blok 01 po 1.4.2
 [STOP opravy a testy](FIX_143_BLOK_01_STOP.md) implementační revize; CI a fyzická akceptace zatím nepotvrzeny. Černý Mercedes EQV výslovně upřesněn vlastníkem pro blok 04. Další krok: ověřit CI a po pokynu blok 02. Bez release.
 

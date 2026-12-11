@@ -4,3 +4,5 @@ Výslovný pokyn vlastníka 2026-12-11. Výchozí SHA 2e16bac6ff6713c0361710f073
 - UI: STOP dostupný při prvním načítání i chybě GET, po neúspěšném POST zobrazen neznámý stav a STOP k opakování; při obnově nehlásí fyzické dokončení.
 - Nové testy test_stop_143.py: opuštění solveru, zrušené HTTP, rozběhnutý transport a blokace dalšího, souběžné STOP, browser GET/POST chyba a obnovovací stav. Testy zatím neprovedeny; čeká CI. Skutečná fyzická latence neověřena.
 - Další krok po ověření výsledků a na pokyn vlastníka blok 02. Bez dalších funkcí.
+
+- Ověření 11.12.: funkční SHA 55e2714; full 48786493956 success, 552 testů / 516 OK / 36 skipped / 0 chyb, všech pět nových testů OK; Core 48786493828, storage 48786494097 a load 48786493912 success. Katalog 48786493841 failure. Fyzické LIVE neověřeno.

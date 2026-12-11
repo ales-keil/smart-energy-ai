@@ -51,12 +51,13 @@ def inputs(s,t):
     if not 0<n.number(state(s,'input_number.nt_baterie_ucinnost_cyklu'),0)<=100:errors.append('Neplatná účinnost cyklu')
     if n.number(state(s,'input_number.nt_baterie_kapacita'),0)<=0:errors.append('Neplatná kapacita baterie')
     return b,h,prices,spot,errors
-def calculate(s,t,model,h,prices,trace=None,*,deadline=None,cancel=None,allow_sale=True,variant_bias=0.,variant_scope=None):
+def calculate(s,t,model,h,prices,trace=None,*,deadline=None,cancel=None,allow_sale=True,variant_bias=0.,variant_scope=None,variant_blocked_trade=None):
     limit=time.monotonic()+35
     data=dict(s,__diagnostic__=True,__trace__=trace if trace is not None else [],__compute_deadline__=min(limit,deadline) if deadline is not None else limit)
     if cancel is not None:data['__compute_cancel__']=cancel
     if variant_bias:data['__variant_trade_penalty__']=variant_bias
     if variant_scope is not None:data['__variant_scope__']=variant_scope
+    if variant_blocked_trade:data['__variant_blocked_trade__']=tuple(tuple(v) for v in variant_blocked_trade)
     from .export_guard import cap_kw
     key='input_number.nt_baterie_prodej_kw'
     if key in data:data[key]=dict(data[key],state=str(cap_kw(state(data,key))))

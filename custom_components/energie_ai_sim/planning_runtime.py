@@ -9,7 +9,7 @@ import datetime as dt
 from .compare import inputs,calculate,digest,state,n
 from .monitoring import validity
 
-def candidate(raw,t,opts,cfg,settings,model,trace=None,*,deadline=None,cancel=None,sale_preference=None,charge_strategy=None,allow_sale=True,variant_bias=0.,variant_days=None,variant_reference=None,own_blocks=None):
+def candidate(raw,t,opts,cfg,settings,model,trace=None,*,deadline=None,cancel=None,sale_preference=None,charge_strategy=None,allow_sale=True,variant_bias=0.,variant_days=None,variant_reference=None,own_blocks=None,variant_blocked_trade=None):
     from .live import own_states,trusted_prices
     from .mode_coordinator import inject
     s=own_states(copy.deepcopy(raw),t,opts,settings,cfg)
@@ -36,10 +36,10 @@ def candidate(raw,t,opts,cfg,settings,model,trace=None,*,deadline=None,cancel=No
         if own_blocks is not None:
             from .own_plan import blocks_checked
             ctx['own_blocks']=blocks_checked(own_blocks,t,variant_days)
-    if deadline is None and cancel is None and allow_sale and not variant_bias and ctx is None:
+    if deadline is None and cancel is None and allow_sale and not variant_bias and ctx is None and not variant_blocked_trade:
         plan=calculate(s,t,model,h,prices,trace)
     else:
-        plan=calculate(s,t,model,h,prices,trace,deadline=deadline,cancel=cancel,allow_sale=allow_sale,variant_bias=variant_bias,variant_scope=ctx)
+        plan=calculate(s,t,model,h,prices,trace,deadline=deadline,cancel=cancel,allow_sale=allow_sale,variant_bias=variant_bias,variant_scope=ctx,variant_blocked_trade=variant_blocked_trade)
     if ctx is not None:plan=merge(plan,ctx,variant_reference or {},s,prices)
     return plan,b['soc']
 

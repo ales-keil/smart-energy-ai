@@ -65,10 +65,29 @@ class Selection(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.live.simulator)
         self.co.s[n.SOC]['state']='40'
         body=self.batch()
-        store_model(self.co.journal.storage,{'changed':True})
+        store_model(self.co.journal.storage,{'capacity_estimates':[30,30,30]})
         with self.assertRaises(ValueError):await save(self.co,body)
         self.assertIsNone(self.live.simulator)
         self.assertFalse(self.co.hass.services.calls)
+    async def test_routine_learning_does_not_invalidate_exact_candidate(self):
+        body=self.batch()
+        model,_=self.co.journal.model()
+        model.update(updated=self.co.t,capacity_sample={'time':self.co.t},load={'2':{'n':2,'kw':0.7}})
+        store_model(self.co.journal.storage,model)
+        self.co.advance(120)
+        result=await save(self.co,body)
+        self.assertTrue(result['accepted'])
+        self.assertEqual(self.live.simulator.data['plan'],self.plan)
+        self.assertFalse(self.co.hass.services.calls)
+
+    async def test_unavailable_model_rejected_not_confused_with_learning(self):
+        body=self.batch()
+        with patch.object(self.co.journal,'model',return_value=({},'Vlastní model nedostupný – bez přepsání')):
+            with self.assertRaisesRegex(ValueError,'model není dostupný'):
+                await save(self.co,body)
+        self.assertIsNone(self.live.simulator)
+        self.assertFalse(self.co.hass.services.calls)
+
     async def test_normal_fresh_reports_allow_selection(self):
         body=self.batch()
         self.co.advance(30)

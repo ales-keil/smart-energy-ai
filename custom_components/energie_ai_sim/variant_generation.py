@@ -145,9 +145,13 @@ def settings_evidence(snapshot,trial,plan):
 def searches(method='legacy'):
     yield ('Doporučení AI',pref.AI if method=='ai' else None,None,0.,True)
     if method=='ai':
-        for bias in (.10,.20,.30,.45,.60,.75,1.,1.5,2.,3.,4.,6.,8.,12.):
-            yield ('AI – menší obchodní průtok',None,None,bias,True)
+        # AI still uses its learned preference for sale, but also searches
+        # charge objectives: a sale-only penalty is ineffective without sales.
+        for charge in (pref.SMART,pref.MAX_NT,pref.NEEDED,pref.MAX_SALE):
+            yield ('AI – '+charge,None,charge,0.,True)
         yield ('AI – bez obchodního prodeje',None,None,0.,False)
+        for bias in (.30,1.,3.,6.):
+            yield ('AI – menší obchodní průtok',None,None,bias,True)
         return
     if method=='combinations':
         for charge in (pref.MAX_NT,pref.NEEDED,pref.SMART,pref.MAX_SALE):
@@ -173,6 +177,42 @@ def searches(method='legacy'):
     for sale,charge in ((pref.PEAK,pref.MAX_NT),(pref.CONT,pref.NEEDED),(pref.MIX,pref.SMART)):
         yield (charge+' / '+sale,sale,charge,0.,True)
 
+def timing_search(plan,days):
+    """Explore a few real time exclusions via the existing solver. They are
+    local search constraints, never changes to HDO, device limits or config."""
+    scope=plan.get('variant_scope') or {}
+    start=scope.get('start',plan.get('created',0))
+    end=scope.get('end',plan.get('horizon_end',0))
+    if days==[0] or days==[1]:
+        from .variant_scope import bounds
+        start,end,_=bounds(plan['created'],days)
+    seen=set()
+    # Try the end, start and middle of the actionable blocks; the rest of the
+    # horizon is fully reoptimized, not edited or copied after calculation.
+    for w in plan.get('windows',[]):
+        if w['mode'] not in ('charge','sell') or w.get('manual') or w.get('weekly_charge'):continue
+        a=max(start,w['start']);b=min(end,w['end'])
+        if b-a<900:continue
+        first=math.floor(a/900)*900;last=math.ceil(b/900)*900-900
+        for q in (last,first,math.floor((a+b)/1800)*900):
+            span=(q,q+900)
+            if span in seen or q<math.floor(start/900)*900 or q+900>end:continue
+            seen.add(span)
+            yield span
+            if len(seen)>=8:return
+
+def coverage_notice(plan,days,now):
+    scope=plan.get('variant_scope') or {}
+    if scope.get('complete') is not False:return ''
+    from .variant_scope import bounds
+    _,end,mid=bounds(now,days)
+    horizon=plan.get('horizon_end',0)
+    if 1 in days and horizon<=mid:
+        return 'Zítřejší ceny nejsou souvisle dostupné; plán pokrývá jen dnešek. Zkontroluj zdroj spotových cen a přegeneruj po jejich načtení.'
+    if horizon<end:
+        return 'Zvolený horizont není celý cenově pokrytý; chybějící úseky nejsou naplánovány. Zkontroluj spotové ceny.'
+    return 'Zvolený horizont není plně doložen.'
+
 def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
     """Return exact server candidates plus compact audit of failed attempts.
 
@@ -190,6 +230,8 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
         frozen['own_blocks']=blocks_checked(frozen.get('own_blocks'),frozen['now'],days)
         count=1
     trials=[('Vlastní plán',None,None,0.,True)] if own else list(searches(method if explicit else 'legacy'))[:MAX_ATTEMPTS]
+    timing_spans={}
+    timing_added=False
     snapshot_id=digest(frozen)
     deadline=time.monotonic()+min(seconds,BUDGET_SECONDS)
     rows=[];offered=[];seen=set();base=None;reason='Vyčerpány přípustné alternativy'
@@ -204,7 +246,14 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
         if len(offered)>=count:reason='Požadovaný počet dosažen';break
         if explicit and method=='ai' and i>0 and sale is None:
             sale=(base or {}).get('ai_sale_preference') or pref.AI
+        # Skip pointless changes of sale-only objectives when the base has no
+        # sale and charge alternatives have already been tried. Keep one
+        # no-sale trial: it may change decisions with profitable prices.
+        if explicit and method=='ai' and base is not None and bias and not any(w['mode']=='sell' for w in base['windows']):
+            rows.append(dict(variant=label,status='skipped',reason='Doporučený plán neobsahuje prodej; penalizace prodeje bez účinku'))
+            continue
         trial=dict(sale_preference=sale,charge_strategy=charge,variant_bias=bias,allow_sale=allow_sale)
+        if i in timing_spans:trial['variant_blocked_trade']=[list(timing_spans[i])]
         entry=dict(variant=label,search=trial,status='rejected')
         try:
             p,_=candidate(copy.deepcopy(frozen['inputs']),frozen['now'],
@@ -243,6 +292,15 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
         seen.add(key)
         recommended=base is None
         if recommended:base=p
+        if explicit and not own and not timing_added and recommended and count>1:
+            # Append bounded actual timing alternatives immediately after
+            # charge strategies, before spending budget on repeated biases.
+            timing_added=True
+            at=min(len(trials),i+5)
+            spans=list(timing_search(p,days))[:max(0,MAX_ATTEMPTS-len(trials))]
+            for k,span in enumerate(spans):
+                timing_spans[at+k]=span
+            trials[at:at]=[('Jiné časové okno',None,None,0.,True) for _ in spans]
         ident=digest([snapshot_id,p])
         item=dict(entry,id=ident,fingerprint=key,status='candidate',recommended=recommended and not own,
                   plan=p,metrics=metrics(p),settings_evidence=settings_evidence(frozen,trial,p),
@@ -259,10 +317,15 @@ def generate(snapshot,count,*,cancel=None,excluded=(),seconds=BUDGET_SECONDS):
                         unsearched=max(0,len(trials)-len(rows)),
                         duplicates=sum(x['status']=='duplicate' for x in rows),
                         rejected=sum(x['status']=='rejected' for x in rows),
+                        skipped=sum(x['status']=='skipped' for x in rows),
                         reasons=list(dict.fromkeys(x.get('reason','') for x in rows if x['status']!='candidate'))[:12])
     if len(offered)<count and not cancelled():
         reason+=f'; {search_summary["duplicates"]} shodných, {search_summary["rejected"]} odmítnutých, {search_summary["unsearched"]} neprohledaných pokusů'
         if search_summary['reasons']:reason+='; '+ ' · '.join(search_summary['reasons'][:3])
+    notice=coverage_notice(base or {},days,frozen['now']) if explicit else ''
+    if notice:reason+='; '+notice
+    if len(offered)<count and base is not None and not cancelled() and not any(w['mode']=='sell' for w in base['windows']):
+        reason+='; Doporučený plán nemá prodejní okno. Další možnosti závisí na dostupných cenách, NT a zachování rezerv/SOC; bezpečnostní omezení nebyla uvolněna.'
     return dict(snapshot_id=snapshot_id,requested=count,count=len(offered),variant_days=days,variant_method=method,
                 economics_incomplete=incomplete,search_summary=search_summary,
                 status='cancelled' if cancelled() else 'completed' if offered else 'rejected',
@@ -350,7 +413,7 @@ async def start(co,body):
         mode=live.data['mode']
         if mode not in ('SIM','LIVE') or mode!=body.get('mode'):
             raise ValueError('Režim se změnil; generování je pouze v SIM nebo LIVE')
-        if co.closed or live.closing or live.backup_busy or live.corrupt or live.error:
+        if co.closed or live.closing or getattr(live,'stop_requested',False) or live.backup_busy or live.corrupt or live.error:
             raise ValueError('Řadič nebo úložiště není připraveno')
         if getattr(co,'variant_job',None) is not None:
             raise ValueError('Jiná sada se ještě počítá')
@@ -382,7 +445,7 @@ async def start(co,body):
         result=await asyncio.shield(worker)
         async with live.gate:
             if (getattr(co,'variant_latest_job',None) is job and not job['cancel'].is_set()
-                    and live.generation==generation and live.data['mode']==mode and not co.closed
+                    and live.generation==generation and live.data['mode']==mode and not co.closed and not getattr(live,'stop_requested',False)
                     and result['status']=='completed'):
                 co.variant_batch=dict(run_id=result['run_id'],snapshot_id=result['snapshot_id'],mode=mode,generation=generation)
         return result
