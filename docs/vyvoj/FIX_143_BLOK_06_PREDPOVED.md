@@ -7,3 +7,5 @@ Výslovný pokyn vlastníka. Výchozí SHA 2f62c046f558f7d9c7cacafc9037c93e2f39f
 - Další krok ověřit CI a na pokyn blok 07 (diagnostika).
 
 - První izolovaný 2026.12.2 job 150143203256 selhal ještě před průvodcem na HTTP/frontend/panel_custom dependencies. Harness bez UI označí nesouvisející závislosti za inicializované (samostatné plné Core smoke testují jejich skutečný start); nativní flow, registrace a service dispatch nezastupovány. Opravné CI zatím čeká.
+
+- Full funkčního SHA 7988324: 569 testů / 533 úspěchů / 36 skipped / 0 chyb, včetně všech tří nových unit testů; storage/load success. Druhý izolovaný job 150144817334 prošel skutečným menu, vytvořením nativního config entry s plane a uložením výběru, ale testovací provider vracel zastaralé True namísto povinného None pro nativní setup; Core proto správně odmítl načtení. Stub upraven na skutečný kontrakt, funkční kód beze změny. Nový výsledek zatím čeká.

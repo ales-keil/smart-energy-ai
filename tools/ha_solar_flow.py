@@ -47,7 +47,8 @@ async def main(folder):
         return SimpleNamespace(timezone='UTC',watts={x:2000 for x in points},wh_period={x:0 if i==0 else 2000 for i,x in enumerate(points)})
     async def fake_provider_setup(hass,entry):
         entry.runtime_data=SimpleNamespace(data=estimate(),last_update_success=True)
-        return True
+        # Built-in integrations in 2026.12.2 must return None on success.
+        return None
     async def select(value):
         m=hass.config_entries.options
         r=await m.async_init(ENTRY)
