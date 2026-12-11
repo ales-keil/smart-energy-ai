@@ -1,4 +1,7 @@
 # Závazné požadavky a akceptace — živý registr
+
+## Aktualizace po vydání 1.4.2 — 2026-12-11
+Nejnovější [matice shody a plán oprav po 1.4.2](PLAN_OPRAV_PO_1_4_2.md) vychází z konverzací, schváleného obrázku, skutečného screenshotu a provozní diagnostiky. Zahrnuje potvrzené nesoulady i otevřenou akceptaci; nepřepisuje poslední výslovně schválené požadavky. Návrh 8 bloků, 0/8, žádné implementační schválení tímto zápisem. Stav starších záznamů níže je historický.
 Aktualizováno 2026-12-09. Vlastník výslovně žádá ukládat požadavky, rozhodnutí, návrhy UI včetně obrázků a stav do GitHubu, aby přechod do nového chatu nezpůsobil ztrátu zadání. Toto je rozcestník a doplnění stávajícího plánu, nikoli náhrada historie. Novější explicitní rozhodnutí vlastníka má přednost. Stav implementováno není totéž co funkčně přijato vlastníkem nebo fyzicky ověřeno.
  
 ## Aktuální výchozí stav

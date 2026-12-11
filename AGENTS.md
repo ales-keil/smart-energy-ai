@@ -1,5 +1,8 @@
 # Smart Energy AI — závazný vstup pro každý nový chat a vývojáře
 
+## Nejnovější opravný plán po 1.4.2 — 2026-12-11
+[PLAN_OPRAV_PO_1_4_2.md](docs/vyvoj/PLAN_OPRAV_PO_1_4_2.md) je nejnovější návrh oprav a akceptace, vyžádaný vlastníkem. Před pokračováním načíst spolu s PREDANI, registrem a původním obrázkem z 3(2).pdf str. 15. 0/8, zatím pouze plán; zahájit blok jen na výslovný pokyn. Starší plány jsou historie; zachovat dohodnuté funkce a odklady. Bez nových funkcí a bez release.
+
 **Nezačínej pracovat z paměti chatu ani z historického plánu.** GitHub je trvalý zdroj projektových znalostí a důkazů. Aktivní vývoj probíhá na `stabilization-1.3.x`; `main` je vydaný základ a rozcestník. Před jakoukoli změnou ověř skutečnou větev, HEAD, manifest a stav CI.
 
 ## Závazné pravidlo vlastníka (2026-12-08) — rozsah zadání a publikace

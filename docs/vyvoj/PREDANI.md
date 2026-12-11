@@ -1,5 +1,8 @@
 # Předání vývoje — čti jako první
 
+## NEJNOVĚJŠÍ PŘEDÁNÍ — 2026-12-11 po 1.4.2
+Vydaná Latest 1.4.2. Vlastník žádá plán a srovnání podle konverzací. [Osm bloků oprav a matice shody](PLAN_OPRAV_PO_1_4_2.md), 0/8, pouze dokumentace. Původní schválený obrázek přímo z PDF str. 15 vyjmut a ověřen, předán v chatu; Git zatím rekonstrukce a přesný odkaz. Potvrzeny generická ikona na screenshotu, nedostatek unikátních variant a odmítnuté uložení. Ostatní výhrady dle auditu. Další krok na pokyn vlastníka blok 01 (STOP); žádný runtime, manifest, main, release.
+
 ## Schválení vydání 1.4.2 — 2026-12-11
 Vlastník výslovně žádá bez dalších oprav vydat dokončených sedm bloků. Audit [1.4.2](HLUBKOVY_AUDIT_1_4_2.md), 547 testů / 511 OK / 36 skipped, Core/storage/load/Hassfest úspěch; katalog licence/topics. A01–A06 a B142-01–03 odloženy, žádné runtime opravy. Pouze verze/cache, odpovídající testy a dokumentace; standardní Latest po technickém ověření přesného main SHA a dosavadní jednorázovou publikační větví. Stav release potvrdit přes Releases/latest; fyzický LIVE neověřen.
 
