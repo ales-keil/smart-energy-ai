@@ -33,7 +33,7 @@ class SimPanel extends HTMLElement{
  #variant-days button[aria-pressed=true]{background:#126965;color:white}
  #variant-actions{position:sticky;bottom:-18px;background:var(--card-background-color);padding:10px 0;border-top:1px solid var(--divider-color);z-index:1}
  @media(max-width:660px){#variants{width:96vw;padding:12px;max-height:94vh}.variant-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.variant-card{padding:9px}.variant-card strong{font-size:16px}#variant-actions{bottom:-12px}#variant-graph svg{height:240px!important}}
- </style><main><header><button aria-label="Menu">☰</button><h1>Smart Energy AI</h1><b>— · 1.4.1</b></header><div id="livebar"></div><nav></nav><div id="layout-tools"></div><div id="msg"></div><div id="body">Načítám měření…</div><dialog id="activation" aria-labelledby="activation-title"></dialog><dialog id="variants" aria-labelledby="variants-title"></dialog></main>`;
+ </style><main><header><button aria-label="Menu">☰</button><h1>Smart Energy AI</h1><b>— · 1.4.2</b></header><div id="livebar"></div><nav></nav><div id="layout-tools"></div><div id="msg"></div><div id="body">Načítám měření…</div><dialog id="activation" aria-labelledby="activation-title"></dialog><dialog id="variants" aria-labelledby="variants-title"></dialog></main>`;
  this.q=s=>this.shadowRoot.querySelector(s);this.q('header button').onclick=()=>this.dispatchEvent(new CustomEvent('hass-toggle-menu',{bubbles:true,composed:true}));
  ['Automatizace','Přehled a plán','Diagnostika','Nastavení automatizací','Konfigurace napojení'].forEach((name,i)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{this.page=i;this.draw()};this.q('nav').append(b)});
  }
@@ -438,7 +438,7 @@ class SimPanel extends HTMLElement{
  if(d.incidents.length)html+=block('Poslední upozornění',table(['Kdy','Co se změnilo'],d.incidents.slice(0,5).map(x=>[date(x.ts),x.message])));
  const summary=x=>[x.state,x.phase,x.plan?x.plan.windows.filter(w=>['charge','sell'].includes(w.mode)).length+' obchodních oken':null].filter(Boolean).join(' · ');
  detail+=block('Změny vstupů v pořadí od nejnovější',table(['Čas v Praze','Entita','Před','Po'],d.changes.map(x=>[date(x.ts).split(' ')[0]+' '+precise(x.ts),x.entity,summary(x.before),summary(x.after)])));
- detail+=block('Vstupy a výpočet',table(['Údaj','Hodnota'],[['Plánovač','2.6.4 / integrace '+(this.live?.version||'1.4.1')],['Učení',r.model],['Stáří NT',fmt(r.nt_age,'s')],['Odpočet NT',r.duration],['Stáří SOC',fmt(r.soc_age,'s')],['Stáří entity plánu 2.x',fmt(r.legacy_age,'s')],['Teplota',fmt(r.temperature,'°C')],['Priorita auta',r.car_priority?'ano':'ne'],['CENTRÁLNÍ STOP 2.x',r.stop],['Poslední export v relaci',r.export||'—']]));
+ detail+=block('Vstupy a výpočet',table(['Údaj','Hodnota'],[['Plánovač','2.6.4 / integrace '+(this.live?.version||'1.4.2')],['Učení',r.model],['Stáří NT',fmt(r.nt_age,'s')],['Odpočet NT',r.duration],['Stáří SOC',fmt(r.soc_age,'s')],['Stáří entity plánu 2.x',fmt(r.legacy_age,'s')],['Teplota',fmt(r.temperature,'°C')],['Priorita auta',r.car_priority?'ano':'ne'],['CENTRÁLNÍ STOP 2.x',r.stop],['Poslední export v relaci',r.export||'—']]));
  const stats=r.diagnostic_stats||{};detail+=block('Databáze a učení',table(['Údaj','Hodnota'],[['Velikost dat a archivů',fmt(stats.size_mb,'MB')],['Volné místo',fmt(stats.free_mb,'MB')],['Velikost modelu',fmt(stats.model_kb,'kB')],['Vzorky nabíjení',fmt(stats.charge_samples)],['Vzorky spotřeby',fmt(stats.load_samples)],['Vzorky chyby předpovědi',fmt(stats.forecast_samples)],['Uložená měření',fmt(stats.stored_samples)]]));
 
  if(this.live?.mode==='SIM'&&(this.live?.simulation||r.automation_sim)){const a=this.live?.simulation||r.automation_sim;detail+=block('Společný řadič – SIM (hypotetické registry, skutečná měření)',table(['Režim','Požadavek','Důvod'],(a.decisions||[]).map(d=>[this.live?.mode_schema?.labels[d.mode]||d.mode,d.requested?'Ano':'Ne',d.reason]))+table(['Entita','Zamýšlený povel v posledním cyklu (bez zápisu)'],(a.commands||[]).map(c=>[c.entity,c.value]))+table(['Entita','Cílové hodnoty společného řadiče (bez zápisu)'],(a.native_preview?.commands||[]).map(c=>[c.entity,c.value]))+'<p>'+esc(a.native_preview?.reason||a.error||'')+'</p><p>'+esc((a.native_preview?.safety_errors||[]).join(' · '))+'</p>'+table(['Entita','Návrh obnovy – hypotetický'],Object.entries(a.restore_intent||{})));}
@@ -1055,6 +1055,6 @@ class SimPanel extends HTMLElement{
  }
 
 }
-if(!customElements.get('energie-ai-sim-panel-v1401'))customElements.define('energie-ai-sim-panel-v1401',SimPanel);
+if(!customElements.get('energie-ai-sim-panel-v1402'))customElements.define('energie-ai-sim-panel-v1402',SimPanel);
 // Compatibility for standalone tests/older registries; HA loads the versioned name.
 if(!customElements.get('energie-ai-sim-panel'))customElements.define('energie-ai-sim-panel',class extends SimPanel{});

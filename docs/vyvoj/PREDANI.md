@@ -1,5 +1,9 @@
 # Předání vývoje — čti jako první
 
+## Schválení vydání 1.4.2 — 2026-12-11
+Vlastník výslovně žádá bez dalších oprav vydat dokončených sedm bloků. Audit [1.4.2](HLUBKOVY_AUDIT_1_4_2.md), 547 testů / 511 OK / 36 skipped, Core/storage/load/Hassfest úspěch; katalog licence/topics. A01–A06 a B142-01–03 odloženy, žádné runtime opravy. Pouze verze/cache, odpovídající testy a dokumentace; standardní Latest po technickém ověření přesného main SHA a dosavadní jednorázovou publikační větví. Stav release potvrdit přes Releases/latest; fyzický LIVE neověřen.
+
+
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
 ## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 07 (2026-12-10)

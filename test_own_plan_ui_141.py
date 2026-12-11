@@ -12,9 +12,9 @@ class OwnPlanBrowser(unittest.TestCase):
   with sync_playwright() as pw:
    browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
    page=browser.new_page(viewport={'width':1450,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-   page.set_content('<energie-ai-sim-panel-v1401></energie-ai-sim-panel-v1401>')
+   page.set_content('<energie-ai-sim-panel-v1402></energie-ai-sim-panel-v1402>')
    page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
-   page.evaluate("""a=>{const el=document.querySelector('energie-ai-sim-panel-v1401');el.live={mode:'SIM',mode_config:{enabled:{battery_ai:true}}};el.d={row:{ts:a.t},calendar_days:a.days};window.calls=[];el.h={callApi:async(m,u,b)=>{calls.push(b);return {job_id:b.job_id,mode:'SIM',status:'rejected',run_id:'r',candidates:[],reason:'Test odmítnutí'}}};el.openVariants('SIM')}""",dict(t=t,days=days))
+   page.evaluate("""a=>{const el=document.querySelector('energie-ai-sim-panel-v1402');el.live={mode:'SIM',mode_config:{enabled:{battery_ai:true}}};el.d={row:{ts:a.t},calendar_days:a.days};window.calls=[];el.h={callApi:async(m,u,b)=>{calls.push(b);return {job_id:b.job_id,mode:'SIM',status:'rejected',run_id:'r',candidates:[],reason:'Test odmítnutí'}}};el.openVariants('SIM')}""",dict(t=t,days=days))
    page.locator('#variant-method').select_option('own')
    page.locator('[data-variant-day="1"]').uncheck()
    day=page.locator('[data-variant-chart="0"]')
@@ -35,7 +35,7 @@ class OwnPlanBrowser(unittest.TestCase):
    self.assertTrue(page.locator('#variant-save').is_disabled())
    self.assertEqual(day.locator('[data-band=Varianta]').count(),1)
    # A successful server candidate enables one explicit approval.
-   page.evaluate("""a=>{const el=document.querySelector('energie-ai-sim-panel-v1401');el.draw=()=>{};el.h.callApi=async(m,u,b)=>{calls.push(b);if(b.command==='variant_save')return {accepted:true,applied_now:true,run_id:b.run_id,snapshot_id:b.snapshot_id,candidate_id:b.candidate_id};return {job_id:b.job_id,mode:'SIM',status:'completed',run_id:'r2',snapshot_id:'snapshot',variant_days:[0],recommended_id:'own',created:a.t,reason:'Vyhodnoceno',candidates:[{id:'own',variant:'Vlastní plán',plan:{created:a.t,calendar_days:a.days,own_plan:{can_confirm:true,economics_ok:false},windows:[{start:a.t,end:a.t+1800,mode:'sell',power:2,end_soc:30}],economics:{ok:false}},metrics:{}}]}}}""",dict(t=t,days=days))
+   page.evaluate("""a=>{const el=document.querySelector('energie-ai-sim-panel-v1402');el.draw=()=>{};el.h.callApi=async(m,u,b)=>{calls.push(b);if(b.command==='variant_save')return {accepted:true,applied_now:true,run_id:b.run_id,snapshot_id:b.snapshot_id,candidate_id:b.candidate_id};return {job_id:b.job_id,mode:'SIM',status:'completed',run_id:'r2',snapshot_id:'snapshot',variant_days:[0],recommended_id:'own',created:a.t,reason:'Vyhodnoceno',candidates:[{id:'own',variant:'Vlastní plán',plan:{created:a.t,calendar_days:a.days,own_plan:{can_confirm:true,economics_ok:false},windows:[{start:a.t,end:a.t+1800,mode:'sell',power:2,end_soc:30}],economics:{ok:false}},metrics:{}}]}}}""",dict(t=t,days=days))
    page.locator('#variant-generate').click()
    from playwright.sync_api import expect
    expect(page.locator('#variant-save')).to_be_enabled()

@@ -1,6 +1,6 @@
 # Smart Energy AI
 
-**Smart Energy AI 1.4.1 — standardní číselné vydání po schválení vlastníkem.** Stav publikace ověřte v [GitHub Releases](https://github.com/ales-keil/smart-energy-ai/releases/latest). 10/10 bloků oprav technicky přijato s výhradami; [závěrečný audit](docs/vyvoj/HLUBKOVY_AUDIT_PO_BLOKU_10.md), [předání](docs/vyvoj/PREDANI.md). Fyzický LIVE provoz zatím neověřen.
+**Smart Energy AI 1.4.2 — standardní číselné vydání po schválení vlastníkem.** Stav publikace ověřte v [GitHub Releases](https://github.com/ales-keil/smart-energy-ai/releases/latest). 7/7 bloků implementováno a automaticky testováno, s výhradami; [závěrečný audit](docs/vyvoj/HLUBKOVY_AUDIT_1_4_2.md), [předání](docs/vyvoj/PREDANI.md). Fyzický LIVE provoz zatím neověřen.
 
 Energetická integrace pro Home Assistant: Deye, HDO, spotové ceny, baterie, skutečná měření a samostatný adaptivní model.
 
@@ -11,7 +11,7 @@ Předchozí stabilizační základ 1.1.2 je dostupný v commitu `8114ee3d6fe1074
 1. Zálohujte HA; před aktualizací ukončete LIVE přes STOP a ověřte obnovu Deye.
 2. Nastavení → Marketplace → Přidat z odkazu: `https://github.com/ales-keil/smart-energy-ai` (u nainstalované integrace použijte aktualizaci).
 3. Nainstalujte / aktualizujte Smart Energy AI a restartujte HA. Při první instalaci přidejte integraci přes Nastavení → Zařízení a služby. Při aktualizaci ji neodebírejte.
-4. Zkontrolujte nainstalovanou verzi a režim SIM. Pro standardní vydání 1.4.1 nejsou prerelease ani meziverze potřeba. Na čistém HA se vlastní entity a panel vytvářejí automaticky. Namapujte skutečné externí zdroje, pokud jsou dostupné; při chybějících zdrojích pokračuje diagnostika. Nepotřebujete 2.6.4, HACS ani YAML. Pokud 2.6.4 již běží, ponechte ji beze změny a nepovolujte souběžné produkční řízení.
+4. Zkontrolujte nainstalovanou verzi a režim SIM. Pro standardní vydání 1.4.2 nejsou prerelease ani meziverze potřeba. Na čistém HA se vlastní entity a panel vytvářejí automaticky. Namapujte skutečné externí zdroje, pokud jsou dostupné; při chybějících zdrojích pokračuje diagnostika. Nepotřebujete 2.6.4, HACS ani YAML. Pokud 2.6.4 již běží, ponechte ji beze změny a nepovolujte souběžné produkční řízení.
 
 Nejde o ověřenou bezobslužnou náhradu původního řadiče. LIVE vyžaduje konkrétní profil Deye, zámek a dozor. Skutečné izolované HA Core 2026.11.0/2026.12.0 ověřeny v CI; fyzická zařízení a Marketplace UI neověřeny. Podrobnosti viz instalační návod.
 

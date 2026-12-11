@@ -1,13 +1,14 @@
 # Historie verzí – Smart Energy AI
 
-### Rozpracované změny po 1.4.1 (nevydáno)
-- REQ-141-03, blok 07: nativní Forecast.Solar a volitelný Open-Meteo, potvrzená lokalita a parametry jedné roviny, kalibrace a fallback ve stávající predikci AI, zobrazení v existujících kartách. [Záznam](docs/vyvoj/REQ_141_BLOK_07_POCASI_FVE.md), full 546/510/36/0 před posledním okrajovým doplněním; síťová/fyzická akceptace otevřené.
-- FIX-141-07, blok 06: očekávaná AC energie z vybrané DP trajektorie a denní bilance odděleně od ochranného nákupního stropu. [Záznam](docs/vyvoj/FIX_141_BLOK_06_EKONOMIKA.md), CI čeká.
+## 1.4.2 — 2026-12-11
+- Vlastník schválil vydání sedmi implementovaných bloků bez dalších funkčních oprav. Full 547/511 OK/36 skipped/0 chyb, Core, storage, load a Hassfest success na 5f933d6; katalog HACS licence/topics. Nálezy z [auditu](docs/vyvoj/HLUBKOVY_AUDIT_1_4_2.md) zůstávají odloženy; STOP může mít prodlevu, fyzický LIVE neověřen.
+- REQ-141-03, blok 07: nativní Forecast.Solar a volitelný Open-Meteo, potvrzená lokalita a parametry jedné roviny, kalibrace a fallback ve stávající predikci AI, zobrazení v existujících kartách. [Záznam](docs/vyvoj/REQ_141_BLOK_07_POCASI_FVE.md), full 547/511/36/0 po posledním doplnění; síťová/fyzická akceptace otevřené.
+- FIX-141-07, blok 06: očekávaná AC energie z vybrané DP trajektorie a denní bilance odděleně od ochranného nákupního stropu. [Záznam](docs/vyvoj/FIX_141_BLOK_06_EKONOMIKA.md).
 - REQ-141-08, blok 05: vlastní časový návrh, vyhodnocení a výslovné potvrzení SIM/LIVE, zachování časů a živé bezpečnostní limity. [Záznam](docs/vyvoj/REQ_141_BLOK_05_VLASTNI_PLAN.md).
-- FIX-141-02/06, blok 04: skutečný rozsah dnů, dvě metody hledání, současné grafy a bilance. [Záznam](docs/vyvoj/FIX_141_BLOK_04_VARIANTY.md), CI čeká.
-- FIX-141-04, blok 03: stabilní grafové souhrny, zachování scrollu a přímý výběr i v dialogu variant; [záznam](docs/vyvoj/FIX_141_BLOK_03_SCROLL.md), CI čeká.
-- FIX-141-05, blok 02: přesně schválená kompaktní statistika, domácí AC/DC FIFO evidence mimo obchodní ledger, trvalé pořadí sloupců a nápověda; [záznam](docs/vyvoj/FIX_141_BLOK_02_STATISTIKA.md). CI čeká.
-- FIX-141-01, blok 01: detailnější lokální miniatura EQV, neonové kruhy, mobilní rozložení a testy výběru ikony; stav akceptace viz [záznam](docs/vyvoj/FIX_141_BLOK_01_ZIVA_MERENI.md). Bez změny řadiče, manifestu a release.
+- FIX-141-02/06, blok 04: skutečný rozsah dnů, dvě metody hledání, současné grafy a bilance. [Záznam](docs/vyvoj/FIX_141_BLOK_04_VARIANTY.md).
+- FIX-141-04, blok 03: stabilní grafové souhrny, zachování scrollu a přímý výběr i v dialogu variant; [záznam](docs/vyvoj/FIX_141_BLOK_03_SCROLL.md).
+- FIX-141-05, blok 02: přesně schválená kompaktní statistika, domácí AC/DC FIFO evidence mimo obchodní ledger, trvalé pořadí sloupců a nápověda; [záznam](docs/vyvoj/FIX_141_BLOK_02_STATISTIKA.md).
+- FIX-141-01, blok 01: detailnější lokální miniatura EQV, neonové kruhy, mobilní rozložení a testy výběru ikony; stav akceptace viz [záznam](docs/vyvoj/FIX_141_BLOK_01_ZIVA_MERENI.md). Bez dalších změn řadiče.
 
 ## 1.4.1 — 2026-12-09
 - Baterie AI Vypnuto / Manuál / AI; skutečné varianty plánu i s neúplnou ekonomikou, měkká preference nabíjení.
@@ -23,10 +24,10 @@
 - Vlastník schválil standardní Latest release. Publikaci ověřit v GitHub Releases; žádné prerelease ani meziverze.
 
 ### Vývojové záznamy 1.4 (historické)
-- N14-14: společný dialog ručního přepočtu, jeden graf Dnes/Zítra, karty a auditní přegenerování; uložení teprve N14-15. CI čeká.
-- N14-13: omezené ruční generování variant s auditní sadou, deduplikací, zrušením a společnou metrikou; bez aktivace. CI čeká.
-- N14-05: strop nových exportních povelů 4600 W a trvalé upozornění na skutečné překročení, konfigurace zachována. CI čeká.
-- N14-04 korekce: automatické učení tolerance, ruční fallback v pokročilém, audit dopadu a upozornění na nevyřešenou potřebu přepočtu. CI čeká.
+- N14-14: společný dialog ručního přepočtu, jeden graf Dnes/Zítra, karty a auditní přegenerování; uložení teprve N14-15.
+- N14-13: omezené ruční generování variant s auditní sadou, deduplikací, zrušením a společnou metrikou; bez aktivace.
+- N14-05: strop nových exportních povelů 4600 W a trvalé upozornění na skutečné překročení, konfigurace zachována.
+- N14-04 korekce: automatické učení tolerance, ruční fallback v pokročilém, audit dopadu a upozornění na nevyřešenou potřebu přepočtu.
 - N14-02: aditivní prezentační metadata pro rozdělení všech 66 parametrů; zachovány původní klíče, validace a revize. CI success (s katalogovou výhradou).
 - N14-03: skupiny základní/pokročilé/AI, významové posuvníky původních voleb a společný OFF/HH:MM. CI success (s katalogovou výhradou).
 - N14-04: strop samostatnosti AI, opt-in adaptivní SOC tolerance, předvolby a přesný práh; kompatibilita starších revizí a záloh. Funkční SHA 06bfb94: 368 testů, 332 OK, 36 skipped; storage/load/Core/hassfest success, katalog license/topics failure. Blok 01 technicky uzavřen s výhradami.
@@ -53,14 +54,14 @@
 - Samostatný ZIP logů 24 h/7/30 dní/vše, filtry, nouzový částečný export, kontrolní součty; ruční mazání pouze diagnostiky. Úplný diagnostický ZIP zachován.
 - Skutečné velikosti DB, WAL, SHM, archivů, exportů a modelu, volné místo, komprese a počty, kontrola integrity, denní historie a graf 7/30/365; odhad růstu až z dostatku měření.
 - Historie revizí a přepočtů, jména, diff, výběr skupin, náhled a CAS potvrzení, STOP-only restore bez obnovy fyzické transakce. Změněné mapování zvlášť přes nativní HA reload; přepočet pouze nezávazný kandidát.
-- Funkční commit a47f35c: storage 48065064672, full 48065064459 (336/300 OK/36 skipped), oba HA Core 48065064492 success. Číslovací commit navíc kontroluje skutečný SQLite model, omezuje i nevyhovující řádky při hledání a testuje restore přes řadič a mobilní log UI. Kontrolní CI čeká. Nezveřejněno.
+- Funkční commit a47f35c: storage 48065064672, full 48065064459 (336/300 OK/36 skipped), oba HA Core 48065064492 success. Číslovací commit navíc kontroluje skutečný SQLite model, omezuje i nevyhovující řádky při hledání a testuje restore přes řadič a mobilní log UI. Kontrolní Nezveřejněno.
 
 ## 1.3.7 — 2026-12-08 (stabilizace, blok 07, vývojová větev)
 
 - Učení DC kapacity ze skutečných SOC a výkonu, validace BMS, teplot a reportů, přírůstková AC/DC účinnost z fyzicky potvrzených LIVE úseků, min. 5 kWh v každém směru.
 - Read-only Recorder, nezávislé fyzické vzorky FVE/domu, skutečné pokrytí, DST, archivace zdrojů, denní profily a trend. Samostatné chyby FVE a spotřeby, walk-forward backtest bez budoucích dat.
 - Měřené odchylky AC a SOC, pasivní pětiminutový test, týdenní 95 %, noční fáze, společná adaptivita a opt-in notifikace. SIM bez fyzických příkazů. Naučené hodnoty, zdroje, kvalita a chyby v UI.
-- Funkční commit 37b11b4: storage 48057458801, full 48057458697 (322/286 OK/36 skipped), oba HA Core 48057458857 success. Číslovací commit navíc zobrazuje čerstvost odchylky, doplněny testy skutečně ziskového scénáře a expirace. Kontrolní CI čeká. Nezveřejněno.
+- Funkční commit 37b11b4: storage 48057458801, full 48057458697 (322/286 OK/36 skipped), oba HA Core 48057458857 success. Číslovací commit navíc zobrazuje čerstvost odchylky, doplněny testy skutečně ziskového scénáře a expirace. Kontrolní Nezveřejněno.
 
 ## 1.3.6 — 2026-12-08 (stabilizace, blok 06, vývojová větev)
 
@@ -153,7 +154,7 @@
 - Kontroly konfigurace a mapování, databáze a schématu, úložiště, modelu, obnovovacího žurnálu, řadiče, registrace komponent, sedmi modulů, plánovače, služeb a podmínek produkce; pouze čtení.
 - Přehled závažnosti, důvodu, nápravy a konkrétních blokací produkce; záznam zahájení/dokončení do stávajícího auditu. Nouzová kontrola při selhání inicializace, pokud API běží.
 - Kritické interní chyby blokují schválení a nové povely. Aktivní LIVE přejde do STOP, zachová obnovovací žurnál; bezpečná obnova není Self-checkem blokována. Bez automatického návratu do LIVE.
-- Testy lifecycle, schématu, periodické kontroly, chybového stavu a obnovy. První CI selhalo v desktop testu (starý přesný text). Opraven kontrakt odpovědi a testy OK/ERROR, blokace LIVE a opětovné kontroly. Ruční Self-check funguje i bez načteného health stavu; zastaralá GET odpověď nepřepisuje ruční výsledek, diagnostika se aktualizuje nezávisle na novém vzorku. Výjimka při kontrole zdrojů blokuje nové fyzické povely do další úspěšné kontroly. Opakované CI čeká. Reálný HA/Marketplace a hardware stále čekají; retence a mazání diagnostiky patří do bloku 05.
+- Testy lifecycle, schématu, periodické kontroly, chybového stavu a obnovy. První CI selhalo v desktop testu (starý přesný text). Opraven kontrakt odpovědi a testy OK/ERROR, blokace LIVE a opětovné kontroly. Ruční Self-check funguje i bez načteného health stavu; zastaralá GET odpověď nepřepisuje ruční výsledek, diagnostika se aktualizuje nezávisle na novém vzorku. Výjimka při kontrole zdrojů blokuje nové fyzické povely do další úspěšné kontroly. Opakované Reálný HA/Marketplace a hardware stále čekají; retence a mazání diagnostiky patří do bloku 05.
 
 ## 1.2.2 — 2026-12-07 (blok 03/11, vývojová verze)
 
