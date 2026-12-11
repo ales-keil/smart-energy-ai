@@ -1,0 +1,42 @@
+name: Prepare licensed EQV miniature (one-time)
+on:
+  push:
+    branches: ['tools/eqv-photo-143']
+    paths: ['.github/workflows/prepare-eqv-photo.yml']
+permissions:
+  contents: read
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch fixed licensed source and create transparent miniature
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 2 --max-time 60 --user-agent 'SmartEnergyAI/1.4.3 (github.com/ales-keil/smart-energy-ai; one-time licensed image preparation)' 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Mercedes-Benz_EQV_300_IMG_4871.jpg/960px-Mercedes-Benz_EQV_300_IMG_4871.jpg' -o /tmp/eqv.jpg
+          python -m pip install --quiet Pillow
+          python - <<'PY'
+          from PIL import Image,ImageDraw,ImageFilter
+          import base64,io,hashlib
+          im=Image.open('/tmp/eqv.jpg').convert('RGB')
+          assert 950 <= im.width <= 970 and 550 <= im.height <= 580,im.size
+          im=im.resize((960,565))
+          # Hide the unrelated vehicle registration before scaling.
+          plate=Image.new('L',im.size,0)
+          ImageDraw.Draw(plate).polygon([(726,407),(854,398),(854,439),(727,448)],fill=255)
+          im.paste(im.filter(ImageFilter.GaussianBlur(15)),mask=plate)
+          mask=Image.new('L',im.size,0)
+          ImageDraw.Draw(mask).polygon([(29,333),(29,248),(34,176),(45,108),(61,75),(87,58),(141,48),(265,39),(361,37),(532,38),(633,43),(701,55),(738,77),(802,146),(851,198),(889,241),(903,273),(915,310),(930,357),(931,395),(930,442),(911,468),(867,484),(780,493),(650,502),(520,514),(509,530),(489,541),(448,541),(421,527),(401,506),(385,465),(376,447),(341,438),(142,394),(137,413),(122,425),(92,428),(73,419),(59,396),(53,363),(35,352)],fill=255)
+          im.putalpha(mask.filter(ImageFilter.GaussianBlur(.8)))
+          im=im.crop((24,32,936,547))
+          im.thumbnail((260,148),Image.Resampling.LANCZOS)
+          out=io.BytesIO()
+          im.save(out,format='WEBP',quality=90,method=6)
+          data=out.getvalue()
+          assert len(data)<50000
+          print('EQV_SHA256',hashlib.sha256(data).hexdigest())
+          print('EQV_SIZE',im.size,len(data))
+          encoded=base64.b64encode(data).decode('ascii')
+          for i in range(0,len(encoded),1000):
+              print('EQV_DATA',i//1000,encoded[i:i+1000])
+          PY
