@@ -221,6 +221,8 @@ def update(ledger, raw):
         if old.get('evidence') is not None or x.get('evidence') is not None:
             from ..actual_energy import account_segment
             account_segment(row,old,x,start,end,imp,tariff,rate)
+            from ..household_stats import segment as household_segment
+            household_segment(ledger,row,old,x,start,end,tariff,rate)
         row['seconds'] += end-start
         row['import_kwh'] += imp
         row['export_kwh'] += exp

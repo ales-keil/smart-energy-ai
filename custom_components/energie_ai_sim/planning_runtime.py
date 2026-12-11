@@ -9,7 +9,7 @@ import datetime as dt
 from .compare import inputs,calculate,digest,state,n
 from .monitoring import validity
 
-def candidate(raw,t,opts,cfg,settings,model,trace=None,*,deadline=None,cancel=None,sale_preference=None,charge_strategy=None,allow_sale=True,variant_bias=0.):
+def candidate(raw,t,opts,cfg,settings,model,trace=None,*,deadline=None,cancel=None,sale_preference=None,charge_strategy=None,allow_sale=True,variant_bias=0.,variant_days=None,variant_reference=None,own_blocks=None):
     from .live import own_states,trusted_prices
     from .mode_coordinator import inject
     s=own_states(copy.deepcopy(raw),t,opts,settings,cfg)
@@ -23,16 +23,24 @@ def candidate(raw,t,opts,cfg,settings,model,trace=None,*,deadline=None,cancel=No
     if errors:raise ValueError(' · '.join(dict.fromkeys(errors)))
     if sale_preference is not None:
         from .engine import energy_preferences as pref
-        if sale_preference not in (pref.LEGACY,pref.CONT,pref.PEAK,pref.MIX):raise ValueError('Neplatná vyhledávací preference')
+        if sale_preference not in (pref.LEGACY,pref.CONT,pref.PEAK,pref.MIX,pref.AI):raise ValueError('Neplatná vyhledávací preference')
         s[pref.SALE]={'state':sale_preference}
     if charge_strategy is not None:
         from .engine import energy_preferences as pref
         if charge_strategy not in (pref.LEGACY,pref.MAX_NT,pref.NEEDED,pref.SMART,pref.MAX_SALE):raise ValueError('Neplatná vyhledávací strategie nabíjení')
         s[pref.CHARGE]={'state':charge_strategy}
-    if deadline is None and cancel is None and allow_sale and not variant_bias:
+    ctx=None
+    if variant_days is not None:
+        from .variant_scope import context,merge
+        ctx=context(t,variant_days,variant_reference or {})
+        if own_blocks is not None:
+            from .own_plan import blocks_checked
+            ctx['own_blocks']=blocks_checked(own_blocks,t,variant_days)
+    if deadline is None and cancel is None and allow_sale and not variant_bias and ctx is None:
         plan=calculate(s,t,model,h,prices,trace)
     else:
-        plan=calculate(s,t,model,h,prices,trace,deadline=deadline,cancel=cancel,allow_sale=allow_sale,variant_bias=variant_bias)
+        plan=calculate(s,t,model,h,prices,trace,deadline=deadline,cancel=cancel,allow_sale=allow_sale,variant_bias=variant_bias,variant_scope=ctx)
+    if ctx is not None:plan=merge(plan,ctx,variant_reference or {},s,prices)
     return plan,b['soc']
 
 def initial_plan(raw,t,opts,cfg,settings,model,trace=None):

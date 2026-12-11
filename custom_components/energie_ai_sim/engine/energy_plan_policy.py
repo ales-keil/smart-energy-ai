@@ -160,11 +160,22 @@ def runtime_block(p,s,prices,now):
  """
  w=active(p,now);mode=w.get('mode');e=p.get('economics',{})
  if mode not in ('charge','sell') or w.get('manual'):return ''
+ from ..own_plan import approved_window
+ own=approved_window(p,w,now)
  if e.get('strategy') and e['strategy']!=state(s,ECON,OPT):return 'Změnila se ekonomická strategie; uložte nový plán'
- if mode=='sell' and num(state(s,'input_number.nt_baterie_prodej_kw'),w['power'])+1e-8<w['power'] and strict(s):return 'Prodejní limit se snížil proti schválenému cyklu; uložte nový plán'
+ if mode=='sell' and num(state(s,'input_number.nt_baterie_prodej_kw'),w['power'])+1e-8<w['power'] and strict(s) and not own:return 'Prodejní limit se snížil proti schválenému cyklu; uložte nový plán'
  if mode=='charge' and w.get('reserve_charge') and state(s,'input_boolean.nt_baterie_nt_do99')!='on':
   if not (w.get('weekly_charge') and state(s,'input_boolean.nt_baterie_tyden95')=='on'):return 'Dobíjení rezervy bylo vypnuto; uložte nový plán'
- if strict(s):
+ if own:
+  # The user approves profitability, not a change of quoted prices. All
+  # physical checks and the configured minimum sale price remain in force.
+  if mode=='charge' and num(state(s,'input_number.nt_baterie_nakup_cena'),3.5)>num(e.get('buy_price'),-1)+1e-8:return 'Nákupní cena vzrostla; vlastní plán vyhodnoť znovu'
+  if mode=='sell':
+   live={int(dt.datetime.fromisoformat(k).timestamp()):v for k,v in prices.items()}
+   for q in range(int(now//900)*900,math.ceil(w['end']/900)*900,900):
+    old=p.get('approved_prices',{}).get(str(q));new=live.get(q)
+    if old is None or new is None or new<old-0.01:return 'Cena vlastního prodeje se změnila nebo chybí; vyhodnoť znovu'
+ if strict(s) and not own:
   if not e.get('enabled') or not e.get('ok') or e.get('scope','day')!=scope(s) or minimum(s)>num(e.get('minimum'))+1e-8:return 'Změnila se ekonomická podmínka; uložte nový plán'
   if mode=='charge' and num(state(s,'input_number.nt_baterie_nakup_cena'),3.5)>num(e.get('buy_price'))+1e-8:return 'Nákupní cena vzrostla proti uloženému plánu; uložte nový plán'
   # Check remaining sales in the approved aggregate period, not only one cycle.
@@ -459,7 +470,7 @@ def extend_plan(old,s,hdo,prices,model,now):
  # don't silently reinterpret old purchase costs and minimums.
  if old_e.get('enabled')!=strict(s) or old_e.get('scope','day')!=scope(s) or abs(num(old_e.get('buy_price'),-1)-num(state(s,'input_number.nt_baterie_nakup_cena'),3.5))>1e-8 or abs(num(old_e.get('minimum'))-minimum(s))>1e-8:return None
  if old.get('sale_floor') is not None and abs(num(old['sale_floor'])-ai_engine.sale_floor(s))>1e-8:return None
- projected=dict(s)
+ projected=dict(s,__solar_forecast_now__=now)
  if start>now:
   if not old.get('windows'):return None
   soc=old['windows'][-1].get('end_soc')
@@ -502,6 +513,9 @@ def extend_plan(old,s,hdo,prices,model,now):
  previous=[w for w in result.get('windows',[]) if w['end']>cutoff]
  appended=[dict(w,conditional=True,appended=True) if start>now else dict(w,appended=True) for w in q['windows']]
  result['windows']=previous+appended;result['horizon_end']=q['horizon_end'];result['extended_at']=now
+ # Forecast summary belongs to the actual newly calculated segment. Do not
+ # label a prior same-day estimate as current or double count retained PV.
+ result['solar_forecast_days']=copy.deepcopy(q.get('solar_forecast_days',{}))
  # Analysis is scoped to the newly computed segment, not the combined historical plan.
  result.pop('sale_duration_comparison',None)
  # Prior purchase costs and retained windows alter the combined horizon.

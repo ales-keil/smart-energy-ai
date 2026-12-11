@@ -248,6 +248,8 @@ def period(rows,span):
     q['purpose_cost']['legacy_unallocated']=round(sum(v['legacy'] for v in pc),2) if q['available'] else None
     q['tariff_sources']={k:round(sum(r.get('tariff_sources',tariff_source_blank(r.get('import_kwh',0))).get(k,0) for r in rows),4) if q['available'] else None for k in tariff_source_blank()}
     q['flows']=flows
+    from .household_stats import period as household_period
+    q['household']=household_period(rows,span)
     return q
 
 def statistics(ledger,trade,t,obs=None):

@@ -1,4 +1,5 @@
-"""Bounded local historical PV/house forecast. No weather or external service assumed."""
+"""Bounded PV/house forecast with optional native weather-based solar series."""
+from .. import solar_forecast as external
 from . import energy_preferences as pref
 from .learning_quality import physical,coherent
 import bisect,datetime as dt,math,sqlite3,time,statistics
@@ -50,11 +51,13 @@ def source_change(m,mapped):
    for name in ('profiles','profile_evidence','forecast_errors'):
     if k in m.get(name,{}):archive[name][k]=m[name].pop(k)
   if 'pv' in affected and 'forecast_error' in m:archive['forecast_error']=m.pop('forecast_error')
+  if 'pv' in affected and 'solar_calibration' in m:archive['solar_calibration']=m.pop('solar_calibration')
+  if 'pv' in affected and 'solar_forecast_errors' in m:archive['solar_forecast_errors']=m.pop('solar_forecast_errors')
   if affected:
    archive['backtest']=m.pop('forecast_backtest',None)
    m.pop('forecast_backtest_day',None)
    m.pop('forecast_live',None);m.pop('forecast_pending',None)
-   if any(archive[x] for x in ('profiles','profile_evidence','forecast_errors')) or archive.get('forecast_error'):
+   if any(archive[x] for x in ('profiles','profile_evidence','forecast_errors')) or archive.get('forecast_error') or archive.get('solar_calibration') or archive.get('solar_forecast_errors'):
     m.setdefault('profile_source_history',[]).append(archive)
  m['mapped_history_sources']=dict(mapped)
  m.pop('mapped_history_cursor',None);m.pop('mapped_history_checked',None)
@@ -137,10 +140,17 @@ def predict(m,s,stamp,now):
   demand=(1-weight)*demand+weight*house_now
   if weight>0:house_source+=' + aktuální trend'
  errors=m.get('forecast_errors',{})
- return dict(pv_kw=round(solar,3),house_kw=round(demand,3),samples=len(pv),pv_samples=len(pv),house_samples=len(house),
+ result=dict(pv_kw=round(solar,3),house_kw=round(demand,3),samples=len(pv),pv_samples=len(pv),house_samples=len(house),
   pv_source='historie 14 dní' if len(pv)>=3 else 'bez historie – konzervativní odhad 0',house_source=house_source,
   confidence='historie ≥3 dnů' if len(pv)>=3 else 'málo dat: FVE 0',
   mae_kw=round(mae,3) if err.get('n') else None,house_mae_kw=number(errors.get('house',{}).get('mae')))
+ forecast_now=s.get('__solar_forecast_now__',now)
+ raw=external.raw_kw(s,stamp,forecast_now)
+ result['external_status']=external.status(s,forecast_now)
+ if raw is not None:
+  result.update(external.calibrated(m,raw))
+  result['mae_kw']=number(m.get('solar_forecast_errors',{}).get('pv',{}).get('mae'))
+ return result
 
 def score(errors,kind,predicted,actual):
  e=errors.setdefault(kind,dict(n=0,absolute=0.,squared=0.,signed=0.))
@@ -200,15 +210,26 @@ def update(m,s,now):
     if isinstance(forecast,dict) and forecast.get('issued',end)<int(key)*1800:
      predicted=number(forecast.get(kind))
      if predicted is not None:
-      errors=m.setdefault('forecast_errors',{})
-      score(errors,kind,predicted,actual)
-      if kind=='pv':m['forecast_error']={'n':errors['pv']['n'],'mae':errors['pv']['mae']}
+      if kind=='pv' and forecast.get('external_source_id'):
+       if seconds>=1710:
+        external.observe(m,forecast['external_source_id'],forecast.get('external_raw_kw'),actual)
+        score(m.setdefault('solar_forecast_errors',{}),'pv',predicted,actual)
+      else:
+       errors=m.setdefault('forecast_errors',{})
+       score(errors,kind,predicted,actual)
+       if kind=='pv':m['forecast_error']={'n':errors['pv']['n'],'mae':errors['pv']['mae']}
   del buckets[key]
  for stamp in range((int(now//1800)+1)*1800,(int(now//1800)+49)*1800,1800):
   key=str(stamp//1800)
   if key not in pending or not isinstance(pending[key],dict):
-   pred=predict(m,s,stamp,now)
+   pred=predict(m,{k:v for k,v in s.items() if k!=external.KEY},stamp,now)
    pending[key]=dict(issued=now,pv=pred['pv_kw'],house=pred['house_kw'],pv_source=pred['pv_source'],house_source=pred['house_source'])
+  a=external.raw_kw(s,stamp,now);b=external.raw_kw(s,stamp+900,now)
+  if a is not None and b is not None and a['source_id']==b['source_id'] and a['issued']==b['issued'] and a['issued']<=now<stamp:
+   old=pending[key]
+   if old.get('external_issued',-1)<a['issued']:
+    raw=dict(a,kw=(a['kw']+b['kw'])/2);pred=external.calibrated(m,raw)
+    old.update(pv=pred['pv_kw'],pv_source=pred['pv_source'],external_source_id=a['source_id'],external_raw_kw=raw['kw'],external_issued=a['issued'])
  for key in list(pending):
   if int(key)*1800<now-86400:del pending[key]
  day=dt.datetime.fromtimestamp(now,TZ).date().isoformat()

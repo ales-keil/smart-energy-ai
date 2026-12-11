@@ -77,7 +77,16 @@ def validate(co,record,plan,mode,token,now):
     t=record['now']
     if not 0<=now-t<=MAX_AGE or int(t//900)!=int(now//900):
         raise ValueError('Snapshot je starý nebo se změnila čtvrthodina')
-    if admissible(plan,record) or not valid_plan(plan,now):
+    own=record.get('variant_method')=='own'
+    if own or plan.get('own_plan'):
+        from .own_plan import validate_selection
+        validate_selection(plan,record)
+    if 'variant_days' in record:
+        from .variant_scope import validate_retained
+        validate_retained(plan,t,record.get('previous_plan') or {},record['variant_days'])
+    failure=admissible(plan,record)
+    if own and failure=='Nesplněna přísná ekonomická podmínka':failure=None
+    if failure or not valid_plan(plan,now):
         raise ValueError('Vybraný plán již není přípustný')
     raw=live.raw()
     blockers=errors(raw,now,opts,cfg,controller is None)
@@ -89,12 +98,16 @@ def validate(co,record,plan,mode,token,now):
     prices=trusted_prices(after,now)
     if old_errors or input_errors or validity(after,now,h,prices) or dt.datetime.fromtimestamp(int(now//900)*900,n.TZ).isoformat() not in prices:
         raise ValueError('Neplatné aktuální vstupy')
+    from .solar_forecast import signature as solar_signature
+    if solar_signature(before,t)!=solar_signature(after,now):raise ValueError('Změnila se předpověď FVE; vyhodnoť znovu')
     if (trusted_prices(before,t)!=prices or old_h.get('calendar_intervals')!=h.get('calendar_intervals')
             or state(before,n.NT)!=state(after,n.NT) or old_b['soc'] is None or b['soc'] is None
             or abs(old_b['soc']-b['soc'])>1 or old_b['bms_kw']!=b['bms_kw']
             or old_b['temperature_c']!=b['temperature_c']
             or car.planning_priority({},before,t)!=car.planning_priority({},after,now)):
         raise ValueError('Změnily se ceny, HDO, SOC, BMS, teplota nebo priorita auta')
+    if own and any(before.get(n.SOC,{}).get('attributes',{}).get(k)!=after.get(n.SOC,{}).get('attributes',{}).get(k) for k in ('BMS Discharging Current','BMS Max Discharging Current')):
+        raise ValueError('Změnil se limit vybíjení BMS; vyhodnoť znovu')
     if any(state(before,k)!=state(after,k) for k in (ZAPPI,PLUG)):
         raise ValueError('Změnil se stav auta')
     for k in ('house','pv'):
@@ -138,24 +151,28 @@ async def _save(co,body):
         selected,repeated=await run(read_selection,j,storage,ids,mode,ident)
         if repeated is not None:return repeated
         r,plan=selected
+        own=r.get('variant_method')=='own'
+        if own and body.get('confirm_own') is not True:raise ValueError('Vlastní plán vyžaduje výslovné potvrzení')
         token=getattr(co,'variant_batch',None)
         if not token or any(token[k]!=ids[k] for k in ('run_id','snapshot_id')) or token['mode']!=mode:
             raise ValueError('Sada již není aktuální; přegeneruj varianty')
         controller,signature=validate(co,r,plan,mode,token,time.time())
-        plan_id=digest([plan,live.settings(),live.mode_config()])
-        await run(propose,j,storage,r,ident,ids,plan,time.time(),plan_id)
+        approved=copy.deepcopy(plan)
+        if own:approved['own_plan']['approved']=True
+        plan_id=digest([approved,live.settings(),live.mode_config()])
+        await run(propose,j,storage,r,ident,ids,approved,time.time(),plan_id)
         original=None;created=False
         try:
             controller,signature=validate(co,r,plan,mode,token,time.time())
             if controller is None:
                 from .simulation_runtime import SimulatedLive
-                controller=SimulatedLive(live,plan,time.time());created=True
+                controller=SimulatedLive(live,approved,time.time());created=True
             original=copy.deepcopy(controller.data)
             ctx=copy.deepcopy(controller.data.get('adaptive_runtime',{}))
             ctx['input_baseline']=signature
             ctx.pop('ai_cache',None)
-            controller.data.update(plan=copy.deepcopy(plan),plan_id=plan_id,adaptive_runtime=ctx,
-                                   adaptive_status='Výslovný výběr varianty',done=[k for k in controller.data.get('done',[]) if isinstance(k,str)])
+            controller.data.update(plan=copy.deepcopy(approved),plan_id=plan_id,adaptive_runtime=ctx,
+                                   adaptive_status='Vlastní plán schválen' if own else 'Výslovný výběr varianty',done=[k for k in controller.data.get('done',[]) if isinstance(k,str)])
             await controller.persist()
             # Gate remains held: no controller tick can use a tentative plan.
             # Recheck external inputs against the original controller identity.
@@ -165,7 +182,7 @@ async def _save(co,body):
             finally:controller.data=changed
             result=dict(ids,accepted=True,applied_now=True,already_saved=False,mode=mode,
                         hypothetical=mode=='SIM',plan_id=plan_id)
-            await run(finish,j,storage,r,ident,'accepted',dict(result,plan=plan),user_reason)
+            await run(finish,j,storage,r,ident,'accepted',dict(result,plan=approved),user_reason)
         except Exception:
             if original is not None:
                 controller.data=original

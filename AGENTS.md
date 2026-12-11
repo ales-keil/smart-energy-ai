@@ -17,6 +17,9 @@
 - Po každém bloku zkontroluj shodu zadání, skutečného UI, backendu, testů a dokumentace; rozliš „evidováno“, „implementováno“, „technicky ověřeno“, „ověřeno vlastníkem na hardware“, „odloženo“. Neoznačuj opravu za hotovou pouze proto, že prošla CI. Před vydáním zkontroluj otevřené vady a explicitní rozsah schválený vlastníkem. Před přerušením ulož stav, přesný další krok a vizuální artefakty; ověř, že zápis na GitHubu skutečně existuje.
 - Historické PDF exporty a soukromé konverzace sanitizuj před zápisem do veřejného repo. Pokud nelze zachovat originální soubor nebo interaktivní návrh, zaznamenej omezení; nepředstírej úplný archiv. Žádná změna runtime/release pouhým dokumentačním zápisem.
 
+## Nejnovější souhrn po vydání 1.4.1 — 2026-12-10
+[PLAN_DALSIHO_RELEASE.md](docs/vyvoj/PLAN_DALSIHO_RELEASE.md) je konsolidovaný rozsah dalšího vydání podle posledních rozhodnutí vlastníka. Před pokračováním povinně načíst spolu s [registrem po 1.4.1](docs/vyvoj/POZADAVKY_PO_1_4_1.md), PREDANI a schváleným obrázkem. Má přednost před rozpornými staršími návrhy. Čeká na diagnostiku a výslovný implementační pokyn; číslo 1.4.2 pouze pracovní. Zvláštní priorita: skutečně viditelná miniatura MB EQV jako na schválené předloze. Bez dalších nevyžádaných funkcí.
+
 ## Aktuální schválený plán po 1.4.0 — 2026-12-09 (má přednost před historickými plány)
 Po načtení registru a předání je jediným aktivním realizačním plánem [PLAN_OPRAV_PO_1_4_0.md](docs/vyvoj/PLAN_OPRAV_PO_1_4_0.md), 10 bloků / 11 FIX. Povinně načíst [UI_SCHVALENO_2026_12_09.md](docs/vyvoj/UI_SCHVALENO_2026_12_09.md) a jeho grafickou referenci; finální výslovné korekce vlastníka mají přednost. Stav a další krok ber z nejnovějšího deníku a předání, nikoliv z uzavřeného 1.3.x nebo N14-01..24. Zahájit pouze vyžádaný blok, aktualizovat dokumentaci, ověřit funkční UI, backend a testy. Při dokumentačním commitu žádná změna verze, release ani merge.
 

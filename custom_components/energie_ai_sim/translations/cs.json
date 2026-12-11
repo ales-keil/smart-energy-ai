@@ -874,7 +874,8 @@
         "description": "Chybí vstupy pro plánování: {missing}. Dosavadní nastavení zůstanou zachována.",
         "menu_options": {
           "repair_missing": "Doplnit pouze chybějící nastavení",
-          "full": "Úplná konfigurace"
+          "full": "Úplná konfigurace",
+          "solar": "Počasí a FVE"
         }
       },
       "repair_missing": {
@@ -898,11 +899,57 @@
           "amps": "Potřebný, pokud SOC nemá atribut BMS Charging Current. Vyber povolený limit, nikoli právě tekoucí proud. Nula znamená zákaz nabíjení.",
           "volts": "Potřebné, pokud SOC nemá BMS Voltage. Celé nízkonapěťové úložiště Deye, podporováno 30–70 V. Bez údajů BMS zůstane pouze měření."
         }
+      },
+      "configure_menu": {
+        "title": "Konfigurace Smart Energy AI",
+        "menu_options": {
+          "full": "Úplná konfigurace",
+          "solar": "Počasí a FVE"
+        }
+      },
+      "solar": {
+        "title": "Počasí a FVE",
+        "description": "Volitelná předpověď. Použij existující Forecast.Solar, vytvoř novou konfiguraci nebo ponech historický model. Existující integrace se nepřepisují.",
+        "data": {
+          "solar_source": "Zdroj předpovědi"
+        }
+      },
+      "solar_plane": {
+        "title": "Parametry jedné roviny FVE",
+        "description": "Azimut: sever 0°, východ 90°, jih 180°, západ 270°. kWp je součet výkonů panelů, ne výkon měniče. Sklon v % není ve stupních.",
+        "data": {
+          "location_mode": "Poloha",
+          "azimuth": "Azimut (°)",
+          "tilt": "Sklon",
+          "tilt_unit": "Jednotka sklonu",
+          "kwp": "Instalovaný výkon panelů (kWp)"
+        }
+      },
+      "solar_address": {
+        "title": "Vyhledat adresu FVE",
+        "description": "Jednorázově odešleme zadanou adresu do služby ČÚZK/RÚIAN (ags.cuzk.gov.cz). Adresu neukládáme do diagnostiky; po vyhledání musíš potvrdit nalezenou polohu. Pro jinou zemi použij lokalitu HA nebo nativní Forecast.Solar.",
+        "data": {
+          "street": "Ulice a číslo",
+          "city": "Obec",
+          "postcode": "PSČ",
+          "country": "Země",
+          "consent": "Souhlasím s odesláním adresy ČÚZK"
+        }
+      },
+      "solar_confirm": {
+        "title": "Ověřit polohu a vytvořit integraci",
+        "description": "Zkontroluj nalezenou polohu. Parametry předané nativnímu průvodci: {plane}. Potvrzením dovolíš předat souřadnice Forecast.Solar a volitelně Open-Meteo. Open-Meteo vyžaduje odpovídající zónu HA; existující konfigurace zůstávají.",
+        "data": {
+          "candidate": "Nalezená poloha",
+          "confirm": "Potvrzuji polohu a vytvoření Forecast.Solar",
+          "open_meteo": "Přidat také Open-Meteo, pokud existuje odpovídající zóna"
+        }
       }
     },
     "abort": {
       "live_active": "Nejdříve STOP a dokončená obnova zařízení.",
-      "nothing_missing": "Žádné chybějící nastavení."
+      "nothing_missing": "Žádné chybějící nastavení.",
+      "solar_native_failed": "Nativní průvodce nelze automaticky dokončit. Použij Nastavení → Zařízení a služby → Přidat integraci → Forecast.Solar; potom ji vyber zde."
     },
     "error": {
       "invalid_schedule": "Neplatné nebo překrývající se intervaly",
@@ -910,7 +957,10 @@
       "invalid_registers": "Neplatné nebo duplicitní ovládací registry",
       "invalid_notify": "Neplatná služba telefonu",
       "duplicate_source": "Samostatná měření nesmí používat stejnou entitu.",
-      "invalid_tuv": "Neúplné nebo neslučitelné parametry, mapování či potvrzení TUV."
+      "invalid_tuv": "Neúplné nebo neslučitelné parametry, mapování či potvrzení TUV.",
+      "invalid_solar": "Neplatná konfigurace FVE",
+      "solar_consent": "Potvrzení je nutné",
+      "solar_geocode": "Adresa nenalezena nebo služba nedostupná. Uprav adresu nebo použij lokalitu HA."
     }
   }
 }

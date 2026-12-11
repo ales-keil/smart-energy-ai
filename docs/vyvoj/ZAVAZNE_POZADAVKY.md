@@ -90,3 +90,20 @@ Všech 11 FIX technicky implementováno a ověřeno s výhradami na vývojové v
 
 ## Hloubková kontrola po uzavření bloků — 2026-12-09
 Na žádost vlastníka proveden [hloubkový audit A01–A06](HLUBKOVY_AUDIT_PO_BLOKU_10.md). Nejde o nové schválené funkce ani souhlas s vydáním. Závazky STOP, zachování evidence, ochrany, nezávislé režimy a skutečné UI vyžadují navazující cílené ověření; doporučené opravy předloženy vlastníkovi. Stav a důkaz v auditu a nejnovějším PREDANI.
+
+## Nové požadavky po 1.4.1 — 2026-12-10
+[FIX-141-01/02 a REQ-141-03](POZADAVKY_PO_1_4_1.md): nesoulad nasazeného dashboardu se schváleným návrhem, nedostatečný počet variant, požadavek meteorologické a solární předpovědi v AI. Čeká na logy a konkrétní implementační pokyn; dosud neprovedeno.
+
+## FIX-141-05 — korekce statistiky (2026-12-10)
+Vlastník odmítá nadbytečné údaje. Závazný přesný seznam sloupců a čtyř období dle originálního schváleného obrázku v [POZADAVKY_PO_1_4_1.md](POZADAVKY_PO_1_4_1.md), sekce FIX-141-05. Má přednost před staršími rozšířenými prezentačními návrhy. Backend a historické záznamy nemazat. Evidováno, bez implementace.
+
+## Konsolidace dalšího vydání — 2026-12-10
+[PLAN_DALSIHO_RELEASE.md](PLAN_DALSIHO_RELEASE.md) slučuje FIX-141-01/02/04/05/06/07 a REQ-141-03/08 do sedmi oblastí. Novější rozhodnutí mají přednost. Výslovná vizuální priorita: miniatura MB EQV v uzlu auta podle schválené předlohy, obecnou variantu ponechat ostatním. Pouze evidence, bez implementace a vydání, čeká na diagnostiku a pokyn.
+
+## REQ-141-08 — dokončení vlastního plánu (2026-12-10)
+Vlastník: „Tak ho udělej jednoduše ale funkčně.“ Použít stávající SIM/LIVE, schválení varianty a bezpečnostní brány; žádné nové režimy či nastavení. [Záznam implementace a rozhodnutí](REQ_141_BLOK_05_VLASTNI_PLAN.md). CI a fyzická akceptace čekají.
+
+Aktualizace REQ-141-08: výslovné potvrzení bezpečného vlastního plánu SIM/LIVE, výjimka pouze ekonomická pro zvolený interval, pevné časy a živé ochrany. Full 538/502/36/0 na 40b10dc7fec414deed257fa3c22e51a6765ba267; fyzické ověření chybí.
+
+## REQ-141-03 — blok 07, počasí a FVE (2026-12-10)
+Výslovný pokyn vlastníka pokračovat dalším blokem. [Implementace, rozhodnutí a důkaz](REQ_141_BLOK_07_POCASI_FVE.md). Stávající solver používá volitelnou nativní Forecast.Solar časovou řadu, kalibraci a historický fallback, bez nových dashboard karet nebo povinných integrací. Jedna rovina, česká adresa s potvrzením nebo HA poloha, povinná skutečná kWp; Open-Meteo jen odpovídající HA zóna. Full 546/510/36/0 před posledním okrajovým doplněním; fyzická a síťová akceptace otevřené. Bez release.

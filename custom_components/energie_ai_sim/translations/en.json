@@ -874,7 +874,8 @@
         "description": "Missing planning inputs: {missing}. Existing settings will be retained.",
         "menu_options": {
           "repair_missing": "Complete missing settings only",
-          "full": "Full configuration"
+          "full": "Full configuration",
+          "solar": "Weather and PV"
         }
       },
       "repair_missing": {
@@ -898,11 +899,57 @@
           "amps": "Potřebný, pokud SOC nemá atribut BMS Charging Current. Vyber povolený limit, nikoli právě tekoucí proud. Nula znamená zákaz nabíjení.",
           "volts": "Potřebné, pokud SOC nemá BMS Voltage. Celé nízkonapěťové úložiště Deye, podporováno 30–70 V. Bez údajů BMS zůstane pouze měření."
         }
+      },
+      "configure_menu": {
+        "title": "Smart Energy AI configuration",
+        "menu_options": {
+          "full": "Full configuration",
+          "solar": "Weather and PV"
+        }
+      },
+      "solar": {
+        "title": "Weather and PV",
+        "description": "Optional forecast. Select an existing Forecast.Solar entry, create one or use the historical model. Existing integrations are never overwritten.",
+        "data": {
+          "solar_source": "Forecast source"
+        }
+      },
+      "solar_plane": {
+        "title": "Single solar plane",
+        "description": "Azimuth: north 0°, east 90°, south 180°, west 270°. kWp is installed module power, not inverter power. Percent tilt is not degrees.",
+        "data": {
+          "location_mode": "Location",
+          "azimuth": "Azimuth (°)",
+          "tilt": "Tilt",
+          "tilt_unit": "Tilt unit",
+          "kwp": "Installed panel power (kWp)"
+        }
+      },
+      "solar_address": {
+        "title": "Find PV address",
+        "description": "The submitted address is sent once to the Czech cadastral geocoding service (ags.cuzk.gov.cz). It is not stored in diagnostics. Confirm the result next. For other countries use HA location or the native Forecast.Solar wizard.",
+        "data": {
+          "street": "Street and number",
+          "city": "Town",
+          "postcode": "Postcode",
+          "country": "Country",
+          "consent": "Send address to ČÚZK"
+        }
+      },
+      "solar_confirm": {
+        "title": "Verify location and create integration",
+        "description": "Verify the matched location. Native configuration: {plane}. Confirmation allows sending coordinates to Forecast.Solar and optionally Open-Meteo. Open-Meteo requires a matching HA zone; existing entries are retained.",
+        "data": {
+          "candidate": "Matched location",
+          "confirm": "Confirm location and creation of Forecast.Solar",
+          "open_meteo": "Also add Open-Meteo if a matching zone exists"
+        }
       }
     },
     "abort": {
       "live_active": "Stop LIVE and complete device restoration first.",
-      "nothing_missing": "No missing settings."
+      "nothing_missing": "No missing settings.",
+      "solar_native_failed": "Native setup could not finish. Use Settings → Devices and services → Add integration → Forecast.Solar, then select that entry here."
     },
     "error": {
       "invalid_schedule": "Invalid or overlapping intervals",
@@ -910,7 +957,10 @@
       "invalid_registers": "Invalid or duplicate control registers",
       "invalid_notify": "Invalid phone notification service",
       "duplicate_source": "Independent measurements cannot use the same entity.",
-      "invalid_tuv": "Incomplete or incompatible TUV settings, mappings or confirmation."
+      "invalid_tuv": "Incomplete or incompatible TUV settings, mappings or confirmation.",
+      "invalid_solar": "Invalid solar settings",
+      "solar_consent": "Confirmation is required",
+      "solar_geocode": "Address not found or service unavailable. Correct the address or use HA location."
     }
   }
 }

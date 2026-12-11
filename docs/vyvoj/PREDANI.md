@@ -1,8 +1,72 @@
 # Předání vývoje — čti jako první
 
+## Schválení vydání 1.4.2 — 2026-12-11
+Vlastník výslovně žádá bez dalších oprav vydat dokončených sedm bloků. Audit [1.4.2](HLUBKOVY_AUDIT_1_4_2.md), 547 testů / 511 OK / 36 skipped, Core/storage/load/Hassfest úspěch; katalog licence/topics. A01–A06 a B142-01–03 odloženy, žádné runtime opravy. Pouze verze/cache, odpovídající testy a dokumentace; standardní Latest po technickém ověření přesného main SHA a dosavadní jednorázovou publikační větví. Stav release potvrdit přes Releases/latest; fyzický LIVE neověřen.
+
+
 Aktualizováno 2026-12-09. Toto je živý rozcestník, nikoli druhý plán. Rozsah a akceptace: [PLAN_STABILIZACE_1_3_X.md](../../PLAN_STABILIZACE_1_3_X.md). Pravidla: [POSTUP](POSTUP.md), [ZNALOSTI](ZNALOSTI.md), [AGENTS](../../AGENTS.md).
 
-## NEJNOVĚJŠÍ PŘEDÁNÍ — schválené vydání 1.4.1
+## NEJNOVĚJŠÍ PŘEDÁNÍ — blok 07 (2026-12-10)
+- Výslovný pokyn vlastníka další blok. [REQ-141-03](REQ_141_BLOK_07_POCASI_FVE.md): Počasí a FVE, ověřená česká adresa či HA poloha, jedna rovina, kWp bez odhadu, nativní Forecast.Solar, volitelný Open-Meteo pro odpovídající HA zónu; kalibrovaná predikce ve stávajícím solveru, bezpečný historický fallback, žádné další dashboard karty. Full 48637690252 success na 3673293 (546/510/36/0), storage/load success; poslední funkční SHA 5f933d6b52f1fda6d3e81e558617121b8f2a4268, full 48638459539/Core 48638459538 v běhu při dokumentaci. Nativní kontrakt zkontrolován na zdrojích HA 2026.11/12; skutečný externí flow a síťová/fyzická akceptace ještě neověřeny. Blok 05 Core 48624429030 success, blok 06 full/Core success. Všech 7 bloků má implementaci, nikoliv bezvýhradnou akceptaci. Další krok ověřit finální CI a provést souhrnný audit s diagnostikou. Žádný release bez výslovného souhlasu; manifest 1.4.1.
+
+## Předchozí předání — dokončení bloku 05 (2026-12-10)
+- Vlastník výslovně žádá jednoduché funkční dokončení. Implementace potvrzení přes variant_save, zamčení časů, živé limity a omezená ekonomická výjimka; stávající STOP při restartu a dosavadní politika po horizontu. [Záznam](REQ_141_BLOK_05_VLASTNI_PLAN.md). Full CI 538/502 OK/36 skipped/0 chyb na 40b10dc7fec414deed257fa3c22e51a6765ba267; Marketplace validation 48624429091: failure; Real Home Assistant Core smoke 48624429030: in_progress; Stabilization storage tests 48624429061: success; Final storage load acceptance 48624429206: success; CI and test release 48624428959: success. Aktivace implementována, cílené testy prošly, fyzická akceptace a soukromá diagnostika stále otevřené. Blok 06 finální full a Core success na e76956a. Další blok 07 na pokyn. Bez release.
+
+## Předchozí předání — blok 06 verze 1.4.2 (2026-12-10)
+- Blok 05 poslední full a Core success; aktivace/životnost stále otevřené, nezaměňovat za souhlas. Výslovný pokyn další blok 06.
+- [Záznam](FIX_141_BLOK_06_EKONOMIKA.md): oddělená očekávaná AC energie z DP, denní peněžní odhad, zachovaný ochranný horní odhad a runtime; První full 532/496/36/0, storage/load success. Poslední funkční SHA e76956a7d43a67231cf6e6f4c451a7e6174d40fb: Real Home Assistant Core smoke 48621238742: in_progress; CI and test release 48621238753: in_progress; Final storage load acceptance 48621238837: success; Stabilization storage tests 48621238801: success; Marketplace validation 48621238940: failure. Poslední cílené testy ještě čekají na potvrzení. Bez diagnostiky nelze potvrdit konkrétní částku 400+ Kč. Bez release. Další blok 07 na pokyn.
+
+## Předchozí předání — blok 05 verze 1.4.2 (2026-12-10)
+- Blok 04 full 526/490/36/0, Core 48611866689 success; otevřené fyzické výhrady.
+- Výslovný pokyn blok 05. [Záznam](REQ_141_BLOK_05_VLASTNI_PLAN.md): auditovaný návrh s pevnými akcemi v DP, bez aktivace. Životnost/adaptivita není přesně schválena; UI a vyhodnocení prošly full 530/494/36/0, Core/storage/load success na c70a5bf. Poslední funkční SHA bad5311ff64f5f7d8991fadcec30a02f8633f804, Real Home Assistant Core smoke 48615154101: in_progress; CI and test release 48615154399: in_progress; Stabilization storage tests 48615154105: success; Marketplace validation 48615154168: failure; Final storage load acceptance 48615154350: success. Aktivační a životnostní pravidla pouze návrh ke schválení v záznamu. Blok 05 není uzavřen; další krok potvrdit pravidla, implementovat a otestovat aktivaci. Bez release.
+
+## Předchozí předání — blok 04 verze 1.4.2 (2026-12-10)
+- Blok 03 finální SHA 548e1fca2722f9a511569991c6ee1e6600da1910, full 521/485 OK/36 skipped, Core/storage/load success, katalog výhrada; fyzický HA/iOS neověřen.
+- Výslovný pokyn blok 04; [záznam](FIX_141_BLOK_04_VARIANTY.md). Backend i UI zapsány, skutečný rozsah dnů a metody, oba grafy, bilance, zachování nezvoleného dne. Funkční SHA 7a1eaae05e119b386f481c505813760425e0fa3a, full 526/490 OK/36 skipped, storage/load success; Core 48611866689: in_progress. Runtime akceptace samostatného zítřka a diagnostika vlastníka otevřené. Před blokem 05 ověřit výhrady. Bez release.
+
+## Předchozí předání — blok 03 verze 1.4.2 (2026-12-10)
+- Blok 02 finální SHA ba026d77d7dd5d20c68ecfb9cd5e0d575e7b624d, full 521/485 OK/36 skipped, Core/storage/load success, katalog výhrada; PC/mobil screenshoty statistiky zkontrolovány. Fyzická topologie a akceptace vlastníka neověřeny.
+- Výslovný pokyn blok 03; [záznam](FIX_141_BLOK_03_SCROLL.md). Zachování scrollu v composed hostech, stabilní souhrny a cílené aktualizace historie, přímý interval variant bez časového slideru. Čeká CI a ověření scrollu; další krok dokončit akceptaci 03, teprve na pokyn blok 04. Bez merge/tag/release.
+ 
+## Předchozí předání — blok 02 verze 1.4.2 (2026-12-10)
+- Blok 01 finální SHA 9451ef884f539083bbfd704b228be5afd93da2a3, 515 testů / 479 OK / 36 skipped, skutečné Core, storage, load a Hassfest success; katalog licence/topics, finální screenshoty PC/mobil vizuálně zkontrolovány. Technicky uzavřen s výhradou vlastníka.
+- Výslovný pokyn pokračovat blokem 02; [záznam](FIX_141_BLOK_02_STATISTIKA.md). Přesně 14 sloupců + Období, 4 řádky, domácí evidence samostatně od obchodního FIFO, drag/drop a trvalé pořadí přes layout_save, nápověda. Nová CI a vizuální důkaz čekají, skutečná topologie/diagnostika chybí. Další krok ověřit blok 02; bez merge, tagu, release.
+ 
+## Předchozí předání — blok 01 verze 1.4.2 (2026-12-10)
+- Výslovný pokyn vlastníka zahájit blok 01; [záznam](FIX_141_BLOK_01_ZIVA_MERENI.md). Detailnější lokální SVG miniatura EQV, úprava kruhů a mobilní výšky, test persistence obou voleb a oprava testovacího výpisu JPEG. Ostatní bloky nedotčeny. Výchozí CI 48565854355 má chybu výpisu, nová CI zatím neověřena. Originál PNG vizuálně otevřen a porovnán s dřívějším screenshotem, raw materializace odmítnuta; druhá revize zpřesňuje poměr uzlů, neon a skutečný SOC proužek, viz záznam. Nový PC/mobil screenshot, CI a akceptace vlastníka zůstávají otevřené. Další krok: ověřit CI a vizuální akceptaci 01; bez merge, tagu, release.
+ 
+## Předchozí předání — konsolidace dalšího vydání 2026-12-10
+- Vlastník požádal o souhrn a zápis na GitHub, výslovně zdůraznil miniaturu svého MB EQV jako ve schváleném obrázku. [Konsolidovaný plán 01–07](PLAN_DALSIHO_RELEASE.md) sjednocuje nejnovější požadavky, přednost před rozpory níže. Pracovní označení 1.4.2, 0/7 implementováno, manifest zůstává 1.4.1. Další krok: převzít soukromou diagnostiku a screenshot, reprodukovat výpočty/scroll, zahájit pouze vyžádaný blok. Žádná implementace ani release.
+
+## Předchozí evidence — nové požadavky po 1.4.1
+- 2026-12-10 vlastník hlásí dashboard ve skutečné instalaci odlišný od schválené předlohy a nedostatečný počet variant; požaduje počasí a předpokládanou FVE v plánování, logy dodá později. [Evidence FIX-141-01/02, REQ-141-03](POZADAVKY_PO_1_4_1.md). Ověřeno: stávající forecast používá historii a solver již používá odhad pv_kw; meteorologický zdroj chybí. Návrh využít volitelné zdroje HA a kalibraci, bez paralelního solveru. Žádné runtime změny, bez release, čeká na diagnostiku.
+
+- Upřesnění REQ-141-03: pouze jednoduchá konfigurace jedné roviny, jih, uveden sklon 15 % (8,53°, jednotku potvrdit), výkon panelů neznámý, lokace z HA / vlastní GPS. Automatická konfigurace nativních zdrojů po potvrzení, zachovat existující konfigurace, více rovin odloženo. Podrobnosti v registru po 1.4.1. Bez implementace.
+
+- Další upřesnění REQ-141-03: hlavní možnost zadat adresu elektrárny, geokódovat po potvrzení a ověřit nalezenou polohu; alternativa lokalita HA. Soukromá lokalita nevstupuje do veřejného repo. Podrobnosti v registru po 1.4.1, bez implementace.
+
+- FIX-141-04: vlastník hlásí skok nahoru při kliknutí do grafu plánu. Staticky nalezeno možné překreslení #body po pointerup/refresh a změna rozměru souhrnu; příčina zatím nereprodukována. Opravit společně s dashboardem, otestovat zachování scrollu PC/mobil a automatickou aktualizaci; viz registr po 1.4.1. Pouze evidence.
+
+- FIX-141-05: vlastník odmítá domyšlené sloupce statistiky. Ověřen původní schválený PNG i kód (až 43 datových sloupců). Závazný přesný seznam 11 metrik + období, čtyři řádky Dnes/7/30/Celkem, kompaktní tabulka, interní data zachovat. Nejnovější specifikace v POZADAVKY_PO_1_4_1.md má přednost před rozšířenými návrhy; zahrnout do FIX-141-01. Pouze evidence.
+
+- Upřesnění FIX-141-05: odstranit AI obchod/Rezerva z tabulky, nahradit souhrn Dům požadovaným NT/VT/BAT kWh, NT+VT Kč, BAT Kč a úsporou Kč vůči skutečnému tarifu v době odběru. Příklad NT 3,50/0,85=4,12 Kč/kWh, zohlednit doložené FVE nabití. Stávající FIFO neumožňuje všechny alokace; ověřit s logy. Nejnovější seznam v registru má přednost. Bez implementace.
+
+- Další upřesnění FIX-141-05: Nákup/Prodej/Rozdíl jako odhad vyúčtování celé přípojky, nikoli zisk obchodování; přesouvání sloupců myší, návrh trvalého pořadí, ikona ⓘ a detailní nápověda ke všem sloupcům. Bez dalších metrik, pouze evidence.
+
+- FIX-141-06: podezření na nepřekreslování grafu při přepnutí dvou variant. Staticky existuje redraw, ale pásy neodlišují výkon při stejných časech; příčina nereprodukována. Diagnostika očekávána 2026-12-11, řešit s FIX-141-02, test skutečných kandidátů a vizuálních rozdílů, výběr bez aktivace. Pouze evidence.
+
+- Upřesnění FIX-141-02/06: výpočet již společný pro oba dny; vlastník potvrdil přepínání variant funguje, chce současně oba grafy a změny pouze akcí nabíjení/prodeje. Volba AI vs kombinace pokročilého nastavení, N společných plánů, stručná denní bilance, důvody nedostatečného N a konkrétní bezpečná doporučení, přímý výběr úseku s kWh/průměrným kW. Horní odhad nákupu je limit nabíjení baterie × čas × NT, nikoliv faktura. Nejnovější podrobnosti v registru, pouze evidence.
+
+- Novější korekce: FIX-141-07 podezřelý nákup 400+ Kč, prověřit konkrétní výpočet z logů, nikoli pouze název. FIX-141-02/06 volitelné checkboxy Dnes/Zítra (N na jeden den nebo N společných dvouplánů), nezvolené dny zachovat. REQ-141-08 vlastní plán přímým označením bloků, vyhodnocení, potvrzení i ekonomicky nevýhodného bezpečného plánu; tvrdé fyzické/bezpečnostní zákazy zachovat, nepřípustný návrh jen uložit bez aktivace. Podrobnosti v registru. Pouze evidence.
+
+- Závazné upřesnění REQ-141-08: vlastní plán bez ručního zadávání výkonu; nabíjení maximum v mezích konfigurace/BMS/souběhů, prodej dle konfigurovaného limitu (u vlastníka 4,6 kW). Uživatel určuje pouze čas a akci. Ruší dřívější návrh editačních polí výkonu. Pouze evidence.
+
+- Upřesnění FIX-141-04: vlastník hlásí při výběru v Historii energie odskok na Statistiku energie. Explicitně zahrnout reprodukci a zachování scrollu historického grafu při výběru a refresh. Pouze evidence.
+
+## Historie — VYDÁNO 1.4.1
+- Standardní [Latest v1.4.1](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.1) přímo potvrzen přes Releases/latest: draft=false, prerelease=false; tag i main SHA 492c4adccc97507c75f5daba2e94b7d9c6927740, manifest v tagu 1.4.1. Publikační run 48417343704 success; první pokus HTTP 502, druhý zastaven po dočasném BlockingIOError výpisu testovacího screenshotu v CI; opakovaný full na přesném main SHA 48417335879 (515/479 OK/36 skipped/0 chyb), Core 48417335662 oba OK, load 48417335588 OK, Hassfest 48417335765 OK, katalog licence/topics. Vlastník odložil A01–A06, žádná změna runtime kromě verze/cache identity, žádná změna trvalého distribučního workflow. Skutečné stažení/instalace Marketplace u vlastníka a fyzický LIVE neověřeny. Další vývoj pozastaven dle vlastníka. Tento následný záznam pouze na vývojové větvi, tag a main nedotčeny.
+
+## Historie — schválené vydání 1.4.1
 - Vlastník 2026-12-09: „Tak to je v pohode nic ted delat uz nebudem uvolni ji na githubu“. A01–A06 a dlouhodobý replay odloženy, žádné další funkční změny; zvoleno následující patch číslo 1.4.1. Auditovaný SHA e360ba4, CI 48414214356/48414214347/48414214346/48414214547 success; Hassfest OK, katalog licence/topics. Pouze verze manifest/const/frontend, cache identity, odpovídající testy a dokumentace. Po technických kontrolách main použít dříve schválenou jednorázovou publikační větev, standardní Latest, bez změny trvalých workflow. Dokud Releases/latest nepotvrdí 1.4.1, nevydáno. Fyzické LIVE neověřeno.
 
 ## Historie — hloubkový audit po bloku 10
