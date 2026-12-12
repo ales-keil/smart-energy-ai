@@ -1,5 +1,8 @@
 # Předání vývoje — čti jako první
 
+## Nejnovější blok 08 po 1.4.2
+[Závěrečný audit](FIX_143_BLOK_08_FINALNI_AUDIT.md): full funkčního SHA 27eb86d 572/536/36/0, Core/storage/load/Hassfest success; katalog topics/licence failure. Originál PDF str. 15–16 a skutečné screenshoty znovu otevřeny. Doplněn test skutečného upgradu v1.4.2 a Core 2026.12.2 (CI čeká), pouze testovací workflow. Žádný runtime/release/merge; manifest 1.4.2. Další krok ověřit doplňkovou CI a pouze na výslovný pokyn připravit standardní Latest 1.4.3. Fyzická a soukromá akceptace otevřena.
+
 ## Nejnovější blok 07 po 1.4.2
 [Diagnostika a úložiště](FIX_143_BLOK_07_DIAGNOSTIKA.md): stejný SQLite snapshot pro DB logy i ostatní historii, přesné velikosti členů ZIPu a evidence redundance odkazů v manifestu; žádné mazání, změna formátu ani retence. Původní soukromý ZIP znovu nedostupný, návrh kompaktního formátu pouze ke schválení. Blok 06 full/Core včetně nativního flow/storage/load success. Blok 07 implementace, CI ještě neověřeno. Další krok na pokyn blok 08. Bez release.
 

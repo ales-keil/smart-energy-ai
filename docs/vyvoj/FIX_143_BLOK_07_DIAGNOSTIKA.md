@@ -10,3 +10,5 @@ LOW/MED/HIGH/DEBUG, samostatný export logů a jeho filtry, plná záloha/obnova
 Nové testy: souběžný WAL zápis nesmí proniknout do staršího exportu, nesmí se ztratit z DB; velikosti z manifestu odpovídají ZIP centrálnímu adresáři; opakované odkazy na jeden hash a přesné raw/packed hodnoty; legacy export; integrita/foreign_key_check. Plná regrese, Core a storage/load čekají při zápisu. Žádná nová karta, změna řízení nebo release. Další krok ověřit CI a na pokyn blok 08 závěrečný audit.
 
 - První CI odhalilo přebytečnou závorku v zápisu manifestu (storage/load selhaly ještě při importu). Opraveno, bez změny zamýšleného chování. Opakované ověření čeká.
+
+- Finální funkční SHA 27eb86d: full 48902791916 success 572/536/36/0, všechny tři nové testy OK; Core 48902791843, storage 48902791858 (133/133), load 48902791893 success. Hassfest OK, katalog topics/licence failure. Soukromá data a fyzická akceptace otevřeny.

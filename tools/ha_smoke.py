@@ -376,6 +376,94 @@ def direct_140_upgrade(config,source):
     assert first!=second and before==verify()
     print('PASS: actual release v1.4.0 -> candidate; 76 existing settings preserved (NORMAL to MED), manual battery policy, layout, sample, immutable config/model/plan/variant/history, pending cancelled, idempotent restart',before,flush=True)
 
+def direct_142_upgrade(config,source):
+    """Boot exact v1.4.2, replace its code, retain own data, restart twice.
+    The development manifest is intentionally still 1.4.2; count boots of
+    the same version and prove the candidate tree was actually copied.
+    """
+    assert read(source/'manifest.json')['version']=='1.4.2'
+    storage=seed(config,source,{'paired':False,'entities':{'soc':'sensor.ci_missing_soc'},'summer':True,'min_soc':33})
+    boot(config);old_boot=wait_ready(config,0,'1.4.2');stop()
+    folder=config/'energie_ai_sim_data';db=folder/'comparison.sqlite';mark='ci_142_direct_upgrade'
+    entry_before=read(storage)['data']['entries'][0]
+    with closing(sqlite3.connect(db)) as c,c:
+        old_rev,old_hash=c.execute('SELECT r.id,r.payload_hash FROM config_revisions r JOIN config_current cur ON r.id=cur.revision_id').fetchone()
+        old_config=payload(c,old_hash)
+        # Persist a supported nondefault 1.4.2 profile without new EQV field.
+        old_config['diagnostics']['setting:logovani']='HIGH'
+        old_config['layout']={'version':1,'profiles':{'desktop':{'0':[{'id':'ziva-mereni','span':12,'hidden':False}]},'mobile':{'2':[{'id':'storage','span':12,'hidden':False}]}}}
+        old_config['layout']['energy_stats_columns']=['vt','nt','house_nt','house_vt','house_bat','house_grid_cost','house_bat_cost','house_saving','car','tuv','export','buy','sell','net']
+        old_hash=put_payload(c,old_config)
+        old_rev=c.execute('INSERT INTO config_revisions(parent_id,created,source,payload_hash) VALUES(?,?,?,?)',(old_rev,time.time(),mark,old_hash)).lastrowid
+        c.execute('UPDATE config_current SET revision_id=? WHERE singleton=1',(old_rev,))
+        sample=zlib.compress(json.dumps({'soc':55,'battery':0,'pv':1500,'house':700,'grid':-800,'price':2.5}).encode())
+        sample_ts=1700000000
+        c.execute('INSERT INTO samples(ts,data,matched) VALUES(?,?,?)',(sample_ts,sample,1))
+        old_settings={k:v for g,items in old_config.items() if g not in ('mapping','layout') for k,v in items.items() if k.startswith(('setting:','parameters:'))}
+        assert len(old_settings)==77,len(old_settings)
+        assert old_config['mapping']['options']['summer'] is True
+        assert 'setting:ai_autonomy' in old_settings and old_settings['parameters:battery_ai_policy'] in ('manual','ai')
+        current=c.execute('SELECT payload_hash FROM model_revisions ORDER BY id DESC LIMIT 1').fetchone()
+        model=payload(c,current[0]) if current else {}
+        model[mark]={'capacity_kwh':48}
+        model_hash=put_payload(c,model)
+        model_id=c.execute('INSERT INTO model_revisions(created,source,payload_hash) VALUES(?,?,?)',(time.time(),mark,model_hash)).lastrowid
+        plan={'windows':[],'reason':mark}
+        plan_hash=put_payload(c,plan)
+        for suffix,status in (('_done','completed'),('_pending','requested')):
+            ident=mark+suffix
+            c.execute('INSERT INTO plan_runs(id,request_id,created,mode,trigger,revision_id,model_id,result_hash,status,completed,reason) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(ident,ident,1,'SIM','ci_upgrade',old_rev,model_id,plan_hash,status,1 if status=='completed' else None,mark))
+        c.execute('INSERT INTO plan_variants(run_id,ordinal,label,status,reason,payload_hash) VALUES(?,?,?,?,?,?)',(mark+'_done',0,'CI','candidate',mark,plan_hash))
+        c.execute('INSERT INTO monitor VALUES(?,?)',(mark,json.dumps({'preserve':True})))
+        event_hash=put_payload(c,dict(ts=1,event=mark,level='INFO',version='1.4.2'))
+        c.execute('INSERT INTO runtime_events(ts,stream,level,event,payload_hash) VALUES(?,?,?,?,?)',(1,'runtime.jsonl','INFO',mark,event_hash))
+        migration_before=list(c.execute('SELECT name,manifest_hash FROM migration_state ORDER BY name'))
+    target=config/'custom_components'/DOMAIN
+    old_js=hashlib.sha256((target/'frontend/panel.js').read_bytes()).hexdigest()
+    shutil.rmtree(target);shutil.copytree(ROOT/'custom_components'/DOMAIN,target)
+    assert hashlib.sha256((target/'frontend/panel.js').read_bytes()).hexdigest()!=old_js
+    boot(config);first=wait_ready(config,1 if VERSION=='1.4.2' else 0);stop()
+    assert first!=old_boot
+    def verify():
+        with closing(sqlite3.connect(db)) as c:
+            assert c.execute('PRAGMA integrity_check').fetchone()==('ok',)
+            assert not c.execute('PRAGMA foreign_key_check').fetchone()
+            rev,new_hash=c.execute('SELECT r.id,r.payload_hash FROM config_revisions r JOIN config_current cur ON r.id=cur.revision_id').fetchone()
+            new=payload(c,new_hash)
+            assert new==old_config,(rev,old_rev)
+            assert rev==old_rev and new_hash==old_hash
+            assert c.execute('SELECT payload_hash FROM config_revisions WHERE id=?',(old_rev,)).fetchone()==(old_hash,)
+            new_settings={k:v for g,items in new.items() if g not in ('mapping','layout') for k,v in items.items() if k.startswith(('setting:','parameters:'))}
+            assert len(new_settings)==77,len(new_settings)
+            assert new_settings['parameters:battery_ai_policy']==old_settings['parameters:battery_ai_policy']
+            assert new['decision']['enabled:battery_ai']==old_config['decision']['enabled:battery_ai']
+            expected_old=dict(old_settings)
+            assert {k:new_settings[k] for k in old_settings}==expected_old
+            opts=new['mapping']['options']
+            assert opts['summer'] is True and not opts.get('tuv_enabled') and not opts.get('tuv_live_confirmed')
+            assert opts['entities']==old_config['mapping']['options']['entities']
+            assert new['layout']==old_config['layout']
+            assert c.execute('SELECT data,matched FROM samples WHERE ts=?',(sample_ts,)).fetchall()==[(sample,1)]
+            assert c.execute('SELECT payload_hash FROM model_revisions WHERE id=?',(model_id,)).fetchone()==(model_hash,)
+            latest=c.execute('SELECT payload_hash FROM model_revisions ORDER BY id DESC LIMIT 1').fetchone()
+            assert payload(c,latest[0])[mark]=={'capacity_kwh':48}
+            assert c.execute('SELECT revision_id,model_id,result_hash,status FROM plan_runs WHERE id=?',(mark+'_done',)).fetchone()==(old_rev,model_id,plan_hash,'completed')
+            assert c.execute('SELECT status FROM plan_runs WHERE id=?',(mark+'_pending',)).fetchone()==('cancelled',)
+            assert c.execute('SELECT payload_hash FROM plan_variants WHERE run_id=?',(mark+'_done',)).fetchone()==(plan_hash,)
+            assert c.execute('SELECT value FROM monitor WHERE key=?',(mark,)).fetchone()==(json.dumps({'preserve':True}),)
+            assert c.execute('SELECT payload_hash FROM runtime_events WHERE event=?',(mark,)).fetchall()==[(event_hash,)]
+            assert list(c.execute('SELECT name,manifest_hash FROM migration_state ORDER BY name'))==migration_before
+        entry=read(storage)['data']['entries'][0]
+        assert entry['entry_id']==entry_before['entry_id'] and entry['unique_id']==entry_before['unique_id']
+        assert entry['options']['entities']==entry_before['options']['entities']
+        live=read(folder/'live_state.json')
+        assert live['mode']=='SIM' and not live.get('snapshot') and not live.get('pending') and not live.get('tuv_owned')
+        return rev,new_hash
+    before=verify()
+    boot(config);second=wait_ready(config,2 if VERSION=='1.4.2' else 1);stop()
+    assert first!=second and before==verify()
+    print('PASS: actual release v1.4.2 -> candidate; 77 settings unchanged, nondefault logging, reordered columns, mapping, sample, immutable config/model/plan/variant/history, pending cancelled, idempotent restart',before,flush=True)
+
 if __name__=='__main__':
     source=Path(sys.argv[2]).resolve()
     with tempfile.TemporaryDirectory(prefix='energy-ha-') as tmp:
@@ -384,6 +472,7 @@ if __name__=='__main__':
             direct_release_upgrade(Path(tmp)/'release',source)
             if len(sys.argv)>3:direct_1310_upgrade(Path(tmp)/'release1310',Path(sys.argv[3]).resolve())
             if len(sys.argv)>4:direct_140_upgrade(Path(tmp)/'release140',Path(sys.argv[4]).resolve())
+            if len(sys.argv)>5:direct_142_upgrade(Path(tmp)/'release142',Path(sys.argv[5]).resolve())
         except BaseException:
             subprocess.run(['docker','logs',NAME],check=False)
             raise
