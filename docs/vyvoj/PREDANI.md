@@ -1,5 +1,8 @@
 # Předání vývoje — čti jako první
 
+## Po vydání 1.4.3 — 2026-12-12
+Vlastník potvrdil, že po přepnutí fotografie černého EQV funguje. Hlásí úspěšné uložení varianty (13.12., model 19,57 kWh / 68,50 Kč, dva nabíjecí bloky), ale přehled stále hlásí bez aktuálního plánu i po refresh. Otevřená závada: ověřit audit variant_selection, ID a obsah aktuálního SIM/LIVE plánu, následný adaptive přepočet a soulad /status a /control. Bez provozního ZIP nelze potvrdit konkrétní příčinu; neměnit řadič naslepo. Dále výslovný požadavek pořadí exportu 1 hodina, 2 hodiny, 24 hodin, 7 dní, 30 dní, Vše. Implementace pro oba exportní filtry, časové hranice v sekundách; zachováno dosavadní úplné archivování plánů/logů/modelu v plném diagnostickém ZIPu, samostatný export logů respektuje období. Testy doplněny, CI zatím neověřeno. Bez release.
+
 ## Schválení vydání 1.4.3 — 2026-12-12
 Vlastník výslovně žádá vydat připravenou novou verzi. Všech osm bloků zpracováno; pouze verze/cache, odpovídající testy a dokumentace, bez dalších funkčních změn. Standardní Latest dosavadním jednorázovým publikačním postupem po technické CI přesného main SHA. Stav vydání potvrdit v Releases/latest; fyzická a soukromá akceptace a katalog licence/topics zůstávají otevřené. Před nasazením záloha, ověřit SIM.
 

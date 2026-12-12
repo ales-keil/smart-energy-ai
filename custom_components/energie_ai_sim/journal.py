@@ -502,9 +502,11 @@ class Journal:
             c.execute('PRAGMA query_only=ON')
             c.execute('BEGIN')
             period=period or (self.local_settings or {}).get('export_obdobi','Vše')
-            days={'24 hodin':1,'7 dní':7,'30 dní':30,'Vše':None}.get(period)
+            from .diagnostic_logs import PERIODS
+            if period not in PERIODS:raise ValueError('Neplatné období diagnostického exportu')
+            seconds=PERIODS[period]
             latest=c.execute('SELECT max(ts) FROM samples').fetchone()[0] or time.time()
-            since=0 if days is None else latest-days*86400
+            since=0 if seconds is None else latest-seconds
             path=export_path(self.folder)
             tmp=path.with_suffix('.tmp')
             fd=os.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600);os.close(fd)

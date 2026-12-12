@@ -75,3 +75,28 @@ class DiagnosticExport143(unittest.TestCase):
                 self.assertEqual(m['size_breakdown']['references'],{})
                 self.assertIn(b'legacy',z.read('runtime.jsonl'))
                 self.assertIsNone(z.testzip())
+
+    def test_hourly_export_samples_and_existing_periods(self):
+        import csv
+        from energie_ai_sim.journal import pack
+        from energie_ai_sim.live import SELECT
+        from energie_ai_sim.diagnostic_logs import PERIODS
+        self.assertEqual(SELECT['export_obdobi'],list(PERIODS))
+        self.assertEqual(list(PERIODS),['1 hodina','2 hodiny','24 hodin','7 dní','30 dní','Vše'])
+        with tempfile.TemporaryDirectory() as tmp:
+            j=Journal(tmp,{'paired':False});activate(j,DEFAULT,MODES)
+            now=1800000000
+            with j.storage.transaction(write=True) as db:
+                for age in (7201,7200,3601,3600,0):
+                    db.execute('INSERT INTO samples(ts,data,matched) VALUES(?,?,?)',(now-age,pack(dict(age=age)),0))
+            for period,ages in [('1 hodina',[3600,0]),('2 hodiny',[7200,3601,3600,0]),('24 hodin',[7201,7200,3601,3600,0]),('Vše',[7201,7200,3601,3600,0])]:
+                with zipfile.ZipFile(j.export(period)) as z:
+                    m=json.loads(z.read('diagnostic_manifest.json'))
+                    self.assertEqual(m['period'],period)
+                    self.assertEqual(m['since'],0 if PERIODS[period] is None else now-PERIODS[period])
+                    rows=csv.DictReader(z.read('porovnani.csv').decode('utf-8-sig').splitlines(),delimiter=';')
+                    self.assertEqual([int(row['age']) for row in rows],ages)
+                    self.assertEqual(m['logs'],'all')
+            with j.storage.transaction() as db:
+                self.assertEqual(db.execute('SELECT count(*) FROM samples').fetchone()[0],5)
+            with self.assertRaises(ValueError):j.export('invalid')

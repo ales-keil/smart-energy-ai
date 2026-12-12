@@ -4,7 +4,7 @@ from pathlib import Path
 from .runtime_audit import EXPORT_LOCK, log_snapshot, redact, export_path, STREAMS
 from .storage_runtime import active_storage
 
-PERIODS={'24 hodin':86400,'7 dní':604800,'30 dní':2592000,'Vše':None}
+PERIODS={'1 hodina':3600,'2 hodiny':7200,'24 hodin':86400,'7 dní':604800,'30 dní':2592000,'Vše':None}
 LEVELS=('DEBUG','INFO','WARNING','ERROR','CRITICAL')
 MAX_LINE=64*1024*1024
 
