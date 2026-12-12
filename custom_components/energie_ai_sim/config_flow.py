@@ -1,5 +1,11 @@
 """Czech guided setup and editable options. Existing mappings survive omitted selections."""
 import voluptuous as vol
+# Native HA 2026.12 uses probatio for flow serialization and validation.
+# Retain compatibility with older supported Core versions.
+try:
+    import probatio as solar_schema
+except ImportError:
+    solar_schema=vol
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
@@ -239,7 +245,15 @@ class Options(Wizard,config_entries.OptionsFlow):
             if v in {e.entry_id for e in entries}:return await self._save_solar(v)
             errors['base']='invalid_solar'
         old=self.config_entry.options.get('solar_entry_id','off')
-        return self.async_show_form(step_id='solar',data_schema=vol.Schema({vol.Required('solar_source',default=old if old in choices else 'off'):vol.In(choices)}),errors=errors)
+        co=getattr(self.config_entry,'runtime_data',None)
+        from .solar_forecast import status,KEY
+        import time
+        if old=='off':current='Historie – externí předpověď není nastavena'
+        elif old not in choices:current='Vybraný Forecast.Solar již neexistuje – vyber existující nebo vytvoř novou konfiguraci'
+        elif co and getattr(co,'solar',None) and co.solar.entry_id==old:
+            current=status({KEY:co.solar.row},time.time())
+        else:current='Forecast.Solar vybrán – čeká na ověření dat'
+        return self.async_show_form(step_id='solar',description_placeholders={'status':current},data_schema=solar_schema.Schema({solar_schema.Required('solar_source',default=old if old in choices else 'off'):solar_schema.In(choices)}),errors=errors)
 
     async def async_step_solar_plane(self,user_input=None):
         if self.busy():return self.async_abort(reason='live_active')
@@ -255,12 +269,12 @@ class Options(Wizard,config_entries.OptionsFlow):
                     return await self.async_step_solar_confirm()
                 return await self.async_step_solar_address()
             except (ValueError,TypeError,KeyError):errors['base']='invalid_solar'
-        return self.async_show_form(step_id='solar_plane',data_schema=vol.Schema({
-            vol.Required('location_mode',default='address'):vol.In({'address':'Adresa FVE','home':'Lokalita Home Assistantu'}),
-            vol.Required('azimuth',default=180):vol.All(vol.Coerce(float),vol.Range(min=0,max=360)),
-            vol.Required('tilt',default=15):vol.All(vol.Coerce(float),vol.Range(min=0,max=1000)),
-            vol.Required('tilt_unit',default='percent'):vol.In({'percent':'%','deg':'°'}),
-            vol.Required('kwp'):vol.All(vol.Coerce(float),vol.Range(min=.1,max=100)),
+        return self.async_show_form(step_id='solar_plane',data_schema=solar_schema.Schema({
+            solar_schema.Required('location_mode',default='address'):solar_schema.In({'address':'Adresa FVE','home':'Lokalita Home Assistantu'}),
+            solar_schema.Required('azimuth',default=180):solar_schema.All(solar_schema.Coerce(float),solar_schema.Range(min=0,max=360)),
+            solar_schema.Required('tilt',default=15):solar_schema.All(solar_schema.Coerce(float),solar_schema.Range(min=0,max=1000)),
+            solar_schema.Required('tilt_unit',default='percent'):solar_schema.In({'percent':'%','deg':'°'}),
+            solar_schema.Required('kwp'):solar_schema.All(solar_schema.Coerce(float),solar_schema.Range(min=.1,max=100)),
         }),errors=errors)
 
     async def async_step_solar_address(self,user_input=None):
@@ -274,10 +288,10 @@ class Options(Wizard,config_entries.OptionsFlow):
                     self._solar_candidates=await geocode(self.hass,user_input)
                     return await self.async_step_solar_confirm()
                 except Exception:errors['base']='solar_geocode'
-        return self.async_show_form(step_id='solar_address',data_schema=vol.Schema({
-            vol.Required('street'):str,vol.Required('city'):str,vol.Required('postcode'):str,
-            vol.Required('country',default='CZ'):vol.In({'CZ':'Česká republika'}),
-            vol.Required('consent',default=False):bool,
+        return self.async_show_form(step_id='solar_address',data_schema=solar_schema.Schema({
+            solar_schema.Required('street'):str,solar_schema.Required('city'):str,solar_schema.Required('postcode'):str,
+            solar_schema.Required('country',default='CZ'):solar_schema.In({'CZ':'Česká republika'}),
+            solar_schema.Required('consent',default=False):bool,
         }),errors=errors)
 
     async def async_step_solar_confirm(self,user_input=None):
@@ -303,10 +317,10 @@ class Options(Wizard,config_entries.OptionsFlow):
                     from homeassistant.components import persistent_notification
                     persistent_notification.async_create(self.hass,'Open-Meteo: pro ověřenou polohu není dostupná odpovídající zóna nebo nativní průvodce. Nastav ji v HA → Zařízení a služby → Přidat integraci → Open-Meteo. Forecast.Solar může fungovat samostatně.',title='Smart Energy AI – počasí',notification_id='energie_ai_solar_weather')
                 return await self._save_solar(source)
-        return self.async_show_form(step_id='solar_confirm',data_schema=vol.Schema({
-            vol.Required('candidate',default='0'):vol.In(choices),
-            vol.Required('confirm',default=False):bool,
-            vol.Required('open_meteo',default=True):bool,
+        return self.async_show_form(step_id='solar_confirm',data_schema=solar_schema.Schema({
+            solar_schema.Required('candidate',default='0'):solar_schema.In(choices),
+            solar_schema.Required('confirm',default=False):bool,
+            solar_schema.Required('open_meteo',default=True):bool,
         }),description_placeholders={'plane':str(self._solar_plane['declination'])+'° / '+str(self._solar_plane['azimuth'])+'° / '+str(self._solar_plane['modules_power']/1000)+' kWp'},errors=errors)
 
     async def async_step_repair_missing(self,user_input=None):

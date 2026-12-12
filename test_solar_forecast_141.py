@@ -71,6 +71,15 @@ class Solar141(unittest.TestCase):
         self.assertEqual(forecast.predict(m,{solar.KEY:solar.make_row(payload(t,0),t-60,'source')},t,t)['pv_kw'],0.)
         self.assertNotIn('solar_calibration',{})
 
+    def test_status_distinguishes_valid_future_series_from_missing_current_slot(self):
+        t=36000
+        s={solar.KEY:solar.make_row(payload(t+3600,2),t-60,'source')}
+        f=forecast.predict({},s,t,t)
+        self.assertIn('pro tento interval chybí data',f['external_status'])
+        self.assertEqual(f['external_last_issued'],t-60)
+        self.assertEqual(f['pv_kw'],0)
+        self.assertEqual(forecast.predict({},s,t+3600,t)['pv_kw'],1.6)
+
     def test_actual_solver_consumes_forecast(self):
         raw,t,opts,cfg=setup_frame('battery_ai')
         t=int(t);sun=copy.deepcopy(raw);cloud=copy.deepcopy(raw)
@@ -115,6 +124,59 @@ class SolarNative141(unittest.IsolatedAsyncioTestCase):
         co.last_update_success=False
         await cache.refresh(hass,'entry',t+7330)
         self.assertEqual(cache.row['state'],'unavailable')
+
+    async def test_local_service_retry_keeps_observed_issue_time(self):
+        t=36000
+        co=SimpleNamespace(data=object(),last_update_success=True)
+        entry=SimpleNamespace(domain='forecast_solar',state=SimpleNamespace(value='loaded'),runtime_data=co,modified_at=None)
+        service=AsyncMock(side_effect=[TimeoutError(),payload(t,2),payload(t,2)])
+        hass=SimpleNamespace(config_entries=SimpleNamespace(async_get_entry=lambda ident:entry),services=SimpleNamespace(has_service=lambda *x:True,async_call=service))
+        cache=solar.NativeSolar()
+        await cache.refresh(hass,'entry',t)
+        co.data=object()
+        await cache.refresh(hass,'entry',t+30)
+        self.assertEqual(cache.row['state'],'unavailable')
+        self.assertEqual(cache.row['reported'],t+30)
+        await cache.refresh(hass,'entry',t+45)
+        self.assertEqual(service.await_count,1)
+        await cache.refresh(hass,'entry',t+90)
+        self.assertEqual(cache.row['state'],'ok')
+        self.assertEqual(cache.row['reported'],t+30)
+        co.last_update_success=False
+        await cache.refresh(hass,'entry',t+120)
+        self.assertIsNone(solar.valid_row({solar.KEY:cache.row},t+120))
+        co.last_update_success=True
+        await cache.refresh(hass,'entry',t+150)
+        self.assertEqual(cache.row['state'],'ok')
+        self.assertEqual(cache.row['reported'],t+30)
+        await cache.refresh(hass,'entry',t+7231)
+        self.assertIsNone(solar.valid_row({solar.KEY:cache.row},t+7231))
+        self.assertEqual(service.await_count,3)
+        self.assertEqual(cache.row['reported'],t+30)
+
+    async def test_missing_service_then_recovery_and_revision_reset(self):
+        t=36000
+        co=SimpleNamespace(data=object(),last_update_success=True)
+        entry=SimpleNamespace(domain='forecast_solar',state=SimpleNamespace(value='loaded'),runtime_data=co,modified_at=None)
+        hass=SimpleNamespace(config_entries=SimpleNamespace(async_get_entry=lambda ident:entry),services=SimpleNamespace(has_service=Mock(return_value=False),async_call=AsyncMock(return_value=payload(t,2))))
+        cache=solar.NativeSolar()
+        await cache.refresh(hass,'entry',t)
+        co.data=object()
+        await cache.refresh(hass,'entry',t+30)
+        self.assertEqual(cache.row['state'],'unavailable')
+        hass.services.has_service.return_value=True
+        await cache.refresh(hass,'entry',t+90)
+        self.assertEqual(cache.row['reported'],t+30)
+        entry.modified_at=dt.datetime.fromtimestamp(t+100,dt.timezone.utc)
+        await cache.refresh(hass,'entry',t+120)
+        self.assertIsNone(solar.valid_row({solar.KEY:cache.row},t+120))
+        self.assertIsNone(cache.row['reported'])
+        co.data=object()
+        await cache.refresh(hass,'entry',t+150)
+        self.assertEqual(cache.row['reported'],t+150)
+        self.assertIn(entry.modified_at.isoformat(),cache.row['attributes']['source_id'])
+        await cache.refresh(hass,None,t+180)
+        self.assertIsNone(cache.row)
 
     async def test_known_native_flow_only(self):
         result=SimpleNamespace(entry_id='new-id',domain='forecast_solar')

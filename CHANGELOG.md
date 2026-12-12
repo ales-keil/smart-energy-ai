@@ -1,5 +1,10 @@
 # Historie verzí – Smart Energy AI
 
+## 1.4.3 — 2026-12-12
+- Vlastník schválil standardní vydání osmi bloků oprav po 1.4.2. Bez dalších funkčních změn při číslování.
+- Bezpečný STOP, unikátní varianty a přesné uložení, vlastní plán a živé výkonové limity, dashboard s černým EQV, identita domácí statistiky, předpověď FVE, konzistentní diagnostický export.
+- [Závěrečný audit](docs/vyvoj/FIX_143_BLOK_08_FINALNI_AUDIT.md): 572 testů / 536 OK / 36 skipped / 0 chyb, Core včetně přímého upgradu z vydané 1.4.2 na 2026.11.0, 2026.12.0 a 2026.12.2, storage/load a Hassfest OK. Katalog licence/topics; fyzický LIVE, externí síť a provozní replay neověřeny. Publikaci ověřit na Releases/latest po CI přesného main SHA.
+
 ## 1.4.2 — 2026-12-11
 - Vlastník schválil vydání sedmi implementovaných bloků bez dalších funkčních oprav. Full 547/511 OK/36 skipped/0 chyb, Core, storage, load a Hassfest success na 5f933d6; katalog HACS licence/topics. Nálezy z [auditu](docs/vyvoj/HLUBKOVY_AUDIT_1_4_2.md) zůstávají odloženy; STOP může mít prodlevu, fyzický LIVE neověřen.
 - REQ-141-03, blok 07: nativní Forecast.Solar a volitelný Open-Meteo, potvrzená lokalita a parametry jedné roviny, kalibrace a fallback ve stávající predikci AI, zobrazení v existujících kartách. [Záznam](docs/vyvoj/REQ_141_BLOK_07_POCASI_FVE.md), full 547/511/36/0 po posledním doplnění; síťová/fyzická akceptace otevřené.

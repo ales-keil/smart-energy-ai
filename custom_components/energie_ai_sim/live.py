@@ -84,6 +84,23 @@ def atomic(path,value):
  finally:
   if os.path.exists(tmp):os.unlink(tmp)
 
+async def stop_aware_executor(live,fn,*args):
+ """Only for read-only computation on private inputs. Never cancel writes/IO.
+ A running executor thread may finish later; its result cannot be adopted."""
+ signal=getattr(getattr(live,'parent',live),'_stop_signal',None)
+ if signal is None:return True,await live.hass.async_add_executor_job(fn,*args)
+ if signal.is_set():return False,None
+ job=asyncio.ensure_future(live.hass.async_add_executor_job(fn,*args))
+ waiter=asyncio.create_task(signal.wait())
+ try:
+  await asyncio.wait((job,waiter),return_when=asyncio.FIRST_COMPLETED)
+  if signal.is_set():return False,None
+  return True,job.result()
+ finally:
+  for future in (job,waiter):
+   if not future.done():future.cancel()
+  await asyncio.gather(job,waiter,return_exceptions=True)
+
 def equal(a,b):
  x,y=n.number(a),n.number(b);return abs(x-y)<.01 if x is not None and y is not None else str(a)==str(b)
 
@@ -169,6 +186,8 @@ def trusted_prices(s, t):
 
 
 def action_for(plan,s,raw,t,settings):
+ from .own_plan import runtime_view
+ plan=runtime_view(plan,t)
  w=policy.active(plan,t);mode=w.get('mode');h=n.hdo_info(s,t);b=charge.read(s,t)
  if plan.get('analysis_only') or w.get('analysis_only'):return None,'Experimentální prodejní varianta není povolena pro řízení'
  from .own_plan import approved_window
@@ -188,13 +207,18 @@ def action_for(plan,s,raw,t,settings):
  block=policy.runtime_block(plan,s,prices,t)
  if block:return None,block
  if mode=='charge':
-  if plan.get('__weekly_block__'):return None,plan['__weekly_block__']
+  if plan.get('__weekly_block__') and not own:return None,plan['__weekly_block__']
+  if own and 'charge_intents' in info and not w.get('runtime_intent'):return None,'Mimo schválené nabíjecí okno NT'
   if not h['nt'] or h['remaining'] is None or h['remaining']<=settings['pred_koncem_nt']:return None,'Čekám na potvrzený NT'
-  target=min(99,math.ceil(n.number(w.get('end_soc'),-1)))
+  target=99 if own else min(99,math.ceil(n.number(w.get('end_soc'),-1)))
   # Old approved windows stay locked to their original power; newly generated
   # ones explicitly approve a conservative cost ceiling independent of estimate.
   ceiling=n.number(w.get('charge_command_ceiling_kw',w.get('power')),0)
   if w.get('charge_command_ceiling_kw') is not None and not 0<ceiling<=15:return None,'Neplatný schválený nabíjecí strop'
+  if own:
+   # New own intents approve the configured ceiling, not the forecast or
+   # the old snapshot's car/BMS restriction. Legacy own plans keep time bounds.
+   ceiling=w['charge_command_ceiling_kw'] if w.get('runtime_intent') else settings['nabijeni_kw']
   power=min(settings['nabijeni_kw'],ceiling,b['bms_kw'])
   device=charge.device_ceiling(raw,POWERS,power,t)
   registers=charge.register_power(raw,POWERS,device,t)
@@ -204,7 +228,12 @@ def action_for(plan,s,raw,t,settings):
   # The device-side timer ends independently of HA; never extend beyond approved end.
   scheduled_end=next((x['end'] for x in h['windows'] if x['start']<=t<x['end']),t)
   end=min(w['end'],min(h['current_end'] or t,scheduled_end,h['expiry'])-settings['pred_koncem_nt']*60)
-  layout=charge.time_layout(w['start'],end,t)
+  start=w['start']
+  if own:
+   current=next((x for x in h.get('calendar_intervals',[]) if x['tariff']=='NT' and x['start']<=t<x['end']),None)
+   if current is None:return None,'Chybí potvrzený interval NT'
+   start=max(start,current['start'])
+  layout=charge.time_layout(start,end,t)
   if layout is None or end-t<180:return None,'Nelze vytvořit bezpečné časové okno'
   vals={**{e:state(raw,e) for e in SOCS},**power_values,TOU:'Week',GRID:'on'}
   for i,(clock,ch) in enumerate(layout,1):
@@ -217,14 +246,19 @@ def action_for(plan,s,raw,t,settings):
  load=measured(s,POWER['house'],t)
  if load is None:return None,'Chybí měření spotřeby domu pro prodej'
  floor=max(n.number(plan.get('sale_floor'),100),ai_engine.sale_floor(s),n.number(state(raw,LOW),100))
- kw=min(cap_kw(settings['prodej_kw']),n.number(w.get('power'),0),max(0,min(amps,maxa)*volts/1000-max(0,load/1000)))
+ kw=min(cap_kw(settings['prodej_kw']),cap_kw(settings['prodej_kw']) if own else n.number(w.get('power'),0),max(0,min(amps,maxa)*volts/1000-max(0,load/1000)))
  step=max(1,n.number(raw[EXPORT]['attributes'].get('step'),1));watts=math.floor(kw*1000/step)*step
+ if own:
+  attrs=raw[EXPORT]['attributes'];lo=n.number(attrs.get('min'));hi=n.number(attrs.get('max'));step=n.number(attrs.get('step'))
+  if None in (lo,hi,step) or not 0<=lo<=hi or step<=0 or min(hi,kw*1000)<lo:return None,'Neplatný rozsah exportního registru'
+  watts=lo+math.floor((min(hi,kw*1000)-lo)/step+1e-10)*step
  if b['soc']<=floor+1 or watts<100 or w['end']-t<90:return None,'Prodej: nedostatek energie nebo času'
  return dict(mode=mode,end=w['end'],key=f'{w["start"]}:{w["end"]}',values={LOW:math.ceil(floor),EXPORT:watts},target=floor,kw=watts/1000),'Prodej'
 
 class Live:
  def __init__(self,co,folder):
   self.co=co;self.hass=co.hass;self.folder=Path(folder);self.path=self.folder/'live_state.json';self.model_path=self.folder/'learned_model.json';self.event_path=self.folder/'live_events.jsonl';self.gate=asyncio.Lock();self.preview=None;self.generation=0;self.task=None;self.closing=False;self.error='';self.status='Simulace – bez zápisu';self.pending=None;self.corrupt=False;self._last_transition=None;self._restore_retry={};self.maintenance_result=None;self.backup_busy=False;self.maintenance_fault=False
+  self._stop_requests=0;self._stop_signal=asyncio.Event();self._wake=asyncio.Event()
   self.simulator=None
   self.data={'version':VERSION,'mode':'SIM','settings':None,'plan':{},'snapshot':{},'phase':'idle','done':[]}
   if self.path.exists():
@@ -335,7 +369,7 @@ class Live:
   return deviation_view(self.data.get('adaptive_runtime',{}),time.time()) if self.data['mode']=='LIVE' else {}
  def public(self):
   from .tuv_control import status as tuv_status
-  return dict(tuv=tuv_status(self),tuv_recovery_pending=bool(self.data.get('tuv_owned')),export_limit=dict(configuration=export_configuration(self.settings(),self.mode_config()),measurement=copy.deepcopy(getattr(self.co.journal,'export_alert_state',None))),deviation=self.deviation_status(),layout=copy.deepcopy((getattr(self.co.journal,'config_cache',None) or {}).get('layout',{})),layout_revision=getattr(self.co.journal,'config_revision',None),simulation=copy.deepcopy(getattr(self.co.journal,'simulation_context',{})) if self.data['mode']=='SIM' else {},backup_busy=self.backup_busy,replan_pending=self.data['mode']=='LIVE' and self.data.get('adaptive_runtime',{}).get('manual_request') is not None,replan_result=self.data.get('adaptive_runtime',{}).get('manual_result'),car_flow_confirmed=bool(self.data.get('car_flow_confirmed')),configuration_pending=getattr(self.co,'configuration_pending',False),corrupt=self.corrupt,command_pending=bool(self.pending),adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),battery_ai=battery_policy_status(self.settings(),self.mode_config()),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.data['mode'],phase=self.data['phase'],status=self.status,error=self.error,settings=self.settings(),preview=self.preview,plan_id=self.data.get('plan_id'),plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot') or self.data.get('tuv_owned')),legacy_locked=interlock(self.raw()),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL,'presentation':presentation_schema()})
+  return dict(stop_requested=self.stop_requested,tuv=tuv_status(self),tuv_recovery_pending=bool(self.data.get('tuv_owned')),export_limit=dict(configuration=export_configuration(self.settings(),self.mode_config()),measurement=copy.deepcopy(getattr(self.co.journal,'export_alert_state',None))),deviation=self.deviation_status(),layout=copy.deepcopy((getattr(self.co.journal,'config_cache',None) or {}).get('layout',{})),layout_revision=getattr(self.co.journal,'config_revision',None),simulation=copy.deepcopy(getattr(self.co.journal,'simulation_context',{})) if self.data['mode']=='SIM' else {},backup_busy=self.backup_busy,replan_pending=self.data['mode']=='LIVE' and self.data.get('adaptive_runtime',{}).get('manual_request') is not None,replan_result=self.data.get('adaptive_runtime',{}).get('manual_result'),car_flow_confirmed=bool(self.data.get('car_flow_confirmed')),configuration_pending=getattr(self.co,'configuration_pending',False),corrupt=self.corrupt,command_pending=bool(self.pending),adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),battery_ai=battery_policy_status(self.settings(),self.mode_config()),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.data['mode'],phase=self.data['phase'],status=self.status,error=self.error,settings=self.settings(),preview=self.preview,plan_id=self.data.get('plan_id'),plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot') or self.data.get('tuv_owned')),legacy_locked=interlock(self.raw()),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL,'presentation':presentation_schema()})
  async def start(self):
   if not self.error:
    try:await self.persist()
@@ -391,7 +425,9 @@ class Live:
       persistent_notification.async_create(self.hass,self.error,title='Smart Energy AI – STOP / kontrola obnovy',notification_id='smart_energy_ai_live_fault')
      except (ImportError,AttributeError):pass
      except Exception:logging.getLogger(__name__).exception('Upozornění STOP se nepodařilo vytvořit')
-   await asyncio.sleep(5)
+   try:await asyncio.wait_for(self._wake.wait(),timeout=5)
+   except asyncio.TimeoutError:pass
+   self._wake.clear()
  async def backup_command(self,body):
   cmd=body['command']
   if body.get('confirm')!=cmd:raise ValueError('Nutné potvrzení zálohy')
@@ -414,7 +450,35 @@ class Live:
    await self.event('backup_error',command=cmd,reason=str(exc));raise
   finally:self.backup_busy=False
   return self.public()
+ @property
+ def stop_requested(self):
+  return bool(getattr(self,'_stop_requests',0)) or bool(getattr(getattr(self,'parent',None),'stop_requested',False))
  async def command(self,body):
+  cmd=body.get('command')
+  central=cmd in ('stop','stop_all_modes') or (self.data['mode']=='LIVE' and not self.data.get('native') and (cmd=='stop_battery_modes' or cmd=='set_battery_mode' and body.get('value')=='off'))
+  if not central:
+   if self.stop_requested:raise ValueError('STOP požadován; dokonči obnovu')
+   return await self._command(body)
+  # No await before latching STOP. Do not mutate the active transaction while
+  # the gate is held by a service call or checkpoint.
+  self._stop_requests+=1;self._stop_signal.set();self._wake.set()
+  self.generation+=1;self.preview=None
+  async def finish():
+   try:return await self._command(body)
+   finally:
+    self._stop_requests-=1
+    if not self._stop_requests:self._stop_signal.clear()
+    self._wake.set()
+  task=asyncio.create_task(finish())
+  # HTTP disconnect/cancellation must not revoke an accepted STOP.
+  def report(done):
+   if not done.cancelled() and done.exception() is not None:
+    logging.getLogger(__name__).error('STOP nebylo možné potvrdit: %s',done.exception())
+  task.add_done_callback(report)
+  result=await asyncio.shield(task)
+  result['stop_requested']=self.stop_requested
+  return result
+ async def _command(self,body):
   cmd=body.get('command')
   if cmd=='set_battery_mode' and body.get('value')=='off':
    # Use the established disable/restore path, including legacy paired LIVE.
@@ -430,17 +494,18 @@ class Live:
    raise ValueError('Chybí povinné nastavení: '+', '.join(self.co._missing_config))
   if cmd=='preview':
    async with self.gate:
-    if self.closing:raise ValueError('Integrace se ukončuje')
+    if self.closing or self.stop_requested:raise ValueError('Integrace se ukončuje nebo STOP požadován')
     if self.data['mode']=='LIVE' or self.data.get('snapshot') or self.data.get('tuv_owned'):raise ValueError('Nejdřív STOP a obnova')
     if self.error:raise ValueError(self.error)
     settings=copy.deepcopy(self.settings());raw=self.raw();t=time.time();opts=copy.deepcopy(self.co.journal.options);generation=self.generation;cfg=self.mode_config();standalone=self.native_profile()
    result=await self.hass.async_add_executor_job(self.co.journal.activation_preview,raw,t,opts,settings,cfg)
    async with self.gate:
-    if self.closing or self.health_errors() or getattr(self.co,'configuration_pending',False) or generation!=self.generation or settings!=self.settings() or cfg!=self.mode_config() or self.data['mode']=='LIVE' or self.data.get('snapshot'):raise ValueError('Stav se změnil, přepočítejte znovu')
+    if self.closing or self.stop_requested or self.health_errors() or getattr(self.co,'configuration_pending',False) or generation!=self.generation or settings!=self.settings() or cfg!=self.mode_config() or self.data['mode']=='LIVE' or self.data.get('snapshot'):raise ValueError('Stav se změnil, přepočítejte znovu')
     self.preview=result;await self.event('preview',plan=result)
     return self.public()
   async with self.gate:
    if self.closing:raise ValueError('Integrace se ukončuje')
+   if self.stop_requested and not (cmd in ('stop','stop_all_modes') or cmd=='stop_battery_modes' and self.data['mode']=='LIVE' and not self.data.get('native')):raise ValueError('STOP požadován; dokonči obnovu')
    if cmd in ('stop','stop_all_modes') or (cmd=='stop_battery_modes' and self.data['mode']=='LIVE' and not self.data.get('native')):
     if cmd=='stop_battery_modes':
      cfg=self.mode_config();cfg['enabled']['battery_ai']=False;cfg['enabled']['manual_charge']=False;self.data['mode_config']=cfg
@@ -619,6 +684,7 @@ class Live:
     except Exception:logging.getLogger(__name__).exception('Oznámení změny nativním entitám selhalo')
    return self.public()
  async def send(self,raw,e,v,restoring=False,force=False):
+  if not restoring and self.stop_requested:return False
   t=time.time()
   if not self.owns_device(raw):raise ValueError('Výhradní vlastnictví není potvrzeno; žádný zápis')
   if not restoring and (self.data['mode']!='LIVE' or self.health_errors()):raise ValueError('Zápis zakázán mimo LIVE nebo při chybě Self-check')
@@ -690,6 +756,7 @@ class Live:
    old=self.data['action']
    if (old.get('kw') is not None and (a.get('kw') or 0)+.1<old['kw']) or a['end']+5<old['end']:raise ValueError('Dostupný výkon nebo časové okno se zkrátilo před zápisem')
    if self.data.get('native') and native.restrictive_change(old,a):raise ValueError('Bezpečný rozsah akce se změnil před zápisem')
+  if not restoring and self.stop_requested:return False
   await self.deliver(e,v,restoring)
   return False
  async def deliver(self,e,v,restoring=False):
@@ -700,8 +767,14 @@ class Live:
   from .device_profile import entity_for
   payload={'entity_id':entity_for(self.co.journal.options,e) if self.data.get('native') else e};
   if field:payload[field]=float(v) if domain=='number' else v
-  await asyncio.wait_for(self.hass.services.async_call(domain,service,payload,blocking=True),timeout=10)
+  async def transport():
+   # wait_for schedules a coroutine; check inside that coroutine, not just
+   # before scheduling. Once submitted, let the command finish/read back.
+   if not restoring and (self.stop_requested or self.data['mode']!='LIVE'):return
+   await self.hass.services.async_call(domain,service,payload,blocking=True)
+  await asyncio.wait_for(transport(),timeout=10)
  async def batch(self,raw,values,restoring=False):
+  if not restoring and self.stop_requested:return False
   # At most one new register write per tick; subsequent ticks confirm before next.
   if any(not self.valid_control(raw,e,v,time.time()) for e,v in values.items()):raise ValueError('Neaktuální registr při přípravě / obnově')
   if self.pending and self.pending['entity'] in values:
@@ -798,6 +871,7 @@ class Live:
   if action.get('kind')=='sell' and 'manual_sale' in action.get('owners',[]) and self.settings()['notify_sale_end']:
    await self.notify_phone('Ruční prodej ukončen','Obnova Deye potvrzena. '+str((self.data.get('last_sale_end') or {}).get('reason','')))
  async def tick(self):
+  if self.stop_requested:return
   if not getattr(self,'hypothetical',False):
    from .tuv_control import cycle as tuv_cycle
    if self.data['mode']=='SIM' and not self.data.get('snapshot') and not self.pending and not self.corrupt and not self.error:
@@ -842,6 +916,7 @@ class Live:
    d['mode']='STOP';d['phase']='restore' if d.get('snapshot') else 'idle';self.status='Schválený plán vypršel nebo je neplatný';await self.persist();return
   s=own_states(raw,t,self.co.journal.options,self.settings(),self.mode_config())
   desired,why=action_for(await self.weekly_plan(raw,t),s,raw,t,self.settings());self.status=why
+  if self.stop_requested:return
   if d.get('snapshot'):
    a=d['action'];mode=a['mode'];w=policy.active(d['plan'],t)
    # Use original snapshot for bounds during active operation; never re-arm or extend window.

@@ -188,7 +188,9 @@ def replay(record):
         rec=next((x for x in r.get('stored_variants',[]) if x.get('recommended') and x.get('status')=='candidate'),None)
         if r.get('status')!='completed' or rec is None:raise ValueError('Sada bez dokončeného doporučení')
         return candidate(r['inputs'],r['now'],r['options'],r['mode_config'],r['settings'],
-                         attach_interval(attach(r['model'],r.get('preference_evidence')),r.get('interval_preference')),**rec.get('search',{}))[0]
+                         attach_interval(attach(r['model'],r.get('preference_evidence')),r.get('interval_preference')),
+                         **(dict(variant_days=r['variant_days'],variant_reference=r.get('previous_plan')) if 'variant_days' in r else {}),
+                         **rec.get('search',{}))[0]
     if r.get('trigger')=='variant_selection':
         if r.get('status')!='accepted' or not (r.get('stored_result') or {}).get('plan'):
             raise ValueError('Výběr nebyl přijat')

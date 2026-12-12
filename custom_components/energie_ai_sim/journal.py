@@ -346,7 +346,7 @@ class Journal:
             def info(e):return s.get(e,{})
             site=get(c,'site_ledger',{})
             energy=get(c,'live_ledger',{})
-            from .actual_energy import observation,update_flows,tariff_source,statistics as energy_statistics
+            from .actual_energy import observation,update_flows,tariff_source,meter_scope,statistics as energy_statistics
             observed=observation(s,t,self.options,live,approved,self.runtime_mode)
             observed['house_capacity_kwh']=ai_engine.cfg(planning,'kapacita',50)
             r['actual_energy']=observed
@@ -364,7 +364,8 @@ class Journal:
                 if mode not in ('charge','sell'):mode='idle'
                 # During non-LIVE periods track inventory as unknown cost basis, not trade revenue.
                 previous_eff=copy.deepcopy(energy.get('physical_efficiency',{}))
-                energy_accounts.update(energy,planning,t,mode,cap=ai_engine.cfg(planning,'kapacita',50));put(c,'live_ledger',energy)
+                scope=meter_scope(observed)
+                energy_accounts.update(energy,planning,t,mode,cap=observed['house_capacity_kwh'],scope=scope,mapping_valid=scope is not None and scope[-1] is not None);put(c,'live_ledger',energy)
                 if mode in ('charge','sell') and self.runtime_mode=='LIVE' and not self.options.get('paused') and 'bez přepsání' not in source:
                     from .engine.learning_quality import efficiency_update
                     if efficiency_update(model,previous_eff,energy.get('physical_efficiency',{}),t):
@@ -550,8 +551,14 @@ class Journal:
                         if f.is_file() and not f.is_symlink():
                             try:z.writestr(name,encode(redact(json.loads(f.read_text(encoding='utf-8')))))
                             except (ValueError,TypeError,UnicodeError) as exc:z.writestr(name+'.error.txt','Nečitelný JSON: '+type(exc).__name__+'; originál zachován na disku.')
-                    write_log_archive(z,self.folder)
-                    z.writestr('diagnostic_manifest.json',encode(dict(version=VERSION,exported_at=time.time(),since=since,period=period,logs='all',retention='manual only',settings=redact(self.local_settings or self.mode_settings_fallback()),mode_config=redact(self.mode_config),options=redact(self.options))))
+                    write_log_archive(z,self.folder,storage_snapshot=self.storage,db_connection=c if self.storage is not None else None)
+                    from .storage_report import export_breakdown
+                    # Keep all compatibility members; report actual ZIP member sizes,
+                    # separately from DB reference estimates and on-disk page size.
+                    sizes=export_breakdown(c,self.storage is not None)
+                    sizes['archive_members']={item.filename:dict(raw_bytes=item.file_size,compressed_bytes=item.compress_size) for item in z.infolist()}
+                    sizes['archive_members_note']='Data members before manifest/info; compressed byte counts exclude ZIP headers. Reference totals overlap; not disk usage or predicted ZIP savings.'
+                    z.writestr('diagnostic_manifest.json',encode(dict(version=VERSION,exported_at=time.time(),since=since,period=period,logs='all',retention='manual only',settings=redact(self.local_settings or self.mode_settings_fallback()),mode_config=redact(self.mode_config),options=redact(self.options),size_breakdown=sizes,sqlite_snapshot='shared read transaction; external files captured separately')))
                     z.writestr('info.txt',f'Období: {period}; od epoch {since}; snímky plánů, logy, model a finanční evidence zůstávají úplné. Export nic nemaže.\nEnergie AI {VERSION} | UTC epoch v sekundách | výkony kW, ceny Kč/kWh, SOC % | battery + vybíjení, grid + odběr | prázdné = bez dat | match = shoda plánované akce a výkonu | export obsahuje soukromá data.')
                 os.replace(tmp,path)
             finally:tmp.unlink(missing_ok=True)

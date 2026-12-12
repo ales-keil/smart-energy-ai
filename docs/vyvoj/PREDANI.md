@@ -1,5 +1,35 @@
 # Předání vývoje — čti jako první
 
+## Schválení vydání 1.4.3 — 2026-12-12
+Vlastník výslovně žádá vydat připravenou novou verzi. Všech osm bloků zpracováno; pouze verze/cache, odpovídající testy a dokumentace, bez dalších funkčních změn. Standardní Latest dosavadním jednorázovým publikačním postupem po technické CI přesného main SHA. Stav vydání potvrdit v Releases/latest; fyzická a soukromá akceptace a katalog licence/topics zůstávají otevřené. Před nasazením záloha, ověřit SIM.
+
+## Nejnovější blok 08 po 1.4.2
+[Závěrečný audit](FIX_143_BLOK_08_FINALNI_AUDIT.md): full funkčního SHA 27eb86d 572/536/36/0, Core/storage/load/Hassfest success; katalog topics/licence failure. Originál PDF str. 15–16 a skutečné screenshoty znovu otevřeny. Doplněný skutečný upgrade v1.4.2 na HA 2026.11.0/2026.12.0/2026.12.2 prošel (Core 49010457957, všechny čtyři joby success), full 49010457961 572/536/36/0, storage/load success; pouze testovací workflow. 8/8 bloků zpracováno. Žádný runtime/release/merge; manifest 1.4.2. Další krok pouze na výslovný pokyn připravit standardní Latest 1.4.3, zvýšit verzi/cache a ověřit přesný výsledný main. Fyzická a soukromá akceptace otevřena.
+
+## Nejnovější blok 07 po 1.4.2
+[Diagnostika a úložiště](FIX_143_BLOK_07_DIAGNOSTIKA.md): stejný SQLite snapshot pro DB logy i ostatní historii, přesné velikosti členů ZIPu a evidence redundance odkazů v manifestu; žádné mazání, změna formátu ani retence. Původní soukromý ZIP znovu nedostupný, návrh kompaktního formátu pouze ke schválení. Blok 06 full/Core včetně nativního flow/storage/load success. Blok 07 implementace, CI ještě neověřeno. Další krok na pokyn blok 08. Bez release.
+
+## Nejnovější blok 06 po 1.4.2
+[Předpověď a Forecast.Solar](FIX_143_BLOK_06_PREDPOVED.md): retry bez falešného omlazení, skutečný stav zdroje a průvodce HA, cílený test skutečného Core 2026.12.2 s testovacím providerem. Blok 05 full/Core/storage/load success. Blok 06 implementace, CI ještě neověřeno; síťová a uživatelská akceptace otevřena. Další krok po ověření a na pokyn blok 07. Bez release.
+
+## Nejnovější blok 05 po 1.4.2
+[Statistika a náklady](FIX_143_BLOK_05_STATISTIKA.md): soukromý export analyzován, historické součty ponechány, obě FIFO chráněny proti změně identity/kapacity, staré reporty evidují mezery. Čtyři řádky a 14 metrik zachovány. CI zatím nepotvrzeno. Další krok ověřit CI a na pokyn blok 06 – předpověď FVE. Bez release.
+
+## Nejnovější blok 04 po 1.4.2
+[Dashboard a černý EQV](FIX_143_BLOK_04_DASHBOARD.md): skutečný licencovaný lokální foto výřez, centrální volba, kompaktnější schéma a historie, A06, regrese PC/mobil a scroll. Originální předloha z PDF znovu načtena. Blok 03 finální CI a Core/storage/load success. Blok 04 full 562/526/36/0, storage/load success; skutečné PC/mobil screenshoty ověřeny a uloženy v dokumentaci bloku. Core success; akceptace vlastníka otevřená. Další blok 05 na pokyn. Bez release.
+
+## Nejnovější blok 03 po 1.4.2
+[Vlastní plán a výkon](FIX_143_BLOK_03_VLASTNI_PLAN.md): oddělené schválené NT časy a modelový odhad, živý výkon/99 %, bezpečná obnova při změně, konzervativní horní odhad; CI zatím nepotvrzeny. Blok 02 full 557/521/36/0, Core/storage/load success. Další krok po ověření CI a na pokyn blok 04 – dashboard a černý EQV podle originálu. Bez release.
+
+## Nejnovější blok 02 po 1.4.2
+[Varianty – výběr a generování](FIX_143_BLOK_02_VARIANTY.md) implementační změny; nové CI zatím nepotvrzeny. Blok 01 full 552/516/36/0, Core/storage/load success. Další krok po ověření výsledků a na pokyn blok 03. Bez release.
+
+## Nejnovější blok 01 po 1.4.2
+[STOP opravy a testy](FIX_143_BLOK_01_STOP.md) implementační revize; CI a fyzická akceptace zatím nepotvrzeny. Černý Mercedes EQV výslovně upřesněn vlastníkem pro blok 04. Další krok: ověřit CI a po pokynu blok 02. Bez release.
+
+## NEJNOVĚJŠÍ PŘEDÁNÍ — 2026-12-11 po 1.4.2
+Vydaná Latest 1.4.2. Vlastník žádá plán a srovnání podle konverzací. [Osm bloků oprav a matice shody](PLAN_OPRAV_PO_1_4_2.md), 0/8, pouze dokumentace. Původní schválený obrázek přímo z PDF str. 15 vyjmut a ověřen, předán v chatu; Git zatím rekonstrukce a přesný odkaz. Potvrzeny generická ikona na screenshotu, nedostatek unikátních variant a odmítnuté uložení. Ostatní výhrady dle auditu. Další krok na pokyn vlastníka blok 01 (STOP); žádný runtime, manifest, main, release.
+
 ## Schválení vydání 1.4.2 — 2026-12-11
 Vlastník výslovně žádá bez dalších oprav vydat dokončených sedm bloků. Audit [1.4.2](HLUBKOVY_AUDIT_1_4_2.md), 547 testů / 511 OK / 36 skipped, Core/storage/load/Hassfest úspěch; katalog licence/topics. A01–A06 a B142-01–03 odloženy, žádné runtime opravy. Pouze verze/cache, odpovídající testy a dokumentace; standardní Latest po technickém ověření přesného main SHA a dosavadní jednorázovou publikační větví. Stav release potvrdit přes Releases/latest; fyzický LIVE neověřen.
 

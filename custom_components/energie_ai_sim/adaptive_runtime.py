@@ -221,9 +221,13 @@ async def update(live,raw,t):
     phase=d['phase']
     try:
         model=await live.hass.async_add_executor_job(live.co.journal.planning_model,settings,cfg,t)
-        q,why=await live.hass.async_add_executor_job(propose,raw,t,live.co.journal.options,cfg,settings,old,ctx,model[0],d.get('action') if d.get('snapshot') else None,d['phase'],trace)
+        from .live import stop_aware_executor
+        completed,result=await stop_aware_executor(live,propose,copy.deepcopy(raw),t,copy.deepcopy(live.co.journal.options),copy.deepcopy(cfg),copy.deepcopy(settings),copy.deepcopy(old),ctx,copy.deepcopy(model[0]),copy.deepcopy(active),phase,trace)
+        if not completed:return
+        q,why=result
     except (ValueError,KeyError,TypeError,TimeoutError,OverflowError) as exc:
         q=None;why='Přepočet odmítnut: '+str(exc)
+    if getattr(live,'stop_requested',False):return
     proposed=copy.deepcopy(q);post_inputs=None
     ctx.pop('ai_cache',None)
     if isinstance(ctx.get('cache'),dict):ctx['cache'].pop('plan',None)
@@ -260,6 +264,9 @@ async def update(live,raw,t):
             except Exception:audited=False
         if q and not audited:
             q=None;d['adaptive_status']='Přepočet odmítnut: audit nedostupný';d['adaptive_runtime']=prior_context
+    if getattr(live,'stop_requested',False):
+        d['adaptive_runtime']=prior_context
+        return
     if q:
         previous=d['plan_id'];previous_done=copy.deepcopy(d.get('done',[]));d['plan']=q;d['plan_id']=digest([q,settings,cfg]);d['done']=[k for k in d.get('done',[]) if isinstance(k,str)]
         try:

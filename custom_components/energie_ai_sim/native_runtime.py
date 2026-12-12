@@ -156,6 +156,18 @@ def restrictive_change(old,new):
     return False
 
 
+def own_action_now(plan,t,action):
+    from .own_plan import approved_window,runtime_view
+    return bool(action and 'battery_ai' in action.get('owners',[]) and approved_window(plan,policy.active(runtime_view(plan,t),t),t))
+
+def own_power_increase(plan,t,old,new,phase):
+    # No in-place increase of an owned physical transaction. Use the same
+    # disable/readback/restore/re-arm path as a decrease. Avoid sub-100W churn.
+    return (phase=='run' and new is not None and old['key']==new['key']
+            and own_action_now(plan,t,new) and old.get('kw') is not None
+            and (new.get('kw') or 0)>=old['kw']+.1
+            and min(old['end'],new['end'])-t>=300)
+
 def combined(raw,s,t,cd,hd,cfg,settings,plan,mem,existing):
     from .live import action_for,POWERS
     if cd.mode not in ('auto_nt','auto_grid','auto_fve') or mem.get('pause_combined_until',0)>t:return None
@@ -314,13 +326,14 @@ async def tick(live):
     await update(live,raw,t)
     # A rejected adaptive transaction or failed storage write can set STOP.
     # Do not create a new native snapshot after the shared mode has changed.
-    if d['mode']!='LIVE' or d['phase']=='restore':return
+    if d['mode']!='LIVE' or d['phase']=='restore' or getattr(live,'stop_requested',False):return
     if live.health_errors():
         await stop_fault(live,'Self-check po přepočtu: '+'; '.join(live.health_errors()));return
     raw=live.raw();t=time.time()
     mem=d.setdefault('native_memory',{});old=d.get('action') if d.get('snapshot') else None
     if old and LOW in d['snapshot']:old.setdefault('low_before',d['snapshot'][LOW])
     frame=decision_frame(raw,t,opts,cfg,live.settings(),await live.weekly_plan(raw,t),mem,old)
+    if getattr(live,'stop_requested',False):return
     mem.clear();mem.update(frame['memory']);action=frame['action'];why=frame['reason'];live.status=why
     if frame['blockers']:
         if old:d['mode']='STOP';d['phase']='restore';await live.persist()
@@ -330,14 +343,18 @@ async def tick(live):
         if not await live.event('native_decision',decision=audit,parameters=cfg['parameters']):
             await stop_fault(live,'audit rozhodnutí nedostupný');return
         live._native_decision=audit
+    if getattr(live,'stop_requested',False):return
     if old:
         # Atomic handoff: the household keeps its ORIGINAL Low SOC backup, not 99 %.
         if old['kind']=='house' and action and action['kind'] in ('car','charge_car') and action['values'].get(LOW)==99 and d['phase']=='run' and not live.pending and equal(state(raw,LOW),99):
             await start_action(live,raw,t,opts,cfg,mem,action,retain={LOW:d['snapshot'][LOW]});return
-        if not action or action['key']!=old['key'] or t>=old['end'] or action['end']+5<old['end'] or (old.get('kw') is not None and (action.get('kw') or 0)+.1<old['kw']) or restrictive_change(old,action):
+        if not action or action['key']!=old['key'] or t>=old['end'] or action['end']+5<old['end'] or (old.get('kw') is not None and (action.get('kw') or 0)+.1<old['kw']) or restrictive_change(old,action) or own_power_increase(d.get('plan',{}),t,old,action,d['phase']):
             soc=measured(raw,n.SOC,t)
             if old['kind'] in ('charge','charge_car','sell') and (t>=old['end'] or (soc is not None and old.get('target') is not None and (soc>=old['target'] if old['kind'] in ('charge','charge_car') else soc<=old['target']+1))):
-                d.setdefault('done',[]).append(old['key'])
+                # A full/empty battery is an observation, not the end of the
+                # explicitly selected time. Permit re-evaluation if SOC changes.
+                if t>=old['end'] or not own_action_now(d.get('plan',{}),t,old):
+                    d.setdefault('done',[]).append(old['key'])
             reset_car_guard(mem);d['phase']='restore';await live.persist();await live.event('native_end_requested',reason=why,action=old);return
         # NT/Grid already own Low SOC 99%. House membership can change
         # without touching the charger or extending its committed deadline.
@@ -406,7 +423,7 @@ async def tick(live):
 async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
     from .live import baseline
     d=live.data
-    if action['key'] in d.get('done',[]):return
+    if getattr(live,'stop_requested',False) or action['key'] in d.get('done',[]):return
     if retain and (set(retain)!={LOW} or action['values'].get(LOW)!=99):raise ValueError('Neplatné předání ochrany domácnosti')
     if action['kind'] in ('charge','charge_car','car') and (not stopped(raw,t) or not no_grid(raw,t)):
         live.status='Čekám na fyzický STOP a ukončení nabíjení před novým převzetím';return
@@ -422,7 +439,15 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
             reference_raw=dict(raw);reference_raw[LOW]=dict(raw[LOW],state=retain[LOW])
         reference_states=inject(own_states(reference_raw,t,opts,live.settings(),cfg),t,cfg)
         model=await live.hass.async_add_executor_job(live.co.journal.model)
-        reference=await live.hass.async_add_executor_job(ref.plan,{'states':reference_states,'now':t,'ai':copy.deepcopy(d.get('plan')), 'charge_model':model[0]},{})
+        from .live import stop_aware_executor
+        from .own_plan import runtime_view
+        reference_plan=runtime_view(d.get('plan',{}),t)
+        if own_action_now(d.get('plan',{}),t,action):
+            # Reference 2.6.4 must see the same live target/power as the
+            # native gateway, never the projected SOC/power as an extra cap.
+            reference_plan=dict(reference_plan,windows=[dict(w,end_soc=action['target'],power=action['kw']) if w['start']<=t<w['end'] and w['mode']=='charge' else dict(w,power=action['kw']) if w['start']<=t<w['end'] and w['mode']=='sell' else w for w in reference_plan['windows']])
+        completed,reference=await stop_aware_executor(live,ref.plan,{'states':copy.deepcopy(reference_states),'now':t,'ai':copy.deepcopy(reference_plan), 'charge_model':copy.deepcopy(model[0])},{})
+        if not completed:return
         if action['kind'] in ('charge','charge_car') and reference.get('phase') not in ('prepare','adjust','charge'):
             live.status='2.6.4: '+reference.get('status','Bez požadavku');return
         if action['kind']=='sell' and reference.get('command')!='sale_start':
@@ -441,7 +466,7 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
     if 'manual_sale' in action.get('owners',[]):review_mem['sale_started']=sale_start
     frame=decision_frame(check,now,opts,cfg,live.settings(),weekly_plan,review_mem,existing)
     candidate=frame['action']
-    if (d['mode']!='LIVE' or live.health_errors() or not live.owns_device(check) or
+    if (getattr(live,'stop_requested',False) or d['mode']!='LIVE' or live.health_errors() or not live.owns_device(check) or
         frame['blockers'] or not candidate or candidate['key']!=action['key'] or
         restrictive_change(action,candidate) or candidate['end']+5<action['end'] or
         baseline(check,now) or any(state(check,k)!=state(raw,k) or not control_ok(check,k,v,now) for k,v in action['values'].items())):
@@ -468,7 +493,7 @@ def house_handoff(live,raw,snap,t):
     """
     from .live import equal, own_states
     d=live.data;cfg=live.mode_config();opts=live.co.journal.options
-    if (d['mode']!='LIVE' or live.error or live.pending or live.health_errors() or LOW not in snap or
+    if (getattr(live,'stop_requested',False) or d['mode']!='LIVE' or live.error or live.pending or live.health_errors() or LOW not in snap or
         LOW in d.get('native_cancelled_writes',{}) or not equal(state(raw,LOW),99) or
         not cfg['enabled']['house_nt'] or errors(raw,t,opts,cfg)):return None
     s=inject(own_states(raw,t,opts,live.settings(),cfg),t,cfg);h=ref.hdo_info(s,t)

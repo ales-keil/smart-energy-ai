@@ -31,7 +31,7 @@ class Scope141(unittest.TestCase):
                 self.assertEqual(snap,original)
                 self.assertEqual(result['variant_method'],method)
                 self.assertTrue(all(x['variant_days']==[0,1] for x in calls))
-                if count>1:self.assertEqual(any(x.get('charge_strategy') for x in calls),method=='combinations')
+                if count>1:self.assertTrue(any(x.get('charge_strategy') for x in calls))
         self.assertGreater(len(list(searches('combinations'))),19)
     def test_continue_after_first_rejected_and_keep_guard(self):
         snap=dict(snapshot(),variant_days=[0,1],variant_method='combinations')

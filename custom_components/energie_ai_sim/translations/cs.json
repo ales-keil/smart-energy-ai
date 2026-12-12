@@ -909,7 +909,7 @@
       },
       "solar": {
         "title": "Počasí a FVE",
-        "description": "Volitelná předpověď. Použij existující Forecast.Solar, vytvoř novou konfiguraci nebo ponech historický model. Existující integrace se nepřepisují.",
+        "description": "Volitelná předpověď. Použij existující Forecast.Solar, vytvoř novou konfiguraci nebo ponech historický model. Existující integrace se nepřepisují. Aktuální stav: {status}. Po potvrzení Smart Energy AI nativní integraci vytvoří a napojí.",
         "data": {
           "solar_source": "Zdroj předpovědi"
         }
@@ -949,7 +949,7 @@
     "abort": {
       "live_active": "Nejdříve STOP a dokončená obnova zařízení.",
       "nothing_missing": "Žádné chybějící nastavení.",
-      "solar_native_failed": "Nativní průvodce nelze automaticky dokončit. Použij Nastavení → Zařízení a služby → Přidat integraci → Forecast.Solar; potom ji vyber zde."
+      "solar_native_failed": "Automatické nastavení se nedokončilo. Nejprve ověř v Nastavení → Zařízení a služby, zda Forecast.Solar již nevznikl, a pokud ano, vyber jej zde. Jinak ho přidej oficiálním průvodcem Forecast.Solar a potom vyber zde."
     },
     "error": {
       "invalid_schedule": "Neplatné nebo překrývající se intervaly",
