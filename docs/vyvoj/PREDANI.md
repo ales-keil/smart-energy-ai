@@ -1,5 +1,8 @@
 # Předání vývoje — čti jako první
 
+## Schválení vydání 1.4.3 — 2026-12-12
+Vlastník výslovně žádá vydat připravenou novou verzi. Všech osm bloků zpracováno; pouze verze/cache, odpovídající testy a dokumentace, bez dalších funkčních změn. Standardní Latest dosavadním jednorázovým publikačním postupem po technické CI přesného main SHA. Stav vydání potvrdit v Releases/latest; fyzická a soukromá akceptace a katalog licence/topics zůstávají otevřené. Před nasazením záloha, ověřit SIM.
+
 ## Nejnovější blok 08 po 1.4.2
 [Závěrečný audit](FIX_143_BLOK_08_FINALNI_AUDIT.md): full funkčního SHA 27eb86d 572/536/36/0, Core/storage/load/Hassfest success; katalog topics/licence failure. Originál PDF str. 15–16 a skutečné screenshoty znovu otevřeny. Doplněný skutečný upgrade v1.4.2 na HA 2026.11.0/2026.12.0/2026.12.2 prošel (Core 49010457957, všechny čtyři joby success), full 49010457961 572/536/36/0, storage/load success; pouze testovací workflow. 8/8 bloků zpracováno. Žádný runtime/release/merge; manifest 1.4.2. Další krok pouze na výslovný pokyn připravit standardní Latest 1.4.3, zvýšit verzi/cache a ověřit přesný výsledný main. Fyzická a soukromá akceptace otevřena.
 

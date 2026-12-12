@@ -105,7 +105,7 @@ class StopUI(unittest.TestCase):
             page=browser.new_page()
             page.set_content('<energie-ai-sim-panel></energie-ai-sim-panel>')
             page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
-            page.evaluate("""() => {window.posts=[];window.fail=true;const el=document.querySelector('energie-ai-sim-panel');el.hass={states:{},callApi:async(method,url,body)=>{if(method==='GET')throw Error('GET 503');posts.push(body.command);if(fail)throw Error('POST 503');return {mode:'STOP',status:'Obnova',phase:'restore',version:'1.4.2',recovery_pending:true,settings:{kapacita:50},settings_schema:{number:{},select:{},boolean:{}}};}};}""")
+            page.evaluate("""() => {window.posts=[];window.fail=true;const el=document.querySelector('energie-ai-sim-panel');el.hass={states:{},callApi:async(method,url,body)=>{if(method==='GET')throw Error('GET 503');posts.push(body.command);if(fail)throw Error('POST 503');return {mode:'STOP',status:'Obnova',phase:'restore',version:'1.4.3',recovery_pending:true,settings:{kapacita:50},settings_schema:{number:{},select:{},boolean:{}}};}};}""")
             page.get_by_text('Řadič není dostupný:',exact=False).first.wait_for()
             page.locator('#stop').click()
             page.get_by_text('STOP nepotvrzen',exact=False).first.wait_for()
