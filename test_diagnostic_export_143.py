@@ -67,6 +67,7 @@ class DiagnosticExport143(unittest.TestCase):
     def test_legacy_export_keeps_original_members_without_active_schema(self):
         with tempfile.TemporaryDirectory() as tmp:
             j=Journal(tmp,{'paired':False})
+            j.connect().close()  # Initialize the actual legacy schema first.
             append_log(j.folder,'runtime.jsonl',dict(ts=1800000000,event='legacy',level='INFO'))
             with zipfile.ZipFile(j.export('Vše')) as z:
                 m=json.loads(z.read('diagnostic_manifest.json'))
