@@ -1,5 +1,8 @@
 # Předání vývoje — čti jako první
 
+## Nejnovější blok 07 po 1.4.2
+[Diagnostika a úložiště](FIX_143_BLOK_07_DIAGNOSTIKA.md): stejný SQLite snapshot pro DB logy i ostatní historii, přesné velikosti členů ZIPu a evidence redundance odkazů v manifestu; žádné mazání, změna formátu ani retence. Původní soukromý ZIP znovu nedostupný, návrh kompaktního formátu pouze ke schválení. Blok 06 full/Core včetně nativního flow/storage/load success. Blok 07 implementace, CI ještě neověřeno. Další krok na pokyn blok 08. Bez release.
+
 ## Nejnovější blok 06 po 1.4.2
 [Předpověď a Forecast.Solar](FIX_143_BLOK_06_PREDPOVED.md): retry bez falešného omlazení, skutečný stav zdroje a průvodce HA, cílený test skutečného Core 2026.12.2 s testovacím providerem. Blok 05 full/Core/storage/load success. Blok 06 implementace, CI ještě neověřeno; síťová a uživatelská akceptace otevřena. Další krok po ověření a na pokyn blok 07. Bez release.
 

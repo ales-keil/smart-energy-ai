@@ -70,3 +70,34 @@ def report(folder,now=None,*,sample=False,storage=None):
             points=list(daily.values());out['history']=points;out['growth']=trend(points,now)
     except (OSError,ValueError,TypeError,KeyError,sqlite3.Error) as exc:out['issues'].append('SQLite: '+type(exc).__name__+': '+str(exc))
     return out
+
+def export_breakdown(db,active):
+    """Measure the pinned SQLite snapshot without expanding BLOBs.
+    Reference byte totals are not physical disk usage and categories may overlap.
+    Do not call periodically: these queries are part of an explicit full export.
+    """
+    out=dict(sqlite_logical_bytes=db.execute('PRAGMA page_count').fetchone()[0]*db.execute('PRAGMA page_size').fetchone()[0],legacy_tables={},payloads=None,references={})
+    for table in ('samples','snapshots'):
+        count,packed=db.execute('SELECT count(*),coalesce(sum(length(data)),0) FROM '+table).fetchone()
+        out['legacy_tables'][table]=dict(rows=count,stored_data_bytes=packed)
+    if not active:return out
+    count,raw,packed=db.execute('SELECT count(*),coalesce(sum(raw_size),0),coalesce(sum(packed_size),0) FROM payloads').fetchone()
+    out['payloads']=dict(unique_objects=count,raw_bytes=raw,packed_bytes=packed)
+    queries={
+        'runtime_events':'SELECT payload_hash AS digest FROM runtime_events',
+        'model_revisions':'SELECT payload_hash AS digest FROM model_revisions',
+        'plan_inputs':'SELECT inputs_hash AS digest FROM plan_runs',
+        'plan_results':'SELECT result_hash AS digest FROM plan_runs',
+        'plan_previous':'SELECT old_hash AS digest FROM plan_runs',
+        'plan_model_links':'SELECT m.payload_hash AS digest FROM plan_runs r JOIN model_revisions m ON m.id=r.model_id',
+        'plan_variants':'SELECT payload_hash AS digest FROM plan_variants',
+        'config_revisions':'SELECT payload_hash AS digest FROM config_revisions',
+    }
+    for key,query in queries.items():
+        # Group first; a repeated hash needs only one payload row lookup.
+        n,u,expanded,unique,packed=db.execute(
+            'SELECT coalesce(sum(r.n),0),count(*),coalesce(sum(r.n*p.raw_size),0),coalesce(sum(p.raw_size),0),coalesce(sum(p.packed_size),0) '
+            'FROM (SELECT digest,count(*) AS n FROM ('+query+') WHERE digest IS NOT NULL GROUP BY digest) r JOIN payloads p ON p.digest=r.digest'
+        ).fetchone()
+        out['references'][key]=dict(references=n,unique_objects=u,expanded_raw_bytes=expanded,unique_raw_bytes=unique,unique_packed_bytes=packed,repeated_raw_bytes=expanded-unique)
+    return out

@@ -74,7 +74,7 @@ def log_snapshot(folder,streams=STREAMS):
         yield sources
 
 
-def write_log_archive(z,folder,prefix='',streams=STREAMS,include_db=True,storage_snapshot=None):
+def write_log_archive(z,folder,prefix='',streams=STREAMS,include_db=True,storage_snapshot=None,db_connection=None):
     # Active handles survive rotation; numbered segments are immutable under EXPORT_LOCK.
     # Limit open descriptors even after months of accumulated diagnostic segments.
     info={}
@@ -95,9 +95,13 @@ def write_log_archive(z,folder,prefix='',streams=STREAMS,include_db=True,storage
             info[name]={'size':size,'sha256':h.hexdigest()}
         if include_db:
             from .storage_runtime import active_storage
+            # A full diagnostic export already owns a pinned read transaction.
+            # Reuse it rather than silently exporting a newer SQLite log history.
             storage=storage_snapshot if storage_snapshot is not None else active_storage(folder)
+            if db_connection is not None and (storage is None or not db_connection.in_transaction):
+                raise ValueError('Chybí otevřená transakce diagnostického snapshotu')
             if storage is not None:
-                with storage.transaction() as db:
+                with (nullcontext(db_connection) if db_connection is not None else storage.transaction()) as db:
                     for stream in streams:
                         name=prefix+'db_'+stream;h=hashlib.sha256();size=0
                         with z.open(name,'w',force_zip64=True) as dst:
