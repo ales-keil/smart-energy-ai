@@ -558,7 +558,7 @@ class Journal:
                     sizes=export_breakdown(c,self.storage is not None)
                     sizes['archive_members']={item.filename:dict(raw_bytes=item.file_size,compressed_bytes=item.compress_size) for item in z.infolist()}
                     sizes['archive_members_note']='Data members before manifest/info; compressed byte counts exclude ZIP headers. Reference totals overlap; not disk usage or predicted ZIP savings.'
-                    z.writestr('diagnostic_manifest.json',encode(dict(version=VERSION,exported_at=time.time(),since=since,period=period,logs='all',retention='manual only',settings=redact(self.local_settings or self.mode_settings_fallback()),mode_config=redact(self.mode_config),options=redact(self.options),size_breakdown=sizes,sqlite_snapshot='shared read transaction; external files captured separately'))))
+                    z.writestr('diagnostic_manifest.json',encode(dict(version=VERSION,exported_at=time.time(),since=since,period=period,logs='all',retention='manual only',settings=redact(self.local_settings or self.mode_settings_fallback()),mode_config=redact(self.mode_config),options=redact(self.options),size_breakdown=sizes,sqlite_snapshot='shared read transaction; external files captured separately')))
                     z.writestr('info.txt',f'Období: {period}; od epoch {since}; snímky plánů, logy, model a finanční evidence zůstávají úplné. Export nic nemaže.\nEnergie AI {VERSION} | UTC epoch v sekundách | výkony kW, ceny Kč/kWh, SOC % | battery + vybíjení, grid + odběr | prázdné = bez dat | match = shoda plánované akce a výkonu | export obsahuje soukromá data.')
                 os.replace(tmp,path)
             finally:tmp.unlink(missing_ok=True)

@@ -8,3 +8,5 @@ Předchozí soukromý audit pracoval s cca 398 MB ZIPem; viz PROVOZNI_AUDIT_PO_1
 ## Zachování chování a testy
 LOW/MED/HIGH/DEBUG, samostatný export logů a jeho filtry, plná záloha/obnova, model, self-check, test mapování, UI pořadí a všechny automatizace beze změny. Třípolohová Baterie AI beze změny. Legacy konfigurace se neodstraňuje; stávající blokace musí zůstat. B1 a pumpa se stávajícím interlockem, volitelné W, B2 samostatná spirála nadále odložena. Kontrola příslušných testů v úplné regresi; bez fyzického zásahu.
 Nové testy: souběžný WAL zápis nesmí proniknout do staršího exportu, nesmí se ztratit z DB; velikosti z manifestu odpovídají ZIP centrálnímu adresáři; opakované odkazy na jeden hash a přesné raw/packed hodnoty; legacy export; integrita/foreign_key_check. Plná regrese, Core a storage/load čekají při zápisu. Žádná nová karta, změna řízení nebo release. Další krok ověřit CI a na pokyn blok 08 závěrečný audit.
+
+- První CI odhalilo přebytečnou závorku v zápisu manifestu (storage/load selhaly ještě při importu). Opraveno, bez změny zamýšleného chování. Opakované ověření čeká.
