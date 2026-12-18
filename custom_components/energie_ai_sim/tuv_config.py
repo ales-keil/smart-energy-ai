@@ -40,6 +40,8 @@ NUM={
     'tuv_draw_kw':(None,0,20),
     'tuv_efficiency':(None,1,100),
 }
+BASE_NUM={'heater_kw':(2,.1,20),'water_target':(55,10,90),'summer_soc':(80,0,100),'margin_kw':(.2,0,10)}
+PANEL_NUM={**NUM,**BASE_NUM}
 BOOL={
     'tuv_enabled':False,
     'tuv_live_confirmed':False,
@@ -77,7 +79,7 @@ def validate(o, *, complete=None):
     weekly_schedule(out['tuv_windows'],out['tuv_windows'])
     if out['tuv_priority_order'] not in ('battery_first','surplus_first'):
         raise ValueError('Neplatné pořadí TUV')
-    for k,d,lo,hi in [('heater_kw',2,.1,20),('water_target',55,10,90),('summer_soc',80,0,100),('margin_kw',.2,0,10)]:
+    for k,(d,lo,hi) in BASE_NUM.items():
         v=o.get(k,d)
         if type(v) not in (int,float) or not math.isfinite(v) or not lo<=v<=hi:raise ValueError('Neplatný rozsah '+k)
         out[k]=v
@@ -124,3 +126,11 @@ def circulation_thresholds(q):
     start=q['tuv_b1_max']-q['tuv_pump_start_below_max']
     stop=max(q['tuv_b1_max']-q['tuv_pump_stop_below_max'],q['tuv_b1_min']+q['tuv_transfer_reserve'])
     return start,stop
+
+
+def panel_owns_numbers(options):
+    """Keep initial setup and repair possible when the panel cannot edit TUV."""
+    if not active(options):return False
+    try:validate(options)
+    except ValueError:return False
+    return True

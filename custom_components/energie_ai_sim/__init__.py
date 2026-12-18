@@ -427,7 +427,7 @@ class ControlView(HomeAssistantView):
             return web.json_response({'version':VERSION,'error':exc.text},status=503,headers={'Cache-Control':'no-store'})
         try:
             from .dashboard_view import saved_view
-            saved=await saved_view(co.live)
+            saved=await saved_view(co.live) if hasattr(co.live,'data') else None
             payload=plain(dict(co.live.public(),saved_plan=saved))
             try:
                 from .preference_runtime import status

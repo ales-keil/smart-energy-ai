@@ -1,6 +1,6 @@
 """Validated TUV parameter editing through the existing HA options reload boundary."""
 import copy
-from .tuv_config import NUM,active,validate
+from .tuv_config import PANEL_NUM,active,validate
 
 async def update(live,body):
     async with live.gate:
@@ -10,7 +10,7 @@ async def update(live,body):
         if not active(j.options):raise ValueError('TUV není povolena')
         if body.get('expected') is None or body['expected']!=j.config_revision:raise ValueError('Konfigurace se změnila; obnov přehled')
         values=body.get('values')
-        if not isinstance(values,dict) or not values or set(values)-set(NUM)-{'heater_kw','water_target','summer_soc','margin_kw'}:
+        if not isinstance(values,dict) or not values or set(values)-set(PANEL_NUM):
             raise ValueError('Neplatné parametry TUV')
         opts=dict(copy.deepcopy(j.options),**values)
         from .tuv_control import control_config

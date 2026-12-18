@@ -6,6 +6,8 @@ from .mode_coordinator import NAMES,LABELS
 from . import DOMAIN
 
 class ModeSetting(CoordinatorEntity):
+    # Compatibility endpoints for HA automations. Respect existing registry choices.
+    _attr_entity_registry_visible_default=False
     _attr_has_entity_name=True
     _attr_device_info=device()
     def __init__(self,co,key,group='parameters'):
