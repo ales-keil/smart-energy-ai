@@ -1,4 +1,7 @@
 # AUDIT-SPOT-20261218 — automatické doplnění/přeplánování po zveřejnění cen
+
+## Rozhodnutí vlastníka po předložení zjištění — 2026-12-18
+Schváleny všechny předložené body kromě bodu 5, který odpovídá SP05 (změny již zveřejněných cen). Vlastník považuje již zveřejněné spotové ceny za neměnné a nechce zvláštní řešení jejich změn v tomto vydání. SP05 je historický potvrzený syntetický nález, nikoli požadavek k implementaci 1.4.4. Zachovat dosavadní kontroly integrity, čerstvosti, cen a ekonomiky. Ostatní zjištění, včetně pevného času/retry, jsou schválena dle [aktuálního plánu](PLAN_OPRAV_PO_1_4_3.md), 0/6; v dalším chatu blok 01. Starší návrhy níže jsou historie; při rozporu platí nový schválený plán.
 Datum 2026-12-18, zdroj: vlastník hlásí podezření, že automatické přeplánování při zveřejnění spotových cen dalšího dne nefunguje. Požadavek je audit, nikoli implementace nebo release. Stav OTEVŘENO.
 
 ## Rozsah a baseline
