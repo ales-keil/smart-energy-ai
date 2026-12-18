@@ -106,7 +106,15 @@ class SimPanel extends HTMLElement{
  if(this.variantState!==s)return;
  if(!r?.accepted||r.run_id!==ids.run_id||r.snapshot_id!==ids.snapshot_id||r.candidate_id!==ids.candidate_id)throw Error('Uložení nebylo potvrzeno pro vybranou variantu');
  s.saved=true;s.message=r.applied_now?(s.mode==='SIM'?'Vybraná varianta uložena do hypotetického plánu SIM.':'Vybraná varianta schválena a uložena pro LIVE.'):'Výběr byl již dříve uložen; nyní se znovu neaktivuje.';
- if(r.live)this.live=r.live;this.draw();
+ if(r.live){
+ this.controlToken=(this.controlToken||0)+1;
+ this.live=r.live;
+ const source=s.mode==='SIM'?r.live.simulation:r.live;
+ if(r.applied_now&&r.plan_id&&source?.plan_id===r.plan_id&&source.plan?.windows?.length){
+ this.lastConfirmed=this.live.saved_plan={mode:s.mode,id:r.plan_id,plan:source.plan};
+ el.querySelector('#variant-reference').textContent=this.planLabel(this.dashboardPlan())+' · srovnání níže vychází z původní reference';
+ }
+ }this.draw();
  }catch(e){if(this.variantState===s){s.stale=true;s.message='Uložení nepotvrzeno: '+this.errorText(e)+' · Přegeneruj varianty.'}}
  finally{if(this.variantState===s){s.saving=false;this.updateVariantControls()}}
  }
@@ -125,7 +133,7 @@ class SimPanel extends HTMLElement{
  finally{if(this.variantState===s){s.busy=false;this.updateVariantControls()}}
  }
  renderVariants(){const s=this.variantState,el=this.q('#variants');if(!s||!el?.open)return;const batch=s.batch,rows=batch?.candidates||[],ref=batch?.reference,base=rows.find(x=>x.id===batch?.recommended_id);
- el.querySelector('#variant-reference').innerHTML=ref?.windows?.length?'<p><b>Aktuální '+esc(s.mode==='SIM'?'hypotetický':'schválený')+' plán</b> · '+esc(date(ref.created))+' · '+esc(fmt(ref.economic_projection?.total_value_kc,'Kč'))+' modelová hodnota. Samostatná reference mimo požadovaný počet; odlišné vstupy nemusí být ekonomicky srovnatelné.</p>':batch?'<p>Aktuální schválený plán není k dispozici jako reference.</p>':'';
+ el.querySelector('#variant-reference').innerHTML=ref?.windows?.length?'<p><b>Výchozí '+esc(s.mode==='SIM'?'hypotetický':'schválený')+' plán</b> · '+esc(date(ref.created))+' · '+esc(fmt(ref.economic_projection?.total_value_kc,'Kč'))+' modelová hodnota. Samostatná reference mimo požadovaný počet; odlišné vstupy nemusí být ekonomicky srovnatelné.</p>':batch?'<p>Aktuální schválený plán není k dispozici jako reference.</p>':'';
 
  el.querySelector('#variant-cards').innerHTML=rows.map((v,i)=>{const m=v.metrics||{},b=base?.metrics||{},delta=m.complete&&b.complete&&Number.isFinite(m.total_value_kc)&&Number.isFinite(b.total_value_kc)?m.total_value_kc-b.total_value_kc:null;
  return '<button class="variant-card" data-variant-id="'+esc(v.id)+'" aria-pressed="'+(s.selected===v.id)+'"><small>'+esc(v.recommended?'Doporučení AI':'Varianta '+(i+1)+' · '+v.variant)+'</small><strong>'+esc(fmt(m.total_value_kc,'Kč'))+'</strong><small>Modelová hodnota při ochranném nákupu</small><small>Očekávaný nákup: '+esc(fmt(m.expected_cash?.purchase_cost_kc,'Kč'))+' · peněžní tok: '+esc(fmt(m.expected_cash?.net_kc,'Kč'))+(m.expected_cash?.conditional?' (podmíněně)':'')+'</small><small>Prodejní bloky: '+esc(fmt(m.sale_blocks))+' · Průtok: '+esc(fmt(m.battery_throughput_dc_kwh,'kWh'))+'</small><small>'+esc(delta===null?'Neúplné srovnání':'Rozdíl vůči doporučení '+fmt(delta,'Kč'))+'</small></button>'}).join('');
@@ -412,7 +420,7 @@ class SimPanel extends HTMLElement{
  if(this.page===4){this.mappingPage();return}
  if(this.page===3){this.livePage();return}
  if(!this.d&&this.page===0&&this.live?.mode_config){this.q('#body').innerHTML=this.configBlock()+block('Měření zatím nejsou dostupná','<p>Vlastní nastavení a přepínače jsou dostupné, měření zatím chybí.</p>')+this.modeCards({})+(this.live?.tuv?.enabled?this.tuvCards():'');this.bindOverview();this.applyLayout();return}
- if(!this.d){const body=this.q('#body');body.innerHTML=this.configBlock()+block('Měření zatím nejsou dostupná','<p>'+esc(this.measurementError||'Čekám na první odpověď backendu.')+'</p><p>Ověř Nastavení → Zařízení a služby → Smart Energy AI a Nastavení → Systém → Protokoly.</p><button id="retry">Znovu načíst</button>')+(this.page===2?this.diagnosticPanel()+this.healthBlock()+this.diagnosticStorage():this.page===1?this.historyBlock():'');this.q('#retry').onclick=()=>this.refresh();if(this.page===2)this.bindDiagnosticPanel();this.applyLayout();if(this.page===1)this.bindHistory();return}const d=this.d,r=d.row;
+ if(!this.d){const body=this.q('#body');body.innerHTML=this.configBlock()+block('Měření zatím nejsou dostupná','<p>'+esc(this.measurementError||'Čekám na první odpověď backendu.')+'</p><p>Ověř Nastavení → Zařízení a služby → Smart Energy AI a Nastavení → Systém → Protokoly.</p><button id="retry">Znovu načíst</button>')+(this.page===2?this.diagnosticPanel()+this.healthBlock()+this.diagnosticStorage():this.page===1?this.compactPlan()+this.historyBlock():'');this.q('#retry').onclick=()=>this.refresh();if(this.page===2)this.bindDiagnosticPanel();this.applyLayout();if(this.page===1)this.bindHistory();return}const d=this.d,r=d.row;
  [...this.q('nav').children].forEach((b,i)=>b.className=i===this.page?'on':'');
  let html=this.configBlock()+(this.page===2||this.page===1?'':this.exportLimitBlock())+'<p>'+esc(date(r.ts))+' · '+esc(r.tariff)+' · '+fmt(r.price,'Kč/kWh')+'</p>';
  for(const msg of [...(r.notes||[]),this.page!==1&&r.status!=='SIMULACE'&&r.status,this.page!==1&&r.guard,this.page!==1&&r.stop!=='samostatný profil'&&!r.legacy&&'Chybí porovnatelný uložený interval 2.x.',false,r.model?.includes('nedostupný')&&r.model])if(msg)html+='<div class="warn">'+esc(msg)+'</div>';
@@ -691,9 +699,44 @@ class SimPanel extends HTMLElement{
  }
  dashboardFresh(){const t=this.d?.row?.ts;return !this.measurementError&&Number.isFinite(t)&&Math.abs(Date.now()/1000-t)<=180}
  diagnosticComparison(r){return block('Porovnání a odchylky – technické údaje',table(['Údaj','Hodnota'],[['Skutečná akce',r.actual],['Provedení 2.x',r.execution],['Podmínky simulace',r.feasibility],['Shoda plánů',fmt(r.agreement,'%')],['Odchylka SOC',fmt(r.error,'p. b.')],['První odhad 2.x',fmt(r.original_error,'p. b.')],['První odhad SIM',fmt(r.first_sim_error,'p. b.')],['Poslední odhad SIM',fmt(r.error,'p. b.')],['SOC při výpočtu',fmt(r.soc_at_plan,'%')],['První pozorovaný tok',fmt(r.first_flow_delay_s,'s')],['Bez očekávaného toku',fmt(r.missing_seconds,'s')],['Tok ve směru plánu',fmt(r.direction_kwh,'kWh')],['Pokrytí směru',fmt(r.covered_seconds,'s')],['Další akce',r.next_action],['Poslední ruční prodej',this.live?.last_sale_end?.reason],['Priorita',r.priority_note]]))}
+ dashboardPlan(){
+ const l=this.live,mode=l?.mode,confirmed=l?.saved_plan;
+ const active=this.activeDashboardPlan();
+ if(active){this.lastConfirmed=active;return {...active,active:true}}
+ if(confirmed===null){this.lastConfirmed=null;return null}
+ const control=mode==='SIM'?l.simulation:l;
+ let saved=confirmed?.id?confirmed:this.lastConfirmed;
+ if(!saved&&control?.plan_id&&control.plan?.windows?.length&&!confirmed?.updating)
+   saved={id:control.plan_id,mode:mode==='SIM'?'SIM':'LIVE',plan:control.plan};
+ if(!saved?.plan?.windows?.length||!['LIVE','SIM'].includes(saved.mode)||mode&&mode!=='STOP'&&saved.mode!==mode)return null;
+ this.lastConfirmed=saved;
+ const reason=mode==='STOP'?'STOP':!l||confirmed?.updating?'aktualizace':l.error||l.corrupt||control?.error?'chyba řadiče':l.stop_requested||l.configuration_pending||l.mode_config?.enabled?.battery_ai===false||control?.blocked?.length?'blokováno':!this.dashboardFresh()?'neaktuální měření':!saved.plan.windows.some(w=>w.end>Date.now()/1000)?'po konci plánu':'aktualizace';
+ return {...saved,active:false,reason};
+ }
+ planLabel(p){
+ if(!p)return 'Bez aktuálního plánu';
+ const state=p.archive?'Archiv '+p.mode:p.active?(p.mode==='LIVE'?'LIVE – schválený':'SIM – hypotetický'):'Bez aktuálního plánu · uložený '+p.mode+' – neaktivní ('+p.reason+')';
+ return state+' · '+(p.plan.own_plan?.approved?'vlastní plán':'plán AI')+' · ID '+String(p.id).slice(0,10);
+ }
+ planTable(p){
+ if(!p)return '';
+ return '<details data-plan-id="'+esc(p.id)+'" data-diag-group="saved-windows"'+(this.diagOpen?.['saved-windows']?' open':'')+'><summary>Uložené intervaly · '+p.plan.windows.length+'</summary>'+table(['Od','Do','Akce','Výkon','Odhad SOC na konci'],p.plan.windows.map(w=>[date(w.start),date(w.end),act(w)+(w.conditional?' (podmíněně)':''),fmt(w.power,'kW'),fmt(w.end_soc,'%')]))+'</details>';
+ }
+ planMarks(p,start,end,X,top,bottom,history=false){
+ let svg='';
+ for(const w of p?.plan?.windows||[]){
+ if(!Number.isFinite(w.start)||!Number.isFinite(w.end)||w.start>=end||w.end<=start||w.end<=w.start)continue;
+ const left=X(Math.max(start,w.start)),right=X(Math.min(end,w.end));
+ const label='<title>'+esc(date(w.start)+' – '+date(w.end)+' · '+act(w)+' · '+fmt(w.power,'kW')+' · odhad SOC '+fmt(w.end_soc,'%'))+'</title>';
+ if(history&&!w.manual&&['charge','sell'].includes(w.mode))svg+='<rect data-history-plan="'+w.mode+'" data-power="'+esc(w.power)+'" x="'+left+'" width="'+(right-left)+'" y="'+(top-9)+'" height="6" fill="'+(w.mode==='sell'?'#42cf90':'#4b9bf5')+'" opacity="'+(w.conditional?.55:1)+'">'+label+'</rect>';
+ if(w.end<=end&&Number.isFinite(w.end_soc)&&w.end_soc>=0&&w.end_soc<=100)
+ svg+='<circle data-projected="soc" cx="'+right+'" cy="'+(bottom-(bottom-top)*w.end_soc/100)+'" r="3" fill="#e2a2ff" stroke="#382447">'+label+'</circle>';
+ }
+ return svg;
+ }
  activeDashboardPlan(){
  const l=this.live,p=this.d?.dashboard?.active_plan,now=Date.now()/1000;
- if(!p?.available||!p.plan?.windows?.length||!['LIVE','SIM'].includes(l?.mode)||p.mode!==l.mode||l.error||l.configuration_pending||l.mode_config?.enabled?.battery_ai===false||!this.dashboardFresh())return null;
+ if(l?.saved_plan?.updating||l?.saved_plan===null||(l?.saved_plan?.id&&l.saved_plan.id!==p?.id)||l?.stop_requested||l?.corrupt||l?.mode==="SIM"&&(l.simulation?.error||l.simulation?.blocked?.length)||!p?.available||!p.plan?.windows?.length||!['LIVE','SIM'].includes(l?.mode)||p.mode!==l.mode||l.error||l.configuration_pending||l.mode_config?.enabled?.battery_ai===false||!this.dashboardFresh())return null;
  const latest=l.mode==='LIVE'?l.plan:l.simulation?.plan,ident=l.mode==='LIVE'?l.plan_id:l.simulation?.plan_id;
  const ordered=v=>Array.isArray(v)?v.map(ordered):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,ordered(v[k])])):v;
  if(!p.id||ident!==p.id||!latest?.windows?.length||latest.created!==p.plan.created||latest.horizon_end!==p.plan.horizon_end||JSON.stringify(ordered(latest.windows))!==JSON.stringify(ordered(p.plan.windows)))return null;
@@ -702,9 +745,9 @@ class SimPanel extends HTMLElement{
  }
  compactStatus(r){const l=this.live,roles=r.actual_energy?.roles||{},labels=l?.mode_schema?.labels||{},modes=Object.entries(labels).filter(([k])=>!k.startsWith('auto_')||roles.car),relay=key=>{const s=r.actual_energy?.states?.[key],age=Date.now()/1000-s?.reported;return this.dashboardFresh()&&Number.isFinite(age)&&age>=-1&&age<=180?(s.value==='on'?'zapnuté relé':s.value==='off'?'vypnuté relé':'neověřeno'):'neověřeno'};return block('Stav automatizací','<p><b>'+esc(l?.mode||'—')+'</b> · '+esc(l?.status||'Řadič není dostupný')+(l?.mode==='SIM'?' · žádné fyzické povely':'')+'</p>'+(l?.error?'<p class="warn">'+esc(l.error)+'</p>':'')+(l?.phase==='restore'?'<p class="warn">Probíhá bezpečná obnova nastavení.</p>':'')+'<div class="flow-mode-list">'+modes.map(([k,label])=>'<div><b>'+esc(label)+'</b><small>'+esc(this.modeStatus(k,r))+'</small></div>').join('')+'</div>'+((roles.heater||roles.pump_power)?'<p>'+[roles.heater?'Ohřev B1: '+relay('heater_switch'):null,roles.pump_power?'Cirkulace: '+relay('pump_switch'):null].filter(Boolean).map(esc).join(' · ')+'</p>':''))}
  compactPlan(){
- const p=this.activeDashboardPlan(),plan=p?.plan||{},e=plan.economics||{},l=this.live,r=this.d?.row||{},raw=this.d?.dashboard?.timeline||[],validMode=l?.mode===this.d?.dashboard?.active_plan?.mode&&this.dashboardFresh()&&!l?.error&&!l?.configuration_pending,rows=validMode&&l.mode!=='STOP'?raw.filter(w=>w.mode!=='battery_ai'||p):[];
+ const p=this.dashboardPlan(),plan=p?.plan||{},e=plan.economics||{},l=this.live,r=this.d?.row||{},raw=this.d?.dashboard?.timeline||[],validMode=l?.mode===this.d?.dashboard?.active_plan?.mode&&this.dashboardFresh()&&!l?.error&&!l?.configuration_pending,rows=validMode&&l.mode!=='STOP'?raw.filter(w=>w.mode!=='battery_ai'||p?.active):[];
  const next=rows.slice(0,3);
- return block('Baterie AI – detail plánu a řízení','<p><b>'+esc(p?(p.mode==='LIVE'?'Schválený LIVE':'Aktivní hypotetický SIM'):'Bez aktuálního schváleného plánu')+'</b> · '+esc(l?.battery_ai?.mode||'—')+' · vypočten '+date(plan.created)+' · horizont '+date(plan.horizon_end)+'</p><p>'+esc(l?.mode==='SIM'?l?.simulation?.adaptive_status||'':l?.adaptive_status||'')+'</p>'+(p?'<p>Modelový obchodní tok '+fmt(e.net,'Kč')+' · rezerva '+fmt(e.reserve_cost,'Kč')+' · '+esc(plan.reason||'')+'</p>':'')+(Object.keys(plan.solar_forecast_days||{}).length?'<p>FVE – odhad vypočteného úseku: '+Object.entries(plan.solar_forecast_days).map(([d,v])=>esc(d)+': '+fmt(v.kwh,'kWh')+' (externí '+fmt(v.external_hours,'h')+', historie/odhad '+fmt(v.fallback_hours,'h')+')').join(' · ')+'</p>':'')+'<details data-diag-group="overview-phases"'+(this.diagOpen?.['overview-phases']?' open':'')+'><summary>NT a noční / týdenní fáze</summary>'+table(['NT od','NT do','Důvod'],(plan.nt_notes||[]).map(w=>[date(w.start),date(w.end),w.reason]))+table(['Noční / týdenní fáze od','Do','Fáze','Odhad SOC'],(plan.windows||[]).filter(w=>w.end>r.ts&&(w.night_stage||w.weekly_charge)).map(w=>[date(w.start),date(w.end),[w.night_stage,w.weekly_charge?'Vysoké SOC':''].filter(Boolean).join(' · '),fmt(w.end_soc,'%')]))+'</details><h3>Nejbližší akce</h3>'+table(['Od','Do','Režim','Stav'],next.map(w=>[date(w.start),w.end==null?'Podle podmínky':date(w.end),w.owner+' – '+w.action,w.status]))+(rows.length>3?'<details data-diag-group="overview-timeline"'+(this.diagOpen?.['overview-timeline']?' open':'')+'><summary>Společná časová osa – další akce ('+(rows.length-3)+')</summary>'+table(['Od','Do','Kdo','Akce','Stav','Podmínka'],rows.slice(3).map(w=>[date(w.start),w.end==null?'Podle podmínky':date(w.end),w.owner,w.action,w.status,w.condition]))+'</details>':'')+'<p>Budoucí a podmíněné akce nejsou potvrzený skutečný tok. STOP neukazuje žádný aktivní plán.</p>');
+ return block('Baterie AI – detail plánu a řízení','<p><b>'+esc(this.planLabel(p))+'</b> · '+esc(l?.battery_ai?.mode||'—')+' · vypočten '+date(plan.created)+' · horizont '+date(plan.horizon_end)+'</p><p>'+esc(l?.mode==='SIM'?l?.simulation?.adaptive_status||'':l?.adaptive_status||'')+'</p>'+this.planTable(p)+(p?'<p>Modelový obchodní tok '+fmt(e.net,'Kč')+' · rezerva '+fmt(e.reserve_cost,'Kč')+' · '+esc(plan.reason||'')+'</p>':'')+(Object.keys(plan.solar_forecast_days||{}).length?'<p>FVE – odhad vypočteného úseku: '+Object.entries(plan.solar_forecast_days).map(([d,v])=>esc(d)+': '+fmt(v.kwh,'kWh')+' (externí '+fmt(v.external_hours,'h')+', historie/odhad '+fmt(v.fallback_hours,'h')+')').join(' · ')+'</p>':'')+'<details data-diag-group="overview-phases"'+(this.diagOpen?.['overview-phases']?' open':'')+'><summary>NT a noční / týdenní fáze</summary>'+table(['NT od','NT do','Důvod'],(plan.nt_notes||[]).map(w=>[date(w.start),date(w.end),w.reason]))+table(['Noční / týdenní fáze od','Do','Fáze','Odhad SOC'],(plan.windows||[]).filter(w=>w.end>r.ts&&(w.night_stage||w.weekly_charge)).map(w=>[date(w.start),date(w.end),[w.night_stage,w.weekly_charge?'Vysoké SOC':''].filter(Boolean).join(' · '),fmt(w.end_soc,'%')]))+'</details><h3>Nejbližší akce</h3>'+table(['Od','Do','Režim','Stav'],next.map(w=>[date(w.start),w.end==null?'Podle podmínky':date(w.end),w.owner+' – '+w.action,w.status]))+(rows.length>3?'<details data-diag-group="overview-timeline"'+(this.diagOpen?.['overview-timeline']?' open':'')+'><summary>Společná časová osa – další akce ('+(rows.length-3)+')</summary>'+table(['Od','Do','Kdo','Akce','Stav','Podmínka'],rows.slice(3).map(w=>[date(w.start),w.end==null?'Podle podmínky':date(w.end),w.owner,w.action,w.status,w.condition]))+'</details>':'')+'<p>Budoucí a podmíněné akce nejsou potvrzený skutečný tok. STOP neukazuje žádný aktivní plán.</p>');
  }
  energyFlowBlock(){
  const r=this.d?.row||{},o=r.actual_energy||{},roles=o.roles||{},meters=o.meters||{},states=o.states||{},today=this.d?.energy_statistics?.periods?.find(x=>x.id==='dnes')||{},b=this.d?.dashboard?.bms||{},high=this.d?.dashboard?.high_soc||{},p=this.activeDashboardPlan(),fresh=this.dashboardFresh()&&Number.isFinite(o.ts)&&Math.abs((r.ts??o.ts)-o.ts)<1;
@@ -797,11 +840,11 @@ class SimPanel extends HTMLElement{
  const local=this.legacyVehicleIcon();if(local&&!this.live?.layout?.vehicle_icon&&!this.vehicleMigrationAttempted&&!b.disabled&&this.h){this.vehicleMigrationAttempted=true;void this.saveVehicleIcon(local,true)}
  }const t=this.q('#open-tuv-controls');if(t)t.onclick=()=>{this.page=0;this.draw();this.q('#tuv-b1-toggle')?.scrollIntoView({block:'center'})}}
  planEvidence(){
- const d=this.d,l=this.live,p=l?.mode==='LIVE'?l.plan:l?.mode==='SIM'?l.simulation?.plan:null;
+ const d=this.d,l=this.live,view=this.dashboardPlan(),p=view?.plan;
  const plan=p?.windows?.length?p:null,e=plan?.economics||{},s=l?.settings||{},dv=l?.mode==='SIM'?l.simulation?.deviation:l?.deviation;
  const when=s.auto_doplnit_minuta==null?'—':String(Math.floor(s.auto_doplnit_minuta/60)).padStart(2,'0')+':'+String(s.auto_doplnit_minuta%60).padStart(2,'0');
  return block('Baterie AI – detail plánu a řízení',table(['Údaj','Hodnota'],[
- ['Zdroj',plan?(l.mode==='LIVE'?'Schválený LIVE':'Hypotetický SIM'):'Aktivní plán není dostupný'],
+ ['Zdroj',this.planLabel(view)],
  ['Vypočten',date(plan?.created)],['Cenový horizont do',date(plan?.horizon_end)],['Stav',l?.mode==='SIM'?l.simulation?.adaptive_status:l?.adaptive_status],['Kvalita porovnání výkonu',dv?.quality],['Plán / aktuální AC měření',fmt(dv?.planned_kw,'kW')+' / '+fmt(dv?.actual_kw,'kW')],['Odchylka výkonu',dv?.active==null?'—':dv.active?'Potvrzená odchylka':'Bez potvrzené odchylky'],['Poslední odchylka výkonu',date(dv?.last_deviation?.at)],['Poslední potvrzený návrat',date(dv?.return_at)],['Poslední měřená odchylka SOC',fmt(dv?.last_soc_deviation?.error,'p. b.')],
  ['Denní přepočet',s.auto_doplnit==null?'—':s.auto_doplnit?'Zapnuto · '+when:'Vypnuto'],
  ['Přepočet během / po nabíjení',s.prepocet_behem==null?'—':(s.prepocet_behem?fmt(s.prepocet_interval,'min'):'Vypnuto')+' / '+(s.prepocet_po?'Zapnuto':'Vypnuto')],
@@ -910,8 +953,12 @@ class SimPanel extends HTMLElement{
  }
  svg+='<path data-history-series="'+key+'" d="'+path+'" stroke="'+color+'" stroke-width="1.7" fill="none" vector-effect="non-scaling-stroke"/><path d="'+dots+'" stroke="'+color+'" stroke-width="2.2" stroke-linecap="round" fill="none" vector-effect="non-scaling-stroke"/>';
  });
+ const current=this.dashboardPlan();
+ const plan=current?.plan.windows.some(w=>w.start<b&&w.end>a)?current:d.archived_plan?{...d.archived_plan,archive:true}:null;
+ const overlay=this.planMarks(plan,a,b,X,top,bottom,true);
+ svg+=overlay;
  svg+='<rect data-history-selected class="history-selection" y="'+top+'" height="'+(bottom-top)+'" x="'+round(X(sel.start))+'" width="'+round(X(sel.end)-X(sel.start))+'" data-start="'+sel.start+'" data-end="'+sel.end+'"/>';
- el.innerHTML='<div class="history-legend">'+legend+'</div>'+(!legend?'<p class="history-note">Pro tento den nejsou doložená měření.</p>':'')+'<svg id="history-graph" data-minute-count="'+series.length+'" tabindex="0" role="group" aria-label="Skutečná historie; vyber minutu či úsek myší, dotykem nebo šipkami" viewBox="0 0 '+W+' '+H+'">'+svg+'</svg><p class="history-note">Minutový průměr jen z doložených intervalů; jednotlivé body = neúplné měření. Baterie + vybíjí / − nabíjí, síť + odběr / − dodávka. UPS může zahrnovat podružné spotřebiče.</p>';
+ el.innerHTML=(overlay?'<p class="history-note">'+esc(this.planLabel(plan))+' · <span style="color:#4b9bf5">■ Nabíjení</span> · <span style="color:#42cf90">■ Prodej</span> · <span style="color:#e2a2ff">● Odhad SOC</span></p>':'')+'<div class="history-legend">'+legend+'</div>'+(!legend?'<p class="history-note">Pro tento den nejsou doložená měření.</p>':'')+'<svg id="history-graph" data-plan-id="'+esc(plan?.id||'')+'" data-minute-count="'+series.length+'" tabindex="0" role="group" aria-label="Skutečná historie; vyber minutu či úsek myší, dotykem nebo šipkami" viewBox="0 0 '+W+' '+H+'">'+svg+'</svg><p class="history-note">Minutový průměr jen z doložených intervalů; jednotlivé body = neúplné měření. Baterie + vybíjí / − nabíjí, síť + odběr / − dodávka. UPS může zahrnovat podružné spotřebiče.</p>';
  const graph=el.querySelector('svg'),band=graph.querySelector('[data-history-selected]'),clamp=i=>Math.max(0,Math.min(series.length-1,i)),index=t=>clamp(Math.floor((t-a)/60));
  let anchor=index(sel.anchor??sel.start),head=index(sel.head??sel.end-60),pointer=null;
  this.historySync=()=>{const sel=this.historySelection;if(!sel)return;anchor=index(sel.anchor??sel.start);head=index(sel.head??sel.end-60);band.setAttribute('x',round(X(sel.start)));band.setAttribute('width',round(X(sel.end)-X(sel.start)));band.dataset.start=sel.start;band.dataset.end=sel.end};
@@ -939,7 +986,7 @@ class SimPanel extends HTMLElement{
  return block('Spotové ceny a plán','<div class="spot-dashboard"><div class="spot-current"><strong>Aktuální spot: <span data-current-spot>'+esc(fmt(price,'Kč/kWh'))+'</span></strong><b>Tarif: '+esc(tariff==='NT'||tariff==='VT'?tariff:'Neověřen')+'</b><small>'+esc(observed?.tariff_source&&tariff?'Zdroj: '+({measured:'HDO měření',schedule:'rozvrh',manual_schedule:'ruční rozvrh'}[observed.tariff_source]||'neověřen'):'')+'</small></div><div class="spot-days"><div id="chart" class="spot-day"></div><div id="chart-tomorrow" class="spot-day"></div></div><div class="spot-legend"><span><i style="background:#f5ae45"></i>Spot</span><span><i style="background:#376b80"></i>NT</span><span><i style="background:#74838d"></i>Neznámý tarif</span><span><i style="background:#4b9bf5"></i>Nabíjení</span><span><i style="background:#42cf90"></i>Prodej</span>'+(r.actual_energy?.roles?.car?'<span><i style="background:#ac8bff"></i>Auto – podmíněná okna</span>':'')+'<span>Čárkovaně: podmíněné / neověřené</span></div><p class="spot-note">Klikni nebo táhni prstem / myší přímo v grafu. Klávesnice: šipky, Shift + šipky rozšíří výběr; Home / End. Skutečné čtvrthodiny, oba grafy mají stejnou cenovou stupnici. Časy v Praze.</p><div class="spot-pref"><b>Preference nabíjení: '+esc(stateLabels[v.status]||'Nedostupná')+'</b><p>'+esc(detail.replace(/^ · /,''))+' '+esc(validReport?.reason||v.reason||'Čekám na evidenci preference')+'</p>'+(validReport?'<small>Modelový překryv '+fmt(validReport.planned_hours,'h')+' · podmíněně '+fmt(validReport.conditional_hours,'h')+'. Nejde o potvrzené nabíjení.</small>':'')+'<div class="mode-actions"><button id="charge-pref-cancel"'+(cancel?'':' disabled')+'>Zrušit preferenci</button></div><p role="status">'+esc(this.chargePreferenceMessage||'')+'</p><small>Uložení nové preference nahradí předchozí. Aktivní plán se tím nemění; použije se při dalším povoleném výpočtu. NT, BMS, SOC, ekonomika a priority mají přednost.</small></div></div>');
  }
  spotChart(offset,el){
- const d=this.d,day=d.calendar_days[offset],start=day.start,end=day.end,slots=day.slots||[],l=this.live,p=this.activeDashboardPlan(),car=!!d.row?.actual_energy?.roles?.car;
+ const d=this.d,day=d.calendar_days[offset],start=day.start,end=day.end,slots=day.slots||[],l=this.live,p=this.dashboardPlan(),car=!!d.row?.actual_energy?.roles?.car;
  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||!slots.length){el.innerHTML='<h3>'+(offset?'Zítra':'Dnes')+'</h3><p>Kalendářní data nedostupná.</p>';return}
  const n=v=>typeof v==='number'&&Number.isFinite(v)?v:null,prices=d.calendar_days.flatMap(x=>(x.slots||[]).map(v=>n(v.price))).filter(v=>v!==null),lo=Math.min(0,...prices),hi=Math.max(lo+1,...prices);
  const narrow=matchMedia('(max-width:660px)').matches,W=narrow?390:600,left=narrow?55:65,right=W-12,top=18,bottom=145,axis=bottom+16,H=car?231:209;
@@ -949,7 +996,7 @@ class SimPanel extends HTMLElement{
  const carRows=modeOK&&car?(d.dashboard?.timeline||[]).filter(w=>['auto_nt','auto_fve','auto_grid'].includes(w.mode)&&l.mode_config?.enabled?.[w.mode]===true):[];
  const carWindows=carRows.filter(w=>Number.isFinite(w.end)&&w.end>w.start);
  const batteryWindows=p?.plan?.windows?.filter(w=>!w.manual&&['charge','sell'].includes(w.mode))||[];
- const label=p?(p.mode==='LIVE'?'LIVE – schválený':'SIM – hypotetický'):'Bez aktuálního plánu',id='spot'+offset;
+ const label=this.planLabel(p),id='spot'+offset;
  let svg='<defs><pattern id="'+id+'-unknown" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6L6 0" stroke="#82929e" stroke-width="1" opacity=".55"/></pattern><pattern id="'+id+'-conditional" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6L6 0" stroke="#e0e6ff" stroke-width="1" opacity=".65"/></pattern></defs>';
  const rect=(a,b,y,h,fill,attr='')=>{a=Math.max(start,a);b=Math.min(end,b);return b>a?'<rect x="'+q(X(a))+'" y="'+y+'" width="'+q(X(b)-X(a))+'" height="'+h+'" fill="'+fill+'" '+attr+'/>':''};
  const text=(x,y,v,anchor='end',size=12)=>'<text x="'+q(x)+'" y="'+y+'" fill="#c6dce5" font-size="'+size+'" text-anchor="'+anchor+'">'+esc(v)+'</text>';
@@ -959,16 +1006,22 @@ class SimPanel extends HTMLElement{
  const mark=t=>text(X(t),axis,time(t),t===start?'start':t===end?'end':'middle',11);
  for(let t=start;t<end;t+=6*3600)if(end-t>3600||t===start){svg+='<path d="M'+q(X(t))+' '+top+'V'+bottom+'" stroke="#45606c" opacity=".35"/>'+mark(t)}svg+=mark(end);
  svg+=text(left-5,axis+15,'NT','end',12)+text(left-5,axis+35,'Baterie','end',12)+(car?text(left-5,axis+55,'Auto','end',12):'');
- for(const w of batteryWindows){const attrs='data-band="Aktuální" data-action="'+w.mode+'"';svg+=rect(w.start,w.end,axis+25,12,w.mode==='sell'?'#42cf90':'#4b9bf5',attrs+(w.conditional?' opacity=".55"':''));if(w.conditional)svg+=rect(w.start,w.end,axis+25,12,'url(#'+id+'-conditional)')}
+ for(const w of batteryWindows){const attrs='data-band="'+(p.active?'Aktuální':'Uložený')+'" data-power="'+esc(w.power)+'" data-action="'+w.mode+'"';svg+=rect(w.start,w.end,axis+25,12,w.mode==='sell'?'#42cf90':'#4b9bf5',attrs+(w.conditional?' opacity=".55"':''));if(w.conditional)svg+=rect(w.start,w.end,axis+25,12,'url(#'+id+'-conditional)')}
  for(const w of carWindows){svg+=rect(w.start,w.end,axis+45,12,'#ac8bff','data-band="Auto" opacity=".65"');svg+=rect(w.start,w.end,axis+45,12,'url(#'+id+'-conditional)')}
  let path='';slots.forEach((s,i)=>{const v=n(s.price);if(v===null||!Number.isFinite(s.start)||!Number.isFinite(s.end))return;path+=(i&&n(slots[i-1].price)!==null&&slots[i-1].end===s.start?'L':'M')+q(X(s.start))+' '+q(Y(v))+'H'+q(X(s.end))});
  svg+='<path data-series="price" d="'+path+'" stroke="#f5ae45" stroke-width="2.2" fill="none" vector-effect="non-scaling-stroke"/>';
+ const actual=(d.plan_history||[]).find(x=>x.date===day.date)?.observations||[];
+ let measured=false;
+ for(const o of actual)if(Number.isFinite(o.at)&&o.at>=start&&o.at<end&&n(o.soc)!==null&&o.soc>=0&&o.soc<=100){
+ measured=true;svg+='<circle data-measured="soc" cx="'+q(X(o.at))+'" cy="'+q(bottom-(bottom-top)*o.soc/100)+'" r="2" fill="#5cf1df"/>'}
+ const marks=this.planMarks(p,start,end,X,top,bottom);
+ svg+=marks;
  const now=Date.now()/1000;if(now>=start&&now<end)svg+='<path data-current-time d="M'+q(X(now))+' '+top+'V'+(H-8)+'" stroke="#f27f79" stroke-width="1.5" vector-effect="non-scaling-stroke"/>';
  const saved=l?.charge_preference,sp=saved?.preference;
  if(saved?.status==='active'&&sp)svg+=rect(sp.start_ts,sp.end_ts,top,H-top-8,'#d9a7ff','class="spot-pref-saved" data-saved-preference');
  svg+='<rect data-selected class="spot-selection" y="'+top+'" height="'+(H-top-8)+'" x="'+left+'" width="0"/>';
  const unknown=slots.filter(x=>n(x.price)===null).length;
- el.innerHTML='<h3>'+(offset?'Zítra':'Dnes')+' <small>'+esc(day.date)+'</small></h3><p class="spot-note">'+esc(label)+' · '+slots.length+' čtvrthodin · '+(unknown===slots.length?'Ceny nejsou dostupné':'Chybějící ceny '+unknown+'/'+slots.length)+'</p><output aria-live="polite"></output><svg tabindex="0" role="group" data-spot-day="'+offset+'" aria-label="Výběr časového úseku '+(offset?'zítra':'dnes')+'; klik, tažení nebo šipky, Shift a šipky" data-price-min="'+lo+'" data-price-max="'+hi+'" data-slot-count="'+slots.length+'" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'+svg+'</svg>'+(car&&carRows.some(w=>w.end==null)?'<p class="spot-note">Auto FVE / Grid: podmíněný požadavek bez pevného časového okna; nelze zakreslit jako plánované nabíjení.</p>':'')+'<button class="spot-pref-action" data-charge-pref-set="'+offset+'" disabled>Preferovat nabíjení ve vybraném úseku</button><small data-pref-reason></small>';
+ el.innerHTML='<h3>'+(offset?'Zítra':'Dnes')+' <small>'+esc(day.date)+'</small></h3><p class="spot-note">'+esc(label)+(marks||measured?'<br>'+(marks?'<span style="color:#e2a2ff">● Odhad SOC na konci okna</span> ':'')+(measured?'<span style="color:#5cf1df">● Měřené SOC</span>':'')+' · 0–100 %':'')+' · '+slots.length+' čtvrthodin · '+(unknown===slots.length?'Ceny nejsou dostupné':'Chybějící ceny '+unknown+'/'+slots.length)+'</p><output aria-live="polite"></output><svg tabindex="0" role="group" data-plan-id="'+esc(p?.id||'')+'" data-spot-day="'+offset+'" aria-label="Výběr časového úseku '+(offset?'zítra':'dnes')+'; klik, tažení nebo šipky, Shift a šipky" data-price-min="'+lo+'" data-price-max="'+hi+'" data-slot-count="'+slots.length+'" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'+svg+'</svg>'+(car&&carRows.some(w=>w.end==null)?'<p class="spot-note">Auto FVE / Grid: podmíněný požadavek bez pevného časového okna; nelze zakreslit jako plánované nabíjení.</p>':'')+'<button class="spot-pref-action" data-charge-pref-set="'+offset+'" disabled>Preferovat nabíjení ve vybraném úseku</button><small data-pref-reason></small>';
  const graph=el.querySelector('svg'),output=el.querySelector('output'),band=graph.querySelector('[data-selected]'),button=el.querySelector('[data-charge-pref-set]'),why=el.querySelector('[data-pref-reason]');
  const overlap=(a,b,c,e)=>Math.max(0,Math.min(b,e)-Math.max(a,c)),clamp=i=>Math.max(0,Math.min(slots.length-1,i)),indexAt=t=>clamp(slots.findLastIndex(s=>s.start<=t)),cache=this.spotSelections??={};
  // Date/epoch rather than day offset: midnight and repeated DST hours stay unambiguous.
@@ -983,7 +1036,7 @@ class SimPanel extends HTMLElement{
  for(const x of slots){const sec=overlap(from,to,x.start,x.end),v=n(x.price);if(sec&&v!==null){sum+=sec*v;priced+=sec;max=max===null?v:Math.max(max,v)}}
  for(const x of spans){const sec=overlap(from,to,x.start,x.end);if(x.tariff==='NT')nt+=sec;else if(x.tariff==='VT')vt+=sec}
  const complete=priced===duration,missing=Math.max(0,duration-nt-vt),priceLabel=priced&&!complete?' (známá část)':'';
- const detail=[...batteryWindows.filter(w=>overlap(from,to,w.start,w.end)>0).map(w=>act(w)+(w.conditional?' (podmíněně)':'')+' '+fmt(overlap(from,to,w.start,w.end)/60,'min')),...carWindows.filter(w=>overlap(from,to,w.start,w.end)>0).map(w=>'Auto (podmíněně) '+fmt(overlap(from,to,w.start,w.end)/60,'min'))].join(' · ');
+ const detail=[...batteryWindows.filter(w=>overlap(from,to,w.start,w.end)>0).map(w=>act(w)+(w.conditional?' (podmíněně)':'')+' '+fmt(w.power,'kW')+' · '+fmt(overlap(from,to,w.start,w.end)/60,'min')),...carWindows.filter(w=>overlap(from,to,w.start,w.end)>0).map(w=>'Auto (podmíněně) '+fmt(overlap(from,to,w.start,w.end)/60,'min'))].join(' · ');
  output.innerHTML='<div class="spot-range">'+esc(stamp(from)+' – '+stamp(to))+' · '+fmt(duration/60,'min')+'</div><div class="spot-metrics"><span>Průměr'+priceLabel+' <b>'+fmt(priced?sum/priced/1000:null,'Kč/kWh')+'</b></span><span>Maximum'+priceLabel+' <b>'+fmt(max===null?null:max/1000,'Kč/kWh')+'</b></span></div><div>Pokrytí cen '+fmt(priced/duration*100,'%')+' · NT '+fmt(nt/60,'min')+' · VT '+fmt(vt/60,'min')+' · neznámý '+fmt(missing/60,'min')+'</div><div>'+esc(detail||'Bez plánované akce v úseku')+'</div>';
  const future=from>=Date.now()/1000;button.disabled=!available()||!future;
  button.textContent=this.live?.charge_preference?.preference?.status==='saved'?'Nahradit preferenci tímto úsekem':'Preferovat nabíjení ve vybraném úseku';
@@ -1027,8 +1080,8 @@ class SimPanel extends HTMLElement{
  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||!slots.length){el.textContent='Kalendářní data nedostupná';return}
  const prices=d.calendar_days.flatMap(x=>(x.slots||[]).map(v=>number(v.price))).filter(v=>v!==null);
  const lo=Math.min(0,...prices),hi=Math.max(lo+1,...prices),X=t=>78+902*(t-start)/(end-start),Y=v=>140-120*(v-lo)/(hi-lo);
- const history=(d.plan_history||[]).find(x=>x.date===day.date),p=preview?null:this.activeDashboardPlan(),source=p?.mode,state=null,original=preview?(preview.reference?.windows||[]):[],revised=preview?(preview.candidate.plan?.windows||[]):(p?.plan?.windows||[]);
- const label=preview?.draft?'Vlastní návrh – nevyhodnocený':preview?'Vybraná varianta – modelový odhad':source==='LIVE'?'LIVE – schválený':source==='SIM'?'SIM – hypotetický':'Bez aktuálního plánu';
+ const history=(d.plan_history||[]).find(x=>x.date===day.date),p=preview?null:this.dashboardPlan(),state=null,original=preview?(preview.reference?.windows||[]):[],revised=preview?(preview.candidate.plan?.windows||[]):(p?.plan?.windows||[]);
+ const label=preview?.draft?'Vlastní návrh – nevyhodnocený':preview?'Vybraná varianta – modelový odhad':this.planLabel(p);
  let axes='',shapes='',path='';
  for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,y=Y(v);axes+='<path d="M78 '+y+'h902" stroke="currentColor" opacity=".15"/><text x="73" y="'+(y+4)+'" text-anchor="end" font-size="12" fill="currentColor">'+esc(fmt(v))+'</text>'}
  axes+='<text x="5" y="12" font-size="12" fill="currentColor">Kč/MWh</text>';
@@ -1043,7 +1096,7 @@ class SimPanel extends HTMLElement{
  for(let t=start;t<end;t+=4*3600)axes+='<text x="'+X(t)+'" y="261" text-anchor="'+(t===start?'start':'middle')+'" font-size="11" fill="currentColor">'+esc(timeLabel(t))+'</text>';
  axes+='<text x="980" y="261" text-anchor="end" font-size="11" fill="currentColor">24:00</text>';
  const band=(ws,y,name)=>{axes+='<text x="73" y="'+(y+10)+'" text-anchor="end" font-size="11" fill="currentColor">'+name+'</text>';for(const w of ws){if(w.manual||!['charge','sell'].includes(w.mode)||!Number.isFinite(w.start)||!Number.isFinite(w.end)||w.end<=start||w.start>=end)continue;const a=Math.max(start,w.start),b=Math.min(end,w.end);if(b<=a)continue;shapes+='<rect data-band="'+name+'" data-power="'+esc(w.power)+'" x="'+X(a)+'" y="'+y+'" width="'+(X(b)-X(a))+'" height="12" fill="'+(w.mode==='sell'?'#27ae78':'#328ce5')+'" opacity="'+(w.conditional?.55:1)+'"><title>'+esc(act(w)+' '+fmt(w.power,'kW'))+'</title></rect>'}};
- if(preview)band(original,151,'Reference');band(revised,170,preview?'Varianta':'Aktuální');
+ if(preview)band(original,151,'Reference');band(revised,170,preview?'Varianta':p?.active?'Aktuální':'Uložený');
  const obs=(history?.observations||[]).filter(x=>Number.isFinite(x.at)&&x.at>=start&&x.at<end);
  const maxPower=Math.max(1,...obs.map(x=>Math.abs(number(x.battery)??0)));
  if(preview){

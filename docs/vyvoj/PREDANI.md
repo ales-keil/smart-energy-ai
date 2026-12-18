@@ -1,5 +1,8 @@
 # Předání vývoje — čti jako první
 
+## REQ-144-03 • blok 03 z 06 • 18. 12. 2026
+Na pokyn vlastníka pokračovat dalším blokem po b8dfa134. /control poskytuje potvrzenou revizi i při STOP, při souběhu se zápisem se ponechá poslední potvrzená. Při STOP s oběma zdroji se ukazuje nověji vytvořený plán. Shoda s /status je nutná pro označení aktivního plánu. Archiv z poslední revize SIM/LIVE v daném dni, nikdy z kandidáta. Panel ukazuje intervaly, výkon, koncový SOC a samostatná měření. Změny v dashboard_view.py, __init__.py, energy_history.py, frontend/panel.js. Prošlo 40 cílených testů a node --check. Test mobilu a PC v test_saved_dashboard_144.py pro CI. Bez fyzického ověření a bez vydání. Další blok 04 je audit duplicit.
+
 ## REQ-144-02 • blok 02 z 06 • 18. 12. 2026
 Na pokyn vlastníka pokračovat dalším blokem po 372cf98a. SP07 implementováno v adaptive_runtime.py, own_plan.py, variant_scope.py a variant_selection.py. Denní přepočet v nastaveném čase řeší pouze volný den. Ochrana se řídí skutečným začátkem a koncem souhlasu i po půlnoci. Zachovává časy, typy akcí, úmyslné pauzy i schválené intervaly nabíjení. Při ochraně obou dnů, konfliktu, nedoložené návaznosti SOC či probíhající transakci se plán nenahrazuje. Změnu vlastního plánu přes oba dny je třeba potvrdit pro oba dny společně.
 Ručně uložená běžná varianta AI nezakládá vlastní ochranu. Podmíněný zítřek se po půlnoci ověří ze skutečného SOC pouze do schváleného konce i při vypnutém doplňování. Fyzické limity, STOP, UI, SP05 i distribuce beze změny.

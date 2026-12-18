@@ -426,7 +426,9 @@ class ControlView(HomeAssistantView):
         except web.HTTPServiceUnavailable as exc:
             return web.json_response({'version':VERSION,'error':exc.text},status=503,headers={'Cache-Control':'no-store'})
         try:
-            payload=plain(co.live.public())
+            from .dashboard_view import saved_view
+            saved=await saved_view(co.live)
+            payload=plain(dict(co.live.public(),saved_plan=saved))
             try:
                 from .preference_runtime import status
                 payload['preference_learning']=await self.hass.async_add_executor_job(status,co.journal,co.live.settings(),co.live.mode_config(),time.time())
