@@ -188,6 +188,11 @@ def project(value, key='', depth=0):
         if key in ('reason', 'adaptive_status', 'manual_result', 'decision', 'status', 'live_status', 'guard'):
             if value in ENUMS:
                 return value
+            if value.startswith('Denní přepočet potvrzených cen'):
+                return 'daily_confirmed'
+            if value.startswith('Denní přepočet'):
+                from .daily_plan import reason_code
+                return reason_code(value)
             return next((p for p in REASON_PREFIXES if value.startswith(p)), 'other')
         if key.endswith('_id'):
             return value if IDENT.fullmatch(value) else None

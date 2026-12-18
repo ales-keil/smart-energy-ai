@@ -247,14 +247,14 @@ async def diagnostic(live, saved, now):
     result.update(enabled=enabled, last_success=record.get('last_success'),
                   success_day=state.get('done'), last_attempt=record.get('last_attempt'),
                   pending=bool(state.get('pending')), extension_pending_day=state.get('pending'))
+    detail = record.get('daily_detail') if state.get('pending') else None
     if enabled and mode != 'STOP':
         result['next_at'] = next_time(state, settings['auto_doplnit_minuta'], now)
         data = (live.co.journal.simulation_context or {}) if mode == 'SIM' else live.data
-        detail = record.get('daily_detail') if state.get('pending') else None
         if state.get('pending') and not detail:
             detail = data.get('adaptive_status') or live.data.get('adaptive_status')
         if data.get('blocked'):
             detail = data['blocked'][0]['reason']
-        if detail:
-            result.update(detail=detail, reason=reason_code(detail))
+    if detail:
+        result.update(detail=detail, reason=reason_code(detail))
     return result

@@ -166,6 +166,10 @@ async def lifecycle():
                     response=await pkg.ControlView(hass).post(req)
                     assert response.status==200,response.text
                     assert send.call_args.args[1]==secret
+                    snapshot=send.call_args.args[3]
+                    assert snapshot['daily_status']['mode']=='SIM'
+                    assert 'daily_status' in gh.project(snapshot)
+                    assert secret not in repr(snapshot)
                     assert secret not in response.text and secret not in repr(audit.call_args_list)
                     assert co.live.data['mode']=='SIM'
                 with patch.object(gh,'upload',side_effect=RuntimeError(secret)):

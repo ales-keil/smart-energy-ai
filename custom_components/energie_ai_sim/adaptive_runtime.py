@@ -327,6 +327,9 @@ async def update(live,raw,t):
             except Exception:pass
             try:await live.hass.async_add_executor_job(live.co.journal.finish_calculation,calculation_id,'failed',time.time(),'Uložení nebo potvrzení přijetí selhalo')
             except Exception:pass
+            if due:
+                try:await daily_plan.deferred(live,schedule,d['adaptive_status'])
+                except daily_plan.STORAGE_ERRORS:pass
             raise
         await live.event('adaptive_plan',calculation_id=calculation_id,previous_plan_id=previous,plan=q,reason=why)
         if settings['notify_plan']:

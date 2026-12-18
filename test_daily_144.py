@@ -1,6 +1,7 @@
 """Daily request, real planner and SQLite, no device transport."""
 import copy
 import datetime as dt
+import json
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -115,6 +116,10 @@ class Daily(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.sim.data['plan'],self.old)
         self.assertEqual((await daily.load(self.sim))['schedule']['pending'],'2026-12-07')
 
+        status=await daily.diagnostic(self.parent,dict(mode='SIM',id='old',plan=self.old),self.co.t)
+        self.assertEqual(status['reason'],'audit_error')
+        self.assertIsNone(status['last_success'])
+
     async def test_active_transaction_and_own_plan(self):
         self.prices()
         self.sim.data.update(phase='run',snapshot={'x':1},action={'kind':'house'})
@@ -212,3 +217,18 @@ class Daily(unittest.IsolatedAsyncioTestCase):
         for day,hour,minute in [('2026-03-29',3,0),('2026-10-25',2,30)]:
             now=dt.datetime.combine(dt.date.fromisoformat(day),dt.time(),n.TZ)
             self.assertEqual(daily.next_time({},150,now.timestamp()),now.replace(hour=hour,minute=minute).timestamp())
+
+    async def test_report_preserves_earlier_wait_after_success(self):
+        from energie_ai_sim.github_diagnostics import report
+        await self.run_update()
+        self.prices()
+        self.co.advance(300)
+        await self.run_update()
+        files,partial,_=report(self.co.journal.folder,self.co.t)
+        self.assertFalse(partial)
+        runs=[json.loads(line) for name,part in files.items() if name.startswith('plan-runs-')
+              for line in part.splitlines()]
+        self.assertEqual([(r['created'],r['reason'],r['status']) for r in runs],
+                         [(epoch(14,35),'daily_confirmed','accepted'),
+                          (epoch(14,30),'wait_prices','rejected')])
+        self.assertTrue(all(r['audit']['replay_context']['daily_due']=='2026-12-07' for r in runs))
