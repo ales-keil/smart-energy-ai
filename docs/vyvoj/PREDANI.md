@@ -1,5 +1,8 @@
 # Předání vývoje — čti jako první
 
+## REQ-144-RELEASE • 18. 12. 2026
+Vlastník výslovně schválil vydání 1.4.4 jako standardní Latest po dokončení 6/6 bloků. Toto schválení nahrazuje předchozí čekání na pokyn. Rozsah zahrnuje verzi, identifikátory panelu a cache, testy a dokumentaci. Použít stávající jednorázový postup po technických kontrolách přesného main commitu. Stav ověřit v [Releases/latest](https://github.com/ales-keil/smart-energy-ai/releases/latest). Fyzický LIVE, reálný upload a přehrání provozního incidentu zůstávají neověřené.
+
 ## REQ-144-06 • blok 06 z 06 • 18. 12. 2026
 
 Na pokyn vlastníka dokončena implementace všech šesti bloků pracovního vydání 1.4.4. [Stav plánování a export](https://github.com/ales-keil/smart-energy-ai/commit/49ee9c73b39bba32dc75250b1c613748f73a1d1c) a [historie pokusů a selhání auditu](https://github.com/ales-keil/smart-energy-ai/commit/e332aa0518797ce80cdbb7a3fdd2a5d8d7745370). [Schválený rozsah](PLAN_OPRAV_PO_1_4_3.md) zachován včetně vyřazení SP05.

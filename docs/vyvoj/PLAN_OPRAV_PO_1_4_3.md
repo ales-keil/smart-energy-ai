@@ -1,5 +1,8 @@
 # Smart Energy AI — plán dalšího vydání (pracovní 1.4.4)
 
+## REQ-144-RELEASE • 18. 12. 2026
+Vlastník výslovně schválil vydání 1.4.4 jako standardní Latest po dokončení 6/6 bloků. Toto schválení nahrazuje předchozí čekání na pokyn. Rozsah zahrnuje verzi, identifikátory panelu a cache, testy a dokumentaci. Použít stávající jednorázový postup po technických kontrolách přesného main commitu. Stav ověřit v [Releases/latest](https://github.com/ales-keil/smart-energy-ai/releases/latest). Fyzický LIVE, reálný upload a přehrání provozního incidentu zůstávají neověřené.
+
 Rozhodnutí vlastníka 2026-12-18: pevný denní přepočet v uživatelem nastavenou dobu (nyní 14:30), opakování při absenci spotových cen dalšího dne, zachovat vlastní ruční plán, výrazně zjednodušit nastavení a jeho duplicity, věrně vykreslit uložený plán. Rozsah implementace následně výslovně schválen vlastníkem: všechny body 1–13 z níže uvedeného přehledu **kromě bodu 5 (SP05)**. Stav 6/6. Bloky 01 až 06 implementovány, výsledky a limity viz [předání](PREDANI.md). Zápis schválení není pokyn k vydání.
 
 Výchozí stav: Latest 1.4.3; vývojový SHA 11b7c897e55525188701ae45c98691bc29d27803 s připraveným [publikováním technické diagnostiky za 24 h](REQ_GITHUB_DIAGNOSTIKA_20261218.md). [Audit SP01–09](AUDIT_SPOT_20261218.md) dokládá reprodukované chyby, nikoli individuální příčinu na uživatelově zařízení. CI této výchozí změny: offline/browser a storage/load success, Core success; Marketplace katalog failure, Hassfest success. Způsob distribuce, schválené funkce a bezpečnostní logika zůstávají. Nové rozhodnutí nahrazuje starší návrhy změny plánovacího času na okamžik publikace cen.

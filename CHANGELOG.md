@@ -1,6 +1,6 @@
 # Historie verzí – Smart Energy AI
 
-## Připravené změny (nevydáno)
+## 1.4.4 — 2026-12-18
 - REQ-144-06. Diagnostika uvádí poslední úspěch a pokus, příští termín, důvod odkladu, ID a rozsah uloženého plánu i chráněné období. Veřejný report rozlišuje čekání na ceny a HDO i po pozdějším úspěchu.
 - REQ-144-05. V základním nastavení je čas přepočtu, limity, ceny, cíl a výstrahy. Rozšířené volby lze rozbalit. Přepnutí do AI zachová manuální strategie.
 - REQ-144-04. Jeden ovladač každého režimu v Automatizacích, společné limity instalace a provozu a jeden číselný editor nastavené TUV.

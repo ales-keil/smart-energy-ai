@@ -1,5 +1,8 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-144-RELEASE • 18. 12. 2026
+Vlastník výslovně schválil vydání 1.4.4 jako standardní Latest po dokončení 6/6 bloků. Toto schválení nahrazuje předchozí čekání na pokyn. Rozsah zahrnuje verzi, identifikátory panelu a cache, testy a dokumentaci. Použít stávající jednorázový postup po technických kontrolách přesného main commitu. Stav ověřit v [Releases/latest](https://github.com/ales-keil/smart-energy-ai/releases/latest). Fyzický LIVE, reálný upload a přehrání provozního incidentu zůstávají neověřené.
+
 ## Nejnovější požadavky vlastníka — REQ-144-01 až 06 (18.12.2026)
 [Plán dalšího vydání v 6 blocích](PLAN_OPRAV_PO_1_4_3.md): 01 pevný čas denního přepočtu (nyní 14:30), čekání a retry při absenci cen; 02 zachovat vlastní manuální plán; 03 správné zobrazení uloženého plánu ve všech grafech; 04 audit duplicit a jednotný zdroj nastavení; 05 zjednodušit běžné nastavení bez ztráty logiky a schválených funkcí; 06 diagnostika 24 h GitHub a technické ověření. Přednost před historickými návrhy okamžitého přepočtu při zveřejnění cen. Stav: **IMPLEMENTOVÁNO, 6/6**. Vlastník schválil body 1–13 kromě bodu 5 přehledu (SP05, změny již zveřejněných spotových cen považuje za mimo rozsah; stávající ochrany beze změny). Retry 5 min schválen. Scénáře, hranice, matice schválení a dotčené zdroje jsou v plánu. REQ-144-01 až 06 implementovány dle [předání](PREDANI.md). Provozní ověření čeká na report z instalace. Release zatím neschválen.
 
