@@ -1,0 +1,47 @@
+# AUDIT-SPOT-20261218 — automatické doplnění/přeplánování po zveřejnění cen
+Datum 2026-12-18, zdroj: vlastník hlásí podezření, že automatické přeplánování při zveřejnění spotových cen dalšího dne nefunguje. Požadavek je audit, nikoli implementace nebo release. Stav OTEVŘENO.
+
+## Rozsah a baseline
+- Vývoj stabilization-1.3.x: c1323c793fd5a8538f7fb35c25a489a7ebe45dfe, manifest 1.4.3. Latest v1.4.3 = ac886a451ce6165d38874cabe6c0f9e0b6d1cc85. Porovnáním Git blobs shodné adaptive_runtime, energy_plan_policy, energy_adaptive, monitoring, simulation_runtime, native_runtime, adapter, controller264, variant_selection; rozdíly live.py/journal.py pouze exportní období.
+- CI přesného vývojového SHA: full 49017510913, Core 49017510844, storage 49017510902, load 49017510856 success; Marketplace 49017510811 failure. Zelená CI neprokazuje níže popsané scénáře.
+- Lokálně cílené existující testy `python -m unittest -v test_planning_134.Extension test_autonomy_140 test_own_runtime_143 test_variant_selection_140 test_shared_controller_132`: 40/40 OK (Python 3.12, offline, 6,968 s). Doplňkové syntetické reprodukce volaly skutečný propose/extend/update se stávajícími fixtures (test_live_110.fixtures, test_shared_controller_132.setup_frame). Žádný fyzický povel. Neexistuje aktuální provozní export k incidentu; nejnovější nalezený ZIP je z 11.12. před v1.4.3, neprokazuje dnešní situaci.
+
+## Trasa dat a potvrzené nálezy
+HA collect() sleduje mapované stavy i atributy a last_reported; adapter.prepare normalizuje Kč/kWh a Kč/MWh; live.trusted_prices vyřadí zdroje dle stáří (dnešek <24 h, zítřek <36 h), controller264.price_data převede na Prague ISO klíče, aktuální zdroj přepisuje překryv zítřejšího. Nativní řadič je společný SIM/LIVE: live.loop 5 s; adaptive_runtime.update kontrola nejvýše po 30 s, pokus prodloužení po 300 s, běžný přepočet dle prepocet_interval (default 15 min). Nezaměňovat aktualizaci grafu cen/monitorovacího kandidáta s přijetím aktivního plánu. STOP, vypnutá Baterie AI, self-check, bezpečnostní blokace a absence schváleného plánu nejsou souhlas k řízení.
+
+| ID | Závažnost | Nález / důkaz | Stav |
+|---|---|---|---|
+| SP01 | vysoká | adaptive_runtime.py L13–25,L54–64: podpis cen filtruje < old.horizon_end; nový den mimo horizont není změnou vstupů. energy_adaptive.py L221–244 explicitně nedovolí rozšířit horizont. | reprodukováno |
+| SP02 | návrh | energy_plan_policy.py L36–52,L128–153: samostatné časované doplnění, default 14:30, nikdy dříve pouze na základě cen. Historicky vlastník schválil OFF/čas (N14-03), nikoli nutně okamžité doplnění. Extend L454–546 připojí den od prognózy koncového SOC a zachová stará okna; podmíněná okna, nikoli kompletní optimalizace zbývajícího dne + zítřka. | reprodukováno, změnu významu času potvrdit |
+| SP03 | vysoká | monitoring.py L31–49 a adaptive_runtime.py L42–46: validita vyžaduje souvislé ceny a HDO až po poslední nově viditelný cenový slot; neúplné zítřejší HDO či mezera odmítá celý adaptivní vstup ještě před vytvořením retry markeru. UI zobrazí ceny, ale výpočet stojí. Ochranu platného HDO neodstraňovat; oddělit validaci nového horizontu od stávajícího. | reprodukováno |
+| SP04 | kritická | adaptive_runtime.py L44–55,L106–116: chybějící HDO, vnitřní mezera v datech, aktivní transakce nebo zamčený vlastní plán přeskočí choose; extension_pending_day nevznikne. energy_plan_policy.py L45–51 před nastaveným časem následujícího dne vyžaduje marker včerejška. Pokud se blokace uvolní až po půlnoci, přestože ceny i HDO jsou platné, vypršelý plán se nedoplní až do dalšího plánovaného času. | reprodukováno v propose i extension_target |
+| SP05 | kritická | adaptive_runtime.py L80–85,L106–116: současná změna cen v zachovaném dni a doplnění nového dne: extend zachová staré approved_prices/okna, ale input_baseline nastaví již na nové ceny. Změnu za další kontroly nevyhodnotí. Při strict ekonomice může runtime_block následně odmítnout obchod se změněnou cenou. | reprodukováno (schváleno 6000 Kč/MWh, live 12500 Kč/MWh, po append baseline 12500, diff []) |
+| SP06 | vysoká | adaptive_runtime.py L245–256 při zamítnutí po přepočtu obnovuje baseline/manual/adaptive.last_success, nikoli cache.extension_pending_day z prior_context. Při přijetí návrhu uvnitř choose marker zmizí; pokud přijetí selže až při revalidaci po půlnoci, může se ztratit možnost retry. | staticky doložená mezera, konkrétní reprodukci doplnit |
+| SP07 | návrh/omezení | own_plan.locked (own_plan.py L105–107) předchází extension (adaptive_runtime L48–50); vlastní intervaly neměnit, ale prověřit bezpečné čekající doplnění za koncem schváleného období. Conditional ne-own okna jsou v live.action_for L196–199 blokována; ověření podmíněného okna je svázáno s auto_doplnit (adaptive_runtime L117–126), i u ručně schválené zítřejší běžné varianty (variant_scope.py merge). | první reprodukováno, druhé staticky |
+| SP08 | vysoká diagnostika | extension odmítnutí (neúplnost, ekonomika, timeout, chybějící HDO, aktivní transakce) často skončí obecně Čekám na podmínky nebo Neplatné vstupy; exception extend ignorována (adaptive_runtime L111–112); plan_calculation reason neobsahuje podrobné výsledky validace, UI status nerozlišuje čekání či odmítnutí. | staticky + reprodukce |
+| SP09 | omezení | simulation_runtime.py L18–47,L97–125: SIM aktivní plan/marker pouze v paměti stínu, reset při změně nastavení/mapování a restartu. LIVE bezpečnostní STOP při restartu/skoku času zachovat. SIM/LIVE přijetí společné, LIVE disk checkpoint + audit, SIM memory + audit. | staticky, existující restart test potvrzuje neznovuaktivaci LIVE. |
+
+## Cílené přehrání
+Výchozí fixture 7.12.2026 13:00 Europe/Prague, plán do 8.12. 00:00, Baterie AI, standard OPT, auto_doplnit true/14:30. Přidán skutečný formát syntetických 15min cen (96 položek) do tomorrow_sell_electricity_15min_order nebo current_sell_electricity_price_15min; HDO dle fixture.
+| Scénář | Skutečný výsledek |
+|---|---|
+| 13:05 plný zítřek, kompletní HDO | NONE Čekám na podmínky, marker None |
+| 14:30 stejné nové ceny | NEW do 9.12. 00:00, Doplněn další den; stará okna byte-for-byte, zítřejší okna conditional |
+| 14:30 LOW autonomie | NEW (nezávislost denního doplnění dle N14-04 zachována) |
+| 14:30 ceny úplné, zítřejší HDO chybí | NONE Neplatné vstupy, marker None |
+| 14:30 chybí poslední 15min slot | NONE, marker 7.12.; po doplnění 14:35 NEW |
+| 15:00 chybí vnitřní slot | NONE Neplatné vstupy, marker None |
+| 14:30 auto_doplnit OFF | NONE |
+| 14:30 probíhá house_nt s aktivním snapshotem (vstup propose) | NONE, marker None |
+| 14:30 vlastní schválené časové okno | NONE Vlastní plán – časy zachovány |
+| 8.12. 02:00 po půlnoci, úplné aktuální ceny a HDO, vypršelý plán bez markeru | NONE |
+| stejný 8.12. 02:00 s markerem 7.12. | NEW do 9.12. 00:00 |
+| 14:30 korekce dnešního slotu 17:00 6000→12500 + publikovaný zítřek | NEW, původní approved 6000, baseline 12500, input_changes [] |
+| skutečný update s aktivovanou SQLite v mock SIM a mock LIVE, 14:30, plné ceny v current feed | v obou případech nový shodný plan_id, horizont do 9.12., plan_runs accepted/adopted=True, 0 fyzických příkazů |
+
+## Návrh opravy — čeká na výslovný pokyn, bez zásahu do solveru/ochran před schválením
+1. Samostatná identita nově publikovaného dne a revize cen, nezávislá na starém horizontu; nové úplné civilní dny 92/96/100 slotů, nula/záporné hodnoty, čerstvost, deduplikace a normalizace. Zohlednit oba datové zdroje, evidovat čas prvního zjištění, počet slotů a důvod nepřijetí.
+2. Trvalý čekající požadavek před validací/aktivitou, bezpečný retry při chybějících cenách/HDO, aktivní transakci, změně vstupů při výpočtu nebo odmítnutém zápisu; obnovit marker při rollbacku. Po expiraci bezpečný výpočet od živého SOC jen v již autorizovaném režimu; nikdy zpětně, nikdy automatický start ze STOP, LIVE restart zachová STOP/recovery. SIM logovat/reset dle dohodnutého chování, řešení perzistence pouze s výslovným schválením.
+3. Potvrdit rozdíl mezi historickým časem OFF/HH:MM a novým záměrem vlastníka: doporučení při publikaci kompletních cen okamžitě vytvořit požadavek, nastavený čas ponechat jako záložní pravidelnou kontrolu (OFF zachovat). Pokud chce vlastník ponechat nejdřívější čas, ponechat jej jako bránu a čekající požadavek evidovat už při publikaci. Při bezpečném okamžiku přepočítat zbytek dne + zítřka ze skutečného SOC, HDO, spotřeby, FVE, stávajících limitů a strict carry; vlastní uživatelská okna, aktivní fyzický timer, BMS, export 4,6 kW, STOP, nezáporná ekonomika, prioritní režimy neměnit. Politiku plného přepočtu vs pouhého append potvrdit, jde o změnu historického kontraktu.
+4. Neoznačovat nové ceny za zpracované, dokud není odpovídající plán potvrzen se stejnými vstupy; samostatná baseline pro skutečně schválené sloty; atomické přijetí, audit, idempotence; přehled zobrazuje ID/horizont schváleného plánu, čas/důvod posledního a dalšího pokusu a výslovnou blokaci. Žádné přidané karty či reorganizace UI.
+5. Regrese: všechny scénáře tabulky, kompletní D+1 před/po nastaveném čase, opakované aktualizace stejného feedu, pozdní korekce cen, částečný feed, HDO později, DST 23/25 h, aktivní prodej/nabíjení/house/Zappi, půlnoc a restart, rollback po revalidaci/DB failure, vlastní plán, autonomní LOW vs HIGH, ruční přepočet a OFF/STOP, end-to-end SIM/LIVE s DB a frontend zobrazením přesného ID; bezpečnostní a Core testy. Provozní potvrzení na čerstvém exportu 24 hodin po publikaci cen, nikoli soukromá data v Git.

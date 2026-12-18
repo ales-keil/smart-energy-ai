@@ -110,3 +110,6 @@ Aktualizace REQ-141-08: výslovné potvrzení bezpečného vlastního plánu SIM
 
 ## REQ-141-03 — blok 07, počasí a FVE (2026-12-10)
 Výslovný pokyn vlastníka pokračovat dalším blokem. [Implementace, rozhodnutí a důkaz](REQ_141_BLOK_07_POCASI_FVE.md). Stávající solver používá volitelnou nativní Forecast.Solar časovou řadu, kalibraci a historický fallback, bez nových dashboard karet nebo povinných integrací. Jedna rovina, česká adresa s potvrzením nebo HA poloha, povinná skutečná kWp; Open-Meteo jen odpovídající HA zóna. Full 546/510/36/0 před posledním okrajovým doplněním; fyzická a síťová akceptace otevřené. Bez release.
+
+## AUDIT-SPOT-20261218 — automatické přeplánování při dalších spotových cenách (2026-12-18)
+Vlastník žádá hloubkový audit podezření na nefunkční automatické přeplánování. [Audit, reprodukce a návrh akceptace](AUDIT_SPOT_20261218.md); SP01–SP09 OTEVŘENO, potvrzeny závady retry a cenové baseline. Nová očekávaná reakce na publikované ceny má být sladěna s dříve schváleným OFF/HH:MM, vlastními plány a trvalými ochranami. Implementace/release zatím neschváleny. Aktuální provozní export chybí.
