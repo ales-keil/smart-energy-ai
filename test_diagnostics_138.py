@@ -25,6 +25,14 @@ class LogDiagnostics(unittest.TestCase):
    self.assertIn(b'broken line',z.read('unknown_time.jsonl'))
   self.assertTrue(is_diagnostic_export(Path(out['path']).name))
   self.assertTrue((self.folder/'runtime.jsonl').exists())
+ def test_hourly_log_search_and_export(self):
+  for age in (7201,7200,3601,3600,0):
+   append_log(self.folder,'runtime.jsonl',dict(ts=self.now-age,level='INFO',event=str(age)))
+  for period,expected in [('1 hodina',{'3600','0'}),('2 hodiny',{'7200','3601','3600','0'})]:
+   self.assertEqual({x['event'] for x in search(self.folder,period,now=self.now)['rows']},expected)
+   out=export_logs(self.folder,period,self.now)
+   with zipfile.ZipFile(out['path']) as z:
+    self.assertEqual({json.loads(x)['event'] for x in z.read('logs.jsonl').splitlines()},expected)
  def test_database_and_emergency(self):
   s=Storage(self.folder/'comparison.sqlite',min_free=0);s.initialize()
   s.append_event('runtime.jsonl',dict(ts=self.now-1,level='ERROR',event='db'))

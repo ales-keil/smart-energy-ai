@@ -1,5 +1,11 @@
 # Smart Energy AI — závazný vstup pro každý nový chat a vývojáře
 
+## REQ-144-RELEASE • 18. 12. 2026
+Vlastník výslovně schválil vydání 1.4.4 jako standardní Latest po dokončení 6/6 bloků. Toto schválení nahrazuje předchozí čekání na pokyn. Rozsah zahrnuje verzi, identifikátory panelu a cache, testy a dokumentaci. Použít stávající jednorázový postup po technických kontrolách přesného main commitu. Stav ověřit v [Releases/latest](https://github.com/ales-keil/smart-energy-ai/releases/latest). Fyzický LIVE, reálný upload a přehrání provozního incidentu zůstávají neověřené.
+
+## Nejnovější plán dalšího vydání — 2026-12-18
+Vlastník požaduje pevný denní přepočet, zachování vlastního plánu, věrné grafy a zjednodušení nastavení bez duplicit. [PLAN_OPRAV_PO_1_4_3.md](docs/vyvoj/PLAN_OPRAV_PO_1_4_3.md) je nejnovější plán (pracovní 1.4.4, 6/6), který má přednost před dřívějšími návrhy času přepočtu. Přečti spolu s registrem, předáním, auditem 14:30 a požadavkem na ruční GitHub diagnostiku. Rozsah výslovně schválen 2026-12-18: všechny body přehledu 1–13 kromě bodu 5 (SP05; zvláštní řešení změn již zveřejněných cen). Zachovat stávající cenové a bezpečnostní ochrany. Všech šest bloků je implementováno. Výsledky viz předání REQ-144-06. Číslování a vydání vyžaduje samostatný výslovný pokyn vlastníka. Po získání reportu ověřit skutečný průběh ve 14:30.
+
 ## Nejnovější opravný plán po 1.4.2 — 2026-12-11
 [PLAN_OPRAV_PO_1_4_2.md](docs/vyvoj/PLAN_OPRAV_PO_1_4_2.md) je nejnovější návrh oprav a akceptace, vyžádaný vlastníkem. Před pokračováním načíst spolu s PREDANI, registrem a původním obrázkem z 3(2).pdf str. 15. 0/8, zatím pouze plán; zahájit blok jen na výslovný pokyn. Starší plány jsou historie; zachovat dohodnuté funkce a odklady. Bez nových funkcí a bez release.
 

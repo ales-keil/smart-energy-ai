@@ -32,15 +32,18 @@ FIELDS={
 'modules':[
  ('cell'+str(i),('sensor.fve_deye_battery4_battery_5' if i==5 else 'sensor.deye_stridac_battery_'+str(i))+'_min_cell_temperature','Modul '+str(i)+' • nejnižší teplota článku (°C)','Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.') for i in range(1,11)]
 }
-PARAMS={
-'kapacita':(50,0.1,1000,'Kapacita baterie (kWh)','Celé úložiště, nikoli kapacita v Ah.'),
-'nabijeni_kw':(12,0.1,15,'Strop nabíjení (kW)','Nastavené maximum měniče. BMS může výkon dále omezit.'),
-'prodej_kw':(4.6,0.1,15,'Strop prodeje (kW)','Povolený výkon dodávky do sítě pro modelový výpočet.'),
-'min_soc':(20,0,99,'Minimální SOC (%)','Základní rezerva baterie.'),
-'nakup_cena':(3.5,-100,100,'Nákup NT (Kč/kWh)','Celková nákupní cena v nízkém tarifu.'),
-'ucinnost_cyklu':(85,1,100,'Účinnost cyklu (%)','Kolik procent energie zbude po nabití a vybití.'),
-'min_cena':(7,-100,100,'Minimální cena prodeje (Kč/kWh)','Cenová podmínka pro plán prodeje.'),
-'spotreba_kw':(0.7,0,100,'Odhad spotřeby domu (kW)','Průměrný příkon domácnosti.')}
+from .setting_limits import NUM as _LIMITS
+_LIMIT_LABELS={
+'kapacita':('Kapacita baterie (kWh)','Celé úložiště, nikoli kapacita v Ah.'),
+'nabijeni_kw':('Strop nabíjení (kW)','Nastavené maximum měniče. BMS může výkon dále omezit.'),
+'prodej_kw':('Strop prodeje (kW)','Povolený výkon dodávky do sítě pro modelový výpočet.'),
+'min_soc':('Minimální SOC (%)','Základní rezerva baterie.'),
+'nakup_cena':('Nákup NT (Kč/kWh)','Celková nákupní cena v nízkém tarifu.'),
+'ucinnost_cyklu':('Účinnost cyklu (%)','Kolik procent energie zbude po nabití a vybití.'),
+'min_cena':('Minimální cena prodeje (Kč/kWh)','Cenová podmínka pro plán prodeje.'),
+'spotreba_kw':('Odhad spotřeby domu (kW)','Průměrný příkon domácnosti.')}
+
+PARAMS={k:(*_LIMITS[k],*labels) for k,labels in _LIMIT_LABELS.items()}
 
 FIELDS['wallbox']=[FIELDS['meters'].pop(),('plug','sensor.myenergi_zappi_24038085_plug_status','Připojení kabelu','Volitelné. Textový stav Zappi, například Charging. U jiných wallboxů rozhoduje hlavně měřený příkon.'),('wallstatus','sensor.myenergi_zappi_24038085_status','Stav wallboxu','Volitelné. Pro deník, například čekání nebo nabíjení.')]
 FIELDS['vehicle']=[('carsoc','sensor.el999hb_state_of_charge','Nabití vozidla (%)','Volitelné. SOC trakční baterie auta. Bez něj se dosažení cíle auta neodhaduje.'),('cartarget','input_number.auto_cilove_soc','Cíl nabití auta (%)','Volitelné. Pomocník nebo číselný senzor s požadovaným SOC vozidla.')]

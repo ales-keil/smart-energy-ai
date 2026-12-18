@@ -67,6 +67,11 @@ class Wizard:
     async def page(self,step,data):
         errors={}
         fields=[f for f in FIELDS.get(step,[]) if f[0]!='cartarget' and not (self.values.get('hdo_source')=='manual' and f[0] in ('schedule','expiry','duration'))]
+        if step=='summer':
+            from .tuv_config import panel_owns_numbers,PANEL_NUM,BASE_NUM
+            panel_owned=panel_owns_numbers(self.saved)
+            if panel_owned and data is not None:
+                data={k:v for k,v in data.items() if k not in PANEL_NUM and k not in ('tuv_b2_enabled','tuv_adaptive')}
         if data is not None:
             if step=='notifications':
                 service=data.get('notify_service','')
@@ -96,7 +101,7 @@ class Wizard:
                 try:validate(dict(self.values,**data,entities=proposed))
                 except ValueError as exc:
                     key=str(exc).split()[-1] if str(exc).split() else ''
-                    if key.startswith('tuv_') and key in TUV_NUM:errors[key]='invalid_tuv'
+                    if not panel_owned and key in TUV_NUM:errors[key]='invalid_tuv'
                     else:errors['base']='invalid_tuv'
             # Missing optional meters disable only the corresponding estimate.
             if not errors:
@@ -111,6 +116,9 @@ class Wizard:
                     if co:
                         async with co.live.gate:
                             if co.live.closing or co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.data.get('tuv_owned') or co.live.pending or co.live.backup_busy or co.live.maintenance_fault or co.live.corrupt or getattr(co,'configuration_pending',False):
+                                return self.async_abort(reason='live_active')
+                            # A stale mapping wizard must not revert a newer panel/HA edit.
+                            if standalone_options({},self.config_entry.options)!=self.saved:
                                 return self.async_abort(reason='live_active')
                             # A previously calculated preview cannot be armed after options changed.
                             co.live.generation+=1
@@ -169,14 +177,15 @@ class Wizard:
         if step=='summer':
             from .tuv_config import NUM as TUV_NUM, BOOL as TUV_BOOL, TEXT as TUV_TEXT
             for k,v in TUV_BOOL.items():
+                if panel_owned and k in ('tuv_b2_enabled','tuv_adaptive'):continue
                 form[vol.Required(k,default=(data or {}).get(k,self.saved.get(k,v)))]=bool
-            for k,(v,lo,hi) in TUV_NUM.items():
+            for k,(v,lo,hi) in (() if panel_owned else TUV_NUM.items()):
                 prior=(data or {}).get(k,self.saved.get(k,v))
                 marker=vol.Optional(k,description={'suggested_value':prior} if prior is not None else {})
                 form[marker]=NumberSelector(NumberSelectorConfig(min=lo,max=hi,step='any',mode=NumberSelectorMode.BOX))
             form[vol.Optional('tuv_windows',default=(data or {}).get('tuv_windows',self.saved.get('tuv_windows','')))]=str
             form[vol.Required('tuv_priority_order',default=(data or {}).get('tuv_priority_order',self.saved.get('tuv_priority_order','battery_first')))]=vol.In(['battery_first','surplus_first'])
-            for k,v,lo,hi in [('heater_kw',2,0.1,20),('water_target',55,10,90),('summer_soc',80,0,100),('margin_kw',0.2,0,10)]:
+            for k,(v,lo,hi) in (() if panel_owned else BASE_NUM.items()):
                 form[vol.Required(k,default=self.saved.get(k,v))]=NumberSelector(NumberSelectorConfig(min=lo,max=hi,step='any',mode=NumberSelectorMode.BOX))
         return self.async_show_form(step_id=step,data_schema=vol.Schema(form),errors=errors)
 

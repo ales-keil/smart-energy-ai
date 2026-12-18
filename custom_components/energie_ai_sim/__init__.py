@@ -24,8 +24,8 @@ from homeassistant.components import persistent_notification
 DOMAIN='energie_ai_sim'
 CONFIG_SCHEMA=cv.config_entry_only_config_schema(DOMAIN)
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v1403'
-COMPONENT='energie-ai-sim-panel-v1403'
+URL='/energie_ai_sim_assets_v1404'
+COMPONENT='energie-ai-sim-panel-v1404'
 LOG=logging.getLogger(__name__)
 PLATFORMS=['sensor','button','number','select','switch','datetime']
 SELF_CHECK_INTERVAL=300  # independent full check every five minutes
@@ -426,7 +426,15 @@ class ControlView(HomeAssistantView):
         except web.HTTPServiceUnavailable as exc:
             return web.json_response({'version':VERSION,'error':exc.text},status=503,headers={'Cache-Control':'no-store'})
         try:
-            payload=plain(co.live.public())
+            from .dashboard_view import saved_view
+            saved=await saved_view(co.live) if hasattr(co.live,'data') else None
+            payload=plain(dict(co.live.public(),saved_plan=saved))
+            if hasattr(co.live,'data'):
+                from .daily_plan import diagnostic
+                try:
+                    payload['daily_status']=await diagnostic(co.live,saved,time.time())
+                except Exception:
+                    payload['daily_status']={'state':'unavailable'}
             try:
                 from .preference_runtime import status
                 payload['preference_learning']=await self.hass.async_add_executor_job(status,co.journal,co.live.settings(),co.live.mode_config(),time.time())
@@ -446,6 +454,54 @@ class ControlView(HomeAssistantView):
         if not request['hass_user'].is_admin:raise web.HTTPForbidden()
         try:body=await request.json()
         except (ValueError,TypeError):return web.json_response({'error':'Neplatný JSON'},status=400)
+        # Credentials must never reach the general api_command audit or its error handler.
+        if isinstance(body,dict) and body.get('command')=='github_diagnostics_send':
+            if body.get('confirm') != 'public_24h':
+                return web.json_response({'error':'Potvrď veřejné odeslání posledních 24 hodin.'},status=400)
+            from .github_diagnostics import upload,UploadError
+            store=self.hass.data.get(DOMAIN,{})
+            audit=store.get('audit');co=store.get('monitor')
+            if audit is None:
+                return web.json_response({'error':'Diagnostika není inicializována'},status=503)
+            running=store.get('github_diagnostics_task')
+            if running is not None and not running.done():
+                return web.json_response({'error':'Odesílání už probíhá'},status=409)
+            token=body.get('token','')
+            now=time.time()
+            current=None
+            if co is not None and not co.closed:
+                try:
+                    current=plain({'mode':co.live.data.get('mode'),'phase':co.live.data.get('phase'),
+                        'plan':co.live.data.get('plan'),'adaptive_runtime':co.live.data.get('adaptive_runtime'),
+                        'adaptive_status':co.live.data.get('adaptive_status'),
+                        'simulation':co.journal.simulation_context,'settings':co.live.settings(),
+                        'inputs':co.collect(extra=True)})
+                except Exception:
+                    current=None
+            async def send():
+                if current is not None:
+                    from .dashboard_view import saved_view
+                    from .daily_plan import diagnostic
+                    try:
+                        current['daily_status']=await diagnostic(co.live,await saved_view(co.live),now)
+                    except (AttributeError,KeyError,TypeError,ValueError,OSError):
+                        current['daily_status']={'state':'unavailable'}
+                try:
+                    result=await self.hass.async_add_executor_job(upload,audit.folder,token,now,current)
+                except UploadError as exc:
+                    return {'error':str(exc)},400
+                except Exception:
+                    # No tracebacks/response bodies: they could contain credentials.
+                    return {'error':'Odeslání diagnostiky selhalo. Zkus znovu.'},502
+                try:
+                    await audit.record(self.hass,'github_diagnostics_sent',partial=result['partial'],bytes=result['bytes'])
+                except Exception:
+                    pass  # remote commit already exists
+                return result,200
+            task=asyncio.ensure_future(send())
+            store['github_diagnostics_task']=task
+            result,status=await asyncio.shield(task)
+            return web.json_response(result,status=status,headers={'Cache-Control':'no-store'})
         if isinstance(body,dict) and body.get('command') in ('logs_search','logs_export'):
             audit=self.hass.data.get(DOMAIN,{}).get('audit')
             if audit is None:return web.json_response({'error':'Diagnostika není inicializována'},status=503)

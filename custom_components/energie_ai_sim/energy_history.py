@@ -210,6 +210,12 @@ def query(journal,day,start,end,now):
     try:
         if (journal.folder/'restore_pending.json').exists():raise OSError('Probíhá obnova dat')
         with journal.storage.transaction() as db:
+            archived=None
+            if a is None and day_b<=now:
+                from .dashboard_view import archived_plan
+                from .monitoring import get
+                try:archived=archived_plan(get(db,'plan_day:'+day,{}))
+                except (ValueError,TypeError,AttributeError):pass
             rows,bad=rows_in(db,a if a is not None else day_a,b if b is not None else day_b)
     finally:journal.export_lock.release()
     # Do CPU aggregation outside DB transaction and backup/restore lock.
@@ -224,5 +230,6 @@ def query(journal,day,start,end,now):
     out=dict(version=1,date=day,day_start=day_a,day_end=day_b,latest=latest,roles=roles,
              corrupt_samples=bad,legacy_samples=sum(r['legacy'] for r in rows if day_a<=r['t']<day_b),
              summary=summarize(ev,roles,a,b),read_only=True)
+    if archived:out['archived_plan']=archived
     if series is not None:out.update(series=series,fields=list(CORE),sample_count=sum(day_a<=r['t']<day_b for r in rows))
     return out

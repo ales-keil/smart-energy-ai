@@ -6,28 +6,23 @@ not permissions, defaults, migrations, or an alternative settings store.
 """
 from collections import Counter
 
-# Original 42 plus two opt-in settings, each in exactly one group.
-# AI group exposes configured policies and manual fallback values; an
-# existing learned estimate is separate from the persisted user value.
+# Display order only. Hidden compatibility fields are never reset by panel edits.
 SETTING_GROUPS = {
     'basic': (
-        'ai_autonomy', 'battery_saving', 'nabijeni_kw', 'prodej_kw', 'min_soc', 'dum_rezerva_soc',
-        'rezerva_dum', 'nakup_cena', 'cena_vt', 'min_cena',
-        'min_vysledek_kc', 'auto_doplnit', 'auto_doplnit_minuta',
-        'notify_plan', 'notify_odchylka', 'notify_sale_end', 'tyden95', 'weekly_target_soc',
+        'auto_doplnit', 'auto_doplnit_minuta', 'nabijeni_kw', 'prodej_kw',
+        'min_soc', 'dum_rezerva_soc', 'nakup_cena', 'cena_vt', 'min_cena',
+        'ekonomika', 'min_vysledek_kc', 'notify_plan', 'notify_sale_end',
+        'notify_odchylka', 'notify_navrat',
     ),
-    'advanced': (
-        'ekonomika', 'battery_saving_budget', 'sale_duration', 'strategie_nabijeni', 'hystereze_prodeje',
-        'pred_koncem_nt', 'nocni_cil_soc', 'nt_do99', 'nocni_dve_faze',
-        'weekly_policy', 'weekly_interval_days', 'weekly_start_minute', 'weekly_end_minute', 'notify_navrat', 'odchylka_soc',
-    ),
-    'ai': (
-        'kapacita', 'ucinnost_cyklu', 'ucinnost', 'spotreba_kw',
-        'nocni_rezerva_min', 'vykon_rezim', 'strategie_prodeje',
-        'rezerva_rezim', 'spotreba_rezim', 'bms_plan', 'test_nabijeni',
-        'prepocet_interval', 'odchylka_auto', 'odchylka_rezim',
-        'prepocet_behem', 'prepocet_po', 'prepocet_vstupy',
-    ),
+    'manual': ('strategie_nabijeni', 'strategie_prodeje'),
+    'advanced': ('sale_duration', 'hystereze_prodeje', 'battery_saving', 'battery_saving_budget'),
+    'night': ('pred_koncem_nt', 'nocni_cil_soc', 'nt_do99', 'nocni_dve_faze', 'nocni_rezerva_min'),
+    'weekly': ('tyden95', 'weekly_policy', 'weekly_target_soc', 'weekly_interval_days',
+               'weekly_start_minute', 'weekly_end_minute'),
+    'model': ('kapacita', 'ucinnost_cyklu', 'ucinnost', 'spotreba_kw', 'rezerva_dum',
+              'rezerva_rezim', 'spotreba_rezim', 'vykon_rezim', 'bms_plan', 'test_nabijeni'),
+    'ai': ('ai_autonomy', 'odchylka_soc', 'odchylka_rezim', 'prepocet_interval',
+           'prepocet_behem', 'prepocet_po', 'prepocet_vstupy', 'odchylka_auto'),
     'diagnostics': ('logovani', 'export_obdobi'),
 }
 

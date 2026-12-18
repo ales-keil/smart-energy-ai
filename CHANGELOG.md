@@ -1,5 +1,14 @@
 # Historie verzí – Smart Energy AI
 
+## 1.4.4 — 2026-12-18
+- REQ-144-06. Diagnostika uvádí poslední úspěch a pokus, příští termín, důvod odkladu, ID a rozsah uloženého plánu i chráněné období. Veřejný report rozlišuje čekání na ceny a HDO i po pozdějším úspěchu.
+- REQ-144-05. V základním nastavení je čas přepočtu, limity, ceny, cíl a výstrahy. Rozšířené volby lze rozbalit. Přepnutí do AI zachová manuální strategie.
+- REQ-144-04. Jeden ovladač každého režimu v Automatizacích, společné limity instalace a provozu a jeden číselný editor nastavené TUV.
+- REQ-144-03. Uložené intervaly, odhad SOC a skutečná měření v grafech. Při STOP zůstává plán viditelný jako neaktivní.
+- REQ-144-02. Denní přepočet ponechá vlastní plán včetně pauz a doplní volný den. Schválený podmíněný zítřek AI se ověří podle skutečného stavu baterie i při vypnutém doplňování.
+- REQ-144-01. Denní přepočet zbývajícího dne a zítřka v nastaveném čase, opakování po 5 minutách při neúplných datech, trvalé čekání a obnova potvrzeného plánu SIM. Restart LIVE zůstává v STOP.
+- REQ-GITHUB-DIAG-20261218: ruční veřejný technický report za posledních 24 hodin z diagnostiky do samostatné větve `diagnostics`; pouze po potvrzení, lokální token, původní privátní ZIP beze změny. [Návod a akceptace](docs/vyvoj/REQ_GITHUB_DIAGNOSTIKA_20261218.md).
+
 ## 1.4.3 — 2026-12-12
 - Vlastník schválil standardní vydání osmi bloků oprav po 1.4.2. Bez dalších funkčních změn při číslování.
 - Bezpečný STOP, unikátní varianty a přesné uložení, vlastní plán a živé výkonové limity, dashboard s černým EQV, identita domácí statistiky, předpověď FVE, konzistentní diagnostický export.

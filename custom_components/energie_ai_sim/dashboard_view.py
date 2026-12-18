@@ -43,3 +43,37 @@ def active_view(mode,sources,cfg,hdo,t,active,paired=False,weekly=None,observati
                 high['planned_window']=dict(start=x['start'],end=x['end'],target=target,mode=mode,weekly=bool(x.get('weekly_charge')),projected_soc=x['end_soc'])
                 break
     return dict(active_plan=selected,timeline=timeline,high_soc=high)
+
+
+def archived_plan(history):
+    """Only controller revisions, never the independent solver candidate."""
+    choices=[]
+    for mode in ('LIVE','SIM'):
+        revision=history.get('sources',{}).get(mode,{}).get('latest') or {}
+        if revision.get('id') and revision.get('windows'):
+            choices.append(dict(mode=mode,id=revision['id'],plan=revision))
+    return max(choices,key=lambda x:x['plan'].get('adopted_at',0),default=None)
+
+
+async def saved_view(live):
+    """Read-only confirmation for /control, independent of measurement age."""
+    from . import daily_plan
+    from .live import valid_plan
+    mode=live.data['mode']
+    sim=live.co.journal.simulation_context or {}
+    if mode in ('STOP','SIM') and not sim.get('plan_id'):
+        sim=getattr(live,'_daily_records',{}).get('sim')
+        if sim is None:
+            try:
+                sim=await live.hass.async_add_executor_job(daily_plan.read,live.folder/'daily_sim.json',
+                                                           getattr(live.co.journal,'storage',None),'sim')
+            except daily_plan.STORAGE_ERRORS:
+                sim={}
+    if live.gate.locked() or live.data['mode']!=mode:return {'updating':True}
+    choices=[]
+    for source,data in (('LIVE',live.data),('SIM',sim)):
+        if mode not in ('STOP',source):continue
+        plan=data.get('plan') or {}
+        if data.get('plan_id') and valid_plan(plan,0):
+            choices.append(dict(mode=source,id=data['plan_id'],plan=plan))
+    return max(choices,key=lambda x:x['plan'].get('created') or 0,default=None)

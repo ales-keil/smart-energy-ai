@@ -7,6 +7,7 @@ Its internal LIVE flag selects the shared state machine, never HA execution.
 """
 import copy
 import time
+import sqlite3
 from .live import Live, CONTROLS, ZAPPI, valid_plan, digest, VERSION
 from . import native_runtime as native
 from .device_profile import aliases
@@ -124,12 +125,19 @@ async def simulation_step(parent):
         if last is not None and 0<=t-last<30:return
         parent._simulation_plan_attempt=t
         try:
-            preview=await parent.hass.async_add_executor_job(journal.activation_preview,raw,t,copy.deepcopy(journal.options),parent.settings(),cfg)
-        except (ValueError,TypeError,KeyError,TimeoutError,OverflowError,OSError) as exc:
+            from .daily_plan import restored, confirmed
+            saved=await restored(parent,t)
+            preview={'plan':saved[0]} if saved else await parent.hass.async_add_executor_job(journal.activation_preview,raw,t,copy.deepcopy(journal.options),parent.settings(),cfg)
+        except (ValueError,TypeError,KeyError,TimeoutError,OverflowError,OSError,sqlite3.Error) as exc:
             journal.simulation_context=waiting(parent,str(exc),[str(exc)])
             parent.status='SIM – '+str(exc)
             return
-        shadow=parent.simulator=SimulatedLive(parent,preview['plan'],t)
+        shadow=SimulatedLive(parent,preview['plan'],t)
+        if saved:
+            shadow.data['plan_id']=saved[1]
+        elif cfg['enabled']['battery_ai']:
+            await confirmed(shadow)
+        parent.simulator=shadow
         parent._simulation_plan_attempt=None
         await shadow.event('simulation_started',plan=preview['plan'])
     previous=shadow.mode_config()

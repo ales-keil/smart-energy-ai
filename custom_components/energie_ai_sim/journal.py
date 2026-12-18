@@ -132,11 +132,14 @@ class Journal:
             with closing(self.connect()) as c,c:
                 c.execute('INSERT INTO snapshots VALUES(?,?,?)',(record['calculation_id'],record['now'],pack(record)))
 
-    def finish_calculation(self,ident,status,at,reason,result=None,request_id=None):
+    def finish_calculation(self,ident,status,at,reason,result=None,request_id=None,daily=None):
         if self.storage is not None:
             from .planning_history import finish_run,finish_manual_requests
             with self.storage.transaction(write=True) as db:
                 finish_run(db,ident,status,at,reason,result)
+                if daily and status=='accepted':
+                    from .daily_plan import write_record
+                    write_record(db,*daily)
                 if request_id and status=='accepted':
                     finish_manual_requests(db,request_id,'completed',at,reason,dict(calculation_id=ident,plan_id=(result or {}).get('plan_id')))
 
@@ -502,9 +505,11 @@ class Journal:
             c.execute('PRAGMA query_only=ON')
             c.execute('BEGIN')
             period=period or (self.local_settings or {}).get('export_obdobi','Vše')
-            days={'24 hodin':1,'7 dní':7,'30 dní':30,'Vše':None}.get(period)
+            from .diagnostic_logs import PERIODS
+            if period not in PERIODS:raise ValueError('Neplatné období diagnostického exportu')
+            seconds=PERIODS[period]
             latest=c.execute('SELECT max(ts) FROM samples').fetchone()[0] or time.time()
-            since=0 if days is None else latest-days*86400
+            since=0 if seconds is None else latest-seconds
             path=export_path(self.folder)
             tmp=path.with_suffix('.tmp')
             fd=os.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600);os.close(fd)

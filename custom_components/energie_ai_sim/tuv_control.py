@@ -139,10 +139,10 @@ def status(live):
                revision=getattr(live.co.journal,'config_revision',None))
     if not active(o):return out
     try:
-        from .tuv_config import NUM
+        from .tuv_config import PANEL_NUM
         q=control_config(o,d)
         out['config']=q
-        out['schema']={**NUM,'heater_kw':(2,.1,20),'water_target':(55,10,90),'summer_soc':(80,0,100),'margin_kw':(.2,0,10)}
+        out['schema']=dict(PANEL_NUM)
         out['effective_config']=effective(live,q,out['control'])
     except ValueError as exc:out.update(available=False,reason=str(exc))
     if d['mode']=='STOP':
@@ -338,8 +338,8 @@ async def cycle(live):
                            desired=desired,reason=desired['reason'],offer=mem.get('offer'),approval=mem.get('approval'),
                            manual_b1=mem.get('manual_b1'),manual_pump=mem.get('manual_pump'),recovery_pending=bool(rows),
                            hardware_confirmed=o.get(ACK) is True,config=configured,effective_config=q,hypothetical=mode!='LIVE')
-    from .tuv_config import NUM,BOOL
-    live._tuv_status['schema']={**NUM,'heater_kw':(2,.1,20),'water_target':(55,10,90),'summer_soc':(80,0,100),'margin_kw':(.2,0,10)}
+    from .tuv_config import PANEL_NUM
+    live._tuv_status['schema']=dict(PANEL_NUM)
     live._tuv_status['revision']=getattr(live.co.journal,'config_revision',None)
     live._tuv_status['learning']=copy.deepcopy(getattr(live.co.journal,'tuv_learning_cache',{}))
     confirmed={}
