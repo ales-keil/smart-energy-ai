@@ -1,5 +1,16 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-PROD-20261218 — další vydání pouze pro produkci
+
+Požadavek vlastníka ze dne 18. 12. 2026 po přesunu původního balíčku a restartu HA. Stav **evidováno pro příští vydání**. Tímto zápisem se nemění kód ani vydaná verze.
+
+- Odstranit celý provozní režim simulace, jeho řadič, přepínače, API příkazy, entity, simulované výsledky v grafech a související texty. Výpočet náhledu produkčního plánu musí zůstat bez zápisů do zařízení.
+- Odstranit z dodávané integrace veškeré zmínky o 2.x.x, párový režim a srovnávání s původním řadičem. Projít i konfiguraci, překlady, nápovědu, diagnostiku, exporty, API a aktuální dokumentaci.
+- Zachovat bezpečný STOP, obnovu hodnot a ochranu proti souběžnému ovládání. Aktualizace ani restart nesmí změnit simulovaný plán na příkaz pro zařízení. Zachovat nastavení, mapování, uživatelská data a platné ruční plány.
+- Ověřit čistou instalaci i aktualizaci z 1.4.4. Na mobilu i PC musí být dostupné pouze produkční řízení a bezpečné zastavení. Při blokaci ukázat konkrétní důvod a odpovídající stav startu. Ověřit chybějící profil, neaktivní zbytek entity i skutečný konflikt řadičů.
+
+[Podklad a ověření hlášky](PREDANI.md)
+
 ## REQ-144-RELEASE • 18. 12. 2026
 Vlastník výslovně schválil vydání 1.4.4 jako standardní Latest po dokončení 6/6 bloků. Toto schválení nahrazuje předchozí čekání na pokyn. Rozsah zahrnuje verzi, identifikátory panelu a cache, testy a dokumentaci. Použít stávající jednorázový postup po technických kontrolách přesného main commitu. Stav ověřit v [Releases/latest](https://github.com/ales-keil/smart-energy-ai/releases/latest). Fyzický LIVE, reálný upload a přehrání provozního incidentu zůstávají neověřené.
 

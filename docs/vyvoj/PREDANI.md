@@ -1,5 +1,44 @@
 # Předání vývoje — čti jako první
 
+## REQ-PROD-20261218 — další vydání
+
+Vlastník požaduje odstranění celé simulace a všech odkazů na 2.x.x. [Závazný rozsah](ZAVAZNE_POZADAVKY.md). Pouze zápis, bez implementace a vydání.
+
+Po přesunu složky a restartu HA uživatel doložil snímkem, že skript nenašel původní složku. Panel u Baterie AI i řadiče hlásí konflikt původního řízení nebo profilu, přesto ukazuje „Blokace startů – Ne“. Příčina na zařízení neověřena. [Kontrola vlastnictví ve v1.4.4](https://github.com/ales-keil/smart-energy-ai/blob/v1.4.4/custom_components/energie_ai_sim/native_runtime.py#L18-L29) rozlišuje profil a přítomnost klíčů, nikoli jejich hodnoty. Lokálně všech 19 jednotlivých ID blokovalo převzetí i při off, unavailable a unknown. Samostatný profil bez těchto ID kontrolou vlastnictví prošel. V panel.js statusBlock zohledňuje u blokace startů jen STOP a chybu. Nevyvozovat z údaje „Ne“ povolení k zápisu.
+
+### Kontrola entit ve verzi 1.4.4
+
+Pouze čtení v HA ve Vývojářských nástrojích → Šablony. Nalezené ID není samo o sobě důvodem ke smazání. Prázdný výsledek neověří profil ani bezpečnost zařízení.
+
+```jinja
+{% set ids = [
+  "input_boolean.energie_centralni_stop",
+  "sensor.energie_vlastnik_deye",
+  "sensor.nt_baterie_plan",
+  "input_text.auto_rizeni_zurnal",
+  "input_text.fve_prodej_zurnal",
+  "input_text.nt_baterie_prodej",
+  "script.auto_rizeni_jadro",
+  "script.auto_rizeni_puvodni",
+  "script.auto_zappi_poslat",
+  "script.energie_zapis",
+  "script.auto_rizeni_krok",
+  "script.energie_centralni_stop",
+  "script.energie_centralni_povolit",
+  "input_boolean.nt_baterie_zapnuto",
+  "input_boolean.nt_baterie_plan_zapnuto",
+  "input_boolean.fve_prodej_zapnuto",
+  "input_boolean.fve_prodej_plan",
+  "input_boolean.domacnost_nizky_tarif",
+  "input_boolean.nabijeni_auta_nizky_tarif"
+] %}
+{% for s in states if s.entity_id in ids %}
+{{ s.entity_id }} = {{ s.state }}
+{% else %}
+Žádné z 19 sledovaných ID ve stavech HA.
+{% endfor %}
+```
+
 ## REQ-144-RELEASE • vydáno 18. 12. 2026
 
 [Smart Energy AI v1.4.4](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.4) ověřeno přes Releases/latest jako řádné vydání, draft=false a prerelease=false. Tag a main odpovídají 1fd81b6cce2713f4567ba2fec319cef0f1d2dac1, manifest v tagu 1.4.4. [Publikace](https://github.com/ales-keil/smart-energy-ai/actions/runs/50386065605) prošla. [CI main](https://github.com/ales-keil/smart-energy-ai/actions/runs/50385993910) 571 úspěšných, 36 přeskočených pro chybějící exporty, 0 chyb. [Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/50385993901) 2026.11.0, 2026.12.0, 2026.12.2 a solar-flow prošly. [Zátěž](https://github.com/ales-keil/smart-energy-ai/actions/runs/50385993861) a [Hassfest](https://github.com/ales-keil/smart-energy-ai/actions/runs/50385993823) prošly. Katalog HACS nadále hlásí chybějící licenci a témata.
