@@ -1,5 +1,8 @@
 # Smart Energy AI — závazný vstup pro každý nový chat a vývojáře
 
+## Nejnovější plán dalšího vydání — 2026-12-18
+Vlastník požaduje pevný denní přepočet, zachování vlastního plánu, věrné grafy a zjednodušení nastavení bez duplicit. [PLAN_OPRAV_PO_1_4_3.md](docs/vyvoj/PLAN_OPRAV_PO_1_4_3.md) je nejnovější plán (pracovní 1.4.4, 0/6), který má přednost před dřívějšími návrhy času přepočtu. Přečti spolu s registrem, předáním, auditem 14:30 a požadavkem na ruční GitHub diagnostiku. Zatím schválen pouze zápis požadavku/plánu; začít jednotlivý blok až na výslovný pokyn. Bez release.
+
 ## Nejnovější opravný plán po 1.4.2 — 2026-12-11
 [PLAN_OPRAV_PO_1_4_2.md](docs/vyvoj/PLAN_OPRAV_PO_1_4_2.md) je nejnovější návrh oprav a akceptace, vyžádaný vlastníkem. Před pokračováním načíst spolu s PREDANI, registrem a původním obrázkem z 3(2).pdf str. 15. 0/8, zatím pouze plán; zahájit blok jen na výslovný pokyn. Starší plány jsou historie; zachovat dohodnuté funkce a odklady. Bez nových funkcí a bez release.
 

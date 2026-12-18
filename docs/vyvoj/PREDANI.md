@@ -1,5 +1,8 @@
 # Předání vývoje — čti jako první
 
+## Nejnovější plán opravy po 1.4.3 — 2026-12-18
+Vlastník upřesnil pevný přepočet v uživatelem určeném čase (14:30), retry při absenci zítřejších spotových cen, ochranu vlastního manuálního plánu, přesné grafy uloženého plánu, zjednodušení nastavení a odstranění duplicit. [Plán 1.4.4 v šesti blocích](PLAN_OPRAV_PO_1_4_3.md), stav 0/6, pouze plán. Tím potvrzen pevný čas místo okamžité reakce na publikaci cen. Navržen plný přepočet nechráněného zbytku dne + zítřka a retry každých 5 min. Připravený ruční GitHub report (11b7c897) zahrnout do vydání; full offline/browser, storage/load prošly, Core success, katalog failure/Hassfest success. Na pokyn začít blok 01, bez release či změn runtime v tomto zápisu.
+
 ## REQ-GITHUB-DIAG-20261218 — veřejný report za 24 hodin
 Vlastník výslovně žádá ruční odeslání z telefonu do veřejného ales-keil/smart-energy-ai. [Implementace, návod a akceptace](REQ_GITHUB_DIAGNOSTIKA_20261218.md): Diagnostika → Export pro rozbor → Odeslat na GitHub (24 hodin); samostatná větev diagnostics, výslovné potvrzení, místní token, technická allowlist projekce, bez automatického odesílání a bez soukromého ZIPu. Cílených 30 offline testů prošlo, Chromium lokálně nedostupné; CI, skutečný GitHub upload z HA a akceptace čekají. Bez změny plánovače, verze, release nebo merge. Další krok na pokyn vydat a ověřit ve skutečném HA, poté získat data pro audit 14:30.
 
