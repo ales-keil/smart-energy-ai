@@ -1,5 +1,16 @@
 # Předání vývoje — čti jako první
 
+## REQ-144-06 • blok 06 z 06 • 18. 12. 2026
+
+Na pokyn vlastníka dokončena implementace všech šesti bloků pracovního vydání 1.4.4. [Stav plánování a export](https://github.com/ales-keil/smart-energy-ai/commit/49ee9c73b39bba32dc75250b1c613748f73a1d1c) a [historie pokusů a selhání auditu](https://github.com/ales-keil/smart-energy-ai/commit/e332aa0518797ce80cdbb7a3fdd2a5d8d7745370). [Schválený rozsah](PLAN_OPRAV_PO_1_4_3.md) zachován včetně vyřazení SP05.
+
+- [Denní stav](../../custom_components/energie_ai_sim/daily_plan.py) používá potvrzenou revizi z grafů. Diagnostika uvádí poslední pokus a úspěch, další termín nebo opakování, důvod, ID, rozsah a ochranu. STOP nemá aktivní termín. Přijetí je v transakci auditu. Při chybě uložení se nezapíše úspěch.
+- [Ruční report](REQ_GITHUB_DIAGNOSTIKA_20261218.md) za 24 hodin rozlišuje i dřívější čekání po úspěchu. [Test](../../test_daily_144.py) ověřil při chybějících cenách ve 14:30 záznam wait_prices a po dodání cen ve 14:35 daily_confirmed s přijetím plánu. Samostatně ověřena mezera v datech, HDO, přechod půlnoci, změna času, restart, ochrana manuálu, soulad SIM/LIVE a návrat při selhání auditu.
+- Lokálně prošlo 33 cílených a 45 dalších testů včetně migrace, soukromého ZIPu, potvrzení správcem a vyloučení tokenu z auditu. [CI](https://github.com/ales-keil/smart-energy-ai/actions/runs/50382744022) 571 úspěšných, 36 přeskočených pro chybějící provozní exporty, 0 chyb. [Prohlížeč](../../test_saved_dashboard_144.py) při 390 a 1500 px ověřil zobrazení stavu, zrušení dialogu, vyčištění tokenu a odeslání jen po potvrzení s náhradou API.
+- [HA Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/50382743993) 2026.11.0, 2026.12.0, 2026.12.2 včetně aktualizací a solar-flow prošly. [Úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/50382743974), [zátěž](https://github.com/ales-keil/smart-energy-ai/actions/runs/50382743973) a [Hassfest](https://github.com/ales-keil/smart-energy-ai/actions/runs/50382743990) prošly. Katalog HACS nadále hlásí chybějící licenci a témata repozitáře.
+
+**Stav 6/6, nevydáno.** Technické ověření nenahrazuje reálnou instalaci. Skutečné odeslání z HA, opakování po restartu s uloženým tokenem, přehrání provozního incidentu a fyzické ověření čekají na zařízení a data. Nebyl změněn tag, verze ani Latest. Další krok po samostatném pokynu k vydání je ověřit aktuální větev, otevřené vady a připravit standardní vydání. Po dostupnosti reportu porovnat čas, důvod čekání, potvrzené ID a horizont s grafy.
+
 ## REQ-144-05 • blok 05 z 06 • 18. 12. 2026
 Na pokyn vlastníka proveden [blok 05](https://github.com/ales-keil/smart-energy-ai/commit/81bacdc507505cd9b21d500f1ef15f05b48bcc9c) po [inventuře](INVENTURA_144.md). Základ obsahuje čas přepočtu nebo vypnutí, SOC a výkon, NT/VT, ekonomický cíl a výstrahy. Detaily jsou sbalitelné. Manuální strategie se ukážou v Manuálu, auto podle konfigurace nebo aktivního režimu. Při změně režimu se hodnoty zachovají. Mapování zůstává v konfiguraci integrace. Bez změny algoritmu a bezpečnostních limitů.
 

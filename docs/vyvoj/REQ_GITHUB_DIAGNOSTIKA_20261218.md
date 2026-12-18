@@ -23,5 +23,13 @@
 - [x] Mock Git: první orphan commit/ref, další commit s rodičem, žádné force, chyba bez uložení tokenu, shodná lokální práva 0600, omezení velikosti.
 - [x] HA API shim: jen admin, povinné potvrzení, token mimo audit, chyba s citlivým textem se nevrací, žádná změna SIM režimu.
 - [x] Cílené offline testy diagnostiky/startupu: 30/30 OK. Dalších šest existujících regresí verbosity a další testy podle CI; lokální Chromium chybí, browser scénář pro 1450/390 px doplněn do testu a čeká na CI. Syntaxe JS a Python OK.
-- [ ] CI přesného vývojového commitu; skutečný GitHub upload z HA přes uživatelův token, restart a opakované odeslání, uživatelská akceptace. Bez skutečného tokenu či provozního HA nebylo provedeno reálné zveřejnění. Bez verze, release, merge. 
+- [ ] Skutečný GitHub upload z HA přes uživatelův token, restart a opakované odeslání, uživatelská akceptace. Bez skutečného tokenu či provozního HA nebylo provedeno reálné zveřejnění. Bez verze, release, merge. 
 - Kód: `custom_components/energie_ai_sim/github_diagnostics.py`, `__init__.py`, `frontend/panel.js`; testy `test_github_diagnostics.py`, `test_startup_120.py`, `test_diagnostic_levels_post140.py`. Další krok: po autorizaci vydání standardního release ověřit v HA, pak získat provozní report pro audit 14:30.
+
+## REQ-144-06 • 18. 12. 2026
+
+V Diagnostice je stav denního přepočtu v pražském čase. Poslední pokus a poslední potvrzené uložení jsou samostatné hodnoty. U staršího záznamu bez přesného času se zobrazí pouze den. Při STOP se neuvádí termín dalšího pokusu. Zobrazený plán vychází ze stejného potvrzeného záznamu jako grafy.
+
+V souboru `current.json` obsahuje `daily_status` časy v sekundách od epochy, zdroj, ID a meze dostupného plánu a případný interval ochrany. Při souběžném zápisu může vrátit jen `updating`. Podrobný text důvodu zůstává v HA. V historii `plan-runs-*.jsonl` hledej `audit.replay_context.daily_due` pro den požadavku. Kódy `wait_prices`, `wait_hdo` a `wait_action` označují čekání. Úspěch ověř podle `status=accepted` a výsledku uložení. Report má klouzavé okno 24 hodin, starší reporty zůstávají na GitHubu.
+
+Výsledky technických zkoušek a hranice jejich platnosti jsou v [předání](PREDANI.md). Odeslání na skutečný GitHub z fyzické instalace nebylo provedeno.
