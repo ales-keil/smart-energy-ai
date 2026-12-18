@@ -39,7 +39,7 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None
     autonomy['inputs_valid']=False;ctx['autonomy_policy']=autonomy
     s=inject(own_states(raw,t,opts,settings,cfg),t,cfg)
     if trace is not None:s['__trace__']=trace
-    from .own_plan import locked
+    from .own_plan import locked,free_days
     h=ref.hdo_info(s,t);prices=trusted_prices(s,t)
     if ctx.get('daily_due'):
         cutoff=daily_plan.target(ctx['daily_due'])
@@ -53,7 +53,9 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None
         adapt.observe_power(ctx,s,old,t,None,'blocked')
         return None,'Neplatné vstupy adaptivního plánu'
     autonomy['inputs_valid']=True
-    if locked(old,t):
+    protected=locked(old,t)
+    available=free_days(old,t) if protected else None
+    if protected and (not available or not ctx.get('daily_due') or ctx.get('manual_request') is not None):
         adapt.observe_power(ctx,s,old,t,active_action,phase)
         return None,'Vlastní plán – časy zachovány, výkon podle aktuálních limitů'
     if not old.get('windows'):
@@ -69,10 +71,21 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None
         if end<=t or any(dt.datetime.fromtimestamp(slot,n.TZ).isoformat() not in prices for slot in range(start,int(end),900)):
             return None,'Denní přepočet čeká na úplné spotové ceny'
         from .compare import calculate
-        q=calculate(s,t,model,h,prices,trace,deadline=time.monotonic()+8)
-        if not valid_plan(q,t) or q.get('horizon_end')!=end or not adapt.strict_carry(q,old,s,t):
+        from .variant_scope import context,merge,bounds
+        scope=None
+        if protected:
+            if end!=bounds(t,[0,1])[1]:return None,'Vlastní plán pokrývá požadovaný den'
+            scope=context(t,available,old)
+        q=calculate(s,t,model,h,prices,trace,deadline=time.monotonic()+8,variant_scope=scope)
+        carry=old
+        if scope:
+            q=merge(q,scope,old,s,prices)
+            if q.get('own_plan')!=old['own_plan']:return None,'Nelze zachovat vlastní plán'
+            # Retained windows are already accounted for in the merged plan.
+            if available==[1]:carry=dict(old,windows=[])
+        if not valid_plan(q,t) or q.get('horizon_end')!=end or not adapt.strict_carry(q,carry,s,t):
             return None,'Denní přepočet odmítnut: horizont nebo ekonomika'
-        q['elapsed_plan']=adapt.past_windows(old,t)
+        q['elapsed_plan']=adapt.past_windows(carry,t)
         q['adaptive_reason']='daily'
         ctx['input_baseline']=input_snapshot(s,t,h,prices,b,end)
         return q,'Denní přepočet potvrzených cen'
@@ -127,10 +140,13 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None
                         reason=reason or 'soc_deviation'
                 elif notice.pop('deviation_active',False):notice['return_at']=t
     current=policy.active(old,t)
-    if reason!='manual' and not active_action and settings['auto_doplnit'] and current.get('conditional') and t-ctx.get('last_conditional_attempt',-1e20)>=300:
+    # A previously selected tomorrow is already inside the approved horizon.
+    confirm=settings['auto_doplnit'] or current.get('appended') and old.get('variant_scope',{}).get('conditional_future')
+    if reason!='manual' and not active_action and phase=='idle' and confirm and current.get('conditional') and t-ctx.get('last_conditional_attempt',-1e20)>=300:
         ctx['last_conditional_attempt']=t
         planning=dict(s,__compute_deadline__=time.monotonic()+8)
-        q=policy.commercial_plan(planning,h,prices,model,t)
+        limited={k:v for k,v in prices.items() if dt.datetime.fromisoformat(k).timestamp()<horizon}
+        q=policy.commercial_plan(planning,h,limited,model,t)
         if valid_plan(q,t) and q.get('horizon_end')==old.get('horizon_end') and not policy.active(q,t).get('conditional') and adapt.strict_carry(q,old,s,t):
             q['elapsed_plan']=adapt.past_windows(old,t)
             ctx['input_baseline']=signature

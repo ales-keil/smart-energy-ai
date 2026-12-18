@@ -27,17 +27,19 @@ def context(now,days,reference):
     if days==[0,1]:return dict(start=start,end=end,mid=mid,retained=[],soc=None,days=days)
     if any(w['start']<mid<w['end'] for w in ws):
         raise ValueError('Aktuální okno přechází přes půlnoc bez doloženého mezilehlého SOC; vyber oba dny')
+    from .own_plan import retained_approval
+    protected=retained_approval(reference,now,days)
     before=[w for w in ws if w['end']<=mid]
     after=[w for w in ws if w['start']>=mid]
     boundary=before[-1].get('end_soc') if before and before[-1]['end']==mid else None
     if days==[1]:
         future=[w for w in before if w['end']>now]
-        if not future or future[0]['start']>now or future[-1]['end']!=mid or any(a['end']!=b['start'] for a,b in zip(future,future[1:])) or any(w.get('manual') or w.get('conditional') for w in future) or not finite(boundary) or not 0<=boundary<=99:
+        if not future or future[0]['start']>now or future[-1]['end']!=mid or any(a['end']!=b['start'] for a,b in zip(future,future[1:])) or any(w.get('manual') or (w.get('conditional') and not protected) for w in future) or not finite(boundary) or not 0<=boundary<=99:
             raise ValueError('Chybí souvislý dnešní plán s doloženým odhadem SOC o půlnoci; vyber oba dny')
-        return dict(start=start,end=end,mid=mid,retained=copy.deepcopy(before),soc=boundary,days=days)
-    if after and (after[0]['start']!=mid or not finite(boundary) or any(w.get('conditional') or w.get('manual') for w in after)):
+        return dict(start=start,end=end,mid=mid,protected=protected,retained=copy.deepcopy(before),soc=boundary,days=days)
+    if after and (after[0]['start']!=mid or not finite(boundary) or any((w.get('conditional') and not protected) or w.get('manual') for w in after)):
         raise ValueError('Zítřejší plán nemá ověřitelnou návaznost SOC; vyber oba dny')
-    return dict(start=start,end=end,mid=mid,retained=copy.deepcopy(after),soc=None,target_soc=boundary if after else None,days=days)
+    return dict(start=start,end=end,mid=mid,protected=protected,retained=copy.deepcopy(after),soc=None,target_soc=boundary if after else None,days=days)
 
 def merge(segment,ctx,reference,s,prices):
     days=ctx['days'];ws=segment.get('windows') or []
@@ -47,6 +49,10 @@ def merge(segment,ctx,reference,s,prices):
     segment['variant_scope']=dict(days=days,start=ctx['start'],end=ctx['end'],opening_soc=ctx['soc'] if days==[1] else None,conditional_future=days==[1],complete=segment.get('horizon_end')==ctx['end'])
     retained=ctx['retained']
     if not retained:return segment
+    if any(a['end']!=b['start'] for a,b in zip(ws,ws[1:])):
+        raise ValueError('Nesouvislý návrh plánu')
+    if ctx.get('protected') and segment.get('own_plan'):
+        raise ValueError('Pro vlastní plán na oba dny vyber oba dny současně')
     if days==[0] and ws[-1].get('end_soc')!=ctx['target_soc']:
         raise ValueError('Koncové SOC dnes nenavazuje na zachovaný zítřejší plán')
     q=copy.deepcopy(segment);old_prices=reference.get('approved_prices') or {}
@@ -76,6 +82,7 @@ def merge(segment,ctx,reference,s,prices):
     q['horizon_end']=q['windows'][-1]['end']
     q['approved_prices']={**approved,**old_prices}
     q['approved_prices'].update({k:v for k,v in approved.items() if ctx['start']//900*900<=int(k)<ctx['end']})
+    if ctx.get('protected'):q['own_plan']=copy.deepcopy(ctx['protected'])
     q['economics']=policy.economics(q,s)
     if policy.strict(s) and not q['economics']['ok'] and not segment.get('own_plan'):raise ValueError('Spojený plán nesplňuje ekonomickou podmínku')
     q['scope_projection']=copy.deepcopy(segment.get('economic_projection'))

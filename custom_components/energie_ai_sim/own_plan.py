@@ -141,3 +141,28 @@ def runtime_view(p,t):
         if old['end']>w['end']:rows.append(dict(old,start=w['end']))
     rows.append(dict(w,power=w['charge_command_ceiling_kw'],runtime_intent=True))
     return dict(p,windows=sorted(rows,key=lambda x:x['start']))
+
+
+def free_days(p,now):
+    """Absolute approval boundaries survive a restart and civil-day rollover."""
+    info=p['own_plan']
+    _,end,mid=bounds(now,[0,1])
+    if info.get('can_confirm') is not True:return []
+    if info['start']<=now and info['end']==mid:return [1]
+    if info['start']==mid and info['end']==end:return [0]
+    return []
+
+
+def retained_approval(reference,now,days):
+    """A one-day selection cannot silently remove protection on the other day."""
+    if days==[0,1] or not locked(reference,now):return None
+    free=free_days(reference,now)
+    if not free:raise ValueError('Vlastní plán chrání oba dny, pro změnu vyber oba')
+    if free!=days:return None
+    info=reference['own_plan']
+    rows=[w for w in reference['windows'] if w['start']<info['end'] and w['end']>info['start']]
+    if (not rows or rows[0]['start']!=info['start'] or rows[-1]['end']!=info['end']
+            or any(a['end']!=b['start'] for a,b in zip(rows,rows[1:]))
+            or any(w.get('manual') or (w['mode']!='hold' and not selected_window(info,w)) for w in rows)):
+        raise ValueError('Neúplný nebo konfliktní vlastní plán')
+    return copy.deepcopy(info)
