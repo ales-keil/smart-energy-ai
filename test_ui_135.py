@@ -217,13 +217,17 @@ class SettingsGroups140(unittest.TestCase):
    page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
    page.evaluate("""p=>{const el=document.querySelector('energie-ai-sim-panel-v1403');el.page=3;el.live={mode:'STOP',settings:p.settings,settings_schema:p.schema,layout_revision:1};el.control=(command,args)=>{window.saved={command,args}};el.livePage()}""",payload)
    self.assertEqual(page.locator('#ai-settings [data-k]').count(),49)
-   self.assertEqual(page.locator('[data-settings-group=basic] [data-choice=battery_saving]').count(),1)
+   self.assertEqual(page.locator('[data-settings-group=advanced] [data-choice=battery_saving]').count(),1)
    self.assertEqual(page.locator('[data-settings-group=advanced] [data-choice=sale_duration]').count(),1)
-   self.assertEqual(page.locator('[data-settings-group=basic] [data-k=ekonomika]').count(),0)
-   self.assertEqual(page.locator('[data-settings-group=advanced] [data-k=ekonomika]').count(),1)
-   self.assertEqual(page.locator('[data-settings-group=advanced] [data-k=odchylka_soc]').count(),1)
+   self.assertEqual(page.locator('[data-settings-group=basic] [data-k=ekonomika]').count(),1)
+   self.assertEqual(page.locator('[data-settings-group=advanced] [data-k=ekonomika]').count(),0)
+   self.assertEqual(page.locator('[data-settings-group=ai] [data-k=odchylka_soc]').count(),1)
    self.assertEqual(page.locator('#ai-settings select').count(),0)
-   self.assertEqual(page.locator('[data-settings-group] .card-help').count(),3)
+   self.assertEqual(page.locator('[data-settings-group] .card-help').count(),7)
+   self.assertEqual(page.locator('#ai-settings details[data-fold][open]').count(),0)
+   self.assertTrue(page.locator('[data-extension-clock]').is_visible())
+   for section in ('manual','advanced','night','weekly','model','ai'):
+    page.locator('[data-fold='+section+'] > summary').click()
    for key, choices in SELECT.items():
     if key in ('logovani','export_obdobi'):continue
     slider=page.locator('[data-choice='+key+']')
@@ -287,11 +291,12 @@ class SettingsGroups140(unittest.TestCase):
    page.evaluate("""p=>{const el=document.querySelector('energie-ai-sim-panel-v1403');el.page=3;el.live={mode:'STOP',settings:p.settings,settings_schema:p.schema,layout_revision:1};el.control=(command,args)=>{window.saved={command,args}};el.livePage()}""",payload)
    self.assertEqual(page.locator('[data-tolerance-preset]').count(),0)
    self.assertEqual(page.locator('[data-k=odchylka_auto]').count(),0)
-   exact=page.locator('[data-settings-group=advanced] [data-k=odchylka_soc]')
+   page.locator('[data-fold=ai] > summary').click()
+   exact=page.locator('[data-settings-group=ai] [data-k=odchylka_soc]')
    self.assertEqual(exact.input_value(),'7.25')
    exact.fill('6.75');exact.fill('7.25')
    self.assertEqual(page.evaluate("document.querySelector('energie-ai-sim-panel-v1403').edit"),{})
-   page.locator('[data-settings-group=basic] [data-choice=ai_autonomy]').fill('4')
+   page.locator('[data-settings-group=ai] [data-choice=ai_autonomy]').fill('4')
    self.assertEqual(page.locator('[data-k=ai_autonomy]').input_value(),'EXTRA HIGH')
    self.assertFalse(page.evaluate("Boolean(window.saved)"))
    page.locator('#ai-settings button[type=submit]').click()
@@ -310,3 +315,35 @@ class SettingsGroups140(unittest.TestCase):
    self.assertTrue(page.get_by_text('Ekonomická hodnota a cenové špičky',exact=True).is_visible())
    self.assertTrue(page.get_by_text('Bez přípustné dvojice 30 min · insufficient_energy',exact=True).is_visible())
    self.assertFalse(errors,errors);browser.close()
+
+class SimpleSettings144(unittest.TestCase):
+ def test_ai_manual_preserve_hidden_values(self):
+  from energie_ai_sim.live import NUM, SELECT, BOOL, DEFAULT
+  from energie_ai_sim.settings_presentation import presentation_schema
+  from energie_ai_sim.mode_coordinator import NUM as MN,BOOL as MB,DEFAULT as MD,NAMES,LABELS
+  config=dict(mode='STOP',settings=dict(DEFAULT,strategie_nabijeni=SELECT['strategie_nabijeni'][-1]),
+              settings_schema=dict(number=NUM,select=SELECT,boolean=BOOL,presentation=presentation_schema()),
+              mode_config=MD,mode_schema=dict(number=MN,boolean=MB,names=NAMES,labels=LABELS),
+              car_configured=False,battery_ai=dict(mode='ai'))
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+   for width in (390,1500):
+    page=browser.new_page(viewport={'width':width,'height':844})
+    page.set_content('<energie-ai-sim-panel-v1403></energie-ai-sim-panel-v1403>')
+    page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+    page.evaluate("""cfg=>{const el=window.el=document.querySelector('energie-ai-sim-panel-v1403');el.page=3;el.live=cfg;el.control=(cmd,p)=>window.patch=p.settings;el.draw()}""",config)
+    self.assertEqual(page.locator('[data-fold=manual],[data-fold=auto_grid]').count(),0)
+    self.assertEqual(page.locator('[data-extension-clock]').count(),1)
+    self.assertEqual(page.locator('#ai-settings [data-k]').count(),47)
+    self.assertFalse(page.locator('[data-k=kapacita]').is_visible())
+    page.locator('[data-extension-clock]').fill('14:37')
+    page.locator('#ai-settings button[type=submit]').click()
+    self.assertEqual(page.evaluate('window.patch'),{'auto_doplnit_minuta':877})
+    page.evaluate("""()=>{el.live.battery_ai.mode='manual';el.live.car_configured=true;el.draw()}""")
+    page.locator('[data-fold=manual] > summary').click()
+    self.assertEqual(page.locator('[data-k=strategie_nabijeni]').input_value(),config['settings']['strategie_nabijeni'])
+    self.assertEqual(page.locator('[data-fold=auto_grid]').count(),1)
+    self.assertEqual(page.locator('[data-extension-clock]').input_value(),'14:37')
+    self.assertTrue(page.locator('#ai-settings').evaluate('f=>f.scrollWidth<=f.clientWidth+2'))
+    page.close()
+   browser.close()
