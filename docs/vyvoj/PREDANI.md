@@ -1,5 +1,8 @@
 # Předání vývoje — čti jako první
 
+## REQ-144-04 • blok 04 z 06 • 18. 12. 2026
+Na pokyn vlastníka proveden [blok 04](https://github.com/ales-keil/smart-energy-ai/commit/250ff2b84a19dc86284836d77a1caa69f3679acf) včetně oprav starších testů po [bloku 03](https://github.com/ales-keil/smart-energy-ai/commit/21240eff564d054f93483d0dd93c478e46a0df2b). [Inventura 254 položek a ověření dat z 1.4.3](INVENTURA_144.md). 7 ovladačů na kartách automatizací, 8 sdílených limitů, při aktivní a platné TUV jeden běžný editor. HA rozhraní zachováno. [CI](https://github.com/ales-keil/smart-energy-ai/actions/runs/50376520706) 601 testů, 565 prošlo, 36 přeskočeno. [Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/50376520630), úložiště, zátěž a Hassfest prošly. Katalogu nadále chybí licence a témata. Bez fyzického ověření a bez vydání. Další blok 05 je zjednodušení nastavení.
+
 ## REQ-144-03 • blok 03 z 06 • 18. 12. 2026
 Na pokyn vlastníka pokračovat dalším blokem po b8dfa134. /control poskytuje potvrzenou revizi i při STOP, při souběhu se zápisem se ponechá poslední potvrzená. Při STOP s oběma zdroji se ukazuje nověji vytvořený plán. Shoda s /status je nutná pro označení aktivního plánu. Archiv z poslední revize SIM/LIVE v daném dni, nikdy z kandidáta. Panel ukazuje intervaly, výkon, koncový SOC a samostatná měření. Změny v dashboard_view.py, __init__.py, energy_history.py, frontend/panel.js. Prošlo 40 cílených testů a node --check. Test mobilu a PC v test_saved_dashboard_144.py pro CI. Bez fyzického ověření a bez vydání. Další blok 04 je audit duplicit.
 
