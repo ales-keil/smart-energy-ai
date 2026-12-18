@@ -1,5 +1,8 @@
 # Závazné požadavky a akceptace — živý registr
 
+## Nový požadavek vlastníka — REQ-GITHUB-DIAG-20261218
+18. 12. 2026: ručně z integrace poslat jeden den diagnostiky do stávajícího veřejného repozitáře (telefon, ZIP nedostupný). [Podrobné zadání, implementace a akceptace](REQ_GITHUB_DIAGNOSTIKA_20261218.md). Výhradně klouzavých 24 h, tlačítko a potvrzení; větev diagnostics, veřejná technická data, nikoli přístupové údaje, soukromé mapování nebo neomezené raw ZIPy. Stav: implementováno a ověřeno offline/mock (30/30 cíleně), CI a reálné HA/GitHub ověření otevřeno. Původní ZIP zůstává, bez automatického uploadu, bez změny plánování a bez vydání.
+
 ## Aktualizace po vydání 1.4.2 — 2026-12-11
 Nejnovější [matice shody a plán oprav po 1.4.2](PLAN_OPRAV_PO_1_4_2.md) vychází z konverzací, schváleného obrázku, skutečného screenshotu a provozní diagnostiky. Zahrnuje potvrzené nesoulady i otevřenou akceptaci; nepřepisuje poslední výslovně schválené požadavky. Návrh 8 bloků, 0/8, žádné implementační schválení tímto zápisem. Stav starších záznamů níže je historický.
 Aktualizováno 2026-12-09. Vlastník výslovně žádá ukládat požadavky, rozhodnutí, návrhy UI včetně obrázků a stav do GitHubu, aby přechod do nového chatu nezpůsobil ztrátu zadání. Toto je rozcestník a doplnění stávajícího plánu, nikoli náhrada historie. Novější explicitní rozhodnutí vlastníka má přednost. Stav implementováno není totéž co funkčně přijato vlastníkem nebo fyzicky ověřeno.

@@ -1,5 +1,8 @@
 # Historie verzí – Smart Energy AI
 
+## Připravené změny (nevydáno)
+- REQ-GITHUB-DIAG-20261218: ruční veřejný technický report za posledních 24 hodin z diagnostiky do samostatné větve `diagnostics`; pouze po potvrzení, lokální token, původní privátní ZIP beze změny. [Návod a akceptace](docs/vyvoj/REQ_GITHUB_DIAGNOSTIKA_20261218.md).
+
 ## 1.4.3 — 2026-12-12
 - Vlastník schválil standardní vydání osmi bloků oprav po 1.4.2. Bez dalších funkčních změn při číslování.
 - Bezpečný STOP, unikátní varianty a přesné uložení, vlastní plán a živé výkonové limity, dashboard s černým EQV, identita domácí statistiky, předpověď FVE, konzistentní diagnostický export.

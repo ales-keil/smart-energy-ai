@@ -1,5 +1,8 @@
 # Předání vývoje — čti jako první
 
+## REQ-GITHUB-DIAG-20261218 — veřejný report za 24 hodin
+Vlastník výslovně žádá ruční odeslání z telefonu do veřejného ales-keil/smart-energy-ai. [Implementace, návod a akceptace](REQ_GITHUB_DIAGNOSTIKA_20261218.md): Diagnostika → Export pro rozbor → Odeslat na GitHub (24 hodin); samostatná větev diagnostics, výslovné potvrzení, místní token, technická allowlist projekce, bez automatického odesílání a bez soukromého ZIPu. Cílených 30 offline testů prošlo, Chromium lokálně nedostupné; CI, skutečný GitHub upload z HA a akceptace čekají. Bez změny plánovače, verze, release nebo merge. Další krok na pokyn vydat a ověřit ve skutečném HA, poté získat data pro audit 14:30.
+
 ## Upřesnění AUDIT-SPOT-20261218 — selhání právě v 14:30
 Vlastník upřesnil 2026-12-18: denní doplnění je zapnuté a nastavené na 14:30, přesto se neprovede a na dnešek chybí doplněný plán, ačkoli spotové ceny jsou známé. Primární incident je selhání existujícího časovaného mechanismu, nikoli požadavek na dřívější spouštění. Zachovat nastavení OFF/HH:MM a 14:30 dle konfigurace. Akceptace: nastane-li 14:30 a jsou platné souvislé ceny/HDO a bezpečné podmínky, provést a potvrdit plán nejpozději při následujícím povoleném cyklu; jinak evidovat důvod, trvale čekat a opakovat (včetně půlnoci), nepřerušovat fyzické transakce ani neobcházet STOP/vlastnictví/schválení. Při vypršení dříve schváleného plánu bezpečně doplnit zbytek dne ze skutečného SOC, pokud to existující autorizace dovoluje. Nevydávat, neměnit runtime bez výslovného pokynu. Pro individuální příčinu vyžádán diagnostický ZIP za 7 dní (zahrne včerejší 14:30 a dnešní půlnoc). [Audit](AUDIT_SPOT_20261218.md).
 

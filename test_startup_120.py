@@ -147,6 +147,30 @@ async def lifecycle():
                 try:await co.health_loop()
                 except asyncio.CancelledError:pass
             assert co.audit.self_check['trigger']=='periodic'
+            # Public GitHub export is manual, independent of the control gate;
+            # never include the credential in the generic command audit.
+            from custom_components.energie_ai_sim import github_diagnostics as gh
+            secret='github_pat_'+'x'*36
+            req.payload={'command':'github_diagnostics_send','token':secret}
+            with patch.object(gh,'upload') as send:
+                response=await pkg.ControlView(hass).post(req);assert response.status==400
+                send.assert_not_called()
+            req.payload['confirm']='public_24h'
+            nonadmin=Request({'hass_user':NS(is_admin=False)});nonadmin.payload=req.payload
+            with patch.object(gh,'upload') as send:
+                try:await pkg.ControlView(hass).post(nonadmin);assert False,'admin required'
+                except pkg.web.HTTPForbidden:pass
+                send.assert_not_called()
+            with patch.object(co.audit,'record',wraps=co.audit.record) as audit:
+                with patch.object(gh,'upload',return_value={'ok':True,'partial':False,'bytes':100}) as send:
+                    response=await pkg.ControlView(hass).post(req)
+                    assert response.status==200,response.text
+                    assert send.call_args.args[1]==secret
+                    assert secret not in response.text and secret not in repr(audit.call_args_list)
+                    assert co.live.data['mode']=='SIM'
+                with patch.object(gh,'upload',side_effect=RuntimeError(secret)):
+                    response=await pkg.ControlView(hass).post(req)
+                    assert response.status==502 and secret not in response.text
             # Cleanup must require confirmation and not touch any persistent data.
             req.payload={'command':'diagnostics_clear'}
             response=await pkg.ControlView(hass).post(req);assert response.status==400

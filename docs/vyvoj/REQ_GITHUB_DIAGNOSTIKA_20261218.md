@@ -1,0 +1,27 @@
+# REQ-GITHUB-DIAG-20261218 — veřejná diagnostika jedním tlačítkem
+
+**Zadání vlastníka 18. 12. 2026:** z telefonu bez dostupného diagnostického ZIPu; přímo v integraci odeslat diagnostiku za jeden den do stávajícího veřejného repozitáře. Povolení zveřejnění provozních technických dat neplatí pro přístupové údaje a soukromé soubory. Souvisí s [AUDIT-SPOT-20261218](AUDIT_SPOT_20261218.md); nemění plánovač ani jeho automatické přepočty.
+
+## Implementace a používání
+
+1. Diagnostika → Export pro rozbor → **Odeslat na GitHub (24 hodin)**.
+2. Poprvé vytvořit fine-grained personal access token na https://github.com/settings/personal-access-tokens/new. Repository access: Only select repositories → ales-keil/smart-energy-ai; repository permission Contents: Read and write. Bez oprávnění k Actions/workflows. Nastavit dobu platnosti. Token zadat pouze do zaheslovaného pole v HA, nikoli do chatu nebo repozitáře.
+3. Potvrdit veřejné odeslání. Každý report je samostatný adresář s UTC časem a náhodným suffixem ve větvi `diagnostics` stejného repozitáře. Větev vzniká až při prvním odeslání jako samostatná historie, pokud dosud neexistuje. Nezasahuje do hlavní/vývojové větve ani jejich CI. Staré reporty se automaticky nemažou.
+4. Výsledek: odkaz, velikost, informace o případném částečném exportu. Při chybě není zobrazen úspěch. Opakované odeslání je samostatný report; souběh na jednom HA je odmítnut. Git ref se aktualizuje bez force, až když je celý commit vytvořen.
+5. Token se až po úspěšném odeslání uloží do lokálního `.storage/energie_ai_sim_github_diagnostics.json` atomicky s právy 0600. Při příštím použití stačí prázdné pole. Pokud vyprší, zadat nový; odvolat lze na GitHubu. Nejde o šifrovaný trezor, přístup k HA zálohám/úložišti je nutné chránit. Token není v exportu ani generickém auditu API. Bez automatického uploadu.
+
+## Rozsah a limity
+
+- Skutečné klouzavé okno 86400 sekund od ručního stisku, nikoli datum posledního měření. Časy reportu v UTC; ceny a HDO si ponechávají původní časové pásmo a plánované časy.
+- `report.json`: verze, období, počty, velikosti, příznak partial. `current.json`: aktuální bezpečně filtrované nastavení, stav, vstupy, plán a adaptivní kontext (pokud dostupné). `plan-runs-*.jsonl`: záznamy přepočtů, starý a navržený/uložený plán, rozhodnutí, ceny, HDO, BMS, plánovací čas 14:30. `samples-*.jsonl`: technická měření a kvalita vstupů. `logs-*.jsonl`: provozní čas, druh události, závažnost a vybrané technické hodnoty. Důvody jsou klasifikované, ne libovolný původní text.
+- Pouze explicitně povolené struktury a hodnoty; žádné HA identifikátory vybrané uživatelem, názvy zařízení, uživatelská konfigurace mapování, IP, URL, tokeny, výjimky/stack trace, textové logy bez filtru, soukromé ZIPy/DB/zálohy. Jde o veřejnou projekci, nikoli ekvivalent úplného soukromého ZIP. Zobrazené hodnoty spotřeby a časů budou přesto veřejné, a odstranění větve nemusí odstranit kopie historie.
+- Každá část do 240 kB UTF-8, max. 2 MB na stream, 12 000 řádků, časové rozpočty a manifest partial při omezení či závadě. Starší/nečasované řádky se nepublikují; v jednotlivých plánovacích záznamech mohou být plánované budoucí časy. Žádné automatické či periodické zálohování na GitHub.
+- Pouze admin HA, samostatný příkaz před generickým auditem; funguje nezávisle na režimu STOP/SIM/LIVE, také s dostupnými nouzovými logy bez monitoru. Síť a SQLite čtení v executor jobu. Žádný povel Deye/Zappi ani změna rozhodování, původní ZIP i jeho filtr zůstávají.
+
+## Akceptace
+- [x] Lokální mock: přesné hranice 24 h, dnešní/zítřejší cena, HDO, 14:30, plánová historie a provozní vzorky; zamezení vložení testovacího tokenu a soukromého textu.
+- [x] Mock Git: první orphan commit/ref, další commit s rodičem, žádné force, chyba bez uložení tokenu, shodná lokální práva 0600, omezení velikosti.
+- [x] HA API shim: jen admin, povinné potvrzení, token mimo audit, chyba s citlivým textem se nevrací, žádná změna SIM režimu.
+- [x] Cílené offline testy diagnostiky/startupu: 30/30 OK. Dalších šest existujících regresí verbosity a další testy podle CI; lokální Chromium chybí, browser scénář pro 1450/390 px doplněn do testu a čeká na CI. Syntaxe JS a Python OK.
+- [ ] CI přesného vývojového commitu; skutečný GitHub upload z HA přes uživatelův token, restart a opakované odeslání, uživatelská akceptace. Bez skutečného tokenu či provozního HA nebylo provedeno reálné zveřejnění. Bez verze, release, merge. 
+- Kód: `custom_components/energie_ai_sim/github_diagnostics.py`, `__init__.py`, `frontend/panel.js`; testy `test_github_diagnostics.py`, `test_startup_120.py`, `test_diagnostic_levels_post140.py`. Další krok: po autorizaci vydání standardního release ověřit v HA, pak získat provozní report pro audit 14:30.
