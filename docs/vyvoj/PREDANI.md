@@ -1,5 +1,11 @@
 # Předání vývoje — čti jako první
 
+## REQ-144-RELEASE • vydáno 18. 12. 2026
+
+[Smart Energy AI v1.4.4](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.4) ověřeno přes Releases/latest jako řádné vydání, draft=false a prerelease=false. Tag a main odpovídají 1fd81b6cce2713f4567ba2fec319cef0f1d2dac1, manifest v tagu 1.4.4. [Publikace](https://github.com/ales-keil/smart-energy-ai/actions/runs/50386065605) prošla. [CI main](https://github.com/ales-keil/smart-energy-ai/actions/runs/50385993910) 571 úspěšných, 36 přeskočených pro chybějící exporty, 0 chyb. [Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/50385993901) 2026.11.0, 2026.12.0, 2026.12.2 a solar-flow prošly. [Zátěž](https://github.com/ales-keil/smart-energy-ai/actions/runs/50385993861) a [Hassfest](https://github.com/ales-keil/smart-energy-ai/actions/runs/50385993823) prošly. Katalog HACS nadále hlásí chybějící licenci a témata.
+
+Instalace u vlastníka, fyzický LIVE a reálné odeslání reportu neověřeny. Po získání reportu prověřit denní přepočet v nastaveném čase a shodu plánu v grafech. Tento zápis je pouze na vývojové větvi.
+
 ## REQ-144-RELEASE • 18. 12. 2026
 Vlastník výslovně schválil vydání 1.4.4 jako standardní Latest po dokončení 6/6 bloků. Toto schválení nahrazuje předchozí čekání na pokyn. Rozsah zahrnuje verzi, identifikátory panelu a cache, testy a dokumentaci. Použít stávající jednorázový postup po technických kontrolách přesného main commitu. Stav ověřit v [Releases/latest](https://github.com/ales-keil/smart-energy-ai/releases/latest). Fyzický LIVE, reálný upload a přehrání provozního incidentu zůstávají neověřené.
 
