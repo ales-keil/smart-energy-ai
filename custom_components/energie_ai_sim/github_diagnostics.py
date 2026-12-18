@@ -30,6 +30,7 @@ CLOCK = re.compile(r'(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?\Z')
 
 # Only named engineering metrics, not general-purpose JSON redaction.
 KEYS = frozenset('''
+daily_status plan_mode protected_interval success_day daily_due updating
 ts time now at created completed start end until horizon_end available_until
 extended_at last_attempt last_extend_attempt last_inputs_attempt last_conditional_attempt
 last_manual_attempt last_success last_sale_end extension_pending_day next_at
@@ -63,6 +64,7 @@ last_soc_review manual_request manual_result pending_after
 economics gross net cycles charge sell avg buy sell_floor sale_floor
 '''.split())
 ENUMS = frozenset('''
+daily wait_hdo wait_prices wait_action protected_plan missing_plan changed_inputs audit_error
 STOP SIM LIVE DEBUG INFO WARNING ERROR CRITICAL HIGH MED LOW
 on off true false unknown unavailable ok idle run restore prepare charge sell busy charge_car ai
 charging discharging NT VT extended locked waiting saved stop sale_active
@@ -191,7 +193,7 @@ def project(value, key='', depth=0):
             return value if IDENT.fullmatch(value) else None
         if key == 'extend_time' and CLOCK.fullmatch(value):
             return value
-        if key in ('state', 'start', 'end', 'until', 'extension_pending_day') and iso_time(value):
+        if key in ('state', 'start', 'end', 'until', 'extension_pending_day', 'success_day', 'daily_due') and iso_time(value):
             return value
         if value in ENUMS:
             return value

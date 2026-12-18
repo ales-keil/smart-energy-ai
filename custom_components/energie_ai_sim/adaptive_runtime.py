@@ -336,6 +336,11 @@ async def update(live,raw,t):
                 ctx['last_plan_notice']=t;await live.persist()
                 await live.notify_phone('Změna plánu',policy.plan_message(q,old,t,why))
     else:
+        if due:
+            try:
+                await daily_plan.deferred(live,schedule,d['adaptive_status'])
+            except daily_plan.STORAGE_ERRORS:
+                d['adaptive_status']='Denní přepočet: důvod odkladu nelze uložit'
         await live.persist()
         if request_id and d.get('adaptive_runtime',{}).get('manual_request') is None:
             try:await live.hass.async_add_executor_job(live.co.journal.finish_manual_request,request_id,'cancelled',t,d.get('adaptive_runtime',{}).get('manual_result','Požadavek ukončen'))

@@ -89,3 +89,38 @@ class SavedBrowser(unittest.TestCase):
                 self.assertIn('neaktivní (STOP)',page.locator('#chart').text_content())
                 page.close()
             browser.close()
+
+    def test_daily_panel_and_public_confirmation(self):
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+            for width in (390,1500):
+                page=browser.new_page(viewport={'width':width,'height':920})
+                page.set_content('<energie-ai-sim-panel-v1403></energie-ai-sim-panel-v1403>')
+                page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
+                page.evaluate("""()=>{
+                  const e=window.e=document.querySelector('energie-ai-sim-panel-v1403'),t=1796640600;
+                  clearInterval(e.timer);e.page=2;window.calls=[];
+                  e.live={mode:'SIM',daily_status:{mode:'SIM',enabled:true,pending:true,next_at:t+300,
+                    detail:'Čekám na HDO <img>',plan_id:'a'.repeat(64),plan_mode:'SIM',start:t,end:t+900,
+                    protected_interval:{start:t,end:t+600}}};
+                  e.h={callApi:async(m,url,body)=>{calls.push(body);return {ok:true,bytes:1024,token_saved:true,
+                    url:'https://github.com/ales-keil/smart-energy-ai/tree/diagnostics/2026-12-18_143000Z_abcdef'}}};
+                  e.draw=()=>{e.q('#body').innerHTML=e.dailyDiagnostics()+e.diagnosticActions();e.bindDiagnosticActions()};
+                  e.draw()
+                }""")
+                status=page.locator('#daily-status')
+                for text in ('Další pokus','Čekám na HDO <img>','Chráněné období','a'*64):
+                    self.assertIn(text,status.text_content())
+                self.assertEqual(status.locator('img').count(),0)
+                page.locator('#github-diagnostics').click()
+                page.locator('#github-token').fill('dummy')
+                page.locator('#github-cancel').click()
+                self.assertEqual(page.evaluate('calls'),[])
+                self.assertEqual(page.locator('#github-token').input_value(),'')
+                page.locator('#github-diagnostics').click()
+                page.locator('#github-confirm').click()
+                self.assertEqual(page.evaluate('calls'),[dict(command='github_diagnostics_send',confirm='public_24h',token='')])
+                self.assertIn('Report odeslán',page.locator('#body').text_content())
+                page.close()
+            browser.close()

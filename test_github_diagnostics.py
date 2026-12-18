@@ -116,3 +116,13 @@ class GitHubDiagnostics(unittest.TestCase):
         self.assertIn("confirm:'public_24h'",ui)
         self.assertLess(api.index("body.get('command')=='github_diagnostics_send'"),api.index("command=cmd,request=body"))
         self.assertIn("if not request['hass_user'].is_admin",api)
+
+    def test_public_daily_status_has_no_private_detail(self):
+        status=dict(mode='SIM',plan_id='a'*64,reason='wait_prices',detail=SECRET+TOKEN,
+                    protected_interval=dict(start=NOW,end=NOW+600),next_at=NOW+300,
+                    last_success=NOW-100,extension_pending_day='2027-01-15')
+        files,_,_=gh.report(self.j.folder,NOW,dict(daily_status=status))
+        status.pop('detail')
+        self.assertEqual(json.loads(files['current.json'])['daily_status'],status)
+        self.assertNotIn(TOKEN,''.join(files.values()))
+        self.assertNotIn(SECRET,''.join(files.values()))

@@ -429,6 +429,12 @@ class ControlView(HomeAssistantView):
             from .dashboard_view import saved_view
             saved=await saved_view(co.live) if hasattr(co.live,'data') else None
             payload=plain(dict(co.live.public(),saved_plan=saved))
+            if hasattr(co.live,'data'):
+                from .daily_plan import diagnostic
+                try:
+                    payload['daily_status']=await diagnostic(co.live,saved,time.time())
+                except Exception:
+                    payload['daily_status']={'state':'unavailable'}
             try:
                 from .preference_runtime import status
                 payload['preference_learning']=await self.hass.async_add_executor_job(status,co.journal,co.live.settings(),co.live.mode_config(),time.time())
@@ -473,6 +479,13 @@ class ControlView(HomeAssistantView):
                 except Exception:
                     current=None
             async def send():
+                if current is not None:
+                    from .dashboard_view import saved_view
+                    from .daily_plan import diagnostic
+                    try:
+                        current['daily_status']=await diagnostic(co.live,await saved_view(co.live),now)
+                    except (AttributeError,KeyError,TypeError,ValueError,OSError):
+                        current['daily_status']={'state':'unavailable'}
                 try:
                     result=await self.hass.async_add_executor_job(upload,audit.folder,token,now,current)
                 except UploadError as exc:

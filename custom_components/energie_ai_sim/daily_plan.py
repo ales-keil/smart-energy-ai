@@ -3,6 +3,7 @@ import copy
 import datetime as dt
 import json
 import sqlite3
+import time
 from .monitoring import get, put
 from .compare import digest, n
 
@@ -103,14 +104,14 @@ async def register(live, now):
     record = await load(live)
     state = schedule(record.get('schedule', {}), live.settings(), now)
     if state != record.get('schedule', {}):
-        await save(live, dict(record, schedule=state))
+        await save(live, dict(record, schedule=state, daily_detail=None))
     return state
 
 
 async def attempt(live, state, now):
     record = await load(live)
     state = dict(state, attempt=now)
-    await save(live, dict(record, schedule=state))
+    await save(live, dict(record, schedule=state, last_attempt=now, daily_detail=None))
     return state
 
 
@@ -128,7 +129,7 @@ async def checkpoint(live, day=None):
         state = record.get('schedule', {})
         if state.get('pending') != day:
             raise ValueError('Nesouhlasí datum denního přepočtu')
-        record['schedule'] = dict(done=day)
+        record.update(schedule=dict(done=day), last_success=time.time(), daily_detail=None)
     if sim:
         record.update(profile=profile(live.parent), plan=copy.deepcopy(live.data['plan']),
                       plan_id=live.data['plan_id'])
@@ -163,3 +164,97 @@ async def restored(parent, now):
         if not record.get('schedule', {}).get('pending') or not valid_plan(plan, 0):
             return None
     return copy.deepcopy(plan), record['plan_id']
+
+
+def reason_code(detail):
+    """Fixed public categories. Keep arbitrary controller messages private."""
+    text = detail.lower()
+    for code, terms in (
+        ('wait_hdo', ('hdo', 'živý tarif')),
+        ('wait_prices', ('cena', 'ceny', 'cenách')),
+        ('wait_action', ('aktivní transakce',)),
+        ('protected_plan', ('vlastní plán',)),
+        ('missing_plan', ('bez schváleného',)),
+        ('changed_inputs', ('podmínky se změnily',)),
+        ('audit_error', ('audit', 'úložiště')),
+        ('rejected', ('odmítnut',)),
+    ):
+        if any(term in text for term in terms):
+            return code
+    return 'deferred'
+
+
+async def deferred(live, state, detail):
+    record = await load(live)
+    if record.get('schedule') == state:
+        await save(live, dict(record, daily_detail=detail[:360]))
+
+
+def next_time(state, minute, now):
+    local = dt.datetime.fromtimestamp(now, n.TZ)
+    day = local.date()
+    if state.get('done') == day.isoformat():
+        day += dt.timedelta(days=1)
+    if state.get('pending'):
+        retry = state.get('attempt', 0) + RETRY
+        if state['pending'] == day.isoformat():
+            return max(now, retry)
+    # First actual minute at or after the configured wall time, including DST gaps.
+    wall = dt.datetime.combine(day, dt.time(*divmod(int(minute), 60)), n.TZ)
+    if day == local.date() and local.hour * 60 + local.minute < minute:
+        wall = wall.replace(fold=local.fold if wall.replace(fold=1).timestamp() > wall.timestamp() else 0)
+    stamp = wall.timestamp()
+    while dt.datetime.fromtimestamp(stamp - 60, n.TZ).replace(tzinfo=None) >= wall.replace(tzinfo=None):
+        stamp -= 60
+    if state.get('pending'):
+        stamp = min(stamp, retry)
+    return max(now, stamp)
+
+
+async def diagnostic(live, saved, now):
+    """Read the same confirmed revision as the charts, without registering a run."""
+    mode = live.data['mode']
+    if (saved or {}).get('updating') or live.gate.locked():
+        return dict(updating=True)
+    source = (saved or {}).get('mode', mode)
+    result = dict(mode=mode)
+    if saved:
+        plan = saved['plan']
+        windows = plan.get('windows') or []
+        result.update(plan_id=saved['id'], plan_mode=source,
+                      start=min((w['start'] for w in windows), default=plan.get('created')),
+                      end=plan.get('horizon_end'))
+        info = plan.get('own_plan') or {}
+        if info.get('approved') and info.get('end', 0) > now:
+            result['protected_interval'] = dict(start=info.get('start'), end=info['end'])
+    if source not in ('SIM', 'LIVE'):
+        return result
+    key_name = source.lower()
+    record = getattr(live, '_daily_records', {}).get(key_name)
+    if record is None:
+        try:
+            record = await live.hass.async_add_executor_job(
+                read, live.folder / ('daily_' + key_name + '.json'),
+                getattr(live.co.journal, 'storage', None), key_name)
+        except STORAGE_ERRORS:
+            return dict(result, reason='audit_error', detail='Stav přepočtu nelze načíst')
+        if live.gate.locked() or live.data['mode'] != mode:
+            return dict(updating=True)
+        record = getattr(live, '_daily_records', {}).get(key_name, record)
+    state = record.get('schedule', {})
+    settings = live.settings()
+    enabled = settings['auto_doplnit'] and live.mode_config()['enabled']['battery_ai']
+    result.update(enabled=enabled, last_success=record.get('last_success'),
+                  success_day=state.get('done'), last_attempt=record.get('last_attempt'),
+                  pending=bool(state.get('pending')), extension_pending_day=state.get('pending'))
+    if enabled and mode != 'STOP':
+        result['next_at'] = next_time(state, settings['auto_doplnit_minuta'], now)
+        data = (live.co.journal.simulation_context or {}) if mode == 'SIM' else live.data
+        detail = record.get('daily_detail') if state.get('pending') else None
+        if state.get('pending') and not detail:
+            detail = data.get('adaptive_status') or live.data.get('adaptive_status')
+        if data.get('blocked'):
+            detail = data['blocked'][0]['reason']
+        if detail:
+            result.update(detail=detail, reason=reason_code(detail))
+    return result

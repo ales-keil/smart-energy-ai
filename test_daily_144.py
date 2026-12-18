@@ -96,6 +96,8 @@ class Daily(unittest.IsolatedAsyncioTestCase):
         last=rows.pop()
         await self.run_update()
         self.assertEqual(self.sim.data['plan'],self.old)
+        self.parent.data['mode']='SIM'
+        self.assertEqual((await daily.diagnostic(self.parent,None,self.co.t))['reason'],'wait_hdo')
         rows.append(last)
         self.co.advance(self.end+60-self.co.t)
         new=Live(self.co,self.co.journal.folder)
@@ -181,3 +183,32 @@ class Daily(unittest.IsolatedAsyncioTestCase):
         await self.run_update()
         self.assertEqual(self.sim.data['plan'],self.old)
         self.assertNotIn('pending',(await daily.load(self.sim)).get('schedule',{}))
+
+    async def test_daily_status_survives_restart_and_matches_approval(self):
+        self.parent.data['mode']='SIM'
+        await self.run_update()
+        self.parent._daily_records={}
+        before=await daily.diagnostic(self.parent,None,self.co.t)
+        self.assertEqual(before['reason'],'wait_prices',before)
+        self.assertEqual(before['next_at'],self.co.t+300)
+        self.assertIsNone(before['last_success'])
+        self.prices()
+        self.co.advance(300)
+        await self.run_update()
+        plan=copy.deepcopy(self.sim.data['plan'])
+        plan['own_plan']=dict(approved=True,start=self.end,end=self.end+86400)
+        saved=dict(id=self.sim.data['plan_id'],mode='SIM',plan=plan)
+        after=await daily.diagnostic(self.parent,saved,self.co.t)
+        self.assertEqual(after['last_success'],self.co.t)
+        self.assertEqual(after['next_at'],epoch(14,30)+86400)
+        self.assertNotIn('reason',after)
+        self.assertEqual(after['protected_interval'],dict(start=self.end,end=self.end+86400))
+        self.parent.data['mode']='STOP'
+        stopped=await daily.diagnostic(self.parent,saved,self.co.t)
+        self.assertNotIn('next_at',stopped)
+        self.assertEqual(stopped['plan_id'],saved['id'])
+
+    def test_next_clock_dst(self):
+        for day,hour,minute in [('2026-03-29',3,0),('2026-10-25',2,30)]:
+            now=dt.datetime.combine(dt.date.fromisoformat(day),dt.time(),n.TZ)
+            self.assertEqual(daily.next_time({},150,now.timestamp()),now.replace(hour=hour,minute=minute).timestamp())
