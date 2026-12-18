@@ -1,6 +1,6 @@
 # Smart Energy AI — plán dalšího vydání (pracovní 1.4.4)
 
-Rozhodnutí vlastníka 2026-12-18: pevný denní přepočet v uživatelem nastavenou dobu (nyní 14:30), opakování při absenci spotových cen dalšího dne, zachovat vlastní ruční plán, výrazně zjednodušit nastavení a jeho duplicity, věrně vykreslit uložený plán. Rozsah implementace následně výslovně schválen vlastníkem: všechny body 1–13 z níže uvedeného přehledu **kromě bodu 5 (SP05)**. Stav 4/6. Bloky 01 až 04 implementovány, výsledky a limity viz [předání](PREDANI.md). Zápis schválení není pokyn k vydání.
+Rozhodnutí vlastníka 2026-12-18: pevný denní přepočet v uživatelem nastavenou dobu (nyní 14:30), opakování při absenci spotových cen dalšího dne, zachovat vlastní ruční plán, výrazně zjednodušit nastavení a jeho duplicity, věrně vykreslit uložený plán. Rozsah implementace následně výslovně schválen vlastníkem: všechny body 1–13 z níže uvedeného přehledu **kromě bodu 5 (SP05)**. Stav 5/6. Bloky 01 až 05 implementovány, výsledky a limity viz [předání](PREDANI.md). Zápis schválení není pokyn k vydání.
 
 Výchozí stav: Latest 1.4.3; vývojový SHA 11b7c897e55525188701ae45c98691bc29d27803 s připraveným [publikováním technické diagnostiky za 24 h](REQ_GITHUB_DIAGNOSTIKA_20261218.md). [Audit SP01–09](AUDIT_SPOT_20261218.md) dokládá reprodukované chyby, nikoli individuální příčinu na uživatelově zařízení. CI této výchozí změny: offline/browser a storage/load success, Core success; Marketplace katalog failure, Hassfest success. Způsob distribuce, schválené funkce a bezpečnostní logika zůstávají. Nové rozhodnutí nahrazuje starší návrhy změny plánovacího času na okamžik publikace cen.
 
@@ -37,4 +37,4 @@ Pozor: **vyřazený bod 5** je číslo z přehledu zjištění, nikoli realizač
 ## Závazné hranice
 - STOP/SIM/LIVE, bezpečný restart/recovery, BMS, rezervy SOC, HDO, max. schválený export 4,6 kW, fyzické vlastnictví Deye/Zappi a schválená ekonomika zůstávají. Když není žádný platný plán, bez spekulativního fyzického povelu. Daily scheduler pouze připravuje a potvrzuje plán v již povoleném režimu.
 - Vlastník schválil přepočet nechráněného zbytku dne + zítřka, retry 5 min a ostatní návrhy mimo bod 5 přehledu. Číslo 1.4.4 je pracovní. Zatím žádná změna runtime, verze, tagu ani releasu tímto schvalovacím zápisem.
-- Po každém schváleném bloku zapsat commit, skutečné testy, stav akceptace a další krok do předání. Další krok v dalším chatu je blok 05 dle již schváleného rozsahu; není třeba opakovat schválení plánu. Release až na samostatný výslovný pokyn.
+- Po každém schváleném bloku zapsat commit, skutečné testy, stav akceptace a další krok do předání. Další krok v dalším chatu je blok 06 dle již schváleného rozsahu; není třeba opakovat schválení plánu. Release až na samostatný výslovný pokyn.

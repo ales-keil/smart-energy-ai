@@ -1,6 +1,7 @@
 # Historie verzí – Smart Energy AI
 
 ## Připravené změny (nevydáno)
+- REQ-144-05. V základním nastavení je čas přepočtu, limity, ceny, cíl a výstrahy. Rozšířené volby lze rozbalit. Přepnutí do AI zachová manuální strategie.
 - REQ-144-04. Jeden ovladač každého režimu v Automatizacích, společné limity instalace a provozu a jeden číselný editor nastavené TUV.
 - REQ-144-03. Uložené intervaly, odhad SOC a skutečná měření v grafech. Při STOP zůstává plán viditelný jako neaktivní.
 - REQ-144-02. Denní přepočet ponechá vlastní plán včetně pauz a doplní volný den. Schválený podmíněný zítřek AI se ověří podle skutečného stavu baterie i při vypnutém doplňování.

@@ -1,5 +1,12 @@
 # Předání vývoje — čti jako první
 
+## REQ-144-05 • blok 05 z 06 • 18. 12. 2026
+Na pokyn vlastníka proveden [blok 05](https://github.com/ales-keil/smart-energy-ai/commit/81bacdc507505cd9b21d500f1ef15f05b48bcc9c) po [inventuře](INVENTURA_144.md). Základ obsahuje čas přepočtu nebo vypnutí, SOC a výkon, NT/VT, ekonomický cíl a výstrahy. Detaily jsou sbalitelné. Manuální strategie se ukážou v Manuálu, auto podle konfigurace nebo aktivního režimu. Při změně režimu se hodnoty zachovají. Mapování zůstává v konfiguraci integrace. Bez změny algoritmu a bezpečnostních limitů.
+
+Lokálně 68 cílených testů a kontrola JS. Ve čtyřech scénářích (Manuál/AI, výchozí/upravené hodnoty) po uložení a načtení shodná okna, ekonomika i konec plánu. [CI](https://github.com/ales-keil/smart-energy-ai/actions/runs/50378784540) 566 úspěšných, 36 přeskočených, 0 chyb. Chromium při šířkách 390 a 1500 px ověřilo změnu samotného času, zachování skrytých hodnot a šířku formuláře. Storage, load, Hassfest i solar-flow prošly. [HA Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/50378784561) 2026.11.0, 2026.12.0 a 2026.12.2 prošly, u 2026.12.0 po opakování kvůli HTTP 503 při načítání tagu. Katalog HACS nadále hlásí chybějící licenci a témata repozitáře. Fyzická instalace a skutečný telefon neověřeny.
+
+Stav 5/6. Další je blok 06, diagnostika a regrese. Vydání až na výslovný pokyn vlastníka.
+
 ## REQ-144-04 • blok 04 z 06 • 18. 12. 2026
 Na pokyn vlastníka proveden [blok 04](https://github.com/ales-keil/smart-energy-ai/commit/250ff2b84a19dc86284836d77a1caa69f3679acf) včetně oprav starších testů po [bloku 03](https://github.com/ales-keil/smart-energy-ai/commit/21240eff564d054f93483d0dd93c478e46a0df2b). [Inventura 254 položek a ověření dat z 1.4.3](INVENTURA_144.md). 7 ovladačů na kartách automatizací, 8 sdílených limitů, při aktivní a platné TUV jeden běžný editor. HA rozhraní zachováno. [CI](https://github.com/ales-keil/smart-energy-ai/actions/runs/50376520706) 601 testů, 565 prošlo, 36 přeskočeno. [Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/50376520630), úložiště, zátěž a Hassfest prošly. Katalogu nadále chybí licence a témata. Bez fyzického ověření a bez vydání. Další blok 05 je zjednodušení nastavení.
 
