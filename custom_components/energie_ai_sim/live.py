@@ -644,6 +644,7 @@ class Live:
       self.maintenance_fault=True;self.error='KRITICKÉ: nelze potvrdit dokončení obnovy dat; znovu načti integraci';raise
      self.co.journal.local_settings=self.settings();self.co.journal.mode_config=self.mode_config();self.co.journal.force=True
      from .tuv_control import memory as tuv_memory
+     self._daily_records={}
      tuv_memory(self).clear();self._tuv_status={};self.simulator=None;self.co.journal.simulation_context={}
     self.maintenance_result={'command':cmd,'path':result['path']};await self.event(cmd,path=str(Path(result['path']).name))
    elif cmd in ('model_restore','model_reset'):
@@ -872,6 +873,12 @@ class Live:
    await self.notify_phone('Ruční prodej ukončen','Obnova Deye potvrzena. '+str((self.data.get('last_sale_end') or {}).get('reason','')))
  async def tick(self):
   if self.stop_requested:return
+  if not getattr(self,'hypothetical',False) and self.data['mode'] in ('SIM','LIVE') and not self.corrupt and self.native_profile():
+   from .daily_plan import register, STORAGE_ERRORS
+   try:await register(self,time.time())
+   except STORAGE_ERRORS:
+    # A scheduler storage fault must never prevent safety checks or recovery.
+    self.data['adaptive_status']='Denní přepočet: nelze uložit požadavek'
   if not getattr(self,'hypothetical',False):
    from .tuv_control import cycle as tuv_cycle
    if self.data['mode']=='SIM' and not self.data.get('snapshot') and not self.pending and not self.corrupt and not self.error:

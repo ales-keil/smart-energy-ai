@@ -4,6 +4,7 @@ No device transport in this module.
 """
 import copy, datetime as dt, time
 from .engine import energy_adaptive as adapt, energy_plan_policy as policy, energy_preferences as pref, controller264 as ref
+from . import daily_plan
 from .compare import inputs, n, digest, state, measured, POWER
 from .monitoring import validity
 from .mode_coordinator import inject
@@ -40,8 +41,15 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None
     if trace is not None:s['__trace__']=trace
     from .own_plan import locked
     h=ref.hdo_info(s,t);prices=trusted_prices(s,t)
+    if ctx.get('daily_due'):
+        cutoff=daily_plan.target(ctx['daily_due'])
+        prices={k:v for k,v in prices.items() if dt.datetime.fromisoformat(k).timestamp()<cutoff}
     b,_,_,_,errors=inputs(s,t)
-    if errors or validity(s,t,h,prices) or adapt.hdo_block(s,h) or dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat() not in prices:
+    issues=errors+validity(s,t,h,prices)
+    hdo_error=adapt.hdo_block(s,h)
+    if issues or hdo_error or dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat() not in prices:
+        if ctx.get('daily_due'):
+            return None,'Denní přepočet čeká: '+(issues[0] if issues else hdo_error or 'Chybí aktuální cena')
         adapt.observe_power(ctx,s,old,t,None,'blocked')
         return None,'Neplatné vstupy adaptivního plánu'
     autonomy['inputs_valid']=True
@@ -52,6 +60,22 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None
         adapt.observe_power(ctx,s,old,t,None,'idle')
         return None,'Bez schváleného plánu'
     horizon=old.get('horizon_end',0)
+    day=ctx.get('daily_due')
+    if day and ctx.get('manual_request') is None:
+        if active_action is not None or phase!='idle':
+            return None,'Denní přepočet čeká na dokončení aktivní transakce'
+        end=daily_plan.target(day)
+        start=int(t//900)*900
+        if end<=t or any(dt.datetime.fromtimestamp(slot,n.TZ).isoformat() not in prices for slot in range(start,int(end),900)):
+            return None,'Denní přepočet čeká na úplné spotové ceny'
+        from .compare import calculate
+        q=calculate(s,t,model,h,prices,trace,deadline=time.monotonic()+8)
+        if not valid_plan(q,t) or q.get('horizon_end')!=end or not adapt.strict_carry(q,old,s,t):
+            return None,'Denní přepočet odmítnut: horizont nebo ekonomika'
+        q['elapsed_plan']=adapt.past_windows(old,t)
+        q['adaptive_reason']='daily'
+        ctx['input_baseline']=input_snapshot(s,t,h,prices,b,end)
+        return q,'Denní přepočet potvrzených cen'
     if horizon<=t and not settings['auto_doplnit']:return None,'Schválený horizont skončil; vyžaduje nové schválení'
     signature=input_snapshot(s,t,h,prices,b,horizon)
     if 'input_baseline' not in ctx:
@@ -102,18 +126,6 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None
                     if review['needs_replan'] and settings['odchylka_rezim'] in (pref.REPLAN,pref.MAJOR) and (w['mode']=='sell' or adapt.soc_replan_ready(ctx,{'mode':'charge','at':t},t)):
                         reason=reason or 'soc_deviation'
                 elif notice.pop('deviation_active',False):notice['return_at']=t
-    cache=ctx.get('cache',{'version':25,'plan':old});cache=dict(cache,plan=old)
-    if reason!='manual' and not active_action and settings['auto_doplnit'] and t-ctx.get('last_extend_attempt',-1e20)>=300:
-        ctx['last_extend_attempt']=t
-        def extend(p):
-            planning=dict(s,__compute_deadline__=time.monotonic()+8)
-            return policy.extend_plan(p,planning,h,prices,model,t)
-        try:cache,selection=policy.choose(cache,s,t,'native','tick',False,False,lambda:old,extend)
-        except (ValueError,TypeError,KeyError,TimeoutError):selection='locked'
-        ctx['cache']=cache
-        if selection=='extended' and valid_plan(cache['plan'],t):
-            ctx['input_baseline']=input_snapshot(s,t,h,prices,b,cache['plan'].get('horizon_end',horizon))
-            return cache['plan'],'Doplněn další den'
     current=policy.active(old,t)
     if reason!='manual' and not active_action and settings['auto_doplnit'] and current.get('conditional') and t-ctx.get('last_conditional_attempt',-1e20)>=300:
         ctx['last_conditional_attempt']=t
@@ -203,6 +215,14 @@ async def publish_power_notice(live,ctx,settings):
 async def update(live,raw,t):
     d=live.data;cfg=live.mode_config();settings=live.settings()
     if not cfg['enabled']['battery_ai'] or d['mode']!='LIVE':return
+    try:
+        schedule=await daily_plan.register(live,t)
+        due=daily_plan.ready(schedule,t) and d.get('adaptive_runtime',{}).get('manual_request') is None
+        if due:
+            schedule=await daily_plan.attempt(live,schedule,t)
+    except daily_plan.STORAGE_ERRORS:
+        d['adaptive_status']='Denní přepočet: úložiště není dostupné'
+        return
     old=d.get('plan',{});prior_context=copy.deepcopy(d.get('adaptive_runtime',{}));ctx=copy.deepcopy(prior_context)
     request_id=prior_context.get('manual_request_id') if prior_context.get('manual_request') is not None else None
     prior_status=d.get('adaptive_status')
@@ -210,7 +230,10 @@ async def update(live,raw,t):
     # expensive calculation only when policy determines a replan is due.
     enabled=ctx.get('manual_request') is not None or settings.get('prepocet_vstupy',True) or settings['prepocet_behem'] or settings['prepocet_po'] or settings['auto_doplnit'] or settings['odchylka_rezim']!=pref.NOTIFY or settings['notify_odchylka'] or settings['notify_navrat'] or bool(old.get('windows'))
     if not enabled and not (d.get('action') or ctx.get('power_notice')):return
-    if t-ctx.get('last_check',-1e20)<30:return
+    if not due and t-ctx.get('last_check',-1e20)<30:return
+    if due:
+        ctx['daily_due']=schedule['pending']
+        ctx['last_extend_attempt']=t
     ctx['last_check']=t
     if ctx.get('manual_request') is not None and not 0<=t-ctx['manual_request']<=3600:
         ctx.pop('manual_request',None);ctx['manual_result']='Požadavek vypršel'
@@ -219,6 +242,8 @@ async def update(live,raw,t):
     replay_context=copy.deepcopy(ctx)
     active=copy.deepcopy(d.get('action') if d.get('snapshot') else None)
     phase=d['phase']
+    if due and (d.get('snapshot') or live.pending):
+        phase='busy'
     try:
         model=await live.hass.async_add_executor_job(live.co.journal.planning_model,settings,cfg,t)
         from .live import stop_aware_executor
@@ -229,6 +254,7 @@ async def update(live,raw,t):
         q=None;why='Přepočet odmítnut: '+str(exc)
     if getattr(live,'stop_requested',False):return
     proposed=copy.deepcopy(q);post_inputs=None
+    ctx.pop('daily_due',None)
     ctx.pop('ai_cache',None)
     if isinstance(ctx.get('cache'),dict):ctx['cache'].pop('plan',None)
     d['adaptive_runtime']=ctx;d['adaptive_status']=why
@@ -242,7 +268,11 @@ async def update(live,raw,t):
         b_before=inputs(before,t)[0]
         from .solar_forecast import signature as solar_signature
         old_soc=measured(before,n.SOC,t);new_soc=measured(after,n.SOC,now)
-        if (live.health_errors() or getattr(live.co,'configuration_pending',False) or errors(current,now,opts,cfg) or input_errors or validity(after,now,h_after,trusted_prices(after,now)) or b_before['bms_kw']!=b_after['bms_kw'] or not valid_plan(q,now) or trusted_prices(before,t)!=trusted_prices(after,now) or solar_signature(before,t)!=solar_signature(after,now) or state(before,n.NT)!=state(after,n.NT) or old_soc is None or new_soc is None or abs(old_soc-new_soc)>1 or int(t//900)!=int(now//900) or any((x is None)!=(y is None) or x is not None and y is not None and abs(x-y)>500 for x,y in [(measured(before,POWER[k],t),measured(after,POWER[k],now)) for k in ('house','pv')])):
+        check_prices=trusted_prices(after,now)
+        if due:
+            check_prices={k:v for k,v in check_prices.items() if dt.datetime.fromisoformat(k).timestamp()<daily_plan.target(schedule['pending'])}
+        if (live.health_errors() or (due and (live.pending or d.get('snapshot') or d.get('phase')!='idle' or
+                before.get(n.HDO_SCHEDULE,{}).get('attributes',{}).get('schedule')!=after.get(n.HDO_SCHEDULE,{}).get('attributes',{}).get('schedule'))) or getattr(live.co,'configuration_pending',False) or errors(current,now,opts,cfg) or input_errors or validity(after,now,h_after,check_prices) or b_before['bms_kw']!=b_after['bms_kw'] or not valid_plan(q,now) or trusted_prices(before,t)!=trusted_prices(after,now) or solar_signature(before,t)!=solar_signature(after,now) or state(before,n.NT)!=state(after,n.NT) or old_soc is None or new_soc is None or abs(old_soc-new_soc)>1 or int(t//900)!=int(now//900) or any((x is None)!=(y is None) or x is not None and y is not None and abs(x-y)>500 for x,y in [(measured(before,POWER[k],t),measured(after,POWER[k],now)) for k in ('house','pv')])):
             q=None;d['adaptive_status']='Podmínky se změnily; zachován původní plán'
             # Keep the after-charge trigger retryable when adoption was rejected.
             for key in ('input_baseline','manual_request','manual_result'):
@@ -270,9 +300,11 @@ async def update(live,raw,t):
     if q:
         previous=d['plan_id'];previous_done=copy.deepcopy(d.get('done',[]));d['plan']=q;d['plan_id']=digest([q,settings,cfg]);d['done']=[k for k in d.get('done',[]) if isinstance(k,str)]
         try:
+            staged=await daily_plan.checkpoint(live,schedule['pending'] if due and q.get('adaptive_reason')=='daily' else None)
             await live.persist()
             if getattr(live.co.journal,'storage',None) is not None:
-                await live.hass.async_add_executor_job(live.co.journal.finish_calculation,calculation_id,'accepted',time.time(),why,dict(plan_id=d['plan_id'],plan=q),request_id if ctx.get('manual_request') is None else None)
+                await live.hass.async_add_executor_job(live.co.journal.finish_calculation,calculation_id,'accepted',time.time(),why,dict(plan_id=d['plan_id'],plan=q),request_id if ctx.get('manual_request') is None else None,staged)
+            await daily_plan.committed(live,staged)
         except Exception:
             d.update(plan=old,plan_id=previous,done=previous_done,adaptive_runtime=prior_context,adaptive_status='Nový plán nelze uložit nebo potvrdit audit; původní plán zachován',mode='STOP',phase='restore' if d.get('snapshot') else 'idle')
             try:await live.persist()

@@ -142,11 +142,14 @@ def propose(j,storage,r,ident,ids,plan,at,plan_id):
                    previous_plan=r['previous_plan'],status='proposed',
                    result=dict(ids,plan=plan,plan_id=plan_id),reason='Výslovný výběr uživatele'))
 
-def finish(j,storage,r,ident,status,result=None,user_reason=''):
+def finish(j,storage,r,ident,status,result=None,user_reason='',daily=None):
     ready(j,storage)
     with storage.transaction(write=True) as db:
         if status=='accepted':
             check_revision(j,db,r)
+            if daily:
+                from .daily_plan import write_record
+                write_record(db,*daily)
             from .preference_runtime import feedback
             result=dict(result,preference_feedback=feedback(db,r,result,user_reason,time.time()))
         finish_run(db,ident,status,time.time(),'Výslovný výběr uložen' if status=='accepted' else 'Výběr nebyl potvrzen',result)
@@ -196,7 +199,10 @@ async def _save(co,body):
             finally:controller.data=changed
             result=dict(ids,accepted=True,applied_now=True,already_saved=False,mode=mode,
                         hypothetical=mode=='SIM',plan_id=plan_id)
-            await run(finish,j,storage,r,ident,'accepted',dict(result,plan=approved),user_reason)
+            from .daily_plan import checkpoint, committed
+            staged=await checkpoint(controller)
+            await run(finish,j,storage,r,ident,'accepted',dict(result,plan=approved),user_reason,staged)
+            await committed(controller,staged)
         except Exception:
             if original is not None:
                 controller.data=original

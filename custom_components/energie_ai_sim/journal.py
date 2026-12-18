@@ -132,11 +132,14 @@ class Journal:
             with closing(self.connect()) as c,c:
                 c.execute('INSERT INTO snapshots VALUES(?,?,?)',(record['calculation_id'],record['now'],pack(record)))
 
-    def finish_calculation(self,ident,status,at,reason,result=None,request_id=None):
+    def finish_calculation(self,ident,status,at,reason,result=None,request_id=None,daily=None):
         if self.storage is not None:
             from .planning_history import finish_run,finish_manual_requests
             with self.storage.transaction(write=True) as db:
                 finish_run(db,ident,status,at,reason,result)
+                if daily and status=='accepted':
+                    from .daily_plan import write_record
+                    write_record(db,*daily)
                 if request_id and status=='accepted':
                     finish_manual_requests(db,request_id,'completed',at,reason,dict(calculation_id=ident,plan_id=(result or {}).get('plan_id')))
 

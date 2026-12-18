@@ -1,6 +1,7 @@
 # Historie verzí – Smart Energy AI
 
 ## Připravené změny (nevydáno)
+- REQ-144-01. Denní přepočet zbývajícího dne a zítřka v nastaveném čase, opakování po 5 minutách při neúplných datech, trvalé čekání a obnova potvrzeného plánu SIM. Restart LIVE zůstává v STOP.
 - REQ-GITHUB-DIAG-20261218: ruční veřejný technický report za posledních 24 hodin z diagnostiky do samostatné větve `diagnostics`; pouze po potvrzení, lokální token, původní privátní ZIP beze změny. [Návod a akceptace](docs/vyvoj/REQ_GITHUB_DIAGNOSTIKA_20261218.md).
 
 ## 1.4.3 — 2026-12-12
