@@ -417,7 +417,12 @@ async def tick(live):
                 bp=measured(raw,n.BP,t);grid=measured(raw,POWER['grid'],t)
                 flow=bp is not None and (bp<-100 if old['kind'] in ('charge','charge_car') else bp>100 and grid is not None and grid<-100)
                 if flow:d['flow_deadline']=t+300
-                elif t>=d.get('flow_deadline',t):d['mode']='STOP';d['phase']='restore';live.status='Skutečný tok nepotvrzen';await live.persist()
+                elif t>=d.get('flow_deadline',t):
+                    d['mode']='STOP';d['phase']='restore';live.status='Skutečný tok nepotvrzen'
+                    await live.persist()
+                    await live.event('battery_flow_timeout',kind_action=old['kind'],battery_w=bp,grid_w=grid)
+                elif old['kind'] in ('charge','charge_car'):
+                    live.status='Povel k nabíjení odeslán – baterie zatím nepotvrdila příkon nad 100 W'
         return
     if not action or action['key'] in d.get('done',[]):return
     await start_action(live,raw,t,opts,cfg,mem,action)
@@ -452,9 +457,9 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
         completed,reference=await stop_aware_executor(live,ref.plan,{'states':copy.deepcopy(reference_states),'now':t,'ai':copy.deepcopy(reference_plan), 'charge_model':copy.deepcopy(model[0])},{})
         if not completed:return
         if action['kind'] in ('charge','charge_car') and reference.get('phase') not in ('prepare','adjust','charge'):
-            live.status='2.6.4: '+reference.get('status','Bez požadavku');return
+            live.status='Kontrola baterie – '+reference.get('status','Bez požadavku');return
         if action['kind']=='sell' and reference.get('command')!='sale_start':
-            live.status='2.6.4: '+reference.get('status','Bez požadavku');return
+            live.status='Kontrola baterie – '+reference.get('status','Bez požadavku');return
         if not await live.event('reference_decision',reference=reference):
             await stop_fault(live,'audit referenčního rozhodnutí nedostupný');return
     # Executor/IO may take time. Revalidate without replacing the originally

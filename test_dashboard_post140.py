@@ -142,7 +142,7 @@ class DashboardBrowser(unittest.TestCase):
             page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v1404'),t=Date.now()/1000,plan={created:t-60,horizon_end:t+900,windows:[{start:t,end:t+900,mode:'charge',power:2,end_soc:99}]};window.el=el;window.plan=plan;el.live={mode:'LIVE',plan_id:'p',plan:structuredClone(plan),mode_config:{enabled:{battery_ai:true}}};el.d={row:{ts:t},dashboard:{active_plan:{available:true,id:'p',mode:'LIVE',plan},high_soc:{target:99,enabled:true},timeline:[]},calendar_days:[{date:'2026-12-09',start:t-900,end:t+1800,slots:[{start:t-900,end:t,price:2000,tariff:'NT'},{start:t,end:t+900,price:4000,tariff:'VT'},{start:t+900,end:t+1800,price:null,tariff:null}]}],plan_history:[{date:'2026-12-09',sources:{candidate:{display_windows:[{start:t,end:t+900,mode:'sell',power:4}]}}}]};el.q('#body').innerHTML='<div id="chart"></div>';el.chart(0,'#chart')}""")
             chart=page.locator('#chart')
             self.assertEqual(chart.locator('[data-band=Aktuální]').count(),1)
-            self.assertIn('LIVE – schválený',chart.inner_text())
+            self.assertIn('Zapnuto – aktivní plán',chart.inner_text())
             page.evaluate("""()=>{el.live.plan.windows=[{end_soc:99,power:2,mode:'charge',end:plan.windows[0].end,start:plan.windows[0].start}];el.chart(0,'#chart')}""")
             self.assertEqual(chart.locator('[data-band=Aktuální]').count(),1)
             for js in ("el.live.plan_id='other'","el.live.mode='STOP'","el.live.mode='LIVE';el.live.plan_id='p';el.d.row.ts-=181"):

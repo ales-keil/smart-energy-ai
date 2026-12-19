@@ -49,3 +49,22 @@ class Start(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):await self.l.command({'command':'start'})
         self.assertEqual(self.l.data['mode'],'STOP')
         self.assertFalse(self.co.hass.services.calls)
+
+    async def test_grid_draw_does_not_confirm_charge(self):
+        self.setmode('manual_charge',charge_from=self.co.t-60,charge_to=self.co.t+3600,charge_target=80)
+        await self.l.command({'command':'start'})
+        await base.Native.until(self,'run')
+        self.co.s[base.POWER['grid']]['state']='2700'
+        self.co.s[base.n.BP]['state']='0'
+        await self.tick()
+        self.assertIn('nepotvrdila příkon',self.l.status)
+        self.co.s[base.n.BP]['state']='-2100'
+        await self.tick()
+        self.assertNotIn('nepotvrdila příkon',self.l.status)
+        self.co.s[base.n.BP]['state']='0'
+        self.l.data['flow_deadline']=self.co.t
+        await self.tick()
+        self.assertEqual(self.l.data['mode'],'STOP')
+        self.assertEqual(self.l.data['phase'],'restore')
+
+    tick=base.Native.tick

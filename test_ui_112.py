@@ -21,7 +21,7 @@ class UI(unittest.TestCase):
             page.locator('#stop').click();page.wait_for_function("ctrl.mode==='STOP'")
             page.locator('nav button').nth(1).click();self.assertIn('Spotové ceny a plán',page.locator('#body').inner_text())
             page.locator('nav button').nth(2).click();page.locator('[data-diag-group=export] summary').click();page.locator('#generate').click();page.get_by_text('Diagnostika vytvořena:',exact=False).wait_for();self.assertEqual(page.evaluate('ctrl.mode'),'STOP')
-            page.locator('nav button').nth(3).click();self.assertFalse(page.locator('#body #arm').count());self.assertIn('Auto – nízký tarif',page.locator('#body').inner_text());self.assertFalse(errors,errors)
+            page.locator('nav button').nth(3).click();self.assertFalse(page.locator('#body #arm').count());self.assertIn('Nabíjecí limity BMS',page.locator('#body').inner_text());self.assertFalse(errors,errors)
             browser.close()
 
     def test_native_mode_settings_and_exclusive_ack(self):

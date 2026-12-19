@@ -110,15 +110,15 @@ def interlock(s):return state(s,LOCK)=='on' and state(s,MARK)=='2.6.3-interlock-
 
 def legacy_errors(s,t,arming=False):
  errors=[]
- if not interlock(s):errors.append('Chybí potvrzený zámek 2.6.3-interlock-1')
- if state(s,STOP)!='on':errors.append('CENTRÁLNÍ STOP 2.6.3 není aktivní')
+ if not interlock(s):errors.append('Chybí potvrzený zámek pro obnovu')
+ if state(s,STOP)!='on':errors.append('CENTRÁLNÍ STOP není aktivní')
  if any(state(s,'input_boolean.'+k)!='off' for k in FLAGS):errors.append('Některý původní režim není vypnutý')
  a=n.journal(state(s,'input_text.auto_rizeni_zurnal'));b=n.journal(state(s,'input_text.fve_prodej_zurnal'))
  if a.get('m')!='none' or a.get('p')!='idle' or a.get('n')!='none' or a.get('h') or b.get('p')!='idle' or state(s,'input_text.nt_baterie_prodej')!='{}':errors.append('Původní žurnály nejsou bezpečně ukončeny')
  r=s.get('sensor.nt_baterie_plan',{}).get('attributes',{})
  if r.get('faze')!='idle' or r.get('vlastni_prodej') or state(s,OWNER)!='Volno':errors.append('Původní řadič nepotvrdil obnovu / Volno')
  if arming:
-  if any(state(s,'script.'+k)!='off' or n.number(s.get('script.'+k,{}).get('attributes',{}).get('current'),0)!=0 for k in SCRIPT_KEYS):errors.append('Čekám na dokončení skriptů 2.6.3')
+  if any(state(s,'script.'+k)!='off' or n.number(s.get('script.'+k,{}).get('attributes',{}).get('current'),0)!=0 for k in SCRIPT_KEYS):errors.append('Čekám na dokončení skriptů')
  return errors
 
 def control_ok(s,e,v,t):

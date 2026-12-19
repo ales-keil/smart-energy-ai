@@ -326,7 +326,7 @@ def runtime_checks(co,now,plain):
         cfg=live.mode_config()
         if live.native_profile() and any(cfg['enabled'].values()):
             errors=native.errors(raw,now,opts,cfg,False)
-            add('Podmínky produkce','ČEKÁ' if errors else 'OK','; '.join(errors) if errors else 'Kontroly čtení prošly; schválení LIVE stále povinné','Doplň zdroje a ověř fyzické registry; nikdy automaticky nespouštěj LIVE.')
+            add('Podmínky produkce','ČEKÁ' if errors else 'OK','; '.join(errors) if errors else 'Kontroly čtení prošly. Řízení spustí tlačítko Zapnout.','Doplň zdroje a ověř fyzické registry; nikdy automaticky nespouštěj LIVE.')
         else:add('Podmínky produkce','NEPOUŽITO','Žádný aktivní samostatný režim')
         services=getattr(co.hass.services,'has_service',None)
         domains={key.split('.')[0] for key in CONTROLS}

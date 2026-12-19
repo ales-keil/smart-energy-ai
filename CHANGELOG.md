@@ -2,6 +2,7 @@
 
 ## Připravené změny (nevydáno)
 
+- Potvrzení nabíjení vyžaduje měřený příkon baterie nad 100 W. Do té doby panel hlásí čekání. Při překročení stávajícího limitu pěti minut se uloží událost s výkony baterie a sítě.
 **19. 12. 2026 • REQ-PROD-20261219** podle [upřesnění vlastníka](https://github.com/ales-keil/smart-energy-ai/issues/15).
 
 - Zapnout jedním kliknutím spustí výpočet a kontrolu vstupů. STOP má přednost. Po restartu zůstává STOP a případná obnova zařízení. Staré návrhy se neaktivují.
