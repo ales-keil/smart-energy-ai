@@ -4,6 +4,8 @@
 
 [Audit a předání](PLAN_STABILIZACE_NT_20261219.md) obsahuje porovnání obou cest 2.6.4, rozbor skutečného částečného exportu, test minutového odpočtu a návrat 26 registrů po restartu. Opraven rozsah cenové výjimky pro schválené AI nabíjení. 101 cílených testů prošlo. Pokračovat blokem 02, nejprve oddělit start od doběhu při zbývajících 180 s a ověřit HDO. Bez vydání a fyzické akceptace.
 
+[399ac8f](https://github.com/ales-keil/smart-energy-ai/commit/399ac8f3bc289b89fb614ecf2d765d50c372dea2) – [CI](https://github.com/ales-keil/smart-energy-ai/actions/runs/50553129446) 589 úspěšných a 36 přeskočených. Dodatečný běh 36 archivních testů skončil 18 úspěchy a 18 neúspěchy, shodně s výchozím commitem. Podrobnosti jsou v plánu NT. V testu potvrzen přechod do obnovy při 179 s do konce i za trvajícího nabíjení.
+
 ## Připravené změny (nevydáno)
 
 **19. 12. 2026 • REQ-PROD-20261219** podle [upřesnění vlastníka](https://github.com/ales-keil/smart-energy-ai/issues/15).
