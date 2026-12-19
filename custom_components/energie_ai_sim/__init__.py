@@ -106,12 +106,20 @@ class Monitor(DataUpdateCoordinator):
         # Source integrations may finish setup after our first refresh. Watch
         # configured sources for availability transitions, not every power change.
         sources=set(self.mapping.values())
+        from .device_profile import aliases
+        registers=aliases(self.journal.options) if not self.journal.options.get('paired',True) else {}
+        register_ids=set(registers.values())
         @callback
         def changed(event):
             if self.closed:return
             entity=event.data['entity_id']
             old=event.data.get('old_state');new=event.data.get('new_state')
             available=lambda st:st is not None and st.state not in ('unknown','unavailable')
+            if entity in register_ids and self.live.pending and self.live.preparing_charge():
+                pending=self.live.pending
+                if registers.get(pending['entity'])==entity and available(new):
+                    from .live import equal
+                    if equal(new.state,pending['value']):self.live._wake.set()
             recovered=entity in sources and not available(old) and available(new)
             if recovered:
                 LOG.info('Smart Energy AI: zdroj je opět dostupný: %s',entity)
@@ -140,7 +148,7 @@ class Monitor(DataUpdateCoordinator):
             stop=self.hass.states.get(self.mapping.get(STOP,STOP))
             self.events.append(dict(ts=event.time_fired.timestamp(),key=key,entity=event.data['entity_id'],before=before,after=after,stopped=stop is None or stop.state!='off'))
             self.hass.async_create_task(self.async_request_refresh())
-        return async_track_state_change_event(self.hass,sorted(sources | set(watched)),changed)
+        return async_track_state_change_event(self.hass,sorted(sources | set(watched) | register_ids),changed)
 
     def collect(self,extra=False):
         states={}

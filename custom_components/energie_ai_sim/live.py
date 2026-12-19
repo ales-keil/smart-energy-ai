@@ -368,9 +368,21 @@ class Live:
  def deviation_status(self):
   from .engine.energy_adaptive import deviation_view
   return deviation_view(self.data.get('adaptive_runtime',{}),time.time()) if self.data['mode']=='LIVE' else {}
+ def preparing_charge(self):
+  return (self.data['mode']=='LIVE' and self.data.get('native') and
+          self.data.get('phase') in ('prepare','enable') and
+          (self.data.get('action') or {}).get('kind') in ('charge','charge_car'))
+ def charge_stage(self):
+  if not self.preparing_charge():return self.status
+  label='Příprava nabíjení' if self.data['phase']=='prepare' else 'Povolení nabíjení'
+  if self.pending:
+   register=self.pending['entity']
+   mapped=(self.data.get('device_registers') or {}).get(register,register)
+   return f"{label} – čekám na potvrzení {mapped} = {self.pending['value']}"
+  return label+' – čekám na ověření střídače'
  def public(self):
   from .tuv_control import status as tuv_status
-  return dict(car_configured=bool(self.co.journal.options.get('wallbox') or self.co.journal.options.get('vehicle')),stop_requested=self.stop_requested,tuv=tuv_status(self),tuv_recovery_pending=bool(self.data.get('tuv_owned')),export_limit=dict(configuration=export_configuration(self.settings(),self.mode_config()),measurement=copy.deepcopy(getattr(self.co.journal,'export_alert_state',None))),deviation=self.deviation_status(),layout=copy.deepcopy((getattr(self.co.journal,'config_cache',None) or {}).get('layout',{})),layout_revision=getattr(self.co.journal,'config_revision',None),backup_busy=self.backup_busy,replan_pending=self.data['mode']=='LIVE' and self.data.get('adaptive_runtime',{}).get('manual_request') is not None,replan_result=self.data.get('adaptive_runtime',{}).get('manual_result'),car_flow_confirmed=bool(self.data.get('car_flow_confirmed')),configuration_pending=getattr(self.co,'configuration_pending',False),corrupt=self.corrupt,command_pending=bool(self.pending),adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),battery_ai=battery_policy_status(self.settings(),self.mode_config()),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.data['mode'],phase=self.data['phase'],status=self.status,error=self.error,settings=self.settings(),preview=self.preview,plan_id=self.data.get('plan_id'),plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot') or self.data.get('tuv_owned')),legacy_locked=interlock(self.raw()),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL,'presentation':presentation_schema()})
+  return dict(car_configured=bool(self.co.journal.options.get('wallbox') or self.co.journal.options.get('vehicle')),stop_requested=self.stop_requested,tuv=tuv_status(self),tuv_recovery_pending=bool(self.data.get('tuv_owned')),export_limit=dict(configuration=export_configuration(self.settings(),self.mode_config()),measurement=copy.deepcopy(getattr(self.co.journal,'export_alert_state',None))),deviation=self.deviation_status(),layout=copy.deepcopy((getattr(self.co.journal,'config_cache',None) or {}).get('layout',{})),layout_revision=getattr(self.co.journal,'config_revision',None),backup_busy=self.backup_busy,replan_pending=self.data['mode']=='LIVE' and self.data.get('adaptive_runtime',{}).get('manual_request') is not None,replan_result=self.data.get('adaptive_runtime',{}).get('manual_result'),car_flow_confirmed=bool(self.data.get('car_flow_confirmed')),configuration_pending=getattr(self.co,'configuration_pending',False),corrupt=self.corrupt,command_pending=bool(self.pending),adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),battery_ai=battery_policy_status(self.settings(),self.mode_config()),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.data['mode'],phase=self.data['phase'],status=self.charge_stage(),error=self.error,settings=self.settings(),preview=self.preview,plan_id=self.data.get('plan_id'),plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot') or self.data.get('tuv_owned')),legacy_locked=interlock(self.raw()),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL,'presentation':presentation_schema()})
  async def start(self):
   if not self.error:
    try:await self.persist()
@@ -380,7 +392,7 @@ class Live:
  def telemetry(self):
   action=self.data.get('action') or {}
   return dict(plan_id=self.data.get('plan_id'),run_id=self.data.get('run_id'),
-              mode=self.data['mode'],phase=self.data['phase'],status=self.status,
+              mode=self.data['mode'],phase=self.data['phase'],status=self.charge_stage(),
               error=self.error,action=action.get('kind') if action.get('mode')=='native' else action.get('mode'),target=action.get('target'),
               owners=action.get('owners',[]),native=bool(self.data.get('native')),kw=action.get('kw'),recovery_pending=bool(self.data.get('snapshot') or self.data.get('tuv_owned')))
  async def publish_transition(self):
@@ -410,7 +422,7 @@ class Live:
      await self.publish_transition()
      audit=getattr(self.co,'audit',None)
      if audit is not None:
-      await audit.record(self.hass,'controller_cycle','DEBUG',mode=self.data['mode'],phase=self.data['phase'],status=self.status,plan_id=self.data.get('plan_id'),run_id=self.data.get('run_id'),action=self.data.get('action'),pending=self.pending,recovery_pending=bool(self.data.get('snapshot') or self.data.get('tuv_owned')),error=self.error)
+      await audit.record(self.hass,'controller_cycle','DEBUG',mode=self.data['mode'],phase=self.data['phase'],status=self.charge_stage(),plan_id=self.data.get('plan_id'),run_id=self.data.get('run_id'),action=self.data.get('action'),pending=self.pending,recovery_pending=bool(self.data.get('snapshot') or self.data.get('tuv_owned')),error=self.error)
     except asyncio.CancelledError:raise
     except Exception as exc:
      if self.error!='Chyba řadiče: '+str(exc):logging.getLogger(__name__).exception('Chyba cyklu řadiče')
@@ -426,7 +438,10 @@ class Live:
       persistent_notification.async_create(self.hass,self.error,title='Smart Energy AI – STOP / kontrola obnovy',notification_id='smart_energy_ai_live_fault')
      except (ImportError,AttributeError):pass
      except Exception:logging.getLogger(__name__).exception('Upozornění STOP se nepodařilo vytvořit')
-   try:await asyncio.wait_for(self._wake.wait(),timeout=5)
+   # For an active charge setup, progress on confirmed register changes.
+   # The event only wakes the loop. send() still checks value and timestamp.
+   delay=1 if self.preparing_charge() and not self.pending else 5
+   try:await asyncio.wait_for(self._wake.wait(),timeout=delay)
    except asyncio.TimeoutError:pass
    self._wake.clear()
  async def backup_command(self,body):

@@ -68,3 +68,21 @@ class Start(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.l.data['phase'],'restore')
 
     tick=base.Native.tick
+
+    async def test_preparation_reports_register_and_times_out_closed(self):
+        self.setmode('manual_charge',charge_from=self.co.t-60,charge_to=self.co.t+3600,charge_target=80)
+        await self.l.command({'command':'start'})
+        await base.Native.until(self,'prepare')
+        self.assertIn('Příprava nabíjení',self.l.public()['status'])
+        self.co.hass.services.confirm=False
+        await self.tick()
+        key=self.l.pending['entity']
+        self.assertIn(key,self.l.public()['status'])
+        count=len(self.co.hass.services.calls)
+        await self.tick()
+        self.assertEqual(len(self.co.hass.services.calls),count)
+        self.l.data['started']=self.co.t-241
+        await self.tick()
+        self.assertEqual(self.l.data['mode'],'STOP')
+        self.assertIn(key,self.l.status)
+        self.assertEqual(self.l.data['phase'],'restore')

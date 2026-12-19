@@ -364,7 +364,9 @@ async def tick(live):
         if old.get('owners')!=action.get('owners') and old['values']==action['values']:
             old['owners']=action['owners'];await live.persist();await live.event('native_owners_changed',owners=old['owners'])
         if d['phase'] in ('prepare','enable') and t-d.get('started',t)>240:
-            d['mode']='STOP';d['phase']='restore';live.status='Příprava nepotvrzena';await live.persist();return
+            detail=live.charge_stage() if live.preparing_charge() else live.status
+            d['mode']='STOP';d['phase']='restore';live.status='Příprava nepotvrzena do 240 s – '+detail
+            await live.persist();await live.event('prepare_timeout',reason=live.status);return
         enable={k:v for k,v in old['values'].items() if k in CHARGING or k in (EXPORT,ZAPPI)};prepare={k:v for k,v in old['values'].items() if k not in enable}
         if d['phase']=='prepare':
             if await live.batch(raw,prepare):
@@ -397,6 +399,7 @@ async def tick(live):
                 d['phase']='run';d['flow_deadline']=t+300;d['car_flow_since']=t;d['car_flow_deadline']=t+300;await live.persist();await live.event('native_running',action=old);return
             if await live.batch(raw,enable):
                 d['phase']='run';d['flow_deadline']=t+300
+                if old['kind']=='charge':live.status='Čekám na měřený příkon baterie'
                 if old['kind']=='car':d['car_flow_since']=t;d['car_flow_deadline']=t+300
                 await live.persist();await live.event('native_running',action=old)
         elif d['phase']=='run':

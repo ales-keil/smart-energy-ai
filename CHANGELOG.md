@@ -2,10 +2,11 @@
 
 ## Připravené změny (nevydáno)
 
-- Potvrzení nabíjení vyžaduje měřený příkon baterie nad 100 W. Do té doby panel hlásí čekání. Při překročení stávajícího limitu pěti minut se uloží událost s výkony baterie a sítě.
 **19. 12. 2026 • REQ-PROD-20261219** podle [upřesnění vlastníka](https://github.com/ales-keil/smart-energy-ai/issues/15).
 
+- Příprava nabíjení pokračuje po potvrzení příslušného registru Deye. Stav ukazuje očekávanou hodnotu. Záloha aktivní transakce se nezobrazuje jako neúspěšná obnova.
 - Zapnout jedním kliknutím spustí výpočet a kontrolu vstupů. STOP má přednost. Po restartu zůstává STOP a případná obnova zařízení. Staré návrhy se neaktivují.
+- Potvrzení nabíjení vyžaduje měřený příkon baterie nad 100 W. Do té doby panel hlásí čekání. Při překročení stávajícího limitu pěti minut se uloží událost s výkony baterie a sítě.
 - Auto NT, Domácnost NT a ruční řízení baterie zůstávají v integraci. Vypnutý samostatný přepínač Auto NT není potřeba. Domácnost NT může mít přednost před nabíjením.
 - Interní doména a čtení starších záznamů zůstávají kvůli aktualizacím. Ověřit přechod z 1.4.4 a fyzické chování Deye a Zappi před vydáním. Lokální testy používají náhradu zařízení.
 

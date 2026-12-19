@@ -128,6 +128,16 @@ async def lifecycle():
             assert json.loads(response.text)['self_check']['trigger']=='manual'
             assert any(c['name']=='Ovládací služby HA' for c in json.loads(response.text)['checks'])
             co=entry.runtime_data
+            from energie_ai_sim.live import CHARGING
+            register=CHARGING[0]
+            assert register in watch['entities']
+            with patch.object(co.live,'preparing_charge',return_value=True),patch.object(co.live,'pending',dict(entity=register,value='Grid')),patch.object(co.live,'_wake',asyncio.Event()):
+                def signal(value):
+                    watch['fn'](NS(data={'entity_id':register,'old_state':NS(state='Disabled'),'new_state':NS(state=value)}))
+                signal('Disabled')
+                assert not co.live._wake.is_set()
+                signal('Grid')
+                assert co.live._wake.is_set() and co.live.pending['entity']==register
             with patch.object(pkg,'storage_checks',return_value=[dict(name='SQLite',status='ERROR',detail='test fault',blocking=True)]):
                 health=await co.full_check('test_fault')
                 assert any('SQLite' in x for x in health['self_check']['blockers'])
