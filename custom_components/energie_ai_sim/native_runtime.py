@@ -351,14 +351,27 @@ async def tick(live):
         # Atomic handoff: the household keeps its ORIGINAL Low SOC backup, not 99 %.
         if old['kind']=='house' and action and action['kind'] in ('car','charge_car') and action['values'].get(LOW)==99 and d['phase']=='run' and not live.pending and equal(state(raw,LOW),99):
             await start_action(live,raw,t,opts,cfg,mem,action,retain={LOW:d['snapshot'][LOW]});return
-        if not action or action['key']!=old['key'] or t>=old['end'] or action['end']+5<old['end'] or (old.get('kw') is not None and (action.get('kw') or 0)+.1<old['kw']) or restrictive_change(old,action) or own_power_increase(d.get('plan',{}),t,old,action,d['phase']):
+        stop_reason=None
+        if not action:stop_reason='no_action'
+        elif action['key']!=old['key']:stop_reason='window_changed'
+        elif t>=old['end']:stop_reason='window_ended'
+        elif action['end']+5<old['end']:stop_reason='deadline_reduced'
+        elif old.get('kw') is not None and (action.get('kw') or 0)+.1<old['kw']:stop_reason='power_reduced'
+        elif restrictive_change(old,action):stop_reason='limit_reduced'
+        elif own_power_increase(d.get('plan',{}),t,old,action,d['phase']):stop_reason='power_increased'
+        if stop_reason:
+            # Always disable first on a tighter limit. If a small power drop
+            # interrupted this AI window, leave headroom on its next attempt.
+            if (stop_reason=='limit_reduced' and old['kind']=='charge' and action['kind']=='charge'
+                    and old.get('owners')==['battery_ai'] and 0<old['kw']-action['kw']<=.1):
+                mem['charge_retry']=dict(key=old['key'],until=old['end'],kw=action['kw']-min(.1,action['kw']*.02))
             soc=measured(raw,n.SOC,t)
             if old['kind'] in ('charge','charge_car','sell') and (t>=old['end'] or (soc is not None and old.get('target') is not None and (soc>=old['target'] if old['kind'] in ('charge','charge_car') else soc<=old['target']+1))):
                 # A full/empty battery is an observation, not the end of the
                 # explicitly selected time. Permit re-evaluation if SOC changes.
                 if t>=old['end'] or not own_action_now(d.get('plan',{}),t,old):
                     d.setdefault('done',[]).append(old['key'])
-            reset_car_guard(mem);d['phase']='restore';await live.persist();await live.event('native_end_requested',reason=why,action=old);return
+            reset_car_guard(mem);d['phase']='restore';await live.persist();await live.event('native_end_requested',reason=stop_reason,action=old,proposed_end=(action or {}).get('end'),proposed_kw=(action or {}).get('kw'));return
         # NT/Grid already own Low SOC 99%. House membership can change
         # without touching the charger or extending its committed deadline.
         if old.get('owners')!=action.get('owners') and old['values']==action['values']:
@@ -438,6 +451,15 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
     if retain and (set(retain)!={LOW} or action['values'].get(LOW)!=99):raise ValueError('Neplatné předání ochrany domácnosti')
     if action['kind'] in ('charge','charge_car','car') and (not stopped(raw,t) or not no_grid(raw,t)):
         live.status='Čekám na fyzický STOP a ukončení nabíjení před novým převzetím';return
+    retry=mem.get('charge_retry')
+    if retry and (retry['key']!=action['key'] or t>=retry['until']):
+        mem.pop('charge_retry',None)
+    elif retry and action['kind']=='charge' and action['owners']==['battery_ai'] and retry['kw']<action['kw']:
+        from .live import POWERS
+        safe=charge.register_power(raw,POWERS,retry['kw'],t)
+        if safe and all(v<=action['values'][k] for k,v in safe[0].items()):
+            action['values'].update(safe[0])
+            action['kw']=safe[1]
     e=baseline(raw,t)
     if e:live.status='; '.join(e);return
     if any(not control_ok(raw,k,v,t) for k,v in action['values'].items()):live.status='Rozsah / volby zařízení nepodporují plán';return

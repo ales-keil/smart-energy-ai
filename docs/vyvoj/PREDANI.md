@@ -4,6 +4,8 @@
 
 **19. 12. 2026 • REQ-PROD-20261219** podle [upřesnění vlastníka](https://github.com/ales-keil/smart-energy-ai/issues/15).
 
+- Konec nabíjení se zaokrouhluje dolů na minutu podle časovače Deye. Kolísání sekund odpočtu NT už nepřeruší stejný interval. Při drobném poklesu limitu výkonu se další pokus ve stejném okně spustí s rezervou. Diagnostika uvádí důvod ukončení.
+- Regrese v test_production_start.py pokrývá posun sekund, skutečné zkrácení NT a pokles výkonu. Částečný report neumožňuje potvrdit příčinu každého přerušení. Zbývá ověřit na měniči.
 - Zapnout jedním kliknutím spustí výpočet a kontrolu vstupů. STOP má přednost. Po restartu zůstává STOP a případná obnova zařízení. Staré návrhy se neaktivují.
 - Auto NT, Domácnost NT a ruční řízení baterie zůstávají v integraci. Vypnutý samostatný přepínač Auto NT není potřeba. Domácnost NT může mít přednost před nabíjením.
 - Interní doména a čtení starších záznamů zůstávají kvůli aktualizacím. Ověřit přechod z 1.4.4 a fyzické chování Deye a Zappi před vydáním. Lokální testy používají náhradu zařízení.

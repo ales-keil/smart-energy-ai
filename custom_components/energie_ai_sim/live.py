@@ -228,6 +228,10 @@ def action_for(plan,s,raw,t,settings):
   # The device-side timer ends independently of HA; never extend beyond approved end.
   scheduled_end=next((x['end'] for x in h['windows'] if x['start']<=t<x['end']),t)
   end=min(w['end'],min(h['current_end'] or t,scheduled_end,h['expiry'])-settings['pred_koncem_nt']*60)
+  # Deye stores only HH:MM. A whole-minute HDO countdown makes the
+  # reconstructed deadline oscillate by up to 59s within that same minute.
+  # Use the earlier physical boundary both for writes and revalidation.
+  end=math.floor(end/60)*60
   start=w['start']
   if own:
    current=next((x for x in h.get('calendar_intervals',[]) if x['tariff']=='NT' and x['start']<=t<x['end']),None)

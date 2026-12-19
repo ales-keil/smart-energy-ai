@@ -46,7 +46,7 @@ prepocet_vstupy prepocet_behem prepocet_po prepocet_interval odchylka_soc
 odchylka_auto bms_plan nt_do99 nocni_cil_soc min_vysledek_kc
 mode phase action kind active_action controller_phase status reason adaptive_reason
 adaptive_status trigger accepted adopted pending recovery_pending valid conflict
-live_fresh remaining tariff nt duration guard match elapsed_s latency_s
+proposed_end proposed_kw live_fresh remaining tariff nt duration guard match elapsed_s latency_s
 plan_id previous_plan_id live_plan_id run_id calculation_id request_id revision_id
 model_id config_revision count records measured available enabled blocked
 settings effective_policy autonomy_policy used_threshold configured_threshold
@@ -65,6 +65,7 @@ economics gross net cycles charge sell avg buy sell_floor sale_floor
 '''.split())
 ENUMS = frozenset('''
 daily wait_hdo wait_prices wait_action protected_plan missing_plan changed_inputs audit_error
+no_action window_changed window_ended deadline_reduced power_reduced limit_reduced power_increased enable
 STOP SIM LIVE DEBUG INFO WARNING ERROR CRITICAL HIGH MED LOW
 on off true false unknown unavailable ok idle run restore prepare charge sell busy charge_car ai
 charging discharging NT VT extended locked waiting saved stop sale_active
@@ -96,7 +97,7 @@ measurement_inputs measurement_error source_checks self_check_start self_check_c
 self_check_error plan_calculation adaptive_plan manual_recalculate_request
 live_recalculate_requested live_recalculate_deferred manual_recalculate_finalize_error
 simulation_recalculate_complete simulation_preview_complete soc_boundary_review
-power_deviation power_return arm stop running snapshot confirmed command restore_retry
+native_end_requested prepare_timeout battery_flow_timeout start power_deviation power_return arm stop running snapshot confirmed command restore_retry
 restored clock_guard_stop self_check_stop contract_export_command_blocked
 variant_selection settings mode_settings diagnostic_settings api_command api_command_complete
 api_command_error api_command_rejected database_migration_complete database_migration_error

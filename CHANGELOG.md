@@ -4,6 +4,7 @@
 
 **19. 12. 2026 • REQ-PROD-20261219** podle [upřesnění vlastníka](https://github.com/ales-keil/smart-energy-ai/issues/15).
 
+- Konec nabíjení se zaokrouhluje dolů na minutu podle časovače Deye. Kolísání sekund odpočtu NT už nepřeruší stejný interval. Při drobném poklesu limitu výkonu se další pokus ve stejném okně spustí s rezervou. Diagnostika uvádí důvod ukončení.
 - Příprava nabíjení pokračuje po potvrzení příslušného registru Deye. Stav ukazuje očekávanou hodnotu. Záloha aktivní transakce se nezobrazuje jako neúspěšná obnova.
 - Zapnout jedním kliknutím spustí výpočet a kontrolu vstupů. STOP má přednost. Po restartu zůstává STOP a případná obnova zařízení. Staré návrhy se neaktivují.
 - Potvrzení nabíjení vyžaduje měřený příkon baterie nad 100 W. Do té doby panel hlásí čekání. Při překročení stávajícího limitu pěti minut se uloží událost s výkony baterie a sítě.
