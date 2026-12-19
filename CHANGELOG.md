@@ -2,6 +2,10 @@
 
 ## Připravené změny (nevydáno)
 
+**20. 12. 2026 – [kontrola NT](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md)**
+
+- Výpadek aktuální výkupní ceny po schválení běžného nabíjení AI v NT sám o sobě nezastaví nabíjení. Vlastní plán a prodej si zachovávají kontrolu ceny. Ověření časovače a obnovy všech šesti programů proběhlo bez fyzického měniče.
+
 **19. 12. 2026 • REQ-PROD-20261219** podle [upřesnění vlastníka](https://github.com/ales-keil/smart-energy-ai/issues/15).
 
 - Konec nabíjení se zaokrouhluje dolů na minutu podle časovače Deye. Kolísání sekund odpočtu NT už nepřeruší stejný interval. Při drobném poklesu limitu výkonu se další pokus ve stejném okně spustí s rezervou. Diagnostika uvádí důvod ukončení.

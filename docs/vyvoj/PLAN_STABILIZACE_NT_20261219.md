@@ -19,3 +19,45 @@ Reference: Energie_AI_v2_6_4_FINAL_OPRAVENO(6).zip, core/nt_baterie.py 285–465
 - 2.6.4 omezuje baterii na 3 kW při požadavku auta nebo skutečném nabíjení. Ověřit v bloku 03.
 
 Stav: statické porovnání uvedených úseků dokončeno, širší policy a aktuální incidentové logy neověřeny. Žádné runtime změny ani testy v tomto bloku. Příčina konkrétního incidentu není prokázána. Blok 02 musí doplnit testy výše uvedených rozdílů před vydáním.
+
+## Blok 01 – ověření proti zdrojům, provoznímu exportu a testům, 20. 12. 2026
+
+Vlastník požádal o zopakování prvního bloku. Tento zápis doplňuje původní statické porovnání. Výchozí větev `stabilization-1.3.x` na `aeab360`, vydaný tag `v1.4.4` na `1fd81b6`. Obě poskytnuté kopie ZIP 2.6.4 mají stejný SHA-256 `4e4ef96d880f1c6ccd4278f247b0b180c59d0da2011b804288785db26f9e6ccc`. Původní `core/nt_baterie.py` byl spuštěn odděleně na umělých stavech s oběma nastaveními časovače. Do integrace se žádný starý pomocník nepřidává.
+
+### Co dokládá incident
+
+V částečném exportu z 19. 12. je 32 přechodů nabíjení do přípravy, jediný přechod do běhu a 32 dokončených obnov. V jednom vzorku byl doložen skutečný tok do baterie nad 100 W. Ve stejné sekundě začala obnova. U 29 z 32 obnov nastal přechod během prvních deseti sekund minuty. Všech 73 provozních vzorků mělo NT a cenu, žádný neukázal nabíjení auta. Chybějící cena tedy nemá v tomto záznamu oporu jako vysvětlení. Export neobsahuje přesnou verzi kódu, hodnotu odpočtu v každém cyklu ani jednoznačné důvody ukončení. Surová měření, mapování a identifikátory se zde neukládají.
+
+Pro srovnání jsem vzal čas začátku přípravy a obnovy každého pokusu, hranice příslušného plánu a konec NT. Časy jsem posunul společně do testovacího tarifu. SOC pod cílem a limit BMS zůstaly v každé dvojici stejné. Pro každý okamžik jsem zavolal `native_runtime.decision_frame` s odpočtem v sekundách a pak s odpočtem zaokrouhleným dolů na celé minuty. Porovnává se podmínka `nový konec + 5 s < původní konec`.
+
+| Kód a odpočet | Zkrácení nad 5 s | Beze změny konce | Krátké okno při kontrole | Krátké už při startu |
+| --- | ---: | ---: | ---: | ---: |
+| v1.4.4 i 783cb4e, celé minuty | 29 | 2 | 1 | 0 |
+| v1.4.4 i 783cb4e, sekundy | 0 | 31 | 1 | 0 |
+| Vývojová větev, obě přesnosti | 0 | 30 | 1 | 1 |
+
+Tento pokus dokládá mechanismus přerušení. Při okamžité aktualizaci odpočtu by u 17 dvojic starší kód mohl reagovat už v dřívějším cyklu. Z jednotlivých časů nelze určit všechny skutečné příčiny. [d09b3c2](https://github.com/ales-keil/smart-energy-ai/commit/d09b3c251b6d8dce62113cdc60767a6f4c23412a) už sjednotil konec s minutovým rozlišením Deye. Je z pozdější doby než export. Skutečné zkrácení o minutu musí zůstat rozpoznatelné.
+
+### Ověřené rozdíly v řízení
+
+| Oblast | Předloha 2.6.4 | Nativní řízení a závěr |
+| --- | --- | --- |
+| Rozvrh HDO | Schválené okno s čerstvým NT a odpočtem funguje i při chybějícím či prošlém rozvrhu. | Samotná absence zítřka nevadí při platném aktuálním intervalu. Chybějící, prošlý či poškozený rozvrh blokují `native_runtime.errors` i `live.action_for`. V bloku 02 odlišit nedostupnou předpověď od skutečného rozporu tarifu. |
+| Ceny | Při běžném pevném nákupu se rozhoduje podle uloženého okna a `runtime_block`. | Opraven rozsah změny aeab360. Při provádění schváleného AI nabíjení smí chybět okamžitá výkupní cena. Vlastní plán a prodej si podle [pravidel vlastního plánu](FIX_143_BLOK_03_VLASTNI_PLAN.md) zachovávají kontrolu ceny. Přísná ekonomika dále ověřuje budoucí prodeje. Nový výpočet a zapnutí mají vlastní kontrolu cen v `planning_runtime.candidate` a `Live._command`. |
+| Šest programů | Bez časovače 20 hodnot, všech šest Grid a cílové SOC. S časovačem 26 hodnot, šest časů, jen aktivní Grid má SOC 99 %. V obou případech se po STOP obnovila celá záloha. | `own_states` aktivuje časovač vždy. Řadič připraví všech šest výkonů, časy, TOU Week a hlavní přepínač. Jen programy Grid dostanou cílové SOC, u běžného plánu zaokrouhlené nahoru do 99 %. Neznáme skutečné nastavení původního časovače. |
+| Předpoklady startu | Původní programy musí mít Disabled. Předloha dokázala přepnout TOU na Week. | `baseline` vyžaduje Week už před startem, zapnutý Export Surplus, výchozí export 0–20 W a Low SOC 20–99 %. `no_grid` brání převzetí i při již měřeném nabíjení nad 100 W. Rozlišit vlastníka, nabíjení z FVE a cizí řízení. |
+| Výkon a stav | 2.6.4 pošle požadavek zaokrouhlený podle kroku. Nulový limit BMS start zastaví. | Zachovat minimum z konfigurace, schváleného stropu, BMS a registrů. Nulový BMS dnes může hlásit vadný krok. Cíl pod Low SOC sdílí zprávu s dosaženým cílem. V bloku 02 zpřesnit důvody. |
+| Čas do konce | Po odečtení rezervy zbývající čas určuje platnost. Časovač má vlastní omezení rozložení. | Kontrola 180 s v `action_for` se opakuje i za běhu. Umí předčasně ukončit potvrzené nabíjení. Oddělit délku potřebnou ke startu od skutečného konce. |
+| Domácnost a auto | Při prioritě auta platí strop 3 kW. | V testu vyhrála Domácnost NT nad samostatným nabíjením a žádala pouze Low SOC 99 %. Samo o sobě to nedokládá příčinu incidentu. Souběh patří do bloku 03. |
+| Obnova | Nejprve Disabled, potom původní hodnoty. Potvrzení toku vyžaduje Battery Power pod −100 W. | Nový test postupně zadržel potvrzení každého ze šesti programů při restartu. Do nového hlášení nenastal závislý zápis. Po uvolnění se všech 26 hodnot obnovilo, STOP zůstal aktivní. Ověřeno na náhradě služeb HA. |
+
+### Proč chybí část logů
+
+Všechny tři proudy hlásí `partial=true`. Průchod stejných řádků přes `github_diagnostics.Parts` reprodukoval všech 27 souborů po bajtech. Po přidání dalšího řádku velikosti posledního jej každý proud odmítl. Z limitu 2 000 000 bajtů zbývalo u logů 113, u vzorků 709 a u výpočtů 2 418 bajtů. Hranice 240 000 bajtů pouze otevírá další část. Žádný proud nedosáhl 12 000 řádků. Původní report nerozlišuje všechny důvody ořezu. Z těchto dat nelze zjistit celkový počet řádků v databázi. Změna vývozu patří do bloku 05.
+
+### Ověření a předání
+
+- Výchozí CI 50524214652, 50524214700 a 50524214610 skončily na starém součtu `live.py`. Kontrolní součet opraven. Katalog 50524214625 odděleně hlásil licenci a témata repozitáře.
+- První širší běh odhalil regresi `test_two_day_selected_tomorrow_uses_live_soc_hdo_and_price` po aeab360. Opravena podmínka v [live.py](../../custom_components/energie_ai_sim/live.py), původní test beze změny. [Deset nových testů](../../test_nt_audit.py) používá syntetické vstupy. Zahrnují i výpadek ceny po schválení, skutečné zkrácení okna, ztrátu NT s rozpracovaným zápisem a obnovu po restartu.
+- Místně po opravě prošlo 101/101 cílených testů (`python -m unittest test_nt_audit test_production_start test_own_runtime_143 test_github_diagnostics test_native_120 test_priority_133 test_live_110`). Z 588 testů mimo prohlížeč prošlo 552 a 36 bylo přeskočeno. Chybějící místní Chromium zabránilo spuštění 37 testů panelu. Zátěž `tools/storage_load.py` prošla včetně restartu a souběžných zápisů.
+- Další krok je blok 02 podle tabulky. Nejdřív ověřit hranici 180 s a dostupnost aktuálního NT při výpadku předpovědi od přípravy až po obnovu. Zachovat STOP, čerstvost měření, omezení BMS, obnovu a výhradní řízení. Bez změny verze, panelu či distribuce. Fyzické ověření Deye a Zappi zůstává otevřené.

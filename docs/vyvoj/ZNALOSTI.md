@@ -1,5 +1,9 @@
 # Technické poznatky a otevřené výhrady
 
+## NT – zjištění 20. 12. 2026
+
+[Blok 01](PLAN_STABILIZACE_NT_20261219.md) dokládá rozdíl mezi minutovým odpočtem a skutečným zkrácením NT. Rozhodnutí před zápisem, během přípravy a za běhu porovnávat podle stejné hranice časovače. Stav Grid ani odběr domu nepotvrzují nabíjení. Kontrolovat Battery Power a odlišovat odmítnutí startu od návratu k původním hodnotám. Částečný veřejný export bez důvodu ukončení nestačí k určení všech příčin.
+
 Živá znalostní báze. Aktualizovat při každém důležitém zjištění a rozhodnutí. Závazné požadavky jsou v [plánu](../../PLAN_STABILIZACE_1_3_X.md), aktuální postup v [PREDANI](PREDANI.md). Zde jsou ověřitelné důvody a odkazy, nikoli náhrada zdrojového kódu.
 
 ## Architektura a neměnné zásady

@@ -202,7 +202,9 @@ def action_for(plan,s,raw,t,settings):
  if not b['fresh'] or b['soc'] is None or not 0<=b['soc']<=100 or b['bms_kw'] is None:return None,'Chybí platné SOC/BMS'
  prices=trusted_prices(s,t)
  spot=prices.get(dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat())
- if mode=='sell' and spot is None:return None,'Chybí aktuální ověřená cena'
+ # Fixed-tariff AI charging can run without the current export quote.
+ # Own intervals and sales keep their live price check. Trade policy follows.
+ if spot is None and (mode=='sell' or own):return None,'Chybí aktuální ověřená cena'
  if mode=='sell' and spot<0:return None,'Záporná aktuální výkupní cena'
  block=policy.runtime_block(plan,s,prices,t)
  if block:return None,block

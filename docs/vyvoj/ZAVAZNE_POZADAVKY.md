@@ -1,5 +1,9 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-NT-20261219 – kontrola prvního bloku 20. 12. 2026
+
+Vlastník požaduje důkladné zopakování prvního bloku [plánu NT](PLAN_STABILIZACE_NT_20261219.md). [Zadání](REQ_NT_REGRESE_20261219.md) zůstává otevřené. Ověřit přechody příprava, nabíjení, obnova, oddělit měření od povelu, prověřit důvody blokací a neúplnosti logů. Proveden rozbor a [regresní testy](../../test_nt_audit.py). Výjimka pro chybějící aktuální výkupní cenu se týká běžného schváleného AI nabíjení. Pravidla vlastního plánu a prodeje zůstávají. Bez dalších režimů, pomocníků a vydání.
+
 ## Připravené změny (nevydáno)
 
 **19. 12. 2026 • REQ-PROD-20261219** podle [upřesnění vlastníka](https://github.com/ales-keil/smart-energy-ai/issues/15).

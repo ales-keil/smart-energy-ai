@@ -1,5 +1,9 @@
 # Předání vývoje — čti jako první
 
+## 20. 12. 2026 – REQ-NT-20261219, blok 01
+
+[Audit a předání](PLAN_STABILIZACE_NT_20261219.md) obsahuje porovnání obou cest 2.6.4, rozbor skutečného částečného exportu, test minutového odpočtu a návrat 26 registrů po restartu. Opraven rozsah cenové výjimky pro schválené AI nabíjení. 101 cílených testů prošlo. Pokračovat blokem 02, nejprve oddělit start od doběhu při zbývajících 180 s a ověřit HDO. Bez vydání a fyzické akceptace.
+
 ## Připravené změny (nevydáno)
 
 **19. 12. 2026 • REQ-PROD-20261219** podle [upřesnění vlastníka](https://github.com/ales-keil/smart-energy-ai/issues/15).
