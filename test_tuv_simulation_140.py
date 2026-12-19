@@ -145,7 +145,7 @@ class TuvSimulation(unittest.TestCase):
         put(POWER['pv'],5000,'W');put(POWER['grid'],-4300,'W')
         before=copy.deepcopy(raw)
         with tempfile.TemporaryDirectory() as d:
-            j=Journal(d,opts)
+            j=Journal(d,opts);j.runtime_mode='LIVE'
             settings,cfg,_=activate(j,DEFAULT,cfg)
             s=inject(own_states(raw,t,opts,settings),t,cfg)
             h=inputs(s,t)[1];prices=trusted_prices(s,t)

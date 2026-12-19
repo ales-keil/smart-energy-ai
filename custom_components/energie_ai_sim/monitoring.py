@@ -51,7 +51,7 @@ def feasibility(r,w,errors):
     if r['guard']:return r['guard']
     if not w:return 'Bez platného okna'
     mode=w.get('mode')
-    if r['manual_active']:return 'Aktivní ruční režim, výsledek závisí na řadiči 2.x'
+    if r['manual_active']:return 'Aktivní ruční režim, výsledek závisí na řadiči'
     if mode=='charge':
         if r['tariff']!='NT':return 'Čeká na potvrzení NT'
         if not r['bms']:return 'BMS nepovoluje nabíjení'
@@ -62,12 +62,12 @@ def feasibility(r,w,errors):
     return 'Návrh plánovače, povolení řadičem neověřeno'
 
 def execution(r,w,paired):
-    if not paired:return 'solo','Bez porovnání 2.x'
+    if not paired:return 'solo','Samostatné řízení'
     if r['stop']!='off':return 'stop','CENTRÁLNÍ STOP nebo neznámý stav'
-    if r['legacy_enabled']!='on':return 'disabled','AI 2.x vypnutá nebo nedostupná'
-    if not w:return 'no_window','Chybí platné okno 2.x'
+    if r['legacy_enabled']!='on':return 'disabled','AI vypnutá nebo nedostupná'
+    if not w:return 'no_window','Chybí platné okno'
     mode=w.get('mode')
-    if mode not in ('charge','sell'):return 'idle','2.x neplánuje obchod'
+    if mode not in ('charge','sell'):return 'idle','Řadič neplánuje obchod'
     if mode=='charge' and r['tariff']!='NT':return 'tariff','Čeká na potvrzení NT'
     if mode=='charge' and r['bms']==0:return 'blocked','BMS nepovoluje nabíjení'
     b,g=r['battery'],r['grid']
@@ -92,7 +92,7 @@ def transition(c,t,before,after,enabled):
     if not before or not after or not enabled:return
     lost=removed(before,after,t)
     if lost:
-        incident(c,t,'plan',[before,after],'Plán 2.x zrušil, zkrátil nebo přesunul okna: '+'; '.join(lost))
+        incident(c,t,'plan',[before,after],'Plán zrušil, zkrátil nebo přesunul okna: '+'; '.join(lost))
 
 def record_events(c,events,enabled):
     for event in events:
@@ -120,7 +120,7 @@ def evaluate(c,s,t,r,p,ref,opts,errors):
         if not missing or t-missing['last']>100:missing={'start':t}
         missing['last']=t
         put(c,'missing_ref',missing)
-        if t-missing['start']>=120:incident(c,t,'reference',missing['start'],'Uložený plán 2.x je déle než 2 minuty nedostupný. Zrušení oken nelze potvrdit.')
+        if t-missing['start']>=120:incident(c,t,'reference',missing['start'],'Uložený plán je déle než 2 minuty nedostupný. Zrušení oken nelze potvrdit.')
     else:put(c,'missing_ref',None)
     if ref:
         current=compact(ref)

@@ -126,6 +126,7 @@ class StabilityPure(unittest.TestCase):
     def test_journal_upgrade_and_cumulative_exports(self):
         with tempfile.TemporaryDirectory() as folder:
             t=epoch(2);s,o=fixtures(t);j=Journal(folder,o)
+            j.runtime_mode='LIVE'
             j.live_context=dict(plan_id='approved',run_id='run',phase='run',action='charge',target=65,kw=2)
             r=j.tick(copy.deepcopy(s),t)['row']
             self.assertEqual(r['version'],VERSION);self.assertEqual(r['live_plan_id'],'approved')

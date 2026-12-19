@@ -66,7 +66,7 @@ def wait_ready(config,previous,version=VERSION,legacy=False):
                 for name in ('Datový žurnál','Řadič','Frontend','Platformy entit','Serializace API po načtení platforem'):
                     assert stages.get(name)=='OK',(name,stages)
                 if not legacy:assert stages.get('SQLite revize')=='OK',stages
-                assert last['version']==version and last['mode']=='SIM' and not last.get('recovery_pending'),last
+                assert last['version']==version and last['mode']==('STOP' if version==VERSION else 'SIM') and not last.get('recovery_pending'),last
                 assert any(x.get('event')=='self_check_complete' and x.get('boot_id')==boot_id for x in records)
                 assert not any(x.get('event')=='startup_error' and x.get('boot_id')==boot_id for x in records)
                 registry=config/'.storage/core.entity_registry'
@@ -198,7 +198,7 @@ def direct_release_upgrade(config,source):
         assert entry['entry_id']==entry_before['entry_id'] and entry['unique_id']==entry_before['unique_id']
         assert entry['options']['entities']['soc']=='sensor.ci_missing_soc'
         current_live=read(folder/'live_state.json')
-        assert current_live['mode']=='SIM' and not current_live.get('snapshot') and not current_live.get('pending')
+        assert current_live['mode']=='STOP' and not current_live.get('snapshot') and not current_live.get('pending')
         return digest,revision,m['backup'],m['events']
     before=verify()
     boot(config);second=wait_ready(config,1);stop()
@@ -285,7 +285,7 @@ def direct_1310_upgrade(config,source):
         assert entry['entry_id']==entry_before['entry_id'] and entry['unique_id']==entry_before['unique_id']
         assert entry['options']['entities']==entry_before['options']['entities']
         live=read(folder/'live_state.json')
-        assert live['mode']=='SIM' and not live.get('snapshot') and not live.get('pending') and not live.get('tuv_owned')
+        assert live['mode']=='STOP' and not live.get('snapshot') and not live.get('pending') and not live.get('tuv_owned')
         return rev,new_hash
     before=verify()
     boot(config);second=wait_ready(config,2 if VERSION=='1.3.10' else 1);stop()
@@ -369,7 +369,7 @@ def direct_140_upgrade(config,source):
         assert entry['entry_id']==entry_before['entry_id'] and entry['unique_id']==entry_before['unique_id']
         assert entry['options']['entities']==entry_before['options']['entities']
         live=read(folder/'live_state.json')
-        assert live['mode']=='SIM' and not live.get('snapshot') and not live.get('pending') and not live.get('tuv_owned')
+        assert live['mode']=='STOP' and not live.get('snapshot') and not live.get('pending') and not live.get('tuv_owned')
         return rev,new_hash
     before=verify()
     boot(config);second=wait_ready(config,2 if VERSION=='1.4.0' else 1);stop()
@@ -457,7 +457,7 @@ def direct_142_upgrade(config,source):
         assert entry['entry_id']==entry_before['entry_id'] and entry['unique_id']==entry_before['unique_id']
         assert entry['options']['entities']==entry_before['options']['entities']
         live=read(folder/'live_state.json')
-        assert live['mode']=='SIM' and not live.get('snapshot') and not live.get('pending') and not live.get('tuv_owned')
+        assert live['mode']=='STOP' and not live.get('snapshot') and not live.get('pending') and not live.get('tuv_owned')
         return rev,new_hash
     before=verify()
     boot(config);second=wait_ready(config,2 if VERSION=='1.4.2' else 1);stop()

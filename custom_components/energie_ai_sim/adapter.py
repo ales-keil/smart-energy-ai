@@ -35,7 +35,7 @@ def prepare(s,t,o):
         inject('input_select.nt_baterie_vykon_rezim','Aktuální BMS')
         inject('input_boolean.nt_baterie_bms_plan','on')
         inject(STOP,'off')
-        notes.append('Samostatný profil bez řízení 2.x. Použity místní parametry.')
+        notes.append('Použity místní parametry.')
     missing_limit=False
     for key,attr,unit in [('amps','BMS Charging Current','A'),('volts','BMS Voltage','V'),('maxamps','BMS Max Charging Current','A')]:
         e=MAPPED[key]
@@ -104,7 +104,7 @@ def summer(s,t,o,r):
     kw=heating/(1000 if unit=='W' else 1) if unit in ('W','kW') and heating is not None else None
     grid,battery,pv,soc=(r[k] for k in ('grid','battery','pv','soc'))
     available=None if None in (grid,battery,pv) else max(0,min(pv,-grid-max(0,battery))-o['margin_kw'])
-    if r['status']!='SIMULACE':reason='Pozastaveno'
+    if r['status']!='Připraveno':reason='Pozastaveno'
     elif available is None or soc is None:reason='Chybí aktuální síť, výkon baterie, FVE nebo SOC'
     elif r['sim']=='Prodej' or r['legacy']=='Prodej' or state(s,'input_boolean.fve_prodej_zapnuto')=='on':reason='Přednost má prodej'
     elif water is None or not 0<=water<=100:reason='Pouze přebytek, chybí platná teplota vody'

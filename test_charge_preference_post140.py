@@ -21,7 +21,7 @@ class ChargePreference(unittest.TestCase):
         self.live=Live(self.co,self.j.folder)
 
     def set_interval(self,a,b,expected=0):
-        return configure(self.j,self.cfg,dict(action='set',start_ts=a,end_ts=b,expected=expected),self.t,'SIM')
+        return configure(self.j,self.cfg,dict(action='set',start_ts=a,end_ts=b,expected=expected),self.t,'LIVE')
 
     def test_persistence_cancel_expiry_and_audit(self):
         a=self.t+900;b=a+1800

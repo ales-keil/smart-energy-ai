@@ -411,13 +411,13 @@ async def start(co,body):
     async with co.live.gate:
         live=co.live
         mode=live.data['mode']
-        if mode not in ('SIM','LIVE') or mode!=body.get('mode'):
-            raise ValueError('Režim se změnil; generování je pouze v SIM nebo LIVE')
+        if mode!='LIVE' or mode!=body.get('mode'):
+            raise ValueError('Režim se změnil; generování je pouze při zapnutém řízení')
         if co.closed or live.closing or getattr(live,'stop_requested',False) or live.backup_busy or live.corrupt or live.error:
             raise ValueError('Řadič nebo úložiště není připraveno')
         if getattr(co,'variant_job',None) is not None:
             raise ValueError('Jiná sada se ještě počítá')
-        controller=live.simulator if mode=='SIM' else live
+        controller=live
         data=controller.data if controller is not None else {}
         snapshot=copy.deepcopy(dict(now=time.time(),mode=mode,inputs=co.collect(extra=True),
                    options=co.journal.options,settings=live.settings(),mode_config=live.mode_config(),

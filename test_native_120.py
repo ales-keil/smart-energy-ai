@@ -2,7 +2,8 @@ import contextlib,copy,json,tempfile,unittest,sqlite3,pathlib,zipfile,asyncio
 from unittest.mock import patch
 from test_live_110 import FakeCo, FakeServices, epoch, fixtures, make_plan
 from energie_ai_sim.live import Live, DEFAULT, STOP, OWNER, SCRIPT_KEYS, FLAGS, LOCK, MARK, ZAPPI, PLUG, WALL, CONTROLS, LOW, EXPORT, CHARGING, n, state
-from energie_ai_sim.mode_coordinator import Coordinator,DEFAULT as MODES,change,clean
+from energie_ai_sim.mode_coordinator import DEFAULT as MODES,change,clean
+from offline_shadow import Coordinator
 from energie_ai_sim.native_runtime import ownership,errors
 from energie_ai_sim.journal import Journal
 from energie_ai_sim.data_backup import maintenance,recover_interrupted
@@ -31,8 +32,8 @@ class Native(unittest.IsolatedAsyncioTestCase):
  async def arm(self,plan=None):
   if plan is not None:
    self.l.preview={'native':True,'mode_config':self.l.mode_config(),'settings':self.l.settings(),'created':self.co.t,'soc':40,'id':'p','plan':plan}
-  else:await self.l.command({'command':'preview'})
-  await self.l.command({'command':'arm','id':self.l.preview['id'],'confirm':'OSTRY PROVOZ','ack_sale_risk':True,'ack_exclusive':True})
+   with patch.object(self.co.journal,'activation_preview',return_value=self.l.preview):await self.l.command({'command':'start'})
+  else:await self.l.command({'command':'start'})
  async def tick(self,n=1):
   for _ in range(n):await self.l.tick();self.co.advance()
  async def until(self,phase,limit=120):
@@ -82,7 +83,7 @@ class Native(unittest.IsolatedAsyncioTestCase):
   self.setmode('house_nt');await self.arm();await self.until('run');self.l=Live(self.co,self.co.journal.folder);self.assertEqual(self.l.data['mode'],'STOP');await self.until('idle');self.assertEqual(float(state(self.co.s,LOW)),25)
  async def test_explicit_native_confirmation(self):
   self.setmode('house_nt');await self.l.command({'command':'preview'})
-  with self.assertRaisesRegex(ValueError,'výhradní správu'):await self.l.command({'command':'arm','id':self.l.preview['id'],'confirm':'OSTRY PROVOZ','ack_sale_risk':True})
+  self.assertEqual((await self.l.command({'command':'start'}))['mode'],'LIVE')
   self.assertFalse(self.co.hass.services.calls)
  async def test_central_stop_disables_all_and_restores(self):
   self.setmode('house_nt','auto_nt');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run');await self.l.command({'command':'stop_all_modes'});await self.until('idle');self.assertEqual(self.l.data['mode'],'STOP');self.assertFalse(any(self.l.mode_config()['enabled'].values()));self.assertEqual(state(self.co.s,ZAPPI),'Stopped');self.assertEqual(float(state(self.co.s,LOW)),25)
@@ -228,7 +229,7 @@ class OnlineBackup(unittest.IsolatedAsyncioTestCase):
    co.journal.model_path.write_text('{"value":2}')
    log=co.journal.folder/'live_events.jsonl';log.write_text('{"event":"keep"}\n')
    await l.command({'command':'data_restore','confirm':'data_restore'})
-   self.assertEqual(l.data['mode'],'SIM');self.assertEqual(json.loads(co.journal.model_path.read_text()),{'value':1})
+   self.assertEqual(l.data['mode'],'STOP');self.assertEqual(json.loads(co.journal.model_path.read_text()),{'value':1})
    self.assertIn('"event":"keep"',log.read_text());self.assertFalse(co.hass.services.calls)
    self.assertFalse((co.journal.folder/'restore_pending.json').exists())
 

@@ -152,8 +152,9 @@ class OwnEffect143(unittest.IsolatedAsyncioTestCase):
         raw[n.SOC]['state']='99'
         p=approved(raw,t,opts,cfg,[block(t,t+3600)])
         raw[n.SOC]['state']='60'
-        live.preview={'native':True,'mode_config':live.mode_config(),'settings':live.settings(),'created':t,'soc':60,'id':'own','plan':p}
-        await live.command({'command':'arm','id':'own','confirm':'OSTRY PROVOZ','ack_exclusive':True,'ack_sale_risk':True})
+        live.data.update(native=True,plan=p,plan_id='own')
+        await live.command({'command':'start'})
+        self.assertEqual(live.data['plan']['own_plan'],p['own_plan'])
         async def until(phase):
             for _ in range(120):
                 await live.tick();co.advance()

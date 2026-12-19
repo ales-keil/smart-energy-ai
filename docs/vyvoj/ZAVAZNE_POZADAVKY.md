@@ -1,5 +1,13 @@
 # Závazné požadavky a akceptace — živý registr
 
+## Připravené změny (nevydáno)
+
+**19. 12. 2026 • REQ-PROD-20261219** podle [upřesnění vlastníka](https://github.com/ales-keil/smart-energy-ai/issues/15).
+
+- Zapnout jedním kliknutím spustí výpočet a kontrolu vstupů. STOP má přednost. Po restartu zůstává STOP a případná obnova zařízení. Staré návrhy se neaktivují.
+- Auto NT, Domácnost NT a ruční řízení baterie zůstávají v integraci. Vypnutý samostatný přepínač Auto NT není potřeba. Domácnost NT může mít přednost před nabíjením.
+- Interní doména a čtení starších záznamů zůstávají kvůli aktualizacím. Ověřit přechod z 1.4.4 a fyzické chování Deye a Zappi před vydáním. Lokální testy používají náhradu zařízení.
+
 ## REQ-PROD-20261218 — další vydání pouze pro produkci
 
 Požadavek vlastníka ze dne 18. 12. 2026 po přesunu původního balíčku a restartu HA. Stav **evidováno pro příští vydání**. Tímto zápisem se nemění kód ani vydaná verze.

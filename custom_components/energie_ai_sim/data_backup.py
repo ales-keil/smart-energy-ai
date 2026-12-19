@@ -219,7 +219,7 @@ def apply_locked(journal,stage,manifest,reset_session=True):
     if active_storage(folder) is not None:
         restore_operational(journal,stage,manifest,reset_session)
         journal.tuv_cache=None;journal.tuv_stability=None;journal.tuv_learning_cache={};journal.tuv_control_context={}
-        journal.plan={};journal.key=None;journal.force=True;journal.soc_at_plan=None;journal.last_export='';journal.mode_coordinator.memory={};journal.mode_coordinator.last=None
+        journal.plan={};journal.key=None;journal.force=True;journal.soc_at_plan=None;journal.last_export=''
         return
     # No open SQLite connections under journal.lock; WAL has to be checkpointed before replacement.
     if journal.path.exists():
@@ -244,7 +244,7 @@ def apply_locked(journal,stage,manifest,reset_session=True):
                     if key=='live_ledger':ledger.update(lots=[],inventory_initialized=False,inventory_dc_kwh=None,inventory_known_cost=None)
                     db.execute('UPDATE monitor SET value=? WHERE key=?',(json.dumps(ledger,ensure_ascii=False,allow_nan=False),key))
     fsync_dir(folder)
-    journal.plan={};journal.key=None;journal.force=True;journal.soc_at_plan=None;journal.last_export='';journal.mode_coordinator.memory={};journal.mode_coordinator.last=None
+    journal.plan={};journal.key=None;journal.force=True;journal.soc_at_plan=None;journal.last_export=''
     # Stale session endpoints must not be used to calculate new measured energy or learning.
     if reset_session and journal.model_path.exists():
         m=read_model(journal.model_path)

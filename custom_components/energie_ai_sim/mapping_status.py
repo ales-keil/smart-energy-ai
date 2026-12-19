@@ -6,7 +6,7 @@ from .config_check import missing_settings
 from .setup_sources import selectable
 from .const import CONTROL_MAX_AGE, PRICE_MAX_AGE, TOMORROW_PRICE_MAX_AGE
 
-GROUP_LABELS={'core':'Základní zdroje','bms':'BMS a teploty','meters':'Výkony','tariffs':'Tarif a ceny','legacy':'Původní řadič 2.x','modules':'Bateriové moduly','wallbox':'Wallbox','vehicle':'Vozidlo','summer':'Letní režim'}
+GROUP_LABELS={'core':'Základní zdroje','bms':'BMS a teploty','meters':'Výkony','tariffs':'Tarif a ceny','legacy':'Původní řadič','modules':'Bateriové moduly','wallbox':'Wallbox','vehicle':'Vozidlo','summer':'Letní režim'}
 
 def _sample(get_state,entity,now):
     st=get_state(entity) if entity else None

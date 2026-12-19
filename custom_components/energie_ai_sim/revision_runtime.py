@@ -115,7 +115,7 @@ def restore_local(j,body,data,path):
             new['config_revision']=ident
             atomic(path,new)
         j.config_revision=ident;j.config_cache=config
-        j.local_settings=settings;j.mode_config=modes;j.force=True;j.plan={};j.key=None;j.live_plan=None;j.simulation_context={}
+        j.local_settings=settings;j.mode_config=modes;j.force=True;j.plan={};j.key=None;j.live_plan=None
         return dict(revision=ident,changed=ident!=p['expected'],data=new)
 
 def mapping_candidate(j,body):
@@ -159,7 +159,7 @@ async def apply(live,body):
         except Exception as exc:
             j.storage_fault='Obnova revize: '+str(exc);live.error=j.storage_fault
             raise
-        live.data=result.pop('data');live.preview=None;live.generation+=1;live.simulator=None
+        live.data=result.pop('data');live.preview=None;live.generation+=1
         from .tuv_control import memory as tuv_memory
         tuv_memory(live).clear();live._tuv_status={};j.tuv_cache=None;j.tuv_stability=None;j.tuv_control_context={};j.tuv_learning_cache={}
         # Native entity listeners must also see a restored configuration when no measurement is available.

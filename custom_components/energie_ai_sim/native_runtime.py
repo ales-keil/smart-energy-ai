@@ -20,13 +20,16 @@ def ownership(raw,opts):
     from .live import STOP, OWNER, SCRIPT_KEYS, FLAGS
     legacy={STOP,OWNER,'sensor.nt_baterie_plan','input_text.auto_rizeni_zurnal','input_text.fve_prodej_zurnal','input_text.nt_baterie_prodej'}
     legacy.update('script.'+k for k in SCRIPT_KEYS);legacy.update('input_boolean.'+k for k in FLAGS)
+    # A dormant standalone toggle cannot issue a device command.
+    key='input_boolean.nabijeni_auta_nizky_tarif'
+    if state(raw,key)=='off':legacy.discard(key)
     return not opts.get('paired',True) and not any(k in raw for k in legacy)
 
 def errors(raw,t,opts,cfg,arming=False):
     from .live import ALARMS, CONTROLS, SOLAR, CHARGING, TOU, fresh, control_ok, baseline, WALL
     from .device_profile import validate_mapped_units
     e=validate_mapped_units(raw,opts);selected=opts.get('entities',{})
-    if not ownership(raw,opts):e.append('Samostatný LIVE vyžaduje odstraněný původní řadič 2.x a samostatný profil')
+    if not ownership(raw,opts):e.append('Konflikt řízení – ověř výhradní správu Deye a Zappi')
     if opts.get('paused') or opts.get('hdo_source')=='manual':e.append('Pozastaveno nebo neověřený ruční HDO pro LIVE')
     expected={'soc':n.SOC,'nt':n.NT,'duration':n.DUR,'schedule':n.HDO_SCHEDULE,'expiry':n.HDO_VALID,'battery':n.BP,'grid':POWER['grid'],'house':POWER['house']}
     if any(not selected.get(k) for k in expected) or opts.get('invert_grid') or opts.get('invert_battery'):e.append('LIVE vyžaduje úplné mapování Deye/HDO, výkony ve W a ověřenou polaritu')

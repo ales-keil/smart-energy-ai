@@ -8,7 +8,7 @@ from .monitoring import validity,record_events,evaluate,get,put
 from .adapter import prepare,summer,MAPPED
 from .engine import ai_engine,energy_forecast,energy_charge,site_stats,energy_accounts
 from .live import atomic,own_states,trusted_prices
-from .mode_coordinator import Coordinator, inject, DEFAULT as MODE_DEFAULT
+from .mode_coordinator import inject, DEFAULT as MODE_DEFAULT
 from .data_backup import recover_interrupted
 from .runtime_audit import write_log_archive,export_path,EXPORT_LOCK,redact
 LOG=logging.getLogger(__name__)
@@ -28,16 +28,14 @@ class Journal:
         self.key=None
         self.source='—'
         self.last_export=''
-        self.runtime_mode='SIM'
+        self.runtime_mode='STOP'
         self.local_settings=None
         self.live_action='idle'
         self.live_context={}
-        self.simulation_context={}
         self.live_plan=None
         self.export_alert_state=None
         self.model_path=self.folder/'learned_model.json'
         self.mode_config=copy.deepcopy(MODE_DEFAULT)
-        self.mode_coordinator=Coordinator()
         self.storage=None
         self.revisions=None
         self.config_revision=None
@@ -229,7 +227,6 @@ class Journal:
                 planning_model=attach(model,safe_evidence(c,self.local_settings,self.options,self.mode_config,t))
                 from .charge_preference import snapshot as interval_snapshot,attach as attach_interval
                 planning_model=attach_interval(planning_model,interval_snapshot(c,self.options,self.mode_config,t))
-            # Observe real inputs in both SIM and LIVE; never learn from a fictitious simulation action.
             if self.runtime_mode!='STOP' and not self.options.get('paused') and 'bez přepsání' not in source:
                 try:
                     from .recorder_learning import update_history
@@ -240,12 +237,12 @@ class Journal:
                     from .engine import price_statistics
                     price_statistics.observe(model,prices,t)
                     ai_engine.learning(model,learning,t);energy_forecast.update(model,learning,t);ai_engine.capacity_sample(model,learning,t)
-                    # Passive charging observations must come from real measured power, never SIM commands.
+                    # Passive charging observations must come from real measured power, never commands.
                     from .engine.learning_quality import physical as reading
                     bp=reading(s,n.BP,t,('W',),-100000,-100)
                     tariff=raw.get(n.NT,{})
                     confirmed=(tariff.get('state')=='on' and 0<=t-n.number(tariff.get('reported'),-1e20)<=180 and state(s,n.NT)=='on' and bp is not None)
-                    # Real charge observations in SIM are permitted only when
+                    # Real charge observations are permitted only when
                     # actual physical reports and registers independently prove the flow.
                     confirmed=confirmed and energy_charge.physical_grid_charge(learning,t)
                     energy_charge.observe(model,learning,t,confirmed,hdo=h if self.options.get('hdo_source')!='manual' else None)
@@ -254,11 +251,11 @@ class Journal:
                         from .storage_runtime import store_model
                         store_model(self.storage,model,c)
                     else:atomic(self.model_path,model)
-                except (OSError,ValueError,TypeError,KeyError):LOG.exception('Samostatné učení selhalo; původní 2.x beze změny')
+                except (OSError,ValueError,TypeError,KeyError):LOG.exception('Samostatné učení selhalo; původní beze změny')
             errors.extend(validity(s,t,h,prices))
             record_events(c,events,self.options.get('paired',True) and not self.options.get('paused'))
-            if self.options.get('paired',True) and state(s,n.ENABLE)!='on':notes.append('Automatika baterie 2.x není potvrzena jako zapnutá. Porovnání se týká pouze plánů.')
-            if self.options.get('paused') or self.runtime_mode=='STOP':errors.insert(0,'STOP simulace')
+            if self.options.get('paired',True) and state(s,n.ENABLE)!='on':notes.append('Automatika baterie není potvrzena jako zapnutá. Porovnání se týká pouze plánů.')
+            if self.options.get('paused') or self.runtime_mode=='STOP':errors.insert(0,'STOP')
             ref=reference(s,t)
             period=60*self.options.get('minutes',5)
             from .solar_forecast import signature as solar_signature
@@ -285,7 +282,7 @@ class Journal:
                     self.plan=calculate(planning,t,planning_model,h,prices,trace)
                     if not self.plan.get('windows'):errors.append(self.plan.get('reason') or 'Plán bez oken')
                 except Exception as exc:
-                    LOG.exception('Výpočet simulace selhal')
+                    LOG.exception('Výpočet plánu selhal')
                     self.plan={}
                     errors.append('Chyba výpočtu '+type(exc).__name__)
                 self.key=key
@@ -313,9 +310,6 @@ class Journal:
                      reason=p.get('reason'),guard=policy.runtime_block(p,planning,prices,t) if p else '',
                      soc_reported=s.get(n.SOC,{}).get('reported'))
             r['profile_id']=digest([self.options,self.local_settings,self.mode_config])
-            # The async shared controller is the sole source of SIM actions.
-            # No second arbitration, hypothetical state or synthetic measurement in Journal.
-            r['automation_sim']=copy.deepcopy(self.simulation_context) if self.runtime_mode=='SIM' else {'mode':self.runtime_mode,'commands':[],'decisions':[],'blocked':[]}
             r['input_quality']={k:{'state':raw.get(k,{}).get('state'),'reported':raw.get(k,{}).get('reported'),'unit':raw.get(k,{}).get('attributes',{}).get('unit_of_measurement')} for k in (n.SOC,n.NT,n.DUR,n.HDO_VALID,n.HDO_SCHEDULE,PRICE,*POWER.values(),MAPPED['plug'],MAPPED['wallstatus'])}
             live=copy.deepcopy(self.live_context)
             approved=self.live_plan
@@ -345,7 +339,6 @@ class Journal:
                 r['live_measured_kw']=actual_kw
                 r['live_delta_kw']=round(actual_kw-live['kw'],4) if actual_kw is not None else None
             # Actual site meter accounting is independent of the controller's hypothetical plan.
-            # Never attribute SIM observations to the native LIVE trading ledger.
             def info(e):return s.get(e,{})
             site=get(c,'site_ledger',{})
             energy=get(c,'live_ledger',{})
@@ -395,9 +388,9 @@ class Journal:
                     LOG.exception('Učení TUV nedostupné');self.tuv_learning_cache={'available':False}
                 try:tuv=tuv_refresh(self,c,planning,t,self.options,self.mode_config,planning_model,h,prices,p if not errors else {})
                 except (ValueError,TypeError,KeyError,TimeoutError) as exc:
-                    LOG.exception('TUV simulace selhala');self.tuv_cache=None;self.tuv_stability=None
+                    LOG.exception('Předpověď TUV selhala');self.tuv_cache=None;self.tuv_stability=None
                     tuv=dict(enabled=True,available=False,reason=str(exc))
-                r.update(summer='Dvoubojlerový modul – společné řízení a simulace',water=None,heater_kw=None,surplus_kw=None)
+                r.update(summer='Dvoubojlerový modul – společné řízení a plánování',water=None,heater_kw=None,surplus_kw=None)
                 r['tuv']=dict(enabled=True,available=tuv.get('available'),reason=tuv.get('reason'),observation=tuv.get('observation'),created=tuv.get('created'),fve_kwh=tuv.get('fve_kwh'),joint_complete=tuv.get('joint_complete'),run_id=tuv.get('run_id'))
             else:
                 self.tuv_cache=None;self.tuv_stability=None;tuv=None
@@ -468,21 +461,18 @@ class Journal:
                     put(c,'last_candidate_id',getattr(self,'sid',None))
             elif not hasattr(self,'last_candidate'):
                 self.last_candidate=get(c,'last_candidate_plan',{})
-            sim=self.simulation_context if self.runtime_mode=='SIM' else {}
-            sim_plan=sim.get('plan') or {};live_plan=(approved or {}).get('plan') or {}
-            sim_ok=bool(sim.get('hypothetical_mode')=='LIVE' and not sim.get('error') and valid_plan(sim_plan,t))
+            live_plan=(approved or {}).get('plan') or {}
             live_ok=bool(live.get('mode')=='LIVE' and not live.get('error') and approved and approved['id']==live.get('plan_id') and valid_plan(live_plan,t))
             sources={'candidate':{'id':get(c,'last_candidate_id') or (digest(self.last_candidate) if self.last_candidate else None),'plan':self.last_candidate,'available':bool(p)},
-                     'SIM':{'id':sim.get('plan_id'),'plan':sim_plan,'available':sim_ok},
                      'LIVE':{'id':(approved or {}).get('id'),'plan':live_plan,'available':live_ok}}
             history=[day_history(c,day,t,sources,r) for day in calendar]
             from .financial_view import view as finance_view
             finance=finance_view(calendar,history,sources,site,r['trade_stats'],t)
-            active={'mode':self.runtime_mode,'owners':sim.get('selected',[]) if self.runtime_mode=='SIM' else live.get('owners',[]),'phase':sim.get('phase') if self.runtime_mode=='SIM' else live.get('phase'),'approved':sim_ok or live_ok}
+            active={'mode':self.runtime_mode,'owners':live.get('owners',[]),'phase':live.get('phase'),'approved':live_ok}
             from .dashboard_view import active_view,bms as dashboard_bms
             dashboard=active_view(self.runtime_mode,sources,self.mode_config,h,t,active,self.options.get('paired',True),presentation.get('bms',{}).get('weekly'),observed)
             dashboard['bms']=dashboard_bms(s,t,observed)
-            timeline_plan=sim_plan if sim_ok else live_plan if live_ok else p
+            timeline_plan=live_plan if live_ok else p
             if requests:
                 if self.storage is not None:
                     from .planning_history import finish_run
@@ -491,7 +481,7 @@ class Journal:
                 # Remove pending clicks only after durable commit.
                 c.commit()
                 self.candidate_requests=[x for x in getattr(self,'candidate_requests',[]) if x not in requests]
-            return dict(tuv_simulation=tuv,tuv_learning=getattr(self,'tuv_learning_cache',None) if tuv_active(self.options) else None,weekly95=p.get('weekly95'),battery_saving=p.get('battery_saving'),night_readiness=p.get('night_readiness'),economic_projection=p.get('economic_projection'),peak_summary=p.get('peak_summary'),sale_comparison=p.get('sale_comparison'),sale_comparison_complete=p.get('sale_comparison_complete'),sale_duration_comparison=p.get('sale_duration_comparison'),calendar_days=calendar,plan_history=history,financial=finance,energy_statistics=energy_summary,dashboard=dashboard,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
+            return dict(tuv_forecast=tuv,tuv_learning=getattr(self,'tuv_learning_cache',None) if tuv_active(self.options) else None,weekly95=p.get('weekly95'),battery_saving=p.get('battery_saving'),night_readiness=p.get('night_readiness'),economic_projection=p.get('economic_projection'),peak_summary=p.get('peak_summary'),sale_comparison=p.get('sale_comparison'),sale_comparison_complete=p.get('sale_comparison_complete'),sale_duration_comparison=p.get('sale_duration_comparison'),calendar_days=calendar,plan_history=history,financial=finance,energy_statistics=energy_summary,dashboard=dashboard,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
                         timeline=own_timeline(self.mode_config,h,timeline_plan,t,active) if not self.options.get('paired',True) else timeline.build(s,h,p,t) if p else [],prices=prices,nt=h.get('windows',[]),
                         recent=[{k:x.get(k) for k in ('ts','soc','battery','grid','sim','legacy','match','status','execution','phase')} for x in recent[:60]],
                         series=[[x['ts'],x['soc']] for x in reversed(recent[::6])])

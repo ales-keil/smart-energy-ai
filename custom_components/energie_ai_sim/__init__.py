@@ -324,7 +324,7 @@ class Monitor(DataUpdateCoordinator):
             await self.audit_checks()
             await self.solar.refresh(self.hass,self.journal.options.get('solar_entry_id'),time.time())
             states=self.collect()
-            # Read physical registers for reference SIM; mapped measurements keep priority.
+            # Read physical registers ; mapped measurements keep priority.
             physical={k:v for k,v in self.collect(extra=True).items() if k not in states and k not in MAPPED.values()}
             t=time.time()
             export_limit=await self.publish_export_limit(states,t)
@@ -340,7 +340,7 @@ class Monitor(DataUpdateCoordinator):
                         persistent_notification.async_create(self.hass,clock(stamp)+' · '+message,title='Energie AI · SIMULACE',notification_id='energie_ai_sim_'+ident)
                     await self.hass.async_add_executor_job(self.journal.delivered,[x[0] for x in pending])
                 except Exception:
-                    LOG.exception('Nepodařilo se uložit místní upozornění SIM')
+                    LOG.exception('Nepodařilo se uložit místní upozornění')
             result['missing']=[self.mapping.get(k,k) for k in self.mapping if k not in states]
             return result
 
@@ -474,7 +474,7 @@ class ControlView(HomeAssistantView):
                     current=plain({'mode':co.live.data.get('mode'),'phase':co.live.data.get('phase'),
                         'plan':co.live.data.get('plan'),'adaptive_runtime':co.live.data.get('adaptive_runtime'),
                         'adaptive_status':co.live.data.get('adaptive_status'),
-                        'simulation':co.journal.simulation_context,'settings':co.live.settings(),
+                        'settings':co.live.settings(),
                         'inputs':co.collect(extra=True)})
                 except Exception:
                     current=None
@@ -637,7 +637,7 @@ class ControlView(HomeAssistantView):
                         action='set' if cmd=='charge_preference_set' else 'cancel'
                         result=await self.hass.async_add_executor_job(configure,co.journal,cfg,dict(body,action=action),now,co.live.data['mode'])
                         co.variant_batch=None;co.live.preview=None;co.live.generation+=1;co.journal.force=True
-                    active=co.live.simulator if co.live.data['mode']=='SIM' else co.live if co.live.data['mode']=='LIVE' else None
+                    active=co.live if co.live.data['mode']=='LIVE' else None
                     report=(active.data.get('plan') or {}).get('charge_interval_preference') if active else None
                     if result.get('status')=='active' and report and report.get('id')==result['preference']['id']:
                         result['plan_report']=report
@@ -659,32 +659,15 @@ class ControlView(HomeAssistantView):
                 from .variant_generation import cancel_job
                 job=getattr(co,'variant_job',None)
                 if job:cancel_job(co,job['id'])
-            if cmd=='simulation_preview':
+            if cmd=='plan_preview':
                 async with co.live.gate:
                     if co.closed or co.live.closing:raise ValueError('Integrace se ukončuje')
                     raw=co.collect(extra=True);settings=co.live.settings();cfg=co.live.mode_config()
                 result=await self.hass.async_add_executor_job(co.journal.audited_preview_plan,raw,time.time(),settings,cfg)
-                await co.audit.record(self.hass,'simulation_preview_complete',windows=len(result['plan'].get('windows',[])))
+                await co.audit.record(self.hass,'plan_preview_complete',windows=len(result['plan'].get('windows',[])))
                 return web.json_response(plain(result),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
-            if cmd=='simulation_recalculate':
-                async with co.live.gate:
-                    from .simulation_runtime import request_recalculation
-                    from .planning_history import new_id
-                    request_id=new_id();requested_at=time.time()
-                    raw=co.collect(extra=True);settings=co.live.settings();cfg=co.live.mode_config()
-                    if co.live.closing or co.live.data['mode']!='SIM' or co.live.data.get('snapshot') or co.live.pending or co.live.corrupt or co.live.error:
-                        reason='Ruční přepočet SIM pouze v simulaci bez obnovy a chyby'
-                        await self.hass.async_add_executor_job(co.journal.request_candidate,raw,requested_at,settings,cfg,request_id,'rejected',reason)
-                        raise ValueError(reason)
-                    await self.hass.async_add_executor_job(co.journal.request_candidate,raw,requested_at,settings,cfg,request_id)
-                    try:queued=await request_recalculation(co.live,requested_at,request_id)
-                    except Exception as exc:
-                        await self.hass.async_add_executor_job(co.journal.cancel_candidate,request_id,time.time(),str(exc));raise
-                await co.async_refresh()
-                if not co.last_update_success or not co.data:raise ValueError('Přepočet simulace selhal; viz diagnostika')
-                await co.audit.record(self.hass,'simulation_recalculate_complete',request_id=request_id,plan_id=co.data['row'].get('plan_id'),status=co.data['row'].get('status'),adaptive_queued=queued)
-                return web.json_response(plain(dict(co.data,live=co.live.public(),replan_pending=queued)),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
-            if cmd in ('preview','arm') and not co.live.native_profile():
+            if cmd in ('arm','preview'):raise ValueError('Použij Zapnout v aktuálním panelu')
+            if cmd=='start' and not co.live.native_profile():
                 raise ValueError('Párový režim je ukončen. Dokonči případnou obnovu a znovu načti integraci.')
             result=await co.live.command(body)
             if cmd in ('stop','stop_all_modes'):
@@ -815,7 +798,6 @@ async def async_setup_entry(hass,entry):
     async def shutdown(event):
         await audit.record(hass,'ha_shutdown',mode=co.live.data['mode'],recovery_pending=bool(co.live.data.get('snapshot') or co.live.data.get('tuv_owned')))
         # Best effort only; persisted recovery intent is authoritative after reboot.
-        # Preserve a read-only SIM or explicit STOP across routine HA restarts.
         # Never resume LIVE: active or pending control must still recover.
         if co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.data.get('tuv_owned') or co.live.pending:
             try:await asyncio.wait_for(co.live.command({'command':'stop'}),timeout=15)

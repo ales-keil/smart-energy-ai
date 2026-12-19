@@ -78,7 +78,7 @@ def validate(co,record,plan,mode,token,now):
         raise ValueError('Aktivní uložení vyžaduje samostatný režim Baterie AI')
     if mode=='LIVE' and (not live.data.get('native') or not live.owns_device(live.raw())):
         raise ValueError('LIVE nemá schválené vlastnictví zařízení')
-    controller=live.simulator if mode=='SIM' else live
+    controller=live
     if controller is not None:
         d=controller.data
         if d['mode']!='LIVE' or d.get('phase')!='idle' or d.get('snapshot') or d.get('action') or controller.pending or controller.error or d.get('adaptive_runtime',{}).get('manual_request') is not None:
@@ -163,7 +163,7 @@ async def _save(co,body):
     from .preference_runtime import clean_reason
     user_reason=clean_reason(body.get('preference_reason'))
     mode=body.get('mode')
-    if mode not in ('SIM','LIVE'):raise ValueError('Uložení je pouze v SIM nebo LIVE')
+    if mode!='LIVE':raise ValueError('Uložení je pouze při zapnutém řízení')
     ident=digest(['variant_selection',ids['run_id']])
     live=co.live;j=co.journal
     run=co.hass.async_add_executor_job
@@ -185,9 +185,6 @@ async def _save(co,body):
         original=None;created=False
         try:
             controller,signature=validate(co,r,plan,mode,token,time.time())
-            if controller is None:
-                from .simulation_runtime import SimulatedLive
-                controller=SimulatedLive(live,approved,time.time());created=True
             original=copy.deepcopy(controller.data)
             ctx=copy.deepcopy(controller.data.get('adaptive_runtime',{}))
             ctx['input_baseline']=signature
@@ -202,7 +199,7 @@ async def _save(co,body):
             try:validate(co,r,plan,mode,token,time.time())
             finally:controller.data=changed
             result=dict(ids,accepted=True,applied_now=True,already_saved=False,mode=mode,
-                        hypothetical=mode=='SIM',plan_id=plan_id)
+                        plan_id=plan_id)
             from .daily_plan import checkpoint, committed
             staged=await checkpoint(controller)
             await run(finish,j,storage,r,ident,'accepted',dict(result,plan=approved),user_reason,staged)
@@ -220,9 +217,6 @@ async def _save(co,body):
             try:await run(finish,j,storage,r,ident,'failed')
             except Exception:pass
             raise
-        if mode=='SIM':
-            live.simulator=controller
-            j.simulation_context=controller.report()
         co.variant_batch=None
         return dict(result,live=live.public())
 

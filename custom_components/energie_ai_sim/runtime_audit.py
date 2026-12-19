@@ -293,7 +293,8 @@ def runtime_checks(co,now,plain):
         for key in MODES:
             ok=callable(handlers.get(key))
             add('Modul: '+LABELS[key],'ERROR' if not ok else 'OK' if cfg['enabled'][key] else 'NEPOUŽITO','Implementace dostupná; '+('povoleno' if cfg['enabled'][key] else 'vypnuto') if ok else 'Chybí obsluha modulu','Ověř konfiguraci modulu.',not ok)
-        if not callable(getattr(co.journal.mode_coordinator,'evaluate',None)):raise ValueError('Chybí společný koordinátor')
+        from .native_runtime import decision_frame
+        if not callable(decision_frame):raise ValueError('Chybí koordinátor')
         add('Koordinátor automatizací','OK','Společný vyhodnocovací modul dostupný')
     guarded('Moduly automatizací',modules,True)
     def tuv_module():
@@ -316,7 +317,7 @@ def runtime_checks(co,now,plain):
         if not cfg['enabled']['battery_ai']:
             add('Plánovač AI','NEPOUŽITO','Baterie AI vypnuta');return
         ready=bool(plan and valid_plan(plan,now))
-        add('Plánovač AI','OK' if ready else 'ČEKÁ','Platný plán' if ready else 'Čeká na platné časové okno a vstupy','Ověř SOC, ceny a HDO; podle potřeby přepočítej SIM.')
+        add('Plánovač AI','OK' if ready else 'ČEKÁ','Platný plán' if ready else 'Čeká na platné časové okno a vstupy','Ověř SOC, ceny a HDO; podle potřeby přepočítej plán.')
     guarded('Plánovač AI',planner)
     def production():
         raw=live.raw()

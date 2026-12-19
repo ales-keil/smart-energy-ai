@@ -1,5 +1,13 @@
 # Historie verzí – Smart Energy AI
 
+## Připravené změny (nevydáno)
+
+**19. 12. 2026 • REQ-PROD-20261219** podle [upřesnění vlastníka](https://github.com/ales-keil/smart-energy-ai/issues/15).
+
+- Zapnout jedním kliknutím spustí výpočet a kontrolu vstupů. STOP má přednost. Po restartu zůstává STOP a případná obnova zařízení. Staré návrhy se neaktivují.
+- Auto NT, Domácnost NT a ruční řízení baterie zůstávají v integraci. Vypnutý samostatný přepínač Auto NT není potřeba. Domácnost NT může mít přednost před nabíjením.
+- Interní doména a čtení starších záznamů zůstávají kvůli aktualizacím. Ověřit přechod z 1.4.4 a fyzické chování Deye a Zappi před vydáním. Lokální testy používají náhradu zařízení.
+
 ## 1.4.4 — 2026-12-18
 - REQ-144-06. Diagnostika uvádí poslední úspěch a pokus, příští termín, důvod odkladu, ID a rozsah uloženého plánu i chráněné období. Veřejný report rozlišuje čekání na ceny a HDO i po pozdějším úspěchu.
 - REQ-144-05. V základním nastavení je čas přepočtu, limity, ceny, cíl a výstrahy. Rozšířené volby lze rozbalit. Přepnutí do AI zachová manuální strategie.

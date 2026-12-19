@@ -145,7 +145,7 @@ class TuvTransport(unittest.IsolatedAsyncioTestCase):
             await live.command({'command':'stop_all_modes'})
             self.assertFalse(live.data['tuv_b1_enabled'])
             self.assertEqual(live.data['tuv_b2_mode'],'Vypnuto')
-            await live.command({'command':'unblock'})
+            with self.assertRaises(ValueError):await live.command({'command':'unblock'})
             self.assertFalse(live.data['tuv_b1_enabled'])
             self.assertEqual(live.data['tuv_b2_mode'],'Vypnuto')
             self.assertEqual(co.hass.services.calls,[])
@@ -176,7 +176,7 @@ class TuvApprovalAndFault(unittest.IsolatedAsyncioTestCase):
         o['tuv_nt_target']=68
         with tempfile.TemporaryDirectory() as d:
             co=FakeCo(d,t);co.s=physical;co.journal.options=o
-            live=Live(co,co.journal.folder)
+            live=Live(co,co.journal.folder);live.data.update(mode='LIVE',native=True)
             q=validate(o);ob=observe(physical,t,o,cfg)
             proposal=offer(q,ob,physical,t,o,None,live.settings()['nakup_cena'])
             self.assertTrue(proposal['circulation_possible'])
@@ -255,9 +255,9 @@ class TuvIntegratedPriorities(unittest.IsolatedAsyncioTestCase):
         raw,t,o,cfg,p=frame(45,35)
         with tempfile.TemporaryDirectory() as d:
             co=FakeCo(d,t);co.s=raw;co.journal.options=o
-            live=Live(co,co.journal.folder)
+            live=Live(co,co.journal.folder);live.data.update(mode='LIVE',native=True);o.update(paired=False,tuv_live_confirmed=True)
             memory(live)['manual_b1']={'end':t-1}
-            with patch('energie_ai_sim.tuv_control.time.time',side_effect=lambda:co.t):
+            with patch('energie_ai_sim.tuv_control.time.time',side_effect=lambda:co.t),patch('energie_ai_sim.native_runtime.errors',return_value=[]),patch.object(Live,'owns_device',return_value=True),patch('energie_ai_sim.tuv_control.switch') as send:
                 await cycle(live)
                 self.assertFalse(live._tuv_status['desired']['b1'])
                 self.assertNotIn('manual_b1',memory(live))
@@ -265,5 +265,6 @@ class TuvIntegratedPriorities(unittest.IsolatedAsyncioTestCase):
                 for row in co.s.values():row['reported']=co.t
                 await cycle(live)
                 self.assertTrue(live._tuv_status['desired']['b1'])
+                send.assert_awaited_once_with(live,'b1','on',co.t)
                 self.assertNotIn('hold_b1',memory(live))
             self.assertFalse(co.hass.services.calls)

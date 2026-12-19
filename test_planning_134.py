@@ -120,8 +120,8 @@ class DayHistory(unittest.TestCase):
  def test_timeline_uses_controller_owner_and_stop(self):
   cfg=copy.deepcopy(DEFAULT);cfg['enabled']['auto_grid']=True
   t=epoch(2)
-  rows=own_timeline(cfg,{}, {},t,dict(mode='SIM',phase='run',owners=['auto_grid']))
-  self.assertEqual(next(r for r in rows if r['mode']=='auto_grid')['status'],'SIM – hypoteticky běží')
+  rows=own_timeline(cfg,{}, {},t,dict(mode='LIVE',phase='run',owners=['auto_grid']))
+  self.assertEqual(next(r for r in rows if r['mode']=='auto_grid')['status'],'Zapnuto – řadič běží')
   self.assertTrue(all(r['status']=='STOP – bez nového řízení' for r in own_timeline(cfg,{}, {},t,dict(mode='STOP'))))
 
 class AuditLifecycle(unittest.TestCase):
@@ -134,7 +134,7 @@ class AuditLifecycle(unittest.TestCase):
   from energie_ai_sim.planning_history import read_runs,replay
   raw,t,opts,cfg=setup_frame('battery_ai')
   with tempfile.TemporaryDirectory() as d:
-   j=Journal(d,opts);settings,modes,_=activate(j,DEFAULT,cfg);j.local_settings=settings;j.mode_config=modes
+   j=Journal(d,opts);j.runtime_mode='LIVE';settings,modes,_=activate(j,DEFAULT,cfg);j.local_settings=settings;j.mode_config=modes
    j.preview_plan(raw,t,settings,modes)
    self.assertEqual(j.storage.stats()['counts']['plan_runs'],0)
    expected=j.audited_preview_plan(raw,t,settings,modes)['plan']

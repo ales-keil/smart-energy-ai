@@ -193,7 +193,7 @@ async def request_manual(live,t,request_id=None):
         from .own_plan import locked
         if locked(live.data.get('plan',{}),t):error='Vlastní plán je schválen; pro změnu potvrď nový plán'
     model=await live.hass.async_add_executor_job(live.co.journal.model)
-    record=dict(calculation_id=new_id(),request_id=ident,trigger='manual_request',now=t,mode='SIM' if getattr(live,'hypothetical',False) else live.data['mode'],inputs=live.raw(),settings=live.settings(),mode_config=live.mode_config(),options=live.co.journal.options,model=model[0],previous_plan=live.data.get('plan',{}),status='rejected' if error else 'coalesced' if ctx.get('manual_request') is not None else 'requested',reason=error,linked_request_id=ctx.get('manual_request_id'))
+    record=dict(calculation_id=new_id(),request_id=ident,trigger='manual_request',now=t,mode=live.data['mode'],inputs=live.raw(),settings=live.settings(),mode_config=live.mode_config(),options=live.co.journal.options,model=model[0],previous_plan=live.data.get('plan',{}),status='rejected' if error else 'coalesced' if ctx.get('manual_request') is not None else 'requested',reason=error,linked_request_id=ctx.get('manual_request_id'))
     if getattr(live.co.journal,'storage',None) is not None:
         await live.hass.async_add_executor_job(live.co.journal.record_calculation,record)
     if not await live.event('manual_recalculate_request',**{k:v for k,v in record.items() if k!='mode'}):
@@ -215,7 +215,7 @@ async def request_manual(live,t,request_id=None):
 
 
 async def publish_power_notice(live,ctx,settings):
-    """Persist dedupe before notification; the shared SIM adapter logs only."""
+    """Persist dedupe before notification."""
     d=live.data;notice=ctx.get('power_notice',{});deviation=notice.get('last_deviation')
     if deviation and deviation.get('at')!=d.get('last_notified_power'):
         d['last_notified_power']=deviation['at'];await live.persist()
@@ -303,7 +303,7 @@ async def update(live,raw,t):
     policy_fields=('profile','used_threshold','configured_threshold','learned_threshold','used_reaction','reason','evidence_count','inputs_valid')
     policy_changed=any((ctx.get('autonomy_policy') or {}).get(k)!=(prior_context.get('autonomy_policy') or {}).get(k) for k in policy_fields)
     if policy_changed or q or trace or (why!=prior_status and why.startswith(('Přepočet odmítnut','Neplatné vstupy'))) or prior_context.get('manual_request') is not None or any(ctx.get(k)!=prior_context.get(k) for k in ('last_inputs_attempt','last_extend_attempt','last_conditional_attempt','last_manual_attempt','adaptive')):
-        record=dict(event='plan_calculation',trigger='adaptive',now=t,at=t,mode='SIM' if getattr(live,'hypothetical',False) else 'LIVE',calculation_id=calculation_id,request_id=request_id,config_revision=getattr(live.co.journal,'config_revision',None),settings=settings,mode_config=cfg,inputs=raw,options=live.co.journal.options,model=model[0] if model else None,previous_plan=old,replay_context=replay_context,active_action=active,controller_phase=phase,result=q,proposed_result=proposed,post_inputs=post_inputs,variants=trace,effective_policy=ctx.get('autonomy_policy'),reason=d['adaptive_status'],status='proposed' if q else 'deferred' if prior_context.get('manual_request') is not None and ctx.get('manual_request') is not None else 'rejected',accepted=False)
+        record=dict(event='plan_calculation',trigger='adaptive',now=t,at=t,mode='LIVE',calculation_id=calculation_id,request_id=request_id,config_revision=getattr(live.co.journal,'config_revision',None),settings=settings,mode_config=cfg,inputs=raw,options=live.co.journal.options,model=model[0] if model else None,previous_plan=old,replay_context=replay_context,active_action=active,controller_phase=phase,result=q,proposed_result=proposed,post_inputs=post_inputs,variants=trace,effective_policy=ctx.get('autonomy_policy'),reason=d['adaptive_status'],status='proposed' if q else 'deferred' if prior_context.get('manual_request') is not None and ctx.get('manual_request') is not None else 'rejected',accepted=False)
         audited=await live.event('plan_calculation',**{k:v for k,v in record.items() if k not in ('event','mode')})
         if audited and getattr(live.co.journal,'storage',None) is not None:
             try:await live.hass.async_add_executor_job(live.co.journal.record_calculation,record)

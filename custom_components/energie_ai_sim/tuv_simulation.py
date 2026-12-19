@@ -61,7 +61,7 @@ def observe(s,now,o,cfg):
     heater_measured=bool(o.get('entities',{}).get('heater'));pump_measured=bool(o.get('entities',{}).get('pump_power'))
     interlock=not pump[0] or b1[0]
     if not interlock:actual=0.
-    return dict(available=True,reason='Platný okamžitý rozpočet, nikoli povel' if interlock else 'Cirkulace bez B1: nutné ukončit; SIM neposílá povel',at=now,t1=t1[0],t2=t2[0],
+    return dict(available=True,reason='Platný okamžitý rozpočet, nikoli povel' if interlock else 'Cirkulace bez B1: nutné ukončit',at=now,t1=t1[0],t2=t2[0],
                 heater_on=b1[0],pump_on=pump[0],heater_kw=hp[0] if heater_measured else None,pump_kw=pp[0] if pump_measured else None,
                 heater_measured=heater_measured,pump_measured=pump_measured,
                 heater_estimated_kw=q['heater_kw'] if b1[0] and not heater_measured else None,
@@ -271,9 +271,9 @@ def refresh(j,db,s,now,o,cfg,model,h,prices,baseline):
     """Use existing journal transaction and bounded planning cadence.
     A cached future forecast is never presented as current actuator permission.
     """
-    if not active(o) or j.runtime_mode!='SIM' or o.get('paused'):
+    if not active(o) or j.runtime_mode!='LIVE' or o.get('paused'):
         j.tuv_cache=None;j.tuv_stability=None
-        return dict(enabled=active(o),available=False,reason='TUV plánování pouze v SIM')
+        return dict(enabled=active(o),available=False,reason='Plánování TUV je vypnuté')
     ob=observe(s,now,o,cfg)
     if not ob['available'] or not baseline.get('windows'):
         j.tuv_cache=None;j.tuv_stability=None
@@ -307,7 +307,7 @@ def refresh(j,db,s,now,o,cfg,model,h,prices,baseline):
             from .planning_history import write_run,new_id
             from .runtime_audit import redact
             ident=new_id()
-            write_run(db,redact(dict(calculation_id=ident,trigger='tuv_simulation',now=now,mode='SIM',
+            write_run(db,redact(dict(calculation_id=ident,trigger='tuv_simulation',now=now,mode='LIVE',
                       config_revision=j.config_revision,states=s,options=o,mode_config=cfg,model=model,
                       previous_plan=baseline,observation=ob,stable_seconds=stable,tuv_control=control,tuv_learning=evidence,hdo=h,prices=prices,
                       result=result,status='candidate' if result.get('joint_complete') else 'rejected',reason=result['reason'])))

@@ -88,7 +88,7 @@ class Pure(unittest.TestCase):
   t=epoch(2);s,o=fixtures(t);s[EXPORT]['reported']=t-301;self.assertFalse(control_ok(s,EXPORT,20,t))
  def test_sim_own_model(self):
   with tempfile.TemporaryDirectory() as f:
-   t=epoch(2);s,o=fixtures(t);j=Journal(f,o);j.tick(copy.deepcopy(s),t);self.assertTrue(j.model_path.exists());self.assertFalse((pathlib.Path(f)/'energie').exists());self.assertEqual(j.runtime_mode,'SIM')
+   t=epoch(2);s,o=fixtures(t);j=Journal(f,o);j.runtime_mode='LIVE';j.tick(copy.deepcopy(s),t);self.assertTrue(j.model_path.exists());self.assertFalse((pathlib.Path(f)/'energie').exists());self.assertEqual(j.runtime_mode,'LIVE')
 
 class Controller(unittest.IsolatedAsyncioTestCase):
  async def asyncSetUp(self):
@@ -114,9 +114,9 @@ class Controller(unittest.IsolatedAsyncioTestCase):
   self.l.preview={'id':'p','created':self.co.t,'soc':40,'settings':dict(DEFAULT),'plan':make_plan('charge',epoch(1,30),epoch(6,28))};self.co.s[LOCK]['state']='off'
   with self.assertRaises(ValueError):await self.l.command({'command':'arm','confirm':'OSTRY PROVOZ','id':'p'})
   self.assertFalse(self.co.hass.services.calls)
- async def test_arm_valid(self):
+ async def test_retired_arm_rejected(self):
   self.l.preview={'id':'p','created':self.co.t,'soc':40,'settings':dict(DEFAULT),'plan':make_plan('charge',epoch(1,30),epoch(6,28))}
-  r=await self.l.command({'command':'arm','confirm':'OSTRY PROVOZ','id':'p','ack_sale_risk':True});self.assertEqual(r['mode'],'LIVE');self.assertFalse(self.co.hass.services.calls)
+  with self.assertRaises(ValueError):await self.l.command({'command':'arm','id':'p'})
  async def test_hdo_lag_preserves_plan(self):
   self.arm_direct();p=copy.deepcopy(self.l.data['plan']);self.co.s[n.NT]['state']='off';self.co.s[n.DUR]['state']='0'
   await self.l.tick();self.assertEqual(self.l.data['plan'],p);self.assertFalse(self.l.data['snapshot']);self.assertFalse(self.co.hass.services.calls)
@@ -135,7 +135,7 @@ class Controller(unittest.IsolatedAsyncioTestCase):
   self.co.t=epoch(8,15);self.co.s,self.co.journal.options=fixtures(self.co.t);self.co.s[n.SOC]['state']='50';self.arm_direct('sell',epoch(8,15),epoch(8,45));await self.run_until('run');self.assertEqual(state(self.co.s,EXPORT),'4600.0');self.co.s[n.SOC]['state']='30';await self.run_until('idle');self.assertEqual(float(state(self.co.s,EXPORT)),20);self.assertEqual(float(state(self.co.s,LOW)),25)
  async def test_no_sale_risk_ack(self):
   self.co.t=epoch(8,15);self.co.s,self.co.journal.options=fixtures(self.co.t);self.l.preview={'id':'p','created':self.co.t,'soc':40,'settings':dict(DEFAULT),'plan':make_plan('sell',self.co.t,self.co.t+1800)}
-  with self.assertRaisesRegex(ValueError,'časové pojistky'):await self.l.command({'command':'arm','confirm':'OSTRY PROVOZ','id':'p'})
+  with self.assertRaises(ValueError):await self.l.command({'command':'start'})
  async def test_no_unconfirmed_second_command(self):
   self.arm_direct();await self.tick();self.co.hass.services.confirm=False;await self.tick(5);self.assertEqual(len(self.co.hass.services.calls),1);self.assertTrue(self.l.pending)
  async def test_corrupt_state_preserved(self):

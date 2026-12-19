@@ -46,7 +46,7 @@ def inputs(s,t):
     for key in ('kapacita','nabijeni_kw','prodej_kw','min_soc','nakup_cena','ucinnost_cyklu'):
         k='input_number.nt_baterie_'+key
         if n.number(state(s,k)) is None:errors.append('Chybí '+k)
-    if state(s,policy.ECON) in (None,'unknown','unavailable'):errors.append('Chybí ekonomická strategie 2.x')
+    if state(s,policy.ECON) in (None,'unknown','unavailable'):errors.append('Chybí ekonomická strategie')
     if state(s,policy.ECON) not in policy.MODES:errors.append('Neplatný ekonomický režim')
     if not 0<n.number(state(s,'input_number.nt_baterie_ucinnost_cyklu'),0)<=100:errors.append('Neplatná účinnost cyklu')
     if n.number(state(s,'input_number.nt_baterie_kapacita'),0)<=0:errors.append('Neplatná kapacita baterie')
@@ -97,7 +97,7 @@ def row(s,t,b,h,spot,p,ref,why,source):
     old,op=action(ref,t)
     same=None if None in (sim,old,sp,op) else sim==old and abs(sp-op)<0.01
     return dict(ts=t,local=dt.datetime.fromtimestamp(t,n.TZ).isoformat(),version=VERSION,
-        status=why or 'SIMULACE',model=source,soc=measured(s,n.SOC,t),bms=b['bms_kw'],temperature=b['temperature_c'],
+        status=why or 'Připraveno',model=source,soc=measured(s,n.SOC,t),bms=b['bms_kw'],temperature=b['temperature_c'],
         tariff={'on':'NT','off':'VT'}.get(state(s,n.NT)),price=None if spot is None else spot/1000,
         sim=sim,sim_kw=sp,legacy=old,legacy_kw=op,match=same,actual=actual(kw['battery'],kw['grid']),
         legacy_enabled=state(s,n.ENABLE),stop=state(s,STOP),owner=state(s,'sensor.energie_vlastnik_deye'),

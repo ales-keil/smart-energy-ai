@@ -75,7 +75,7 @@ class BatteryCommand(unittest.IsolatedAsyncioTestCase):
             live.data['mode_config']=cfg
             await live.command({'command':'set_battery_mode','value':'ai'})
             self.assertEqual(battery_mode(live.mode_config()),'ai')
-            self.assertEqual(live.data['mode'],'SIM')
+            self.assertEqual(live.data['mode'],'STOP')
             self.assertEqual(co.hass.services.calls,[])
             restored=Live(co,co.journal.folder)
             self.assertEqual(battery_mode(restored.mode_config()),'ai')
@@ -99,7 +99,7 @@ class BatteryBrowser(unittest.TestCase):
                 errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
                 page.set_content('<energie-ai-sim-panel-v1404></energie-ai-sim-panel-v1404>')
                 page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
-                page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v1404');window.calls=[];el.live={mode:'SIM',mode_config:{enabled:{battery_ai:true},parameters:{battery_ai_policy:'manual'}},battery_ai:{mode:'manual',effective:{},reason:'Vlastní parametry'}};el.control=(command,args)=>calls.push({command,...args});el.q('#body').innerHTML=el.modeToggle('battery_ai');el.bindModeToggles()}""")
+                page.evaluate("""()=>{const el=document.querySelector('energie-ai-sim-panel-v1404');window.calls=[];el.live={mode:'LIVE',mode_config:{enabled:{battery_ai:true},parameters:{battery_ai_policy:'manual'}},battery_ai:{mode:'manual',effective:{},reason:'Vlastní parametry'}};el.control=(command,args)=>calls.push({command,...args});el.q('#body').innerHTML=el.modeToggle('battery_ai');el.bindModeToggles()}""")
                 slider=page.locator('[data-battery-mode]')
                 self.assertEqual(slider.count(),1)
                 self.assertEqual(page.locator('[data-mode="battery_ai"]').count(),0)
