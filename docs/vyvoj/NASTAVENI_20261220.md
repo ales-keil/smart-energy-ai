@@ -9,3 +9,10 @@ Výchozí 37ef349, verze 1.4.6. Společný úsek panelu, konfigurace a řízení
 - Vysvětlit vlastníka, počasí, FVE, Slunce a lokální ladění. Historická faktura je soukromá, nepřepisovat platné ceny.
 
 Stav při zápisu: evidováno. Akceptace vyžaduje samostatné doložení testů a fyzické ověření.
+
+## První implementace
+
+- Panel a API connections.py používají konfiguraci HA, existující zámky, soukromou zálohu, validaci typů, kontrolu souběhu a uložení revize. Při změně výstupu se ověřuje vlastnictví. Detaily auta nezasahují do měření wallboxu.
+- Graf historie používá zaznamenané ceny, tarif, znaménko výkonu přípojky a výkon auta. Detail SOC odděluje měření a odhad. Poloha uzlů se ukládá v konkrétním prohlížeči zvlášť pro mobil a PC.
+- TUV používá pro obě spirály aktuální fyzické přebytky. Tepelný model přenosu čerpadlem se pro dvě spirály nepoužije. Nová konfigurace vyžaduje zadání správných štítkových příkonů a ověření měřicí hranice i nezávislých ochran. Start čerpadla až po ověření relé B1.
+- První offline sada 620 OK, 36 přeskočeno bez archivu. Šest cílených testů test_connections_panel OK. Samostatný běh test_tuv bez inicializace offline balíku selhal při importu, společná sada importuje správně. Chromium lokálně nedostupné (stažení HTTP 403). Následuje CI, bez fyzického ověření.

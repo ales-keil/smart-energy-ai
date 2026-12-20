@@ -10,14 +10,16 @@
           "wallbox": "Wallbox",
           "vehicle": "Elektromobil",
           "modules": "Teploty jednotlivých bateriových modulů",
-          "summer": "Letní režim • odhad přebytku pro bojler"
+          "summer": "Letní režim • odhad přebytku pro bojler",
+          "module_count": "Počet bateriových modulů (1–15)"
         },
         "data_description": {
           "minutes": "Měření se ukládá přibližně každých 30 sekund. Plán se navíc obnoví při změně důležitých vstupů.",
           "wallbox": "Volitelné i bez senzoru vozidla. Sleduje příkon a stav nabíječky.",
           "vehicle": "Volitelné i bez wallboxu. Sleduje nabití vozidla.",
           "modules": "Volitelné. Lze vybrat až deset teplot. Vynech neosazené moduly.",
-          "summer": "Volitelné, nikdy nespíná. Pro výpočet vyber v měření síť, baterii a FVE."
+          "summer": "Volitelné, nikdy nespíná. Pro výpočet vyber v měření síť, baterii a FVE.",
+          "module_count": "Použije se při zapnutých modulech. Pro každý modul se zobrazí jedno teplotní čidlo."
         }
       },
       "core": {
@@ -133,7 +135,17 @@
           "clear_cell7": "Remove mapping: Volitelné · Modul 7 • nejnižší teplota článku (°C)",
           "clear_cell8": "Remove mapping: Volitelné · Modul 8 • nejnižší teplota článku (°C)",
           "clear_cell9": "Remove mapping: Volitelné · Modul 9 • nejnižší teplota článku (°C)",
-          "clear_cell10": "Remove mapping: Volitelné · Modul 10 • nejnižší teplota článku (°C)"
+          "clear_cell10": "Remove mapping: Volitelné · Modul 10 • nejnižší teplota článku (°C)",
+          "cell11": "Modul 11 • nejnižší teplota článku (°C)",
+          "clear_cell11": "Odpojit · Modul 11 • nejnižší teplota článku (°C)",
+          "cell12": "Modul 12 • nejnižší teplota článku (°C)",
+          "clear_cell12": "Odpojit · Modul 12 • nejnižší teplota článku (°C)",
+          "cell13": "Modul 13 • nejnižší teplota článku (°C)",
+          "clear_cell13": "Odpojit · Modul 13 • nejnižší teplota článku (°C)",
+          "cell14": "Modul 14 • nejnižší teplota článku (°C)",
+          "clear_cell14": "Odpojit · Modul 14 • nejnižší teplota článku (°C)",
+          "cell15": "Modul 15 • nejnižší teplota článku (°C)",
+          "clear_cell15": "Odpojit · Modul 15 • nejnižší teplota článku (°C)"
         },
         "data_description": {
           "cell1": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.",
@@ -155,7 +167,17 @@
           "clear_cell7": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
           "clear_cell8": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
           "clear_cell9": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
-          "clear_cell10": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping."
+          "clear_cell10": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
+          "cell11": "Minimum článků tohoto modulu.",
+          "clear_cell11": "Vymaže uloženou vazbu.",
+          "cell12": "Minimum článků tohoto modulu.",
+          "clear_cell12": "Vymaže uloženou vazbu.",
+          "cell13": "Minimum článků tohoto modulu.",
+          "clear_cell13": "Vymaže uloženou vazbu.",
+          "cell14": "Minimum článků tohoto modulu.",
+          "clear_cell14": "Vymaže uloženou vazbu.",
+          "cell15": "Minimum článků tohoto modulu.",
+          "clear_cell15": "Vymaže uloženou vazbu."
         }
       },
       "wallbox": {
@@ -167,7 +189,8 @@
           "wallstatus": "Volitelné · Stav wallboxu",
           "clear_car": "Remove mapping: Volitelné · Nabíjení auta (W nebo kW)",
           "clear_plug": "Remove mapping: Volitelné · Připojení kabelu",
-          "clear_wallstatus": "Remove mapping: Volitelné · Stav wallboxu"
+          "clear_wallstatus": "Remove mapping: Volitelné · Stav wallboxu",
+          "zappi_mode": "Zappi • režim nabíjení"
         },
         "data_description": {
           "car": "Aktuální příkon wallboxu. Pomáhá určit prioritu auta. Bez elektromobilu nech prázdné.",
@@ -175,41 +198,66 @@
           "wallstatus": "Volitelné. Pro deník, například čekání nebo nabíjení.",
           "clear_car": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
           "clear_plug": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
-          "clear_wallstatus": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping."
+          "clear_wallstatus": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
+          "zappi_mode": "Volitelný výběr s hodnotami Fast a Stopped. Lze doplnit v panelu."
         }
       },
       "vehicle": {
         "title": "Elektromobil",
-        "description": "Všechny senzory jsou doplňující. Nevyužité nech prázdné.",
+        "description": "Vyber SOC vozidla. Ostatní senzory jsou volitelné.",
         "data": {
-          "carsoc": "Volitelné · Nabití vozidla (%)",
-          "clear_carsoc": "Remove mapping: Volitelné · Nabití vozidla (%)"
+          "carsoc": "SOC vozidla (%)",
+          "clear_carsoc": "Remove mapping: Volitelné · Nabití vozidla (%)",
+          "caractive": "Nabíjení aktivní",
+          "clear_caractive": "Odpojit · Nabíjení aktivní",
+          "carstatus": "Stav nabíjení",
+          "clear_carstatus": "Odpojit · Stav nabíjení",
+          "carpower": "Nabíjecí výkon vozidla",
+          "clear_carpower": "Odpojit · Nabíjecí výkon vozidla",
+          "carrange": "Dojezd",
+          "clear_carrange": "Odpojit · Dojezd",
+          "carend": "Konec nabíjení",
+          "clear_carend": "Odpojit · Konec nabíjení",
+          "carprogram": "Nabíjecí program",
+          "clear_carprogram": "Odpojit · Nabíjecí program"
         },
         "data_description": {
-          "carsoc": "Volitelné. SOC trakční baterie auta. Bez něj se dosažení cíle auta neodhaduje.",
-          "clear_carsoc": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping."
+          "carsoc": "Povinné pro zapnuté vozidlo.",
+          "clear_carsoc": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
+          "caractive": "Volitelný údaj vozidla.",
+          "clear_caractive": "Vymaže uloženou vazbu.",
+          "carstatus": "Volitelný údaj vozidla.",
+          "clear_carstatus": "Vymaže uloženou vazbu.",
+          "carpower": "Volitelný údaj vozidla.",
+          "clear_carpower": "Vymaže uloženou vazbu.",
+          "carrange": "Volitelný údaj vozidla.",
+          "clear_carrange": "Vymaže uloženou vazbu.",
+          "carend": "Volitelný údaj vozidla.",
+          "clear_carend": "Vymaže uloženou vazbu.",
+          "carprogram": "Volitelný údaj vozidla.",
+          "clear_carprogram": "Vymaže uloženou vazbu."
         }
       },
       "summer": {
         "title": "Letní přebytky • bojler",
-        "description": "Pouze okamžitý odhad pro pevný výkon. Bez měření sítě, baterie a FVE nelze určit přebytek. Bez teploty vody nevznikne doporučení. Optional two-tank module: no physical commands in this stage. Fill all unknown values before enabling.",
+        "description": "Zde vyber čidla a výstupy. Typ ohřevu B2, cílové teploty a povolení nastav v panelu Smart Energy AI → Konfigurace napojení.",
         "data": {
-          "water": "Volitelné · Teplota vody (°C)",
-          "heater": "Volitelné · Skutečný příkon bojleru (W nebo kW)",
+          "water": "Teplota bojleru 1",
+          "heater": "Příkon B1",
           "heater_kw": "Příkon spirály (kW)",
           "water_target": "Cílová teplota (°C)",
           "summer_soc": "Minimální SOC pro ohřev (%)",
           "margin_kw": "Rezerva výkonu (kW)",
-          "clear_water": "Remove mapping: Volitelné · Teplota vody (°C)",
-          "clear_heater": "Remove mapping: Volitelné · Skutečný příkon bojleru (W nebo kW)",
-          "water2": "Temperature B2 (°C)",
-          "clear_water2": "Remove mapping: Temperature B2 (°C)",
-          "heater_switch": "B1 relay / contactor",
-          "clear_heater_switch": "Remove mapping: B1 relay / contactor",
-          "pump_switch": "B1 → B2 pump",
-          "clear_pump_switch": "Remove mapping: B1 → B2 pump",
-          "pump_power": "Measured pump power (W/kW)",
-          "clear_pump_power": "Remove mapping: Measured pump power (W/kW)",
+          "clear_water": "Odpojit · Teplota bojleru 1",
+          "clear_heater": "Odpojit · Příkon B1",
+          "water2": "Teplota bojleru 2",
+          "clear_water2": "Odpojit · Teplota bojleru 2",
+          "heater_switch": "Spirála bojleru 1",
+          "clear_heater_switch": "Odpojit · Spirála bojleru 1",
+          "pump_switch": "Čerpadlo nebo spirála B2",
+          "clear_pump_switch": "Odpojit · Čerpadlo nebo spirála B2",
+          "pump_power": "Příkon B2",
+          "clear_pump_power": "Odpojit · Příkon B2",
           "tuv_b1_min": "B1 minimum (°C)",
           "tuv_b1_max": "B1 maximum (°C)",
           "tuv_b2_min": "B2 minimum (°C)",
@@ -257,22 +305,22 @@
           "tuv_live_confirmed": "Confirm exclusive relays, independent thermostats, interlock and local fail-safe timer for LIVE"
         },
         "data_description": {
-          "water": "Volitelné. Bez aktuální teploty se ukáže jen dostupný přebytek, bez doporučení topit.",
-          "heater": "Volitelné. Umožní rozpoznat již běžící ohřev. Bez měření je návrh jen orientační.",
+          "water": "Čidlo B1 v °C. Hlídá cíl a chrání B1 před vychladnutím.",
+          "heater": "Volitelný měřič W nebo kW. Ne denní spotřeba v kWh.",
           "heater_kw": "Jmenovitý příkon celého topného tělesa.",
           "water_target": "Při dosažení cílové teploty nebude navržen další ohřev.",
           "summer_soc": "Pod touto hranicí dostane přednost baterie.",
           "margin_kw": "Tato část přebytku se ponechá domácnosti.",
-          "clear_water": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
-          "clear_heater": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
-          "water2": "Explicitly select the correct device.",
-          "clear_water2": "Explicitly remove the stored selection.",
-          "heater_switch": "Explicitly select the correct device.",
-          "clear_heater_switch": "Explicitly remove the stored selection.",
-          "pump_switch": "Explicitly select the correct device.",
-          "clear_pump_switch": "Explicitly remove the stored selection.",
-          "pump_power": "Explicitly select the correct device.",
-          "clear_pump_power": "Explicitly remove the stored selection.",
+          "clear_water": "Vymaže uloženou vazbu.",
+          "clear_heater": "Vymaže uloženou vazbu.",
+          "water2": "Po dosažení cíle B2 skončí cirkulace nebo ohřev druhou spirálou.",
+          "clear_water2": "Vymaže uloženou vazbu.",
+          "heater_switch": "Spínač ohřevu B1. Při cirkulaci musí být potvrzeno zapnutí.",
+          "clear_heater_switch": "Vymaže uloženou vazbu.",
+          "pump_switch": "Výstup B2. V panelu zvol, zda spíná čerpadlo, nebo druhou spirálu.",
+          "clear_pump_switch": "Vymaže uloženou vazbu.",
+          "pump_power": "Volitelný měřič výkonu čerpadla nebo spirály B2 ve W či kW.",
+          "clear_pump_power": "Vymaže uloženou vazbu.",
           "tuv_b1_min": "1–95. User-confirmed operating parameter; not a measured value.",
           "tuv_b1_max": "1–95. User-confirmed operating parameter; not a measured value.",
           "tuv_b2_min": "1–95. User-confirmed operating parameter; not a measured value.",
@@ -367,8 +415,8 @@
         }
       },
       "registers": {
-        "title": "Deye / Zappi control mapping",
-        "description": "Only equivalent registers with the same physical meaning and units. Unmapped registers use the reference IDs. LIVE validates all required registers.",
+        "title": "Ovládání Deye",
+        "description": "Můžeš přeskočit tlačítkem Další. Návrhy podle názvů ověř a potvrď v Konfiguraci napojení.",
         "data": {
           "reg_0": "Deye: program 1 charging",
           "reg_1": "Deye: program 2 charging",
@@ -447,14 +495,16 @@
           "wallbox": "Wallbox",
           "vehicle": "Elektromobil",
           "modules": "Teploty jednotlivých bateriových modulů",
-          "summer": "Letní režim • odhad přebytku pro bojler"
+          "summer": "Letní režim • odhad přebytku pro bojler",
+          "module_count": "Počet bateriových modulů (1–15)"
         },
         "data_description": {
           "minutes": "Měření se ukládá přibližně každých 30 sekund. Plán se navíc obnoví při změně důležitých vstupů.",
           "wallbox": "Volitelné i bez senzoru vozidla. Sleduje příkon a stav nabíječky.",
           "vehicle": "Volitelné i bez wallboxu. Sleduje nabití vozidla.",
           "modules": "Volitelné. Lze vybrat až deset teplot. Vynech neosazené moduly.",
-          "summer": "Volitelné, nikdy nespíná. Pro výpočet vyber v měření síť, baterii a FVE."
+          "summer": "Volitelné, nikdy nespíná. Pro výpočet vyber v měření síť, baterii a FVE.",
+          "module_count": "Použije se při zapnutých modulech. Pro každý modul se zobrazí jedno teplotní čidlo."
         }
       },
       "core": {
@@ -570,7 +620,17 @@
           "clear_cell7": "Remove mapping: Volitelné · Modul 7 • nejnižší teplota článku (°C)",
           "clear_cell8": "Remove mapping: Volitelné · Modul 8 • nejnižší teplota článku (°C)",
           "clear_cell9": "Remove mapping: Volitelné · Modul 9 • nejnižší teplota článku (°C)",
-          "clear_cell10": "Remove mapping: Volitelné · Modul 10 • nejnižší teplota článku (°C)"
+          "clear_cell10": "Remove mapping: Volitelné · Modul 10 • nejnižší teplota článku (°C)",
+          "cell11": "Modul 11 • nejnižší teplota článku (°C)",
+          "clear_cell11": "Odpojit · Modul 11 • nejnižší teplota článku (°C)",
+          "cell12": "Modul 12 • nejnižší teplota článku (°C)",
+          "clear_cell12": "Odpojit · Modul 12 • nejnižší teplota článku (°C)",
+          "cell13": "Modul 13 • nejnižší teplota článku (°C)",
+          "clear_cell13": "Odpojit · Modul 13 • nejnižší teplota článku (°C)",
+          "cell14": "Modul 14 • nejnižší teplota článku (°C)",
+          "clear_cell14": "Odpojit · Modul 14 • nejnižší teplota článku (°C)",
+          "cell15": "Modul 15 • nejnižší teplota článku (°C)",
+          "clear_cell15": "Odpojit · Modul 15 • nejnižší teplota článku (°C)"
         },
         "data_description": {
           "cell1": "Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.",
@@ -592,7 +652,17 @@
           "clear_cell7": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
           "clear_cell8": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
           "clear_cell9": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
-          "clear_cell10": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping."
+          "clear_cell10": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
+          "cell11": "Minimum článků tohoto modulu.",
+          "clear_cell11": "Vymaže uloženou vazbu.",
+          "cell12": "Minimum článků tohoto modulu.",
+          "clear_cell12": "Vymaže uloženou vazbu.",
+          "cell13": "Minimum článků tohoto modulu.",
+          "clear_cell13": "Vymaže uloženou vazbu.",
+          "cell14": "Minimum článků tohoto modulu.",
+          "clear_cell14": "Vymaže uloženou vazbu.",
+          "cell15": "Minimum článků tohoto modulu.",
+          "clear_cell15": "Vymaže uloženou vazbu."
         }
       },
       "wallbox": {
@@ -604,7 +674,8 @@
           "wallstatus": "Volitelné · Stav wallboxu",
           "clear_car": "Remove mapping: Volitelné · Nabíjení auta (W nebo kW)",
           "clear_plug": "Remove mapping: Volitelné · Připojení kabelu",
-          "clear_wallstatus": "Remove mapping: Volitelné · Stav wallboxu"
+          "clear_wallstatus": "Remove mapping: Volitelné · Stav wallboxu",
+          "zappi_mode": "Zappi • režim nabíjení"
         },
         "data_description": {
           "car": "Aktuální příkon wallboxu. Pomáhá určit prioritu auta. Bez elektromobilu nech prázdné.",
@@ -612,41 +683,66 @@
           "wallstatus": "Volitelné. Pro deník, například čekání nebo nabíjení.",
           "clear_car": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
           "clear_plug": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
-          "clear_wallstatus": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping."
+          "clear_wallstatus": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
+          "zappi_mode": "Volitelný výběr s hodnotami Fast a Stopped. Lze doplnit v panelu."
         }
       },
       "vehicle": {
         "title": "Elektromobil",
-        "description": "Všechny senzory jsou doplňující. Nevyužité nech prázdné.",
+        "description": "Vyber SOC vozidla. Ostatní senzory jsou volitelné.",
         "data": {
-          "carsoc": "Volitelné · Nabití vozidla (%)",
-          "clear_carsoc": "Remove mapping: Volitelné · Nabití vozidla (%)"
+          "carsoc": "SOC vozidla (%)",
+          "clear_carsoc": "Remove mapping: Volitelné · Nabití vozidla (%)",
+          "caractive": "Nabíjení aktivní",
+          "clear_caractive": "Odpojit · Nabíjení aktivní",
+          "carstatus": "Stav nabíjení",
+          "clear_carstatus": "Odpojit · Stav nabíjení",
+          "carpower": "Nabíjecí výkon vozidla",
+          "clear_carpower": "Odpojit · Nabíjecí výkon vozidla",
+          "carrange": "Dojezd",
+          "clear_carrange": "Odpojit · Dojezd",
+          "carend": "Konec nabíjení",
+          "clear_carend": "Odpojit · Konec nabíjení",
+          "carprogram": "Nabíjecí program",
+          "clear_carprogram": "Odpojit · Nabíjecí program"
         },
         "data_description": {
-          "carsoc": "Volitelné. SOC trakční baterie auta. Bez něj se dosažení cíle auta neodhaduje.",
-          "clear_carsoc": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping."
+          "carsoc": "Povinné pro zapnuté vozidlo.",
+          "clear_carsoc": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
+          "caractive": "Volitelný údaj vozidla.",
+          "clear_caractive": "Vymaže uloženou vazbu.",
+          "carstatus": "Volitelný údaj vozidla.",
+          "clear_carstatus": "Vymaže uloženou vazbu.",
+          "carpower": "Volitelný údaj vozidla.",
+          "clear_carpower": "Vymaže uloženou vazbu.",
+          "carrange": "Volitelný údaj vozidla.",
+          "clear_carrange": "Vymaže uloženou vazbu.",
+          "carend": "Volitelný údaj vozidla.",
+          "clear_carend": "Vymaže uloženou vazbu.",
+          "carprogram": "Volitelný údaj vozidla.",
+          "clear_carprogram": "Vymaže uloženou vazbu."
         }
       },
       "summer": {
         "title": "Letní přebytky • bojler",
-        "description": "Pouze okamžitý odhad pro pevný výkon. Bez měření sítě, baterie a FVE nelze určit přebytek. Bez teploty vody nevznikne doporučení. Optional two-tank module: no physical commands in this stage. Fill all unknown values before enabling.",
+        "description": "Zde vyber čidla a výstupy. Typ ohřevu B2, cílové teploty a povolení nastav v panelu Smart Energy AI → Konfigurace napojení.",
         "data": {
-          "water": "Volitelné · Teplota vody (°C)",
-          "heater": "Volitelné · Skutečný příkon bojleru (W nebo kW)",
+          "water": "Teplota bojleru 1",
+          "heater": "Příkon B1",
           "heater_kw": "Příkon spirály (kW)",
           "water_target": "Cílová teplota (°C)",
           "summer_soc": "Minimální SOC pro ohřev (%)",
           "margin_kw": "Rezerva výkonu (kW)",
-          "clear_water": "Remove mapping: Volitelné · Teplota vody (°C)",
-          "clear_heater": "Remove mapping: Volitelné · Skutečný příkon bojleru (W nebo kW)",
-          "water2": "Temperature B2 (°C)",
-          "clear_water2": "Remove mapping: Temperature B2 (°C)",
-          "heater_switch": "B1 relay / contactor",
-          "clear_heater_switch": "Remove mapping: B1 relay / contactor",
-          "pump_switch": "B1 → B2 pump",
-          "clear_pump_switch": "Remove mapping: B1 → B2 pump",
-          "pump_power": "Measured pump power (W/kW)",
-          "clear_pump_power": "Remove mapping: Measured pump power (W/kW)",
+          "clear_water": "Odpojit · Teplota bojleru 1",
+          "clear_heater": "Odpojit · Příkon B1",
+          "water2": "Teplota bojleru 2",
+          "clear_water2": "Odpojit · Teplota bojleru 2",
+          "heater_switch": "Spirála bojleru 1",
+          "clear_heater_switch": "Odpojit · Spirála bojleru 1",
+          "pump_switch": "Čerpadlo nebo spirála B2",
+          "clear_pump_switch": "Odpojit · Čerpadlo nebo spirála B2",
+          "pump_power": "Příkon B2",
+          "clear_pump_power": "Odpojit · Příkon B2",
           "tuv_b1_min": "B1 minimum (°C)",
           "tuv_b1_max": "B1 maximum (°C)",
           "tuv_b2_min": "B2 minimum (°C)",
@@ -694,22 +790,22 @@
           "tuv_live_confirmed": "Confirm exclusive relays, independent thermostats, interlock and local fail-safe timer for LIVE"
         },
         "data_description": {
-          "water": "Volitelné. Bez aktuální teploty se ukáže jen dostupný přebytek, bez doporučení topit.",
-          "heater": "Volitelné. Umožní rozpoznat již běžící ohřev. Bez měření je návrh jen orientační.",
+          "water": "Čidlo B1 v °C. Hlídá cíl a chrání B1 před vychladnutím.",
+          "heater": "Volitelný měřič W nebo kW. Ne denní spotřeba v kWh.",
           "heater_kw": "Jmenovitý příkon celého topného tělesa.",
           "water_target": "Při dosažení cílové teploty nebude navržen další ohřev.",
           "summer_soc": "Pod touto hranicí dostane přednost baterie.",
           "margin_kw": "Tato část přebytku se ponechá domácnosti.",
-          "clear_water": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
-          "clear_heater": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
-          "water2": "Explicitly select the correct device.",
-          "clear_water2": "Explicitly remove the stored selection.",
-          "heater_switch": "Explicitly select the correct device.",
-          "clear_heater_switch": "Explicitly remove the stored selection.",
-          "pump_switch": "Explicitly select the correct device.",
-          "clear_pump_switch": "Explicitly remove the stored selection.",
-          "pump_power": "Explicitly select the correct device.",
-          "clear_pump_power": "Explicitly remove the stored selection.",
+          "clear_water": "Vymaže uloženou vazbu.",
+          "clear_heater": "Vymaže uloženou vazbu.",
+          "water2": "Po dosažení cíle B2 skončí cirkulace nebo ohřev druhou spirálou.",
+          "clear_water2": "Vymaže uloženou vazbu.",
+          "heater_switch": "Spínač ohřevu B1. Při cirkulaci musí být potvrzeno zapnutí.",
+          "clear_heater_switch": "Vymaže uloženou vazbu.",
+          "pump_switch": "Výstup B2. V panelu zvol, zda spíná čerpadlo, nebo druhou spirálu.",
+          "clear_pump_switch": "Vymaže uloženou vazbu.",
+          "pump_power": "Volitelný měřič výkonu čerpadla nebo spirály B2 ve W či kW.",
+          "clear_pump_power": "Vymaže uloženou vazbu.",
           "tuv_b1_min": "1–95. User-confirmed operating parameter; not a measured value.",
           "tuv_b1_max": "1–95. User-confirmed operating parameter; not a measured value.",
           "tuv_b2_min": "1–95. User-confirmed operating parameter; not a measured value.",
@@ -804,8 +900,8 @@
         }
       },
       "registers": {
-        "title": "Deye / Zappi control mapping",
-        "description": "Only equivalent registers with the same physical meaning and units. Unmapped registers use the reference IDs. LIVE validates all required registers.",
+        "title": "Ovládání Deye",
+        "description": "Můžeš přeskočit tlačítkem Další. Návrhy podle názvů ověř a potvrď v Konfiguraci napojení.",
         "data": {
           "reg_0": "Deye: program 1 charging",
           "reg_1": "Deye: program 2 charging",

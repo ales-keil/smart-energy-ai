@@ -23,7 +23,7 @@ FIELDS={
 ('duration',n.DUR,'Zbývající čas NT','Odpočet do konce právě probíhajícího NT. Bez entity se odvodí z rozvrhu.'),
 ('tomorrow','sensor.tomorrow_sell_electricity_15min_order','Zítřejší ceny','Pro plán na další den. Stejné jednotky jako dnes. Podporuje číslo i dvojici pořadí a cena. Bez dat se horizont zkrátí.')],
 'modules':[
- ('cell'+str(i),('sensor.fve_deye_battery4_battery_5' if i==5 else 'sensor.deye_stridac_battery_'+str(i))+'_min_cell_temperature','Modul '+str(i)+' • nejnižší teplota článku (°C)','Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.') for i in range(1,11)]
+ ('cell'+str(i),('sensor.fve_deye_battery4_battery_5' if i==5 else 'sensor.deye_stridac_battery_'+str(i))+'_min_cell_temperature','Modul '+str(i)+' • nejnižší teplota článku (°C)','Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.') for i in range(1,16)]
 }
 from .setting_limits import NUM as _LIMITS
 _LIMIT_LABELS={
@@ -39,13 +39,21 @@ _LIMIT_LABELS={
 PARAMS={k:(*_LIMITS[k],*labels) for k,labels in _LIMIT_LABELS.items()}
 
 FIELDS['wallbox']=[FIELDS['meters'].pop(),('plug','sensor.myenergi_zappi_24038085_plug_status','Připojení kabelu','Volitelné. Textový stav Zappi, například Charging. U jiných wallboxů rozhoduje hlavně měřený příkon.'),('wallstatus','sensor.myenergi_zappi_24038085_status','Stav wallboxu','Volitelné. Pro deník, například čekání nebo nabíjení.')]
-FIELDS['vehicle']=[('carsoc','sensor.el999hb_state_of_charge','Nabití vozidla (%)','Volitelné. SOC trakční baterie auta. Bez něj se dosažení cíle auta neodhaduje.'),('cartarget','input_number.auto_cilove_soc','Cíl nabití auta (%)','Volitelné. Pomocník nebo číselný senzor s požadovaným SOC vozidla.')]
-FIELDS['summer']=[('water','sensor.smart_energy_ai_internal_water','Teplota vody (°C)','Volitelné. Bez aktuální teploty se ukáže jen dostupný přebytek, bez doporučení topit.'),('heater','sensor.smart_energy_ai_internal_heater_power','Skutečný příkon bojleru (W nebo kW)','Volitelné. Umožní rozpoznat již běžící ohřev. Bez měření je návrh jen orientační.')]
+FIELDS['vehicle']=[('carsoc','sensor.el999hb_state_of_charge','Nabití vozidla (%)','Povinné pro zapnuté vozidlo. Skutečné nabití trakční baterie.'),('cartarget','input_number.auto_cilove_soc','Cíl nabití auta (%)','Volitelné. Pomocník nebo číselný senzor s požadovaným SOC vozidla.')]
+FIELDS['vehicle'] += [
+    ('caractive', 'binary_sensor.smart_energy_ai_internal_charging_active', 'Nabíjení aktivní', 'Volitelné měření z auta. Nenahrazuje údaje wallboxu.'),
+    ('carstatus', 'sensor.smart_energy_ai_internal_charging_status', 'Stav nabíjení', 'Volitelné měření z auta. Nenahrazuje údaje wallboxu.'),
+    ('carpower', 'sensor.smart_energy_ai_internal_charging_power', 'Nabíjecí výkon vozidla', 'Volitelné měření z auta. Nenahrazuje údaje wallboxu.'),
+    ('carrange', 'sensor.smart_energy_ai_internal_range_electric', 'Dojezd', 'Volitelné měření z auta. Nenahrazuje údaje wallboxu.'),
+    ('carend', 'sensor.smart_energy_ai_internal_end_of_charge', 'Konec nabíjení', 'Volitelné měření z auta. Nenahrazuje údaje wallboxu.'),
+    ('carprogram', 'sensor.smart_energy_ai_internal_selected_charge_program', 'Nabíjecí program', 'Volitelné měření z auta. Nenahrazuje údaje wallboxu.'),
+]
+FIELDS['summer']=[('water','sensor.smart_energy_ai_internal_water','Teplota bojleru 1','Čidlo B1 v °C. Hlídá cíl a chrání B1 před vychladnutím.'),('heater','sensor.smart_energy_ai_internal_heater_power','Příkon B1','Volitelný měřič W nebo kW. Ne denní spotřeba v kWh.')]
 FIELDS['summer'] += [
-    ('water2','sensor.smart_energy_ai_internal_water2','Teplota B2 (°C)','Výslovně vyber správnou entitu; bez potvrzené konfigurace nevznikne plán.'),
-    ('heater_switch','switch.smart_energy_ai_internal_heater_switch','Relé / stykač B1','Výslovně vyber správnou entitu; bez potvrzené konfigurace nevznikne plán.'),
-    ('pump_switch','switch.smart_energy_ai_internal_transfer_switch','Sonoff čerpadlo B1 → B2','Výslovně vyber správnou entitu; bez potvrzené konfigurace nevznikne plán.'),
-    ('pump_power','sensor.smart_energy_ai_internal_transfer_power','Měřený příkon čerpadla (W/kW)','Výslovně vyber správnou entitu; bez potvrzené konfigurace nevznikne plán.'),
+    ('water2','sensor.smart_energy_ai_internal_water2','Teplota bojleru 2','Po dosažení cíle B2 skončí cirkulace nebo ohřev druhou spirálou.'),
+    ('heater_switch','switch.smart_energy_ai_internal_heater_switch','Spirála bojleru 1','Spínač ohřevu B1. Při cirkulaci musí být potvrzeno zapnutí.'),
+    ('pump_switch','switch.smart_energy_ai_internal_transfer_switch','Čerpadlo nebo spirála B2','Výstup B2. V panelu zvol, zda spíná čerpadlo, nebo druhou spirálu.'),
+    ('pump_power','sensor.smart_energy_ai_internal_transfer_power','Příkon B2','Volitelný měřič výkonu čerpadla nebo spirály B2 ve W či kW.'),
 ]
 MAPPED={k:e for items in FIELDS.values() for k,e,_,_ in items}
 

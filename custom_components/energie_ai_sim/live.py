@@ -563,7 +563,8 @@ class Live:
     await self.event('diagnostic_settings',settings={k:changed[k] for k in values})
    elif cmd in ('settings','set_parameter'):
     if getattr(self.co,'configuration_pending',False) or self.corrupt or self.pending:raise ValueError('Nejprve dokonči konfiguraci nebo obnovu')
-    if self.data['mode']=='LIVE' or self.data.get('snapshot') or self.data.get('tuv_owned') or self.error:raise ValueError('Změna nastavení pouze mimo LIVE a obnovu')
+    weekly=cmd=='set_parameter' and body.get('key')=='tyden95' and self.data.get('native') and self.data['mode']=='LIVE' and self.data.get('phase')!='restore'
+    if self.error or not weekly and (self.data['mode']=='LIVE' or self.data.get('snapshot') or self.data.get('tuv_owned')):raise ValueError('Změna nastavení pouze mimo LIVE a obnovu')
     if cmd=='set_parameter':
      if body.get('key') not in DEFAULT:raise ValueError('Neznámý parametr')
      changed=clean_settings(dict(self.settings(),**{body['key']:body.get('value')}))
@@ -584,7 +585,7 @@ class Live:
     if self.error or self.corrupt:raise ValueError('Nejdříve vyřeš chybu')
     in_live=self.enabled_mode=='LIVE'
     if (self.data.get('snapshot') or self.data.get('tuv_owned')) and not in_live:raise ValueError('Nejdříve dokonči obnovu')
-    if in_live and (not self.data.get('native') or not (cmd.startswith('stop_') or cmd=='set_mode_enabled')):raise ValueError('Změna parametrů vyžaduje STOP a schválení')
+    if in_live and (not self.data.get('native') or not (cmd.startswith('stop_') or cmd in ('set_mode_enabled','set_battery_mode'))):raise ValueError('Změna parametrů vyžaduje STOP a schválení')
     cfg=self.mode_config()
     if cmd.startswith('stop_'):
      for k in cfg['enabled']:
@@ -600,7 +601,7 @@ class Live:
      key=body.get('key')
      if key not in cfg[group] or key=='battery_ai_policy':raise ValueError('Neznámý parametr režimu')
      cfg=change_mode(cfg,group,key,body.get('value'))
-    if in_live and cmd=='set_mode_enabled' and body.get('value') is True:
+    if in_live and (cmd=='set_mode_enabled' and body.get('value') is True or cmd=='set_battery_mode' and cfg['enabled']['battery_ai']):
      if self.health_errors():raise ValueError('Self-check blokuje aktivaci')
      if self.data.get('phase')=='restore' or self.pending:raise ValueError('Nejprve dokončete probíhající povel nebo obnovu')
      errs=native.errors(self.raw(),time.time(),self.co.journal.options,cfg)

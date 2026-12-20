@@ -1,5 +1,9 @@
 # Historie verzí – Smart Energy AI
 
+## Ve vývoji
+
+Přímá editace napojení, až 15 modulů, přehled auta, stavová tlačítka a přetahování uzlů. Historie ukazuje spot a měřené činnosti. Oddělené SOC v detailu. Tři režimy bojlerů a volba druhé spirály.
+
 ## 1.4.6 — 20. 12. 2026
 
 - Při výpadku HDO přijde zpráva na nastavený telefon i bez aktivního úkonu a ve STOP. Stejná zpráva se po restartu neopakuje. Chybějící rozvrh se rozlišuje od ztráty aktuálního tarifu.

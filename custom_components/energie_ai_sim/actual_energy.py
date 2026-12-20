@@ -75,6 +75,16 @@ def observation(states,t,options,live,approved,runtime_mode):
         source=ent.get(role) if enabled else None
         status[role]=scalar(states if source else {},MAPPED[role],t,source,kind)
         if role=='soc':status[role]['identity']=digest(source) if source else None
+    if options.get('vehicle'):
+        for role in ('caractive','carstatus','carpower','carrange','carend','carprogram'):
+            if not ent.get(role):continue
+            x=states.get(MAPPED[role],{})
+            v=x.get('state');unit=x.get('attributes',{}).get('unit_of_measurement')
+            if v in ('unknown','unavailable',''):v=None
+            if role in ('carpower','carrange'):
+                v=number(v)
+                if v is not None and (v<0 or unit not in (('km','mi') if role=='carrange' else ('W','kW'))):v=None
+            status[role]=dict(value=v,reported=x.get('reported'),unit=unit,configured=True)
     # Sole battery AI ownership and a confirmed run phase; no inferred
     # attribution from an unexecuted candidate, manual charge, PV or ambiguous owners.
     # The normal LIVE run intentionally holds a recovery snapshot throughout

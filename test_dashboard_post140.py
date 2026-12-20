@@ -115,7 +115,7 @@ class DashboardBrowser(unittest.TestCase):
                 page.evaluate("()=>{payload.row.actual_energy.roles={pv:true,heater:true};el.draw()}")
                 self.assertEqual(visible.locator('[data-flow-node=heater]').count(),1)
                 self.assertEqual(visible.locator('[data-flow-node=pump_power], [data-flow-node=water2]').count(),0)
-                self.assertNotIn('Cirkulace:',page.locator('article').filter(has_text='Stav automatizací').inner_text())
+                self.assertNotIn('Cirkulace:',page.locator('article').filter(has_text='Společné ovládání').inner_text())
                 page.evaluate("""()=>{payload.row.actual_energy.meters.grid.w=500;payload.row.actual_energy.meters.battery.w=1000;payload.row.actual_energy.roles={pv:true};el.draw()}""")
                 self.assertEqual(visible.locator('[data-flow-node]').count(),4)
                 self.assertEqual(visible.locator('[data-flow-role=grid]').get_attribute('data-flow-direction'),'to-bus')

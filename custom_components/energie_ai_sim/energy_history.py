@@ -70,6 +70,7 @@ def normalize(t,row):
             lo,hi=(-40,125) if k in ('water','water2') else (0,1) if k in RELAYS else (0,100)
             values[k]=reading(v,s.get('reported'),'scalar:'+p if p else None,t,lo,hi)
         price=finite(a.get('spot_kc_kwh'))
+        if a.get('tariff') in ('NT','VT'):values['nt']=dict(v=int(a['tariff']=='NT'),reported=t,scope='recorded_tariff')
     else:
         ages=row.get('measured_ages') or {}
         if not isinstance(ages,dict):ages={}
@@ -124,7 +125,7 @@ def evidence(rows,key):
                     if t>=boundary or x['v']==y['v']:
                         e=min(t,boundary)
                         if e>a:segments.append((a,e,y['v'],y['v']))
-                elif key in RELAYS:
+                elif key in RELAYS or key=='nt':
                     # Relay state only, not electrical or thermal power.
                     if x['v']==y['v'] and x['reported']>=y['reported']:segments.append((a,t,y['v'],y['v']))
                 elif x['reported']==y['reported'] and x['v']==y['v']:
@@ -179,12 +180,12 @@ def summarize(ev,roles,a,b):
     if roles.get('pump_power'):acts['water2']=dict(state='unknown',kwh=None,coverage=None,reason='Samostatný ohřev/přenos B2 není měřen')
     return dict(start=a,end=b,metrics={k:v for k,v in m.items() if k in CORE or k=='spot' or roles.get(k) or k in ('water','heater_switch') and roles.get('heater') or k in ('water2','pump_switch') and roles.get('pump_power') or k=='carsoc' and roles.get('car')},activities=acts)
 
-def chart(ev,a,b):
+def chart(ev,a,b,columns=CORE):
     count=(b-a)//60
     # Minute bins are time-weighted averages of covered portions; otherwise
     # last actual observation in the minute, with coverage flag false.
-    out=[[a+i*60,None,None,None,None,None,0] for i in range(count)]
-    for j,k in enumerate(CORE):
+    out=[[a+i*60]+[None]*len(columns)+[0] for i in range(count)]
+    for j,k in enumerate(columns):
         points,segments=ev[k];area=[0.]*count;seconds=[0.]*count
         for t,v,r in points:
             i=int((t-a)//60)
@@ -226,10 +227,12 @@ def query(journal,day,start,end,now):
     if a is None:
         a=day_a if latest is None else day_a+int((latest-day_a)//60)*60;b=a+60
         series=chart(ev,day_a,day_b)
+        ev['nt']=evidence(rows,'nt')
+        activity=chart(ev,day_a,day_b,('spot','nt','car'))
     else:series=None
     out=dict(version=1,date=day,day_start=day_a,day_end=day_b,latest=latest,roles=roles,
              corrupt_samples=bad,legacy_samples=sum(r['legacy'] for r in rows if day_a<=r['t']<day_b),
              summary=summarize(ev,roles,a,b),read_only=True)
     if archived:out['archived_plan']=archived
-    if series is not None:out.update(series=series,fields=list(CORE),sample_count=sum(day_a<=r['t']<day_b for r in rows))
+    if series is not None:out.update(series=series,activity=activity,fields=list(CORE),sample_count=sum(day_a<=r['t']<day_b for r in rows))
     return out

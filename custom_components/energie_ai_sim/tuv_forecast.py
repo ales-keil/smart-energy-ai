@@ -59,7 +59,7 @@ def observe(s,now,o,cfg):
     actual=max(0.,min(pv[0]-base-car[0],-grid[0]+hp[0]+pp[0])-q['margin_kw'])
     if grid[0]>EPS or bat[0]>EPS:actual=0.
     heater_measured=bool(o.get('entities',{}).get('heater'));pump_measured=bool(o.get('entities',{}).get('pump_power'))
-    interlock=not pump[0] or b1[0]
+    interlock=q['tuv_b2_type']=='element' or not pump[0] or b1[0]
     if not interlock:actual=0.
     return dict(available=True,reason='Platný okamžitý rozpočet, nikoli povel' if interlock else 'Cirkulace bez B1: nutné ukončit',at=now,t1=t1[0],t2=t2[0],
                 heater_on=b1[0],pump_on=pump[0],heater_kw=hp[0] if heater_measured else None,pump_kw=pp[0] if pump_measured else None,
@@ -238,6 +238,8 @@ def thermal(q,s,now,model,baseline,observation,stable_seconds=0):
 def joint(s,now,o,cfg,model,h,prices,baseline,observation,stable_seconds=0,control=None,learned=None):
     from .compare import calculate
     q=validate(o)
+    if q['tuv_b2_type']=='element':
+        return dict(complete=False,forecast_only=True,reason='Dvě spirály řídí aktuálně měřený přebytek. Tepelný přenos čerpadlem se nemodeluje.',slots=[])
     if control is not None:
         if not control.get('b1_enabled'):return dict(complete=False,forecast_only=True,reason='B1 vypnut',slots=[])
         q=validate(dict(o,tuv_b2_enabled=control.get('b2_mode') in ('AI','Teploty')))
