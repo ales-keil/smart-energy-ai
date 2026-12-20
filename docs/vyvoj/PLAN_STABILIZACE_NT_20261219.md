@@ -174,3 +174,15 @@ Testy: restart bez fyzické transakce, běžné ukončení HA, explicitní STOP,
 - Orientační velikost části 240 kB UTF-8; větší jednotlivý řádek zůstane celý v samostatné části. Při větším reportu se sanitizované části během přenosu čtou z dočasného adresáře na lokálním disku, postupně se zakládají Git trees s předchozím tree jako základem. Pouze jeden výsledný commit a aktualizace diagnostics ref bez force, až po všech částech. Chyba sítě nepublikuje nedokončený report. Dočasné soubory se uklidí při běžném dokončení i výjimce. Export nesoutěží o zámek úložiště během sítě. Soukromý ZIP, sběr, nastavení verbosity, režimy Zapnuto/STOP i řídicí logika beze změny. Tlačítko navíc vypíše skutečný počet logů, měření a přepočtů.
 - Akceptace: [10 testů veřejné diagnostiky](../../test_github_diagnostics.py), z toho čtyři nové: syntetická SQLite s 12 502 logy, 12 502 vzorky a 92 přepočty překročí u všech proudů 2 MB bez ořezu; ověření součtů, hranic, SHA-256, poškozených i nečasovaných záznamů; sanitizace registrů, povelů a variant, navázání stromů a neúspěšný přenos, který nesmí změnit ref. Závěrečná místní sada 634 testů, 598 úspěšných, 36 historických přeskočeno bez soukromých archivů. 37 browser testů bude ověřeno v CI (místní Chromium není dostupné).
 - Skutečný report z HA nebyl v tomto kroku publikován; data, která původní instalace nezaznamenala, ani oříznutou část starého reportu nelze rekonstruovat. Blok 06 = regresní audit a replay. Vydání pouze po souhlasu vlastníka.
+
+
+### CI pro [9bcc71d](https://github.com/ales-keil/smart-energy-ai/commit/9bcc71db3562f60500bf4952c7d545605deccfb5)
+
+| Ověření | Výsledek |
+| --- | --- |
+| [Kompletní regrese včetně panelu](https://github.com/ales-keil/smart-energy-ai/actions/runs/50610428816) | 671 testů: 635 úspěšných, 36 historických přeskočeno bez soukromých archivů. Velký report, sanitizace a dávkový Git přenos prošly. |
+| [Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/50610428787) | Core 2026.11.0, 2026.12.0, 2026.12.2, solární tok: všechny čtyři úlohy prošly (čistý setup, přímé upgrady, restart). |
+| [Úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/50610428790) a [zátěž](https://github.com/ales-keil/smart-energy-ai/actions/runs/50610428850) | 134/134 testů, zátěž prošla. |
+| [Marketplace](https://github.com/ales-keil/smart-energy-ai/actions/runs/50610428836) | Hassfest prošel. Dříve známé dvě výhrady HACS: licence, témata. |
+
+Blok 05 technicky ověřen. Uživatelský HA upload na skutečný GitHub nebyl proveden; fyzická zařízení nedostupná. Další krok blok 06. Bez vydání.
