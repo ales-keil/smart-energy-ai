@@ -35,6 +35,7 @@ def mapping_status(opts,get_state,now,has_service=None,mode_config=None):
     # grant authorization or modify the configuration based on this report.
     live_required=set(('soc','nt','duration','schedule','expiry','battery','grid','house')) if not opts.get('paired',True) and any(enabled_modes.values()) else set()
     required_keys=missing|{'soc','price','amps','volts'}|set(REQUIRED_MAP if tuv else ())
+    if opts.get('vehicle'):required_keys.add('carsoc')
     if wants_car:required_keys.update(('car','plug','carsoc'))
     manual=opts.get('hdo_source')=='manual'
     soc_id=selected.get('soc')
@@ -47,6 +48,7 @@ def mapping_status(opts,get_state,now,has_service=None,mode_config=None):
         enabled=opts.get(group,False) if group in ('modules','wallbox','vehicle','summer') else True
         rows=[]
         for key,_,label,help_text in fields:
+            if group=='modules' and int(key[4:])>int(opts.get('module_count',15)):continue
             entity=selected.get(key)
             required=key in required_keys or key in live_required and not manual or key=='schedule' and not manual
             assignment='assigned' if entity else 'missing'
@@ -100,7 +102,7 @@ def mapping_status(opts,get_state,now,has_service=None,mode_config=None):
                 if entity!=key and key in SOCS+[LOW]:valid=valid and unit=='%'
                 if key==ZAPPI:valid=valid and {'Stopped','Fast'}<=set(attrs.get('options',[]))
                 status,detail=('OK','Pouze potvrzené čtení.') if valid else ('WARNING','Ověř stav, jednotku, rozsah nebo stáří registru.')
-            rows.append(dict(key=key,label=key,entity=entity,value=value,unit=unit,age=round(age,1) if age is not None else None,status=status,assignment='disabled' if status=='NEPOUŽITO' else 'assigned',required=key!=ZAPPI or bool(opts.get('wallbox') or wants_car),detail=detail,help='Fyzický registr. Mapování měň při bezpečném STOP a po obnově.'))
+            rows.append(dict(key=key,label=key,entity=entity,value=value,unit=unit,age=round(age,1) if age is not None else None,status=status,assignment='disabled' if status=='NEPOUŽITO' else 'assigned',required=key!=ZAPPI or bool(opts.get('wallbox') or wants_car),detail=detail,help='Fyzický registr. Před změnou zastav dotčený režim a počkej na obnovu.'))
     except (TypeError,ValueError,KeyError) as exc:rows.append(dict(key='registers',label='Mapování registrů',status='ERROR',assignment='assigned',required=True,detail=str(exc),help='Oprav konfiguraci registrů.'))
     groups.append(dict(key='registers',label='Ovládací registry Deye a Zappi',rows=rows))
     notify=opts.get('notify_service')
@@ -116,6 +118,7 @@ def mapping_status(opts,get_state,now,has_service=None,mode_config=None):
             assignment='assigned',status='OK' if ok else 'WARNING' if ok is False else 'ČEKÁ',required=True,
             detail='Registrovaná služba; žádný povel nebyl odeslán.' if ok else 'Registrace služby nepotvrzena; žádný povel nebyl odeslán.'))
     groups.append(dict(key='services',label='Dostupnost ovládacích služeb HA',rows=service_rows))
+    if opts.get('vehicle'):required_keys.add('carsoc')
     if wants_car:
         groups.append(dict(key='car_profile',label='Požadavky aktivního režimu auta',rows=[
             dict(key=k,label=label,assignment='assigned' if opts.get(k) else 'missing',required=True,

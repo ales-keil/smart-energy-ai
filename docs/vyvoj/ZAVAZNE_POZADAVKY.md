@@ -1,5 +1,13 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-PANEL-20261220 · vydání 1.4.7
+
+Vlastník výslovně schválil standardní vydání 1.4.7 jako Latest v rozsahu [napojení, panelu a bojlerů](NASTAVENI_20261220.md). Ověřit přímý přechod z 1.4.6, kontroly na přesném main a po publikaci shodu tagu i Latest. Fyzické ověření zůstává otevřené.
+
+## REQ-PANEL-20261220
+
+[Zadání vlastníka, rozsah a akceptace](NASTAVENI_20261220.md). Bez změny verze a vydání.
+
 ## REQ-HDO-146-20261220
 
 Hlásit výpadek HDO přes nastavenou mobilní službu i mimo aktivní úkon. Zprávu neopakovat při každém cyklu ani při restartu. Po návratu dat ohlásit případný další výpadek. Rozlišit nedostupný rozvrh při známém tarifu a následnou ztrátu tarifu. Výpadek HDO ani chyba služby telefonu samy nepřepínají integraci do STOP. Vydání 1.4.6 schváleno.

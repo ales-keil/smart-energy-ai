@@ -28,7 +28,7 @@ def context(o,q):
     # Modes/manual actions must share the same thermal evidence; remapping or
     # a different physical tank is a different context.
     keys=('water','water2','heater_switch','pump_switch','heater','pump_power')
-    return digest([q['tuv_b1_l'],q['tuv_b2_l'],q['heater_kw'],q['tuv_pump_w'],
+    return digest((['element'] if q.get('tuv_b2_type')=='element' else [])+[q['tuv_b1_l'],q['tuv_b2_l'],q['heater_kw'],q['tuv_pump_w'],
                    q['tuv_loss_b1_kw'],q['tuv_loss_b2_kw'],q['tuv_draw_kw'],q['tuv_efficiency'],
                    {k:o.get('entities',{}).get(k) for k in keys}])
 
@@ -92,7 +92,7 @@ def sample(db,raw,t,o,cfg,mode,control):
             base=dict(at=t,context=ctx,manual=row['manual'] or old.get('manual') is True,
                       watts_known=finite(row['b1_kw']) and finite(old['b1_kw']) and (not row['pump'] or finite(row['pump_kw']) and finite(old['pump_kw'])))
             # Apparent transfer from observed B2 warming, not a calorimeter.
-            if same and live_pump and old.get('pump_session')==row['pump_session']:
+            if q.get('tuv_b2_type')!='element' and same and live_pump and old.get('pump_session')==row['pump_session']:
                 heat=dt2*q['tuv_b2_l']*HEAT_CAPACITY/h+q['tuv_loss_b2_kw']
                 if .01<=heat<=min(30,2*q['tuv_transfer_kw']) and dt2>0:
                     ev=dict(base,kind='transfer',session=row['pump_session'],transfer_kw=heat,b1_cooling_c_min=max(0.,-dt1/(secs/60)))

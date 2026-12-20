@@ -94,6 +94,32 @@ async def main(folder):
             m,r=await select('off')
             assert r['type'] is FlowResultType.CREATE_ENTRY and 'solar_entry_id' not in own.options
             assert len(hass.config_entries.async_entries('forecast_solar'))==2
+        # Use the actual entity registry and config entry manager; no physical devices.
+        from custom_components.energie_ai_sim.connections import catalog,save
+        from custom_components.energie_ai_sim.migration import standalone_options
+        from unittest.mock import AsyncMock,Mock
+        hass.states.async_set('sensor.ci_range_electric','216',{'unit_of_measurement':'km'})
+        hass.states.async_set('sensor.ci_state_of_charge','71',{'unit_of_measurement':'%'})
+        hass.states.async_set('sensor.ci_battery_15_min_cell_temperature','19',{'unit_of_measurement':'°C'})
+        opts=standalone_options({},own.options)
+        hass.config_entries.async_update_entry(own,options=opts)
+        j=SimpleNamespace(options=opts,folder=folder,storage_fault=None)
+        co=SimpleNamespace(gate=asyncio.Lock(),journal=j,entry_id=ENTRY,hass=hass,configuration_pending=False,
+                           unsubscribe_sources=Mock(),listen=Mock(),async_refresh=AsyncMock())
+        co.live=SimpleNamespace(data=dict(mode='LIVE'),gate=asyncio.Lock(),closing=False,corrupt=False,
+             backup_busy=False,maintenance_fault=False,restart_pending=False,co=co,pending=None,generation=0,
+             mode_config=lambda:dict(enabled={'house_nt':True}),persist=AsyncMock(),event=AsyncMock())
+        form=catalog(hass,opts)
+        bykey={row['key']:row for row in form['rows']}
+        assert 'sensor.ci_range_electric' in bykey['carrange']['suggested']
+        assert 'sensor.ci_battery_15_min_cell_temperature' in bykey['cell15']['suggested']
+        await save(co,dict(revision=form['revision'],groups={'vehicle':True,'modules':True},count=15,
+                    changes={'carsoc':'sensor.ci_state_of_charge','carrange':'sensor.ci_range_electric',
+                             'cell15':'sensor.ci_battery_15_min_cell_temperature'}))
+        assert own.options['entities']['carrange']=='sensor.ci_range_electric'
+        assert own.options['module_count']==15 and co.live.data['mode']=='LIVE'
+        assert co.live.persist.await_count==1 and co.async_refresh.await_count==1
+        print('PASS: live connection editor with real HA entity registry and option persistence',flush=True)
         print('PASS: real HA options + native Forecast.Solar flow, exact plane units, home/fixed locations, native service, selection/off, no external network',flush=True)
     finally:
         await hass.async_stop(force=True)

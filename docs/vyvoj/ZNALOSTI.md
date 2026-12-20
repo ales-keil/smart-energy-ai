@@ -1,5 +1,11 @@
 # Technické poznatky a otevřené výhrady
 
+## REQ-PANEL-20261220 · napojení za běhu
+
+Panel a nativní průvodce používají při změně za provozu společné zámky, kontrolu revize a zálohu. Chybu při změně sdíleného registru ověř podle seznamu režimů a rozpracované obnovy. Pro test dojezdu stačí doplnit volitelný senzor auta. Připojení kabelu se čte ze zásuvky. Odběr vozidla vykazuje wallbox pouze jednou.
+
+U bojleru s druhou spirálou zkontroluj typ výstupu, výkon ve W a započtení do měření domu. Ověř v pořadí potvrzení B1, přidání B2 při přebytku, odpojení B2 při poklesu a ukončení na teplotě. Cirkulaci otestuj odděleně s potvrzeným relé B1 a oběma teplotními mezemi. [Návod](NAVOD_NAPOJENI.md) a [výsledky](NASTAVENI_20261220.md).
+
 ## NT 06 – archiv a provoz
 
 Historická rozhodnutí mají pouze offline regresní využití mimo vlastní integraci. Historické aliasy ve starých záznamech a původní doména zůstávají pro čtení historie a upgrade, nikoliv pro sběr nevyžádaných údajů či řízení. Konfigurace zařízení je explicitní; skutečný konflikt se posuzuje podle registrů, jejich potvrzení a platných vstupů.

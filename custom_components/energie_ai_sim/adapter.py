@@ -9,6 +9,7 @@ def mapping(opts):
     disabled={key for group in ('wallbox','vehicle','modules','summer')
               if not opts.get(group,True)
               for key, *_ in FIELDS.get(group,())}
+    disabled.update("cell"+str(i) for i in range(int(opts.get("module_count",15))+1,16))
     return {MAPPED[k]:v for k,v in opts.get('entities',{}).items() if k in MAPPED and k not in disabled
             and not (opts.get('hdo_source')=='manual' and k in ('schedule','duration','expiry'))}
 

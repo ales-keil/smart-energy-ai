@@ -59,8 +59,11 @@ def active(o):
 
 def validate(o, *, complete=None):
     if complete is None:complete=active(o)
-    out={}
+    out={'tuv_b2_type':o.get('tuv_b2_type','pump'),'tuv_simple':o.get('tuv_simple',False)}
+    element=out['tuv_b2_type']=='element'
+    if out['tuv_b2_type'] not in ('pump','element'):raise ValueError('Neznámý typ ohřevu B2')
     for k,(default,lo,hi) in NUM.items():
+        if k=='tuv_pump_w' and element:hi=20000
         v=o.get(k,default)
         if v is None:
             if complete:raise ValueError('Chybí '+k)
@@ -108,11 +111,11 @@ def validate(o, *, complete=None):
         raise ValueError('Neslučitelné minimum, cíl, maximum nebo hystereze')
     if g('water_target')>g('tuv_b1_max'):
         raise ValueError('Večerní cíl nelze obnovit elektrickým ohřevem B1 ani pasivním přenosem')
-    if g('tuv_b2_enabled') and g('tuv_b2_target')>g('tuv_b1_max')-g('tuv_delta_off'):
+    if not element and g('tuv_b2_enabled') and g('tuv_b2_target')>g('tuv_b1_max')-g('tuv_delta_off'):
         raise ValueError('Cíl B2 není dosažitelný pasivním přenosem z B1')
     if g('tuv_pump_stop_below_max')<=g('tuv_pump_start_below_max'):
         raise ValueError('Cirkulace: vypínací pokles musí být větší než spouštěcí')
-    if g('tuv_b2_enabled') and circulation_thresholds(out)[0]<=circulation_thresholds(out)[1]:
+    if not element and g('tuv_b2_enabled') and circulation_thresholds(out)[0]<=circulation_thresholds(out)[1]:
         raise ValueError('Cirkulace: spouštěcí teplota musí být nad ochranným minimem B1')
     if int(g('tuv_evening_minute'))!=g('tuv_evening_minute'):
         raise ValueError('Termín musí být celá minuta')

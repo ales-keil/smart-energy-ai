@@ -58,6 +58,10 @@ def compatible(key,entity_id,attrs,state=None):
     """Filter by semantic role, unit and domain; never suggest measured current as a limit."""
     domain=entity_id.partition('.')[0];unit=attrs.get('unit_of_measurement');dc=attrs.get('device_class');name=(entity_id+' '+str(attrs.get('friendly_name',''))).lower()
     if key in ('heater_switch','pump_switch'):return domain=='switch'
+    if key=='caractive':return domain=='binary_sensor'
+    if key=='carpower':return domain=='sensor' and unit in ('W','kW')
+    if key=='carrange':return domain=='sensor' and unit in ('km','mi')
+    if key in ('carprogram','carstatus','carend','plug','wallstatus'):return domain=='sensor' and not unit
     if key=='pump_power':return domain=='sensor' and unit in ('W','kW')
     if key in ('nt','stop'):return domain in ('binary_sensor','input_boolean')
     if key in ('price','tomorrow'):
@@ -88,6 +92,7 @@ def candidates(key,states,preferred=None):
 
 def source_domains(key):
     """Match the selector domain to the same contract used for validation."""
+    if key=='caractive':return ['binary_sensor']
     if key in ('heater_switch','pump_switch'):return ['switch']
     if key in ('nt','stop'):return ['binary_sensor','input_boolean']
     if key in ('amps','maxamps','cartarget'):return ['sensor','number','input_number']

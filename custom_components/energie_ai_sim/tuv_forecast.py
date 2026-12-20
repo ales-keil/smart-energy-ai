@@ -59,7 +59,7 @@ def observe(s,now,o,cfg):
     actual=max(0.,min(pv[0]-base-car[0],-grid[0]+hp[0]+pp[0])-q['margin_kw'])
     if grid[0]>EPS or bat[0]>EPS:actual=0.
     heater_measured=bool(o.get('entities',{}).get('heater'));pump_measured=bool(o.get('entities',{}).get('pump_power'))
-    interlock=not pump[0] or b1[0]
+    interlock=q['tuv_b2_type']=='element' or not pump[0] or b1[0]
     if not interlock:actual=0.
     return dict(available=True,reason='Platný okamžitý rozpočet, nikoli povel' if interlock else 'Cirkulace bez B1: nutné ukončit',at=now,t1=t1[0],t2=t2[0],
                 heater_on=b1[0],pump_on=pump[0],heater_kw=hp[0] if heater_measured else None,pump_kw=pp[0] if pump_measured else None,
@@ -173,7 +173,7 @@ def thermal(q,s,now,model,baseline,observation,stable_seconds=0):
             want_b2=q['tuv_b2_enabled'] and t2<q['tuv_b2_target']-EPS
             goal=min(q['tuv_b1_max'],max(q['tuv_b1_min']+q['tuv_temp_hysteresis'],
                      safe1 if cursor<deadline and t2<safe2 else q['tuv_b1_min']+q['tuv_temp_hysteresis']))
-            if want_b2 and not critical and not comfort_due:
+            if q.get('tuv_simple') or want_b2 and not critical and not comfort_due:
                 goal=q['tuv_b1_max']
             def ready(k):
                 r=run[k];return (r['elapsed']<q['tuv_'+k+'_max_run_s']-EPS if r['on'] else r['pause']>=q['tuv_'+k+'_pause_s'])
@@ -199,9 +199,19 @@ def thermal(q,s,now,model,baseline,observation,stable_seconds=0):
             # First reach at least one evening target. A colder B2 cannot
             # consume the only achievable comfort target while B1 is warming.
             if pump and (critical or comfort_due):pump=False
+            independent=q.get('tuv_b2_type')=='element'
+            if independent:
+                # The second element draws its own AC energy. It takes no heat from B1.
+                amount=pump_kw*h*q['tuv_efficiency']/100
+                pump=(permitted and want_b2 and ready('pump') and (heater or t1>=goal-q['tuv_temp_hysteresis'])
+                      and e2+amount<=min(max2,q['tuv_b2_target']*cap2)+EPS
+                      and available+EPS>=(heat_kw if heater else 0)+pump_kw+(0 if run['pump']['on'] else start_margin))
             if pump and (run['pump']['elapsed']+secs>q['tuv_pump_max_run_s']+EPS or stamp==first and not confirmed('both')):pump=False
             if heater:e1+=heat;row['thermal_in_kwh']+=heat;row['heater_kwh']+=heat_kw*h;row['b1_seconds']+=secs
-            if pump:e1-=amount;e2+=amount;row['transfer_kwh']+=amount;row['pump_kwh']+=pump_kw*h;row['pump_seconds']+=secs
+            if pump:
+                if independent:row['thermal_in_kwh']+=amount
+                else:e1-=amount;row['transfer_kwh']+=amount
+                e2+=amount;row['pump_kwh']+=pump_kw*h;row['pump_seconds']+=secs
             for k,on in (('b1',heater),('pump',pump)):
                 r=run[k]
                 if on:r.update(on=True,elapsed=r['elapsed']+secs if r['on'] else secs,pause=0.)

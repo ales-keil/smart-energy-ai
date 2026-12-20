@@ -24,8 +24,8 @@ from homeassistant.components import persistent_notification
 DOMAIN='energie_ai_sim'
 CONFIG_SCHEMA=cv.config_entry_only_config_schema(DOMAIN)
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v1405'
-COMPONENT='smart-energy-ai-panel-v1405'
+URL='/energie_ai_sim_assets_v1407'
+COMPONENT='smart-energy-ai-panel-v1407'
 LOG=logging.getLogger(__name__)
 PLATFORMS=['sensor','button','number','select','switch','datetime']
 SELF_CHECK_INTERVAL=300  # independent full check every five minutes
@@ -589,6 +589,10 @@ class ControlView(HomeAssistantView):
         try:
             if not isinstance(body,dict):raise ValueError('Neplatný požadavek')
             cmd=str(body.get('command',''))[:100]
+            if cmd in ('connection_catalog','connection_save'):
+                from .connections import catalog,save
+                if cmd=='connection_save':await save(co,body)
+                return web.json_response(plain(catalog(self.hass,co.journal.options)),headers={'Cache-Control':'no-store'})
             # Central STOP must latch before any diagnostic IO.
             if cmd not in ('stop','stop_all_modes'):
                 await co.audit.record(self.hass,'api_command',command=cmd,request=body)
@@ -708,6 +712,8 @@ class ControlView(HomeAssistantView):
             co.journal.local_settings=co.live.settings()
             co.journal.mode_config=co.live.mode_config()
             co.audit.level=co.live.settings().get('logovani','DEBUG')
+            if cmd in ('set_mode_enabled','set_mode_parameter','mode_settings','set_battery_mode','stop_car_modes','stop_house_modes','stop_battery_modes','set_parameter'):
+                await co.async_refresh()
             await co.audit.record(self.hass,'api_command_complete',command=cmd,mode=result['mode'])
             return web.json_response(plain(result),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
         except (ValueError,TypeError,KeyError) as exc:
@@ -739,6 +745,8 @@ async def async_setup(hass,config):
     return True
 
 async def reload_entry(hass,entry):
+    co=getattr(entry,'runtime_data',None)
+    if co and not co.configuration_pending and dict(entry.options)==co.journal.options:return
     audit=hass.data.get(DOMAIN,{}).get('audit')
     if audit:await audit.record(hass,'reload_requested')
     await hass.config_entries.async_reload(entry.entry_id)
@@ -819,7 +827,8 @@ async def async_setup_entry(hass,entry):
         try:await asyncio.wait_for(co.live.shutdown(),timeout=15)
         except Exception:LOG.exception('Uložení stavu při ukončení HA selhalo')
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP,shutdown))
-    entry.async_on_unload(co.listen())
+    co.unsubscribe_sources=co.listen()
+    entry.async_on_unload(lambda:co.unsubscribe_sources())
     async def sources_started(event):
         if co.closed:return
         await audit.record(hass,'ha_started_refresh')

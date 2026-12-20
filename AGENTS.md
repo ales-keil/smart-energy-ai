@@ -1,5 +1,9 @@
 # Smart Energy AI — závazný vstup pro každý nový chat a vývojáře
 
+## REQ-PANEL-20261220 · vydání 1.4.7
+
+Vlastník výslovně schválil standardní vydání 1.4.7 jako Latest v rozsahu [napojení, panelu a bojlerů](docs/vyvoj/NASTAVENI_20261220.md). Ověřit přímý přechod z 1.4.6, kontroly na přesném main a po publikaci shodu tagu i Latest. Fyzické ověření zůstává otevřené.
+
 ## REQ-HDO-146-20261220 – pokyn vlastníka
 
 Obecné upozornění na telefon při výpadku HDO platí i ve STOP a bez zapnutého režimu. Nemění řízení. Zachovat pravidla REQ-PARITY-MODES-20261220. Vlastník schválil přímé vydání 1.4.6 jako standardní Latest po technických kontrolách.

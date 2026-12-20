@@ -39,8 +39,11 @@ class Wizard:
                 vehicle=self.hass.states.get('sensor.el999hb_state_of_charge') is not None,
                 modules=self.hass.states.get(FIELDS['modules'][0][1]) is not None)
             form={vol.Required(k,default=old.get(k,v)):bool for k,v in defaults.items()}
+            from .connections import module_count
+            form[vol.Required('module_count',default=module_count(old))]=NumberSelector(NumberSelectorConfig(min=1,max=15,step=1,mode=NumberSelectorMode.BOX))
             form[vol.Required('minutes',default=old.get('minutes',5))]=NumberSelector(NumberSelectorConfig(min=1,max=15,step=1,mode=NumberSelectorMode.BOX))
             return self.async_show_form(step_id=step,data_schema=vol.Schema(form))
+        if 'module_count' in data:data['module_count']=int(data['module_count'])
         self.values.update(data)
         self.values.update(paired=False,read_model=False)
         return await self.async_step_sources()
@@ -67,6 +70,7 @@ class Wizard:
     async def page(self,step,data):
         errors={}
         fields=[f for f in FIELDS.get(step,[]) if f[0]!='cartarget' and not (self.values.get('hdo_source')=='manual' and f[0] in ('schedule','expiry','duration'))]
+        if step=='modules':fields=fields[:int(self.values.get('module_count',15))]
         if step=='summer':
             from .tuv_config import panel_owns_numbers,PANEL_NUM,BASE_NUM
             panel_owned=panel_owns_numbers(self.saved)
@@ -76,10 +80,16 @@ class Wizard:
             if step=='notifications':
                 service=data.get('notify_service','')
                 if service and service not in self.notify_services() and service!=self.saved.get('notify_service'):errors['base']='invalid_notify'
+            if step=='wallbox' and 'zappi_mode' in data:
+                key=register_keys()[-1]
+                target=data.pop('zappi_mode')
+                if target not in register_candidates(key,self.external_states()) and target!=self.saved.get('device_registers',{}).get(key):errors['base']='invalid_registers'
+                else:self.values['device_registers']={**self.values.get('device_registers',{}),key:target}
+            if step=='vehicle' and not (data.get('carsoc') or self.selected.get('carsoc')):errors['carsoc']='incompatible_entity'
             if step=='registers':
                 try:
-                    registers=dict(self.saved.get('device_registers',{}))
-                    registers.update({key:data['reg_'+str(i)] for i,key in enumerate(register_keys()) if data.get('reg_'+str(i))})
+                    registers=dict(self.values.get('device_registers',{}))
+                    registers.update({key:data['reg_'+str(i)] for i,key in enumerate(register_keys()[:-1]) if data.get('reg_'+str(i))})
                     aliases({'device_registers':registers})
                     for key,actual in registers.items():
                         if actual not in register_candidates(key,self.external_states()) and actual!=self.saved.get('device_registers',{}).get(key):raise ValueError('Nesprávný typ registru')
@@ -89,7 +99,7 @@ class Wizard:
                 try:data=dict(hdo_from_form(data),hdo_timezone=self.hass.config.time_zone)
                 except ValueError:errors['base']='invalid_schedule'
             keys={f[0] for f in fields}
-            clearable=keys-{'soc','schedule','price'}
+            clearable=keys-{'soc','schedule','price','carsoc'}
             for k in keys:
                 if data.get('clear_'+k) is True and k in clearable:continue
                 if data.get(k) and not selection_valid(k,data[k],self.selected.get(k),self.external_state):
@@ -113,6 +123,8 @@ class Wizard:
                 self.values=standalone_options({},self.values)
                 if isinstance(self,config_entries.OptionsFlow):
                     co=getattr(self.config_entry,'runtime_data',None)
+                    if co and co.live.data['mode']=='LIVE':
+                        return await self.save_running(co,self.saved,self.values)
                     if co:
                         async with co.live.gate:
                             if co.live.closing or co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.data.get('tuv_owned') or co.live.pending or co.live.backup_busy or co.live.maintenance_fault or co.live.corrupt or getattr(co,'configuration_pending',False):
@@ -133,7 +145,7 @@ class Wizard:
             states=self.external_states()
             suggested=candidates(k,states,e)
             found=selection_candidates(k,states,e)
-            required=k in ('soc','schedule','price') and bool(found or old.get(k))
+            required=k=='carsoc' or k in ('soc','schedule','price') and bool(found or old.get(k))
             chosen=(data or {}).get(k) or self.selected.get(k)
             # Keep previously selected entities during an outage, never silently remap.
             if old.get(k) and old[k] not in found:found.append(old[k])
@@ -149,16 +161,22 @@ class Wizard:
             field=vol.Required if required else vol.Optional
             domains=source_domains(k)
             form[field(k,description={'suggested_value':chosen} if chosen else {})]=EntitySelector(EntitySelectorConfig(domain=domains,include_entities=found,exclude_entities=[] if found else [st.entity_id for st in self.hass.states.async_all()]))
-            if k not in ('soc','schedule','price') and self.selected.get(k):
+            if k not in ('soc','schedule','price','carsoc') and self.selected.get(k):
                 form[vol.Optional('clear_'+k,default=False)]=bool
         if step=='notifications':
             available=['',*self.notify_services()]
             selected=self.saved.get('notify_service','')
             if selected and selected not in available:available.append(selected)
             form[vol.Required('notify_service',default=selected)]=vol.In(available)
+        if step=='wallbox':
+            key=register_keys()[-1]
+            found=register_candidates(key,self.external_states())
+            prior=self.saved.get('device_registers',{}).get(key)
+            if prior and prior not in found:found.append(prior)
+            form[vol.Optional('zappi_mode',description={'suggested_value':prior} if prior else {})]=EntitySelector(EntitySelectorConfig(domain='select',include_entities=found))
         if step=='registers':
             prior=self.saved.get('device_registers',{})
-            for i,key in enumerate(register_keys()):
+            for i,key in enumerate(register_keys()[:-1]):
                 chosen=prior.get(key,key)
                 found=register_candidates(key,self.external_states())
                 if key in prior and chosen not in found:found.append(chosen)
@@ -174,19 +192,6 @@ class Wizard:
             for k in PARAMS:
                 v,lo,hi=NUM[k]
                 form[vol.Required(k,default=self.saved.get(k,v))]=NumberSelector(NumberSelectorConfig(min=lo,max=hi,step='any',mode=NumberSelectorMode.BOX))
-        if step=='summer':
-            from .tuv_config import NUM as TUV_NUM, BOOL as TUV_BOOL, TEXT as TUV_TEXT
-            for k,v in TUV_BOOL.items():
-                if panel_owned and k in ('tuv_b2_enabled','tuv_adaptive'):continue
-                form[vol.Required(k,default=(data or {}).get(k,self.saved.get(k,v)))]=bool
-            for k,(v,lo,hi) in (() if panel_owned else TUV_NUM.items()):
-                prior=(data or {}).get(k,self.saved.get(k,v))
-                marker=vol.Optional(k,description={'suggested_value':prior} if prior is not None else {})
-                form[marker]=NumberSelector(NumberSelectorConfig(min=lo,max=hi,step='any',mode=NumberSelectorMode.BOX))
-            form[vol.Optional('tuv_windows',default=(data or {}).get('tuv_windows',self.saved.get('tuv_windows','')))]=str
-            form[vol.Required('tuv_priority_order',default=(data or {}).get('tuv_priority_order',self.saved.get('tuv_priority_order','battery_first')))]=vol.In(['battery_first','surplus_first'])
-            for k,(v,lo,hi) in (() if panel_owned else BASE_NUM.items()):
-                form[vol.Required(k,default=self.saved.get(k,v))]=NumberSelector(NumberSelectorConfig(min=lo,max=hi,step='any',mode=NumberSelectorMode.BOX))
         return self.async_show_form(step_id=step,data_schema=vol.Schema(form),errors=errors)
 
 class Flow(Wizard,config_entries.ConfigFlow,domain='energie_ai_sim'):
@@ -201,9 +206,17 @@ class Flow(Wizard,config_entries.ConfigFlow,domain='energie_ai_sim'):
     def async_get_options_flow(config_entry):return Options()
 
 class Options(Wizard,config_entries.OptionsFlow):
+    async def save_running(self,co,old,updated):
+        from .connections import save
+        from .compare import digest
+        try:await save(co,dict(revision=digest(old)),wizard=updated)
+        except ValueError as exc:
+            return self.async_abort(reason='connection_busy',description_placeholders={'reason':str(exc)})
+        return self.async_create_entry(title='',data=dict(self.config_entry.options))
+
     def busy(self):
         co=getattr(self.config_entry,'runtime_data',None)
-        return bool(co and (co.live.closing or co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.data.get('tuv_owned') or co.live.pending or co.live.backup_busy or co.live.maintenance_fault or co.live.corrupt or getattr(co,'configuration_pending',False)))
+        return bool(co and (co.live.closing or co.live.data['mode']!='LIVE' and (co.live.data.get('snapshot') or co.live.data.get('tuv_owned') or co.live.pending) or co.live.backup_busy or co.live.maintenance_fault or co.live.corrupt or getattr(co,'configuration_pending',False)))
 
     async def async_step_init(self,user_input=None):
         if self.busy():return self.async_abort(reason='live_active')
@@ -232,6 +245,8 @@ class Options(Wizard,config_entries.OptionsFlow):
         if source:updated['solar_entry_id']=source
         else:updated.pop('solar_entry_id',None)
         co=getattr(self.config_entry,'runtime_data',None)
+        if co and co.live.data['mode']=='LIVE':
+            return await self.save_running(co,dict(self.config_entry.options),updated)
         if co:
             async with co.live.gate:
                 if self.busy():return self.async_abort(reason='live_active')
@@ -358,6 +373,8 @@ class Options(Wizard,config_entries.OptionsFlow):
             if duplicate_measurements(entities):errors['base']='duplicate_source'
             if not errors:
                 co=getattr(self.config_entry,'runtime_data',None)
+                if co and co.live.data['mode']=='LIVE':
+                    return await self.save_running(co,old,updated)
                 if co:
                     async with co.live.gate:
                         if self.busy():return self.async_abort(reason='live_active')
