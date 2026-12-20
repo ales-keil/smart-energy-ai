@@ -954,7 +954,71 @@ class Live:
   self.status='Zapnuto – řízení obnoveno po restartu'
   await self.persist()
   await self.event('restart_resumed',plan_id=self.data.get('plan_id'),run_id=self.data.get('run_id'))
+ async def monitor_hdo(self):
+  """Independent read-only tariff monitoring, including STOP and recovery."""
+  if (getattr(self,'hypothetical',False) or self.closing or self._shutting_down
+      or not getattr(self.co,'startup_complete',True) or not getattr(self.hass,'is_running',True)):
+   return
+  opts=self.co.journal.options
+  raw=self.raw();now=time.time()
+  calendar,nt=native.current_tariff(raw,now)
+  known_vt=state(raw,n.NT)=='off' and fresh(raw,n.NT,now,180) and not n.live_hdo_info(raw,now)['conflict']
+  # A valid NT countdown can coexist with a missing calendar. Losing the
+  # actual tariff later is a distinct event affecting execution.
+  issue=('tariff' if not nt and not known_vt else 'schedule' if not calendar else None)
+  path=self.folder/'hdo_notice.json'
+  if not hasattr(self,'_hdo_notice'):
+   def load_notice():
+    try:return json.loads(path.read_text(encoding='utf-8'))
+    except (OSError,ValueError):return {}
+   saved=await self.hass.async_add_executor_job(load_notice)
+   self._hdo_notice=saved if isinstance(saved,dict) else {}
+  previous=self._hdo_notice
+  if not issue:
+   if not previous:return
+   self._hdo_notice={}
+   await self.hass.async_add_executor_job(atomic,path,{})
+   try:
+    from homeassistant.components import persistent_notification
+    persistent_notification.async_dismiss(self.hass,'smart_energy_ai_hdo')
+   except (ImportError,AttributeError):pass
+   return
+  if previous.get('issue')=='tariff' and issue=='schedule':
+   # Partial recovery of an existing outage is not a new outage.
+   issue='tariff'
+  target=opts.get('notify_service','')
+  if previous.get('issue')==issue:
+   if previous.get('sent') or not target:return
+   if now<getattr(self,'_hdo_retry',0):return
+  cfg=self.mode_config();p=cfg['parameters']
+  manual=(self.data['mode']=='LIVE' and cfg['enabled']['manual_charge'] and p['charge_from']<=now<p['charge_to'])
+  if issue=='schedule' or nt or known_vt:
+   message='Chybí platný rozvrh HDO. Aktuální tarif je '+('NT.' if nt else 'VT.')
+  elif manual:
+   message='Ruční nabíjení: HDO není známé. Ruční časový plán zůstává v platnosti.'
+  else:
+   message='HDO není známé. Automatické úkony závislé na tarifu čekají na potvrzení dat.'
+  self._hdo_retry=now+60
+  sent=await self.notify_phone('HDO',message)
+  record={'issue':issue,'sent':bool(sent)}
+  if previous==record:return
+  self._hdo_notice=record
+  await self.event('native_notice',scope='hdo',reason=message)
+  await self.hass.async_add_executor_job(atomic,path,record)
+  if not sent:
+   try:
+    from homeassistant.components import persistent_notification
+    persistent_notification.async_create(self.hass,message,title='Smart Energy AI – HDO',notification_id='smart_energy_ai_hdo')
+   except (ImportError,AttributeError):pass
+
  async def tick(self):
+  await self.control_tick()
+  try:await self.monitor_hdo()
+  except Exception:
+   # Failed notification or an unreadable marker must not stop operation.
+   logging.getLogger(__name__).exception('Upozornění na výpadek HDO se nezdařilo')
+
+ async def control_tick(self):
   if self.stop_requested:return
   recovering=bool(self.data.get('snapshot') or self.data.get('tuv_owned') or self.pending or self.data.get('native_cancelled_writes'))
   # Startup postponed SQLite activation until physical recovery was complete.

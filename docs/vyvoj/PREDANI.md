@@ -1,5 +1,9 @@
 # Předání vývoje — čti jako první
 
+## REQ-HDO-146-20261220 – příprava vydání 1.4.6
+
+Obecná kontrola HDO běží po vyhodnocení řízení i ve STOP. Eviduje doručení do služby telefonu v souboru `hdo_notice.json`. Při nedostupnosti služby zůstane upozornění v HA a nastavenou službu zkusí znovu za minutu. Testy `test_hdo_notifications_146.py` (6) a `test_mode_parity_145.py` (14) prošly lokálně. Do kontrol HA přibyl přímý upgrade z 1.4.5. Vlastník schválil vydání včetně níže uvedených oprav Auto NT a ručních režimů. Doručení na fyzický telefon ani provoz zařízení nebyly ověřeny.
+
 ## Auto NT / ruční režimy – provedené opravy, 20. 12. 2026
 
 Vlastník schválil všechny tři opravy a upřesnil HDO, lokální STOP a telefonní upozornění. Viz [audit + výsledky](AUDIT_AUTO_NT_RUCNI_20261220.md). Runtime: samostatné čekání na HDO, ruční nabíjení/prodej nezávislé na HDO, tři pokusy Zappi po 180 s, 90 s výpadek dat auta, 180 s rozpor, 540 s čekání; po nepotvrzeném STOP ponechat zálohu a čekat, nový ruční STOP obnoví pokusy. Lokální chyba ponechá LIVE, zablokuje konkrétní neúspěšný režim nebo při chybějících datech čeká na návrat, oznámí přes existující telefonní službu. Oddělené Low SOC a konečné SOC prodeje, volitelnost podmínek, žádné implicitní ukončení ručního prodeje kvůli nulovému toku, uložené hodnoty zachované; skutečný export stále max. 4600 W. Offline sada bez browserů 648 testů (612 OK, 36 archivních skipped), závěrečný cílený běh 87 OK včetně nových 14 případů; Chromium v tomto executor prostředí chybí (37 UI testů nemohlo nastartovat; spustit v CI). Fyzická zařízení neověřena. Větev vývoje, ne release; main/Latest stále 1.4.5.

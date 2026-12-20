@@ -1,4 +1,4 @@
-# Aktuální architektura provozu – 1.4.5
+# Aktuální architektura provozu – 1.4.6
 
 Jeden samostatný řadič fyzických zařízení. STOP neprovádí nové akce a dokončuje případnou obnovu vlastních dřívějších zápisů. Zapnout ověří vstupy a jde přímo do produkce. Restart zachová volbu Zapnuto/STOP, nastavení, platný vlastní plán i obnovovací žurnál. Zapnutý řadič vyčká na dokončení obnovy a dostupnost aktuálních vstupů a pokračuje bez ručního zapnutí. Výpočty, náhledy a historická měření jsou pouze čtecí, dokud není řízení zapnuto. Aktuální změny a otevřené testy: [plán NT](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md), [předání](docs/vyvoj/PREDANI.md).
 

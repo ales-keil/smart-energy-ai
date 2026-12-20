@@ -145,7 +145,7 @@ async def notify_once(live,key,message):
         except (ImportError,AttributeError):pass
 
 
-async def action_fault(live,reason,owners=None,*,latch=True):
+async def action_fault(live,reason,owners=None,*,latch=True,notify=True):
     """Stop only the affected operation; keep central LIVE and the recovery snapshot."""
     d=live.data;old=d.get('action') or {};owners=list(owners or old.get('owners',[]))
     if latch:
@@ -156,7 +156,7 @@ async def action_fault(live,reason,owners=None,*,latch=True):
     live.status=reason
     await live.persist()
     await live.event('native_action_fault',owners=owners,reason=reason)
-    await notify_once(live,'fault:'+','.join(owners),reason)
+    if notify:await notify_once(live,'fault:'+','.join(owners),reason)
 
 
 def car_owners(action):
@@ -208,7 +208,7 @@ async def wait_fast(live,raw,t,cfg,old):
     owner=owners[0]
     h=live_hdo(raw,t)
     if owner=='auto_nt' and (live.co.journal.options.get('hdo_source')=='manual' or not nt_ok(h,cfg['parameters']['auto_nt_stop'])):
-        await action_fault(live,'Auto NT: chybí potvrzený NT nebo skončilo NT',owners,latch=False);return
+        await action_fault(live,'Auto NT: chybí potvrzený NT nebo skončilo NT',owners,latch=False,notify=False);return
     if car_data_ok(raw,t):
         mem.pop('car_data_bad_since',None)
         if not car.evaluate(owner,raw,t,h,cfg,mem).requested:
@@ -609,13 +609,8 @@ async def tick(live):
         await action_fault(live,'Baterie AI: model nedostupný',['battery_ai'],latch=False);return
     calendar,nt=current_tariff(raw,t)
     p=cfg['parameters'];manual=cfg['enabled']['manual_charge'] and p['charge_from']<=t<p['charge_to']
-    if manual:
-        warning=None if nt else ('Ruční nabíjení: vysoký tarif, pokračuji podle ručního plánu.' if calendar else 'Ruční nabíjení: HDO není známé, pokračuji podle ručního plánu.')
-        await notify_once(live,'manual_tariff',warning)
-    else:await notify_once(live,'manual_tariff',None)
-    if any(cfg['enabled'][k] for k in ('auto_nt','house_nt','battery_ai')):
-        await notify_once(live,'hdo',None if calendar or nt else 'HDO není známé – automatické úkony podle HDO čekají na data.')
-    else:await notify_once(live,'hdo',None)
+    warning='Ruční nabíjení: vysoký tarif, pokračuji podle ručního plánu.' if manual and calendar and state(raw,n.NT)=='off' else None
+    await notify_once(live,'manual_tariff',warning)
     old=d.get('action') if d.get('snapshot') else None
     if any(cfg['enabled'][k] for k in ('auto_nt','auto_grid','auto_fve')) and not car_cloud_ok(raw,t):
         await notify_once(live,'zappi_data','Zappi: nedostupná data, čekám na potvrzení komunikace.')
@@ -661,7 +656,7 @@ async def tick(live):
     if getattr(live,'stop_requested',False):return
     if old:
         if ('auto_nt' in old['owners'] or 'house_nt' in old['owners'] or 'battery_ai' in old['owners']) and not nt and not calendar:
-            await action_fault(live,'HDO: aktuální NT nelze potvrdit; ukončuji závislý úkon, čekám na data',latch=False);return
+            await action_fault(live,'HDO: aktuální NT nelze potvrdit; ukončuji závislý úkon, čekám na data',latch=False,notify=False);return
         # Atomic handoff: the household keeps its ORIGINAL Low SOC backup, not 99 %.
         if old['kind']=='house' and action and action['kind'] in ('car','charge','charge_car') and action['values'].get(LOW)==99 and d['phase']=='run' and not live.pending and equal(state(raw,LOW),99):
             await start_action(live,raw,t,opts,cfg,mem,action,retain={LOW:d['snapshot'][LOW]});return

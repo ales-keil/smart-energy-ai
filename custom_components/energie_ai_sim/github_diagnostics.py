@@ -92,6 +92,7 @@ domacnost_nt auto_nt auto_fve auto_grid house_nt ai_battery ai_charge ai_sale
 house battery ev arm enable_charge manual_charge
 '''.split()) | {'Bez akce', 'Čekám na podmínky', 'Čekám na nabíjení', '24 hodin'}
 REASON_PREFIXES = (
+    'Chybí platný rozvrh HDO',
     'Zappi nepotvrdilo Fast','Zappi nepotvrdilo STOP','Zappi: nedostupná data','Zappi: nepotvrzený Fast',
     'HDO není známé','HDO: aktuální NT nelze potvrdit','Ruční nabíjení: vysoký tarif','Ruční nabíjení: HDO není známé',
     'Auto: data vozidla nedostupná','Auto: data nedostupná','Nesoulad ovládání Deye','Skutečný tok baterie nepotvrzen',
