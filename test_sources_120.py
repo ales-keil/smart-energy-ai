@@ -7,7 +7,6 @@ from energie_ai_sim.adapter import prepare
 from energie_ai_sim.compare import n
 from energie_ai_sim.journal import Journal
 from energie_ai_sim.model_store import maintenance
-from energie_ai_sim.live import safety
 
 TZ=ZoneInfo('Europe/Prague')
 def ts(v):return dt.datetime.fromisoformat(v).replace(tzinfo=TZ).timestamp()
@@ -31,7 +30,10 @@ class Sources(unittest.TestCase):
  def test_manual_conflict_blocks(self):
   t=ts('2026-12-07T14:00');opts={'hdo_source':'manual','hdo_workdays':'13:00-15:00','hdo_weekend':'','entities':{},'paired':False}
   s={};prepare(s,t,opts);h=n.hdo_info(s,t);self.assertTrue(h['valid']);self.assertTrue(h['nt']);self.assertEqual(h['remaining'],60)
-  s={n.NT:{'state':'off','reported':t,'attributes':{}}};opts['entities']['nt']='binary_sensor.actual';prepare(s,t,opts);self.assertTrue(n.hdo_info(s,t)['conflict']);self.assertTrue(any('Ruční rozvrh' in x for x in safety(s,t,opts)))
+  s={n.NT:{'state':'off','reported':t,'attributes':{}}};opts['entities']['nt']='binary_sensor.actual';prepare(s,t,opts);self.assertTrue(n.hdo_info(s,t)['conflict']);
+  from energie_ai_sim.native_runtime import errors
+  from energie_ai_sim.mode_coordinator import DEFAULT as cfg
+  self.assertTrue(any('ruční HDO' in x for x in errors(s,t,opts,cfg)))
  def test_filters(self):
   self.assertTrue(compatible('amps','sensor.bms_charging_current',{'unit_of_measurement':'A'}));self.assertFalse(compatible('amps','sensor.battery_current',{'unit_of_measurement':'A'}));self.assertFalse(compatible('amps','sensor.bms_max_discharging_current',{'unit_of_measurement':'A'}))
   self.assertTrue(compatible('volts','sensor.deye_battery_voltage',{'unit_of_measurement':'V'}));self.assertFalse(compatible('volts','sensor.grid_voltage',{'unit_of_measurement':'V'}));self.assertFalse(compatible('pv','sensor.pv_energy',{'unit_of_measurement':'kWh'}));self.assertFalse(compatible('price','sensor.price',{'unit_of_measurement':'Kč/kWh'}));self.assertTrue(compatible('price','sensor.price',{'unit_of_measurement':'Kč/kWh','2026-12-07T12:15:00+01:00':2}));self.assertFalse(compatible('price','sensor.price',{'unit_of_measurement':'Kč/kWh','2026-12-07T12:16:00+01:00':2}))
@@ -46,11 +48,11 @@ class Backup(unittest.TestCase):
 class ReferenceController(unittest.TestCase):
  def test_reference_stop(self):
   from test_live_110 import fixtures,epoch
-  from energie_ai_sim.engine import controller264 as c
+  from tools import historical_battery_decision as c
   t=epoch(2);s,_=fixtures(t);r=c.plan({'states':s,'now':t,'command':'central_stop'},{});self.assertIn('STOP',r['status']);self.assertEqual(r['actions'],[])
  def test_reference_hdo_stale(self):
   from test_live_110 import fixtures,epoch
-  from energie_ai_sim.engine import controller264 as c
+  from tools import historical_battery_decision as c
   t=epoch(2);s,_=fixtures(t);s[c.NT]['reported']=t-181;self.assertFalse(c.hdo_info(s,t)['live_fresh'])
  def test_reference_car_unknown_program(self):
   from test_live_110 import fixtures,epoch

@@ -1,4 +1,4 @@
-"""Read-only counterfactual planning. No device adapter."""
+"""Read-only production planning and measured state. No device transport."""
 from .const import VERSION
 import copy, datetime as dt, hashlib, json, time
 from .engine import nt_baterie as n
@@ -38,7 +38,6 @@ def inputs(s,t):
     prices=n.price_data(s)
     spot=prices.get(dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat())
     errors=[]
-    if state(s,STOP)!='off':errors.append('CENTRÁLNÍ STOP aktivní nebo neznámý')
     if not b['fresh'] or s.get(n.SOC,{}).get('attributes',{}).get('unit_of_measurement')!='%':errors.append('Chybí platné aktuální SOC v %')
     if b['bms_kw'] is None:errors.append('Chybí limit BMS nebo napětí')
     if not h['valid'] or h['conflict'] or state(s,n.NT) not in ('on','off'):errors.append('Neplatný nebo rozporný HDO')
@@ -46,7 +45,7 @@ def inputs(s,t):
     for key in ('kapacita','nabijeni_kw','prodej_kw','min_soc','nakup_cena','ucinnost_cyklu'):
         k='input_number.nt_baterie_'+key
         if n.number(state(s,k)) is None:errors.append('Chybí '+k)
-    if state(s,policy.ECON) in (None,'unknown','unavailable'):errors.append('Chybí ekonomická strategie 2.x')
+    if state(s,policy.ECON) in (None,'unknown','unavailable'):errors.append('Chybí ekonomická strategie')
     if state(s,policy.ECON) not in policy.MODES:errors.append('Neplatný ekonomický režim')
     if not 0<n.number(state(s,'input_number.nt_baterie_ucinnost_cyklu'),0)<=100:errors.append('Neplatná účinnost cyklu')
     if n.number(state(s,'input_number.nt_baterie_kapacita'),0)<=0:errors.append('Neplatná kapacita baterie')
@@ -82,28 +81,13 @@ def action(plan,t):
     mode=w.get('mode')
     if not mode:return None,None
     return LABEL.get(mode,mode),n.number(w.get('power'))
-def reference(s,t):
-    x=s.get(REF,{})
-    a=x.get('attributes',{})
-    if x.get('state') in (None,'unknown','unavailable') or a.get('nahled') in (True,'true','on'):return {}
-    p=a.get('ai')
-    if not isinstance(p,dict) or not isinstance(p.get('windows'),list):return {}
-    if any(not isinstance(w,dict) or not all(isinstance(w.get(k),(float,int)) for k in ('start','end')) for w in p['windows']):return {}
-    return p
-def row(s,t,b,h,spot,p,ref,why,source):
+def row(s,t,b,h,spot,p,why,source):
     watts={k:measured(s,e,t) for k,e in POWER.items()}
     kw={k:round(v/1000,4) if v is not None else None for k,v in watts.items()}
-    sim,sp=action(p,t)
-    old,op=action(ref,t)
-    same=None if None in (sim,old,sp,op) else sim==old and abs(sp-op)<0.01
+    candidate,requested_kw=action(p,t)
     return dict(ts=t,local=dt.datetime.fromtimestamp(t,n.TZ).isoformat(),version=VERSION,
-        status=why or 'SIMULACE',model=source,soc=measured(s,n.SOC,t),bms=b['bms_kw'],temperature=b['temperature_c'],
+        status=why or 'Připraveno',model=source,soc=measured(s,n.SOC,t),bms=b['bms_kw'],temperature=b['temperature_c'],
         tariff={'on':'NT','off':'VT'}.get(state(s,n.NT)),price=None if spot is None else spot/1000,
-        sim=sim,sim_kw=sp,legacy=old,legacy_kw=op,match=same,actual=actual(kw['battery'],kw['grid']),
-        legacy_enabled=state(s,n.ENABLE),stop=state(s,STOP),owner=state(s,'sensor.energie_vlastnik_deye'),
-        auto=state(s,'sensor.energie_stav_auto'),home=state(s,'sensor.energie_stav_domacnost_nt'),
-        controller=state(s,'sensor.energie_stav_baterie'),manual_sale=state(s,'sensor.energie_stav_prodej_manual'),
-        manual_charge=state(s,'sensor.energie_stav_nabiti_manual'),car_priority=car.planning_priority({},s,t),
-        soc_age=age(s,n.SOC,t),legacy_age=age(s,REF,t) if REF in s else None,
-        measured_ages={k:age(s,e,t) if e in s else None for k,e in POWER.items()},
-        sim_created=p.get('created'),legacy_created=ref.get('created'),**kw)
+        candidate_action=candidate,candidate_kw=requested_kw,candidate_created=p.get('created'),
+        actual=actual(kw['battery'],kw['grid']),car_priority=car.planning_priority({},s,t),
+        soc_age=age(s,n.SOC,t),measured_ages={k:age(s,e,t) if e in s else None for k,e in POWER.items()},**kw)

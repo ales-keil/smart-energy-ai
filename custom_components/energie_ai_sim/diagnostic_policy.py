@@ -27,7 +27,7 @@ def event_detail(verbosity,event,severity,detail):
     if event=='measurement_cycle':
         if level=='LOW':return None
         if level=='MED':
-            return {k:v for k,v in detail.items() if k in ('elapsed_s','status','guard','soc','tariff','mode','phase','sim','plan_id','live_plan_id')}
+            return {k:v for k,v in detail.items() if k in ('elapsed_s','status','guard','soc','tariff','mode','phase','candidate_action','plan_id','live_plan_id')}
         if level=='HIGH':
             result=dict(detail)
             if isinstance(result.get('automation_sim'),dict):

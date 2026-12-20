@@ -5,22 +5,25 @@ from . import DOMAIN
 from .mode_coordinator import MODES,LABELS
 
 FIELDS={
-'execution':('Skutečné provedení 2.x',None),'phase':('Fáze řadiče 2.x',None),
-'feasibility':('Podmínky návrhu SIM',None),'last_alert':('Poslední upozornění SIM',None),
-'missing_seconds':('Čekání na tok','s'),'first_flow_delay_s':('První pozorovaný tok od začátku okna','s'),
-'original_error':('Odchylka od prvního plánu 2.x','p. b.'),'first_sim_error':('Odchylka od prvního odhadu SIM','p. b.'),
+'feasibility':('Podmínky návrhu',None),'last_alert':('Poslední upozornění',None),
 'summer':('Bojler • návrh',None),'surplus_kw':('Letní přebytek','kW'),'water':('Teplota vody','°C'),
 'heater_kw':('Příkon bojleru','kW'),'vehicle_soc':('SOC auta','%'),'wallbox':('Stav wallboxu',None),
-'status':('Stav',None),'sim':('Návrh simulace',None),'legacy':('Plán 2.x',None),
+'status':('Stav',None),
 'actual':('Skutečný tok baterie',None),'soc':('Skutečné SOC','%'),'bms':('Limit BMS','kW'),
-'battery':('Baterie měřeno','kW'),'grid':('Síť měřeno','kW'),'sim_kw':('Návrh výkonu','kW'),
-'legacy_kw':('Výkon plánu 2.x','kW'),'agreement':('Shoda plánů za 24 h','%'),
-'paired':('Porovnatelné vzorky za 24 h',None),'error':('Poslední odchylka SOC za 24 h','p. b.'),
+'battery':('Baterie měřeno','kW'),'grid':('Síť měřeno','kW'),'candidate_kw':('Návrh výkonu','kW'),
 'next_action':('Další nebo probíhající akce',None),'export':('Poslední export v této relaci',None),
 'live_mode':('Režim řízení',None),'live_phase':('Fáze LIVE',None),'live_status':('Stav LIVE',None),'model':('Zdroj modelu',None),'version':('Verze',None)}
 def device():
-    return {'identifiers':{(DOMAIN,'monitor')},'name':'Smart Energy AI','manufacturer':'Energie AI','model':'Deye SIM/LIVE','sw_version':VERSION}
+    return {'identifiers':{(DOMAIN,'monitor')},'name':'Smart Energy AI','manufacturer':'Energie AI','model':'Deye','sw_version':VERSION}
 async def async_setup_entry(hass,entry,async_add_entities):
+    # Remove only verified obsolete entities belonging to this config entry.
+    # Preserve the proposal sensor's unique ID so existing dashboards survive.
+    from homeassistant.helpers import entity_registry as er
+    registry=er.async_get(hass)
+    retired={'execution','phase','missing_seconds','first_flow_delay_s','original_error','first_sim_error','sim','legacy','legacy_kw','agreement','paired'}
+    for entity in er.async_entries_for_config_entry(registry,entry.entry_id):
+        if entity.platform==DOMAIN and entity.domain=='sensor' and entity.unique_id in {DOMAIN+'_'+k for k in retired}:
+            registry.async_remove(entity.entity_id)
     async_add_entities([Metric(entry.runtime_data,k) for k in FIELDS
         if entry.options.get({'summer':'summer','surplus_kw':'summer','water':'summer','heater_kw':'summer','vehicle_soc':'vehicle','wallbox':'wallbox'}.get(k,''),True)]+[ModeStatus(entry.runtime_data,k) for k in MODES])
 class Metric(CoordinatorEntity,SensorEntity):
@@ -29,7 +32,7 @@ class Metric(CoordinatorEntity,SensorEntity):
     def __init__(self,co,k):
         super().__init__(co)
         self.key=k
-        self._attr_unique_id=DOMAIN+'_'+k
+        self._attr_unique_id=DOMAIN+'_'+('sim_kw' if k=='candidate_kw' else k)
         self._attr_name,self._attr_native_unit_of_measurement=FIELDS[k]
     @property
     def native_value(self):
@@ -45,8 +48,8 @@ class ModeStatus(CoordinatorEntity,SensorEntity):
     @property
     def native_value(self):
         live=self.coordinator.live;data=live.data
+        if live.restart_pending:return 'Čeká po restartu' if live.mode_config()['enabled'][self.key] else 'Vypnuto'
         if data['mode']=='STOP':return 'STOP / obnova' if data.get('snapshot') else 'STOP'
         if not live.mode_config()['enabled'][self.key]:return 'Vypnuto'
         if data['mode']=='LIVE':return data['phase'] if self.key in (data.get('action') or {}).get('owners',[]) else 'Čeká / není vlastník'
-        sim=(self.coordinator.data or {}).get('row',{}).get('automation_sim',{})
-        return next((d['reason'][:250] for d in sim.get('decisions',[]) if d['mode']==self.key),'Čekám na SIM')
+        return 'STOP'

@@ -1,5 +1,101 @@
 # Předání vývoje — čti jako první
 
+## NT 06 – 1.4.5, 20. 12. 2026
+
+Dokončení šestého bloku podle [plánu NT](PLAN_STABILIZACE_NT_20261219.md). Nativní koordinátor bez sekundárního historického rozhodování a bez kontrol starých pomocníků. Nepřidávat režimy; instalované identifikátory, diagnostická historie a fyzická obnova zůstávají. Vlastník schválil standardní vydání 1.4.5; výsledek publikace ověřit na GitHub Releases.
+
+## 20. 12. 2026 – NT 05, kompletní diagnostika 24h
+
+Implementováno podle [bloku 05](PLAN_STABILIZACE_NT_20261219.md): odstraněna celková omezení 2 MB/12k/sken/čas, doplněn manifest v2 a technická sanitizace povelů/registrů/variant, přenos po dávkách s jedním commitem a stavový počet logů, vzorků a přepočtů. Soukromý ZIP, sběr a řízení beze změn. Cílené testy 10/10; závěrečná místní regrese 598 úspěšných, 36 archivních testů přeskočených, Konečné [CI pro 9bcc71d](https://github.com/ales-keil/smart-energy-ai/actions/runs/50610428816): 635 úspěšných včetně prohlížeče, 36 archivních testů přeskočeno. [Core 2026.11.0/12.0/12.2 a Forecast.Solar](https://github.com/ales-keil/smart-energy-ai/actions/runs/50610428787), [úložiště 134/134](https://github.com/ales-keil/smart-energy-ai/actions/runs/50610428790) a [zátěž](https://github.com/ales-keil/smart-energy-ai/actions/runs/50610428850) prošly. [Katalog](https://github.com/ales-keil/smart-energy-ai/actions/runs/50610428836): Hassfest OK, HACS má stejné výhrady licence a témat. Fyzický HA upload dosud neproveden. Další krok je blok 06 (regresní audit, replay a příprava vydání pouze po potvrzení vlastníka).
+
+## 20. 12. 2026 – doplnění NT 04 (REQ-PROD-RESTART-20261220)
+
+Vlastník upřesnil, že restart má zachovat stav jako před restartem. Implementováno automatické navázání předchozího nativního LIVE po obnově, načtení úložiště a dostupnosti vstupů, bez nového potvrzovacího kroku; zachován schválený vlastní plán. STOP zůstává STOP, včetně zastavení během čekání. Aktuální rozhodnutí nahrazuje níže uvedený původní výchozí STOP po restartu. Viz [plán NT](PLAN_STABILIZACE_NT_20261219.md). Další blok 05 a release nezahájeny.
+
+Místní ověření výsledného kódu: 630 testů, 594 úspěšných / 36 historických přeskočeno, prohlížečové scénáře a skutečný Core ověřuje CI. Cílené testy včetně úplného lifecycle náhradního HA a odloženého SQLite prošly. Přidán skutečný HA smoke s uloženou dříve zapnutou volbou a chybějícími zdroji přes boot i shutdown; fyzická zařízení nejsou přístupná. Python, Node a kontrolní součty v pořádku.
+
+**Ověřený commit [bb7f782](https://github.com/ales-keil/smart-energy-ai/commit/bb7f782d5a1ac5bf7ae0434d7acf514be00f4b5c):** [CI](https://github.com/ales-keil/smart-energy-ai/actions/runs/50599899308) 667 testů, **631 úspěšných / 36 historických přeskočeno** (včetně 37 prohlížečových scénářů), [Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/50599899275) všechny tři verze 2026.11.0 / 2026.12.0 / 2026.12.2 prošly, včetně zachování dříve zapnuté volby přes skutečné spuštění a ukončení HA bez zdrojů. Úložiště, zátěž a Hassfest zelené, katalog má předchozí výhrady licence/témat. Fyzický Deye/Zappi neověřen, release neproveden. Po první aktualizaci ze starého kódu nelze odvodit režim, který starý kód již přepsal na STOP; nové chování platí od nasazení změny.
+
+## 20. 12. 2026 – REQ-NT-20261219, blok 04
+
+[Blok 04](PLAN_STABILIZACE_NT_20261219.md): pouze Zapnout/STOP a nativní fyzické řízení, bez simulace, párového běhu a srovnávacích senzorů. Zachovány vlastní plány, nastavení, historická data a obnova. Po restartu STOP, jedním kliknutím znovu zapnout po platné kontrole. Historický neprodukční plán se nepřevádí na aktivní. Staré skryté klíče se uchovávají jako historické hodnoty konfigurace bez vlivu na řízení, aby nedošlo ke změně revize při přímé aktualizaci. Následuje blok 05 (úplný 24h export, sanitizace, manifest). Neprovádět release. CI a fyzické ověření jsou samostatné kroky.
+
+
+Lokální kompletní sada mimo prohlížeč: 626 testů, 590 úspěšných, 36 historických testů přeskočeno bez soukromých ZIPů; 37 prohlížečových scénářů vyžaduje CI (lokální Chromium nefunguje). Python compileall, Node syntax, kontrolní součty a diff bez chyb. Samostatný historický replay: 7/36 úspěšných, 11 selhání, 18 chyb, viz plán. Fyzický Deye/Zappi nepřístupný.
+
+**Ověřený kód:** [05827a2](https://github.com/ales-keil/smart-energy-ai/commit/05827a297fee8561f914255070e1c58440956003). Po prvním CI opraveno zachování historických klíčů bez změny revize konfigurace. Finální lokální sada 627 testů (591 prošlo, 36 přeskočeno). [Kompletní CI](https://github.com/ales-keil/smart-energy-ai/actions/runs/50592099760): 664 testů, **628 úspěšných / 36 přeskočených**, včetně všech 37 prohlížečových scénářů. [Home Assistant Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/50592099799) prošel ve všech třech verzích 2026.11.0 / 2026.12.0 / 2026.12.2 včetně čisté instalace, přímých aktualizací a solárního toku; [úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/50592099753), [zátěž](https://github.com/ales-keil/smart-energy-ai/actions/runs/50592099788) prošly. [Marketplace](https://github.com/ales-keil/smart-energy-ai/actions/runs/50592099785): Hassfest prošel, katalog má dříve evidované výhrady licence a témat repozitáře. Fyzický Deye/Zappi a archivní replay zůstávají otevřené, release neproveden. Blok 05 může navázat na ověřený kód.
+
+## 20. 12. 2026 – REQ-NT-20261219, blok 03
+
+[Blok 03](PLAN_STABILIZACE_NT_20261219.md) opravuje souběh baterie s ochranou domácnosti, autem a ručním prodejem. Domácnost NT nadále drží Low SOC 99 %; nabíjení ověřuje původní uloženou rezervu a schválený cíl. Souběh auta má stávající limit 3 kW a potvrzení všech šesti programů. Po dosažení cíle se obnoví nabíjecí registry a domácnost může dále držet svou rezervu. Ruční prodej má přednost pouze při skutečném požadavku. Další krok je blok 04 (odstranění SIM, restart a STOP), poté úplná diagnostika 24 h. Bez automatického vydání a bez zkoušky na skutečném Deye/Zappi.
+
+[dbf6cf2](https://github.com/ales-keil/smart-energy-ai/commit/dbf6cf254bd13893a85abeba740cbbdb569ff260) – kompletní CI 622 úspěšných, 36 přeskočených. Core (všechny tři verze), storage, zátěž a Hassfest prošly; katalog HACS stále licence/témata. Výsledky v plánu NT. Blok 03 technicky dokončen.
+
+## 20. 12. 2026 – REQ-NT-20261219, blok 02
+
+[Bloky 01 a 02](PLAN_STABILIZACE_NT_20261219.md) dokončeny a technicky ověřeny na [902a7b3](https://github.com/ales-keil/smart-energy-ai/commit/902a7b357185a365193df08fe0921747824609a4). Vlastník schválil rovnou opravu nabíjení. Samostatné AI nabíjení v uloženém okně pokračuje podle živého NT a odpočtu i při výpadku předpovědi. Limit 180 s platí jen při zahájení samostatného nabíjení. Převzetí Deye umožní vypnutý Week a vypnutý export, bez zapínání exportu a s původní obnovou 26 hodnot. Nová měření potvrzují skutečný tok. 153 cílených testů prošlo, širší sada 572 úspěšných a 36 přeskočených. [CI](https://github.com/ales-keil/smart-energy-ai/actions/runs/50579866355) prošlo (609 úspěšných a 36 přeskočených). Úložiště, zátěž, Core 2026.11.0/12.0/12.2, Forecast.Solar a Hassfest prošly. HACS má stejnou výhradu licence a témat. Další krok je blok 03. Fyzická akceptace a vydání zůstávají otevřené.
+
+## 20. 12. 2026 – REQ-NT-20261219, blok 01
+
+[Audit a předání](PLAN_STABILIZACE_NT_20261219.md) obsahuje porovnání obou cest 2.6.4, rozbor skutečného částečného exportu, test minutového odpočtu a návrat 26 registrů po restartu. Opraven rozsah cenové výjimky pro schválené AI nabíjení. 101 cílených testů prošlo. Pokračovat blokem 02, nejprve oddělit start od doběhu při zbývajících 180 s a ověřit HDO. Bez vydání a fyzické akceptace.
+
+[399ac8f](https://github.com/ales-keil/smart-energy-ai/commit/399ac8f3bc289b89fb614ecf2d765d50c372dea2) – [CI](https://github.com/ales-keil/smart-energy-ai/actions/runs/50553129446) 589 úspěšných a 36 přeskočených. Dodatečný běh 36 archivních testů skončil 18 úspěchy a 18 neúspěchy, shodně s výchozím commitem. Podrobnosti jsou v plánu NT. V testu potvrzen přechod do obnovy při 179 s do konce i za trvajícího nabíjení.
+
+## Připravené změny (nevydáno)
+
+**19. 12. 2026 • REQ-PROD-20261219** podle [upřesnění vlastníka](https://github.com/ales-keil/smart-energy-ai/issues/15).
+
+- Konec nabíjení se zaokrouhluje dolů na minutu podle časovače Deye. Kolísání sekund odpočtu NT už nepřeruší stejný interval. Při drobném poklesu limitu výkonu se další pokus ve stejném okně spustí s rezervou. Diagnostika uvádí důvod ukončení.
+- Regrese v test_production_start.py pokrývá posun sekund, skutečné zkrácení NT a pokles výkonu. Částečný report neumožňuje potvrdit příčinu každého přerušení. Zbývá ověřit na měniči.
+- Zapnout jedním kliknutím spustí výpočet a kontrolu vstupů. STOP má přednost. Po restartu zůstává STOP a případná obnova zařízení. Staré návrhy se neaktivují.
+- Auto NT, Domácnost NT a ruční řízení baterie zůstávají v integraci. Vypnutý samostatný přepínač Auto NT není potřeba. Domácnost NT může mít přednost před nabíjením.
+- Interní doména a čtení starších záznamů zůstávají kvůli aktualizacím. Ověřit přechod z 1.4.4 a fyzické chování Deye a Zappi před vydáním. Lokální testy používají náhradu zařízení.
+
+## REQ-PROD-20261218 — další vydání
+
+Vlastník požaduje odstranění celé simulace a všech odkazů na 2.x.x. [Závazný rozsah](ZAVAZNE_POZADAVKY.md). Pouze zápis, bez implementace a vydání.
+
+Po přesunu složky a restartu HA uživatel doložil snímkem, že skript nenašel původní složku. Panel u Baterie AI i řadiče hlásí konflikt původního řízení nebo profilu, přesto ukazuje „Blokace startů – Ne“. Příčina na zařízení neověřena. [Kontrola vlastnictví ve v1.4.4](https://github.com/ales-keil/smart-energy-ai/blob/v1.4.4/custom_components/energie_ai_sim/native_runtime.py#L18-L29) rozlišuje profil a přítomnost klíčů, nikoli jejich hodnoty. Lokálně všech 19 jednotlivých ID blokovalo převzetí i při off, unavailable a unknown. Samostatný profil bez těchto ID kontrolou vlastnictví prošel. V panel.js statusBlock zohledňuje u blokace startů jen STOP a chybu. Nevyvozovat z údaje „Ne“ povolení k zápisu.
+
+### Kontrola entit ve verzi 1.4.4
+
+Pouze čtení v HA ve Vývojářských nástrojích → Šablony. Nalezené ID není samo o sobě důvodem ke smazání. Prázdný výsledek neověří profil ani bezpečnost zařízení.
+
+```jinja
+{% set ids = [
+  "input_boolean.energie_centralni_stop",
+  "sensor.energie_vlastnik_deye",
+  "sensor.nt_baterie_plan",
+  "input_text.auto_rizeni_zurnal",
+  "input_text.fve_prodej_zurnal",
+  "input_text.nt_baterie_prodej",
+  "script.auto_rizeni_jadro",
+  "script.auto_rizeni_puvodni",
+  "script.auto_zappi_poslat",
+  "script.energie_zapis",
+  "script.auto_rizeni_krok",
+  "script.energie_centralni_stop",
+  "script.energie_centralni_povolit",
+  "input_boolean.nt_baterie_zapnuto",
+  "input_boolean.nt_baterie_plan_zapnuto",
+  "input_boolean.fve_prodej_zapnuto",
+  "input_boolean.fve_prodej_plan",
+  "input_boolean.domacnost_nizky_tarif",
+  "input_boolean.nabijeni_auta_nizky_tarif"
+] %}
+{% for s in states if s.entity_id in ids %}
+{{ s.entity_id }} = {{ s.state }}
+{% else %}
+Žádné z 19 sledovaných ID ve stavech HA.
+{% endfor %}
+```
+
+## REQ-144-RELEASE • vydáno 18. 12. 2026
+
+[Smart Energy AI v1.4.4](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.4) ověřeno přes Releases/latest jako řádné vydání, draft=false a prerelease=false. Tag a main odpovídají 1fd81b6cce2713f4567ba2fec319cef0f1d2dac1, manifest v tagu 1.4.4. [Publikace](https://github.com/ales-keil/smart-energy-ai/actions/runs/50386065605) prošla. [CI main](https://github.com/ales-keil/smart-energy-ai/actions/runs/50385993910) 571 úspěšných, 36 přeskočených pro chybějící exporty, 0 chyb. [Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/50385993901) 2026.11.0, 2026.12.0, 2026.12.2 a solar-flow prošly. [Zátěž](https://github.com/ales-keil/smart-energy-ai/actions/runs/50385993861) a [Hassfest](https://github.com/ales-keil/smart-energy-ai/actions/runs/50385993823) prošly. Katalog HACS nadále hlásí chybějící licenci a témata.
+
+Instalace u vlastníka, fyzický LIVE a reálné odeslání reportu neověřeny. Po získání reportu prověřit denní přepočet v nastaveném čase a shodu plánu v grafech. Tento zápis je pouze na vývojové větvi.
+
 ## REQ-144-RELEASE • 18. 12. 2026
 Vlastník výslovně schválil vydání 1.4.4 jako standardní Latest po dokončení 6/6 bloků. Toto schválení nahrazuje předchozí čekání na pokyn. Rozsah zahrnuje verzi, identifikátory panelu a cache, testy a dokumentaci. Použít stávající jednorázový postup po technických kontrolách přesného main commitu. Stav ověřit v [Releases/latest](https://github.com/ales-keil/smart-energy-ai/releases/latest). Fyzický LIVE, reálný upload a přehrání provozního incidentu zůstávají neověřené.
 

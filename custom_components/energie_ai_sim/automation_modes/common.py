@@ -1,6 +1,6 @@
 from dataclasses import dataclass, asdict, field
 import math
-from ..engine import controller264 as ref
+from ..engine import nt_baterie as ref
 from ..compare import state
 
 MODES=('auto_nt','auto_fve','auto_grid','house_nt','manual_charge','manual_sale','battery_ai')
@@ -30,6 +30,8 @@ def fresh_state(s,k,t,age=180):
     return state(s,k) if report is not None and 0<=t-report<=age else None
 
 def nt_ok(h,margin):
+    if h.get('live_nt_end') is not None:
+        return h.get('live_fresh') and h.get('nt') and h['remaining']>margin
     return h.get('valid') and not h.get('conflict') and h.get('live_fresh') and h.get('nt') and h.get('remaining') is not None and h['remaining']>margin
 
 def within(v,lo,hi):return v is not None and lo<=v<=hi

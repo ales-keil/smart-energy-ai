@@ -2,7 +2,7 @@
 import datetime as dt, json, sqlite3, shutil, zipfile, time, os, logging, zlib, math, hashlib
 from contextlib import closing
 from pathlib import Path
-VERSION='2.6.3'
+from ..const import VERSION
 SCHEMA=2
 BUILD='2026-12-07'
 

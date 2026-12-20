@@ -1,5 +1,5 @@
 """Read-only bounded Recorder bootstrap, using mapped physical entities and recorded units.
-Never writes to Recorder or guesses car consumption. No history is required for SIM.
+Never writes to Recorder or guesses car consumption. Planning can start without historical data.
 """
 import bisect, json, math, sqlite3, time
 from contextlib import closing

@@ -24,6 +24,13 @@ def mod(name,**values):
         parent,key=name.rsplit('.',1);setattr(sys.modules[parent],key,m)
     return m
 mod('homeassistant');mod('homeassistant.components');mod('homeassistant.helpers')
+# The real registry only removes retired sensors belonging to this integration/entry.
+removed_entities=[]
+entries=[types.SimpleNamespace(platform='energie_ai_sim',domain='sensor',unique_id='energie_ai_sim_sim',entity_id='sensor.old_sim'),
+         types.SimpleNamespace(platform='energie_ai_sim',domain='sensor',unique_id='energie_ai_sim_sim_kw',entity_id='sensor.proposal'),
+         types.SimpleNamespace(platform='other',domain='sensor',unique_id='energie_ai_sim_sim',entity_id='sensor.other')]
+registry=types.SimpleNamespace(async_remove=lambda key:removed_entities.append(key))
+mod('homeassistant.helpers.entity_registry',async_get=lambda hass:registry,async_entries_for_config_entry=lambda reg,entry_id:entries if entry_id=='test' else [])
 mod('homeassistant.helpers.config_validation',config_entry_only_config_schema=lambda domain:lambda cfg:cfg)
 for name in ('frontend','panel_custom','persistent_notification'):mod('homeassistant.components.'+name)
 mod('homeassistant.components.http',HomeAssistantView=type('View',(),{}),StaticPathConfig=lambda *a:a)
@@ -53,7 +60,7 @@ assert pkg.plain(datetime.datetime(2026,1,1))=='2026-01-01T00:00:00'
 assert pkg.plain({'values':[float('nan'), 1, 'ok']})=={'values':[None,1,'ok']}
 # Actual GET view and state serialization after platform imports.
 class Live:
-    def public(self):return {'mode':'SIM','stamp':datetime.datetime(2026,1,1)}
+    def public(self):return {'mode':'STOP','stamp':datetime.datetime(2026,1,1)}
 co=types.SimpleNamespace(live=Live(),closed=False,last_update_success=True,data={'row':{'soc':21}},_missing_config=[])
 hass=types.SimpleNamespace(data={pkg.DOMAIN:{'monitor':co}})
 request={'hass_user':types.SimpleNamespace(is_admin=True)}
@@ -105,8 +112,9 @@ async def lifecycle():
         for _ in range(2):
             available.clear()
             assert await pkg.async_setup_entry(hass,entry)
+            assert removed_entities and set(removed_entities)=={'sensor.old_sim'},removed_entities
             assert entry.runtime_data.last_update_success,repr(entry.runtime_data.last_exception)
-            assert entry.runtime_data.live.data['mode']=='SIM'
+            assert entry.runtime_data.live.data['mode']=='STOP'
             assert entry.options['paired'] is False
             assert 'stop' not in entry.options['entities']
             assert entry.runtime_data.audit.stages['Serializace API po načtení platforem']['status']=='OK',entry.runtime_data.audit.stages
@@ -128,19 +136,29 @@ async def lifecycle():
             assert json.loads(response.text)['self_check']['trigger']=='manual'
             assert any(c['name']=='Ovládací služby HA' for c in json.loads(response.text)['checks'])
             co=entry.runtime_data
+            from energie_ai_sim.live import CHARGING
+            register=CHARGING[0]
+            assert register in watch['entities']
+            with patch.object(co.live,'preparing_charge',return_value=True),patch.object(co.live,'pending',dict(entity=register,value='Grid')),patch.object(co.live,'_wake',asyncio.Event()):
+                def signal(value):
+                    watch['fn'](NS(data={'entity_id':register,'old_state':NS(state='Disabled'),'new_state':NS(state=value)}))
+                signal('Disabled')
+                assert not co.live._wake.is_set()
+                signal('Grid')
+                assert co.live._wake.is_set() and co.live.pending['entity']==register
             with patch.object(pkg,'storage_checks',return_value=[dict(name='SQLite',status='ERROR',detail='test fault',blocking=True)]):
                 health=await co.full_check('test_fault')
                 assert any('SQLite' in x for x in health['self_check']['blockers'])
                 try:await co.live.command({'command':'preview'});assert False,'Self-check did not block activation'
                 except ValueError as exc:assert 'Self-check' in str(exc)
-                assert co.live.data['mode']=='SIM'
+                assert co.live.data['mode']=='STOP'
             await co.full_check('test_recovery')
             assert not any('SQLite' in x for x in co.production_blockers())
             with patch.object(pkg,'source_checks',side_effect=RuntimeError('test source check failed')):
                 await co.audit_checks()
                 assert any('test source check failed' in x for x in co.production_blockers())
                 assert co.audit.self_check['status']=='ERROR'
-                assert co.live.data['mode']=='SIM'
+                assert co.live.data['mode']=='STOP'
             await co.audit_checks()
             assert not any('test source check failed' in x for x in co.production_blockers())
             with patch.object(pkg.asyncio,'sleep',side_effect=[None,asyncio.CancelledError()]):
@@ -167,11 +185,11 @@ async def lifecycle():
                     assert response.status==200,response.text
                     assert send.call_args.args[1]==secret
                     snapshot=send.call_args.args[3]
-                    assert snapshot['daily_status']['mode']=='SIM'
+                    assert snapshot['daily_status']['mode']=='STOP'
                     assert 'daily_status' in gh.project(snapshot)
                     assert secret not in repr(snapshot)
                     assert secret not in response.text and secret not in repr(audit.call_args_list)
-                    assert co.live.data['mode']=='SIM'
+                    assert co.live.data['mode']=='STOP'
                 with patch.object(gh,'upload',side_effect=RuntimeError(secret)):
                     response=await pkg.ControlView(hass).post(req)
                     assert response.status==502 and secret not in response.text
@@ -183,13 +201,13 @@ async def lifecycle():
                 response=await pkg.ControlView(hass).post(req);assert response.status==200,response.text
                 assert json.loads(response.text)['removed']==1
                 clear.assert_called_once_with(co.audit.folder)
-            assert co.journal.path.exists() and co.live.data['mode']=='SIM'
+            assert co.journal.path.exists() and co.live.data['mode']=='STOP'
             with co.journal.storage.transaction() as db:
                 assert db.execute("SELECT 1 FROM runtime_events WHERE event='diagnostics_cleared'").fetchone()
             from test_live_110 import epoch
             t=epoch(2);fixed,_=fixtures(t)
             available.update({k:state_obj(v) for k,v in fixed.items() if not k.startswith(('input_','script.','sensor.energie_','sensor.nt_baterie_plan','sensor.smart_energy_ai_legacy_interlock'))})
-            req.payload={'command':'simulation_preview'}
+            req.payload={'command':'plan_preview'}
             before=entry.runtime_data.live.data.copy()
             with patch.object(pkg.time,'time',return_value=t):
                 response=await pkg.ControlView(hass).post(req)
@@ -198,15 +216,14 @@ async def lifecycle():
                 assert entry.runtime_data.live.data==before
                 req.payload={'command':'simulation_recalculate'}
                 response=await pkg.ControlView(hass).post(req)
-                assert response.status==200,response.text
-                assert json.loads(response.text)['row']['soc']==40
+                assert response.status==400,response.text
                 assert entry.runtime_data.live.data==before
             available.update({k:state_obj(v) for k,v in raw.items() if not k.startswith(('input_','script.','sensor.energie_','sensor.nt_baterie_plan','sensor.smart_energy_ai_legacy_interlock'))})
             soc_entity=opts['entities']['soc'];assert soc_entity in watch['entities']
             watch['fn'](NS(data={'entity_id':soc_entity,'old_state':None,'new_state':available[soc_entity]}))
             await asyncio.sleep(.01)
             await events_by_name['stop'](None)
-            assert entry.runtime_data.live.data['mode']=='SIM'
+            assert entry.runtime_data.live.data['mode']=='STOP'
             assert await pkg.async_unload_entry(hass,entry)
             assert co.health_task.done()
         from energie_ai_sim.storage_runtime import active_storage
@@ -218,6 +235,45 @@ async def lifecycle():
         assert calls
         assert sum(e['event']=='ha_started_refresh' for e in events)==2
         assert any(e['event']=='measurement_readiness' and e.get('ready') for e in events)
+        # A true native LIVE journal can survive a crash with a physical
+        # snapshot. Setup defers SQLite until that snapshot is resolved, then
+        # activates storage and resumes automatically without user reload.
+        from custom_components.energie_ai_sim.live import LOW
+        from custom_components.energie_ai_sim.mode_coordinator import DEFAULT as cfg,clean
+        from custom_components.energie_ai_sim.device_profile import aliases
+        import copy
+        old=entry.runtime_data.live
+        modes=copy.deepcopy(cfg);modes['enabled']={k:k=='house_nt' for k in modes['enabled']}
+        t=epoch(8);fixed,_=fixtures(t) # VT after the previously owned NT window
+        available.clear()
+        available.update({k:state_obj(v) for k,v in fixed.items() if not k.startswith(('input_','script.','sensor.energie_','sensor.nt_baterie_plan','sensor.smart_energy_ai_legacy_interlock'))})
+        old.data.update(mode='LIVE',native=True,mode_config=clean(modes),phase='run',snapshot={LOW:'25'},action={'mode':'native','kind':'house','owners':['house_nt'],'values':{LOW:99}},plan={'windows':[],'reason':'saved'},plan_id='saved',device_registers=aliases(entry.options))
+        with patch.object(pkg.time,'time',return_value=t):
+            await old.persist()
+            assert await pkg.async_setup_entry(hass,entry)
+            co=entry.runtime_data
+            assert co.live.public()['mode']=='LIVE'
+            for _ in range(10):
+                async with co.live.gate:await co.live.tick()
+                if co.live.data['mode']=='LIVE':break
+            assert co.live.data['mode']=='LIVE',(co.live.status,co.production_blockers())
+            assert not co.live.restart_pending and not co.live.data['snapshot']
+            assert co.journal.revisions is not None and not co.storage_deferred
+            assert co.live.data['plan_id']=='saved'
+            await co.live.command({'command':'stop'})
+            assert await pkg.async_unload_entry(hass,entry)
+            # A prior explicit STOP with an interrupted restoration must
+            # activate the database too, but never activate control.
+            co.live.data.update(mode='STOP',phase='restore',snapshot={LOW:'25'},action={'mode':'native','kind':'house','owners':['house_nt'],'values':{LOW:99}})
+            await co.live.persist()
+            assert await pkg.async_setup_entry(hass,entry)
+            co=entry.runtime_data
+            for _ in range(10):
+                async with co.live.gate:await co.live.tick()
+                if not co.storage_deferred and not co.live.data['snapshot']:break
+            assert co.live.data['mode']=='STOP' and not co.live.restart_pending
+            assert co.journal.revisions is not None and not co.storage_deferred
+            assert await pkg.async_unload_entry(hass,entry)
 asyncio.run(lifecycle())
 '''
     run=subprocess.run([sys.executable,'-c',textwrap.dedent(script)],cwd=Path(__file__).parent,capture_output=True,text=True)

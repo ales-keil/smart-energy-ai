@@ -4,24 +4,20 @@
     "step": {
       "user": {
         "title": "Smart Energy AI • konfigurace",
-        "description": "Choose equipment and external data sources. SIM is read-only. Missing sources can be added later. Change runtime parameters in the Smart Energy AI panel; production requires separate confirmation.",
+        "description": "Choose equipment and external data sources. Configure operation in the Smart Energy AI panel. The controller remains stopped after setup; use Start to enable it.",
         "data": {
-          "paused": "STOP simulace",
           "minutes": "Přepočet plánu (minuty)",
           "wallbox": "Wallbox",
           "vehicle": "Elektromobil",
           "modules": "Teploty jednotlivých bateriových modulů",
-          "summer": "Letní režim • odhad přebytku pro bojler",
-          "alerts": "Upozornění SIM v Home Assistantu"
+          "summer": "Letní režim • odhad přebytku pro bojler"
         },
         "data_description": {
-          "paused": "Pozastaví návrhy této integrace. Měření a deník zůstanou aktivní. Nijak neovlivní původní automatizaci.",
           "minutes": "Měření se ukládá přibližně každých 30 sekund. Plán se navíc obnoví při změně důležitých vstupů.",
           "wallbox": "Volitelné i bez senzoru vozidla. Sleduje příkon a stav nabíječky.",
           "vehicle": "Volitelné i bez wallboxu. Sleduje nabití vozidla.",
           "modules": "Volitelné. Lze vybrat až deset teplot. Vynech neosazené moduly.",
-          "summer": "Volitelné, nikdy nespíná. Pro výpočet vyber v měření síť, baterii a FVE.",
-          "alerts": "Home Assistant simulation notifications; the local journal remains active."
+          "summer": "Volitelné, nikdy nespíná. Pro výpočet vyber v měření síť, baterii a FVE."
         }
       },
       "core": {
@@ -81,7 +77,7 @@
           "battery": "Kladný při vybíjení, záporný při nabíjení. Bez něj nelze ověřit skutečné chování baterie.",
           "grid": "Celkový tok na přípojce. Kladný odběr, záporná dodávka. Bez něj se nevyhodnotí přetok.",
           "pv": "Celkový okamžitý výkon panelů. Nevybírej denní energii v kWh.",
-          "house": "Deye Load / UPS, stejná měřicí hranice jako ve 2.x. Pro odhad spotřeby.",
+          "house": "Deye Load / UPS. Pro odhad spotřeby domu.",
           "invert_grid": "Zapni jen pokud je u tebe dodávka kladná.",
           "invert_battery": "Zapni jen pokud je u tebe nabíjení kladné.",
           "clear_battery": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
@@ -248,7 +244,7 @@
           "tuv_loss_b2_kw": "B2 heat loss estimate (kW)",
           "tuv_draw_kw": "B1 heat demand estimate (kW)",
           "tuv_efficiency": "Heating efficiency estimate (%)",
-          "tuv_enabled": "Enable two-tank module (SIM only)",
+          "tuv_enabled": "Enable two-tank module",
           "tuv_priority": "Priority summer hot water",
           "tuv_b2_enabled": "B2 surplus storage",
           "tuv_adaptive": "Adaptive AI (manual fallback)",
@@ -264,7 +260,7 @@
           "water": "Volitelné. Bez aktuální teploty se ukáže jen dostupný přebytek, bez doporučení topit.",
           "heater": "Volitelné. Umožní rozpoznat již běžící ohřev. Bez měření je návrh jen orientační.",
           "heater_kw": "Jmenovitý příkon celého topného tělesa.",
-          "water_target": "Při dosažení cíle simulace další ohřev nenavrhne.",
+          "water_target": "Při dosažení cílové teploty nebude navržen další ohřev.",
           "summer_soc": "Pod touto hranicí dostane přednost baterie.",
           "margin_kw": "Tato část přebytku se ponechá domácnosti.",
           "clear_water": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
@@ -318,7 +314,7 @@
       },
       "limits": {
         "title": "Samostatný profil Deye",
-        "description": "Zkontroluj hodnoty pro vlastní instalaci. Použijí se jen pro simulaci. Ekonomika zahrnuje hodnotu zásoby.",
+        "description": "Zkontroluj hodnoty pro vlastní instalaci. Použijí se pro výpočet a řízení. Ekonomika zahrnuje hodnotu zásoby.",
         "data": {
           "kapacita": "Povinné · Kapacita baterie (kWh)",
           "nabijeni_kw": "Povinné · Strop nabíjení (kW)",
@@ -349,7 +345,7 @@
       },
       "manual_hdo": {
         "title": "Weekly NT schedule",
-        "description": "Enter two time ranges for each group. Leave both fields blank for an unused interval. Additional intervals are comma separated (HH:MM-HH:MM). End 24:00 is allowed. Manual schedule is SIM only.",
+        "description": "Enter two time ranges for each group. Leave both fields blank for an unused interval. Additional intervals are comma separated (HH:MM-HH:MM). End 24:00 is allowed. A manual schedule is for read-only planning; operation requires live tariff data.",
         "data": {
           "workdays_1_from": "Weekdays – 1. From (HH:MM)",
           "workdays_1_to": "Weekdays – 1. To (HH:MM)",
@@ -430,7 +426,7 @@
       }
     },
     "abort": {
-      "already_configured": "Simulace je již nastavena. Použij Konfigurovat."
+      "already_configured": "Smart Energy AI je již nastaven. Použij Konfigurovat."
     },
     "error": {
       "invalid_schedule": "Invalid or overlapping intervals",
@@ -445,24 +441,20 @@
     "step": {
       "init": {
         "title": "Smart Energy AI • konfigurace",
-        "description": "Choose equipment and external data sources. SIM is read-only. Missing sources can be added later. Change runtime parameters in the Smart Energy AI panel; production requires separate confirmation.",
+        "description": "Choose equipment and external data sources. Configure operation in the Smart Energy AI panel. The controller remains stopped after setup; use Start to enable it.",
         "data": {
-          "paused": "STOP simulace",
           "minutes": "Přepočet plánu (minuty)",
           "wallbox": "Wallbox",
           "vehicle": "Elektromobil",
           "modules": "Teploty jednotlivých bateriových modulů",
-          "summer": "Letní režim • odhad přebytku pro bojler",
-          "alerts": "Upozornění SIM v Home Assistantu"
+          "summer": "Letní režim • odhad přebytku pro bojler"
         },
         "data_description": {
-          "paused": "Pozastaví návrhy této integrace. Měření a deník zůstanou aktivní. Nijak neovlivní původní automatizaci.",
           "minutes": "Měření se ukládá přibližně každých 30 sekund. Plán se navíc obnoví při změně důležitých vstupů.",
           "wallbox": "Volitelné i bez senzoru vozidla. Sleduje příkon a stav nabíječky.",
           "vehicle": "Volitelné i bez wallboxu. Sleduje nabití vozidla.",
           "modules": "Volitelné. Lze vybrat až deset teplot. Vynech neosazené moduly.",
-          "summer": "Volitelné, nikdy nespíná. Pro výpočet vyber v měření síť, baterii a FVE.",
-          "alerts": "Home Assistant simulation notifications; the local journal remains active."
+          "summer": "Volitelné, nikdy nespíná. Pro výpočet vyber v měření síť, baterii a FVE."
         }
       },
       "core": {
@@ -522,7 +514,7 @@
           "battery": "Kladný při vybíjení, záporný při nabíjení. Bez něj nelze ověřit skutečné chování baterie.",
           "grid": "Celkový tok na přípojce. Kladný odběr, záporná dodávka. Bez něj se nevyhodnotí přetok.",
           "pv": "Celkový okamžitý výkon panelů. Nevybírej denní energii v kWh.",
-          "house": "Deye Load / UPS, stejná měřicí hranice jako ve 2.x. Pro odhad spotřeby.",
+          "house": "Deye Load / UPS. Pro odhad spotřeby domu.",
           "invert_grid": "Zapni jen pokud je u tebe dodávka kladná.",
           "invert_battery": "Zapni jen pokud je u tebe nabíjení kladné.",
           "clear_battery": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
@@ -689,7 +681,7 @@
           "tuv_loss_b2_kw": "B2 heat loss estimate (kW)",
           "tuv_draw_kw": "B1 heat demand estimate (kW)",
           "tuv_efficiency": "Heating efficiency estimate (%)",
-          "tuv_enabled": "Enable two-tank module (SIM only)",
+          "tuv_enabled": "Enable two-tank module",
           "tuv_priority": "Priority summer hot water",
           "tuv_b2_enabled": "B2 surplus storage",
           "tuv_adaptive": "Adaptive AI (manual fallback)",
@@ -705,7 +697,7 @@
           "water": "Volitelné. Bez aktuální teploty se ukáže jen dostupný přebytek, bez doporučení topit.",
           "heater": "Volitelné. Umožní rozpoznat již běžící ohřev. Bez měření je návrh jen orientační.",
           "heater_kw": "Jmenovitý příkon celého topného tělesa.",
-          "water_target": "Při dosažení cíle simulace další ohřev nenavrhne.",
+          "water_target": "Při dosažení cílové teploty nebude navržen další ohřev.",
           "summer_soc": "Pod touto hranicí dostane přednost baterie.",
           "margin_kw": "Tato část přebytku se ponechá domácnosti.",
           "clear_water": "Explicitly remove the stored selection. An omitted field otherwise keeps its current mapping.",
@@ -759,7 +751,7 @@
       },
       "limits": {
         "title": "Samostatný profil Deye",
-        "description": "Zkontroluj hodnoty pro vlastní instalaci. Použijí se jen pro simulaci. Ekonomika zahrnuje hodnotu zásoby.",
+        "description": "Zkontroluj hodnoty pro vlastní instalaci. Použijí se pro výpočet a řízení. Ekonomika zahrnuje hodnotu zásoby.",
         "data": {
           "kapacita": "Povinné · Kapacita baterie (kWh)",
           "nabijeni_kw": "Povinné · Strop nabíjení (kW)",
@@ -790,7 +782,7 @@
       },
       "manual_hdo": {
         "title": "Weekly NT schedule",
-        "description": "Enter two time ranges for each group. Leave both fields blank for an unused interval. Additional intervals are comma separated (HH:MM-HH:MM). End 24:00 is allowed. Manual schedule is SIM only.",
+        "description": "Enter two time ranges for each group. Leave both fields blank for an unused interval. Additional intervals are comma separated (HH:MM-HH:MM). End 24:00 is allowed. A manual schedule is for read-only planning; operation requires live tariff data.",
         "data": {
           "workdays_1_from": "Weekdays – 1. From (HH:MM)",
           "workdays_1_to": "Weekdays – 1. To (HH:MM)",
@@ -885,7 +877,6 @@
           "soc": "Povinné · SOC baterie (%)",
           "price": "Povinné · Dnešní výkupní ceny",
           "schedule": "Povinné · Rozvrh HDO",
-          "stop": "Povinné · CENTRÁLNÍ STOP 2.x",
           "amps": "Podle BMS · Povolený nabíjecí proud BMS (A)",
           "volts": "Podle BMS · Napětí baterie (V)",
           "hdo_workdays": "Workdays",
@@ -895,7 +886,6 @@
           "soc": "Skutečné nabití celé baterie z Deye, 0–100 %. Nepoužívej cílové SOC ani SOC auta. Měření musí být mladší než 5 minut.",
           "price": "Čtvrthodinové ceny v Kč/MWh nebo Kč/kWh. Atributy mají čas začátku intervalu a číselnou cenu. Samotná aktuální cena nestačí.",
           "schedule": "Senzor s atributem schedule. Každý úsek má start, end s časovou zónou a tariff NT nebo VT. Samotný přepínač tarifu nestačí.",
-          "stop": "Povinné v profilu 2.x. Vlastní SIM pokračuje i při STOP 2.x.",
           "amps": "Potřebný, pokud SOC nemá atribut BMS Charging Current. Vyber povolený limit, nikoli právě tekoucí proud. Nula znamená zákaz nabíjení.",
           "volts": "Potřebné, pokud SOC nemá BMS Voltage. Celé nízkonapěťové úložiště Deye, podporováno 30–70 V. Bez údajů BMS zůstane pouze měření."
         }

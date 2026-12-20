@@ -76,14 +76,14 @@ def observation(states,t,options,live,approved,runtime_mode):
         status[role]=scalar(states if source else {},MAPPED[role],t,source,kind)
         if role=='soc':status[role]['identity']=digest(source) if source else None
     # Sole battery AI ownership and a confirmed run phase; no inferred
-    # attribution from SIM, candidate, manual charge, PV or ambiguous owners.
+    # attribution from an unexecuted candidate, manual charge, PV or ambiguous owners.
     # The normal LIVE run intentionally holds a recovery snapshot throughout
     # the transaction. recovery_pending alone is therefore NOT a restore phase;
     # only a confirmed run phase without an error may provide purpose context.
     purpose=None
     if (runtime_mode=='LIVE' and live.get('mode')=='LIVE' and live.get('phase')=='run'
         and live.get('action')=='charge' and live.get('run_id') and live.get('owners')==['battery_ai']
-        and not live.get('error') and not options.get('paused')
+        and not live.get('error')
         and approved and approved.get('id')==live.get('plan_id')):
         windows=(approved.get('plan') or {}).get('windows',[])
         active=[w for w in windows if w.get('mode')=='charge' and w['start']<=t<w['end'] and not w.get('manual') and not w.get('conditional')]

@@ -60,7 +60,7 @@ class WeeklySharedGate(unittest.IsolatedAsyncioTestCase):
  async def test_persisted_evidence_blocks_only_weekly_reserve(self):
   import tempfile,pathlib
   from test_live_110 import FakeCo,Live
-  from energie_ai_sim.simulation_runtime import SimulatedLive
+  from offline_shadow import SimulatedLive
   t=epoch(2)
   with tempfile.TemporaryDirectory() as folder:
    co=FakeCo(folder,t);live=Live(co,pathlib.Path(folder)/'energie_ai_sim_data')

@@ -66,7 +66,7 @@ def owner(live):
 
 
 def key(live):
-    return 'sim' if getattr(live, 'hypothetical', False) or live.data['mode']=='SIM' else 'live'
+    return 'live'
 
 
 async def load(live):
@@ -115,14 +115,9 @@ async def attempt(live, state, now):
     return state
 
 
-def profile(parent):
-    return digest([parent.settings(), parent.mode_config(), parent.co.journal.options])
-
-
 async def checkpoint(live, day=None):
     """Stage the record for the same SQLite transaction as audit acceptance."""
-    sim = getattr(live, 'hypothetical', False)
-    if not sim and not day:
+    if not day:
         return
     record = dict(await load(live))
     if day:
@@ -130,9 +125,6 @@ async def checkpoint(live, day=None):
         if state.get('pending') != day:
             raise ValueError('Nesouhlasí datum denního přepočtu')
         record.update(schedule=dict(done=day), last_success=time.time(), daily_detail=None)
-    if sim:
-        record.update(profile=profile(live.parent), plan=copy.deepcopy(live.data['plan']),
-                      plan_id=live.data['plan_id'])
     return key(live), record
 
 
@@ -143,27 +135,6 @@ async def committed(live, staged):
             await save(live, record)
         else:
             owner(live)._daily_records[mode] = record
-
-
-async def confirmed(live):
-    _, record = await checkpoint(live)
-    await save(live, record)
-
-
-async def restored(parent, now):
-    from .live import valid_plan
-    if not parent.mode_config()['enabled']['battery_ai']:
-        return None
-    record = await load(parent)
-    plan = record.get('plan')
-    if record.get('profile') != profile(parent) or not plan or not record.get('plan_id'):
-        return None
-    if not valid_plan(plan, now):
-        # An expired plan may supply economic history for a delayed request.
-        # It cannot execute a past window.
-        if not record.get('schedule', {}).get('pending') or not valid_plan(plan, 0):
-            return None
-    return copy.deepcopy(plan), record['plan_id']
 
 
 def reason_code(detail):
@@ -227,7 +198,7 @@ async def diagnostic(live, saved, now):
         info = plan.get('own_plan') or {}
         if info.get('approved') and info.get('end', 0) > now:
             result['protected_interval'] = dict(start=info.get('start'), end=info['end'])
-    if source not in ('SIM', 'LIVE'):
+    if source != 'LIVE':
         return result
     key_name = source.lower()
     record = getattr(live, '_daily_records', {}).get(key_name)
@@ -250,7 +221,7 @@ async def diagnostic(live, saved, now):
     detail = record.get('daily_detail') if state.get('pending') else None
     if enabled and mode != 'STOP':
         result['next_at'] = next_time(state, settings['auto_doplnit_minuta'], now)
-        data = (live.co.journal.simulation_context or {}) if mode == 'SIM' else live.data
+        data = live.data
         if state.get('pending') and not detail:
             detail = data.get('adaptive_status') or live.data.get('adaptive_status')
         if data.get('blocked'):

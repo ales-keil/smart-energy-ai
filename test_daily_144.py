@@ -8,7 +8,6 @@ from unittest.mock import patch
 from test_live_110 import FakeCo, epoch, make_plan
 from test_shared_controller_132 import setup_frame
 from energie_ai_sim.live import Live, DEFAULT, PRICE, n
-from energie_ai_sim.simulation_runtime import SimulatedLive, simulation_step
 from energie_ai_sim.storage_runtime import activate
 from energie_ai_sim import daily_plan as daily
 from energie_ai_sim.adaptive_runtime import update
@@ -32,7 +31,7 @@ class Daily(unittest.IsolatedAsyncioTestCase):
         self.co.advance(epoch(14,30)-t)
         self.end=int(epoch(0)+86400)
         self.old=make_plan('hold',epoch(13),self.end)
-        self.sim=SimulatedLive(self.parent,self.old,self.co.t)
+        self.parent.data.update(mode='LIVE',native=True,plan=copy.deepcopy(self.old),plan_id='old',adaptive_runtime={})
         clock=patch('energie_ai_sim.live.time.time',side_effect=lambda:self.co.t)
         clock.start()
         self.addCleanup(clock.stop)
@@ -41,7 +40,7 @@ class Daily(unittest.IsolatedAsyncioTestCase):
         self.co.s[PRICE]['attributes'].update({iso(t):6000 for t in range(self.end,self.end+86400,900)})
 
     async def run_update(self,controller=None):
-        await update(controller or self.sim,copy.deepcopy(self.co.s),self.co.t)
+        await update(controller or self.parent,copy.deepcopy(self.co.s),self.co.t)
         self.assertFalse(self.co.hass.services.calls)
 
     def test_schedule(self):
@@ -59,53 +58,50 @@ class Daily(unittest.IsolatedAsyncioTestCase):
     async def test_late_prices_retry_and_restore(self):
         await self.parent.persist()
         await self.run_update()
-        self.assertEqual(self.sim.data['plan'],self.old)
+        self.assertEqual(self.parent.data['plan'],self.old)
         self.prices()
         self.co.advance(299)
         await self.run_update()
-        self.assertEqual(self.sim.data['plan'],self.old)
+        self.assertEqual(self.parent.data['plan'],self.old)
         self.co.advance(1)
         await self.run_update()
-        self.assertEqual(self.sim.data['plan']['horizon_end'],self.end+86400,self.sim.data['adaptive_status'])
-        self.assertEqual(self.sim.data['plan']['created'],self.co.t)
-        self.assertEqual((await daily.load(self.sim))['schedule'],{'done':'2026-12-07'})
+        self.assertEqual(self.parent.data['plan']['horizon_end'],self.end+86400,self.parent.data['adaptive_status'])
+        self.assertEqual(self.parent.data['plan']['created'],self.co.t)
+        self.assertEqual((await daily.load(self.parent))['schedule'],{'done':'2026-12-07'})
         new=Live(self.co,self.co.journal.folder)
-        with patch.object(self.co.journal,'activation_preview',side_effect=AssertionError('unexpected preview')):
-            await simulation_step(new)
-        self.assertEqual(new.simulator.data['plan_id'],self.sim.data['plan_id'])
+        self.assertEqual(new.data['mode'],'STOP')
+        self.assertEqual(new.data['plan_id'],self.parent.data['plan_id'])
         self.assertFalse(self.co.hass.services.calls)
 
-    async def test_live_and_sim_same_full_replan_once(self):
+    async def test_live_same_full_replan_once(self):
         self.prices()
-        self.parent.data.update(copy.deepcopy(self.sim.data))
-        for controller in (self.parent,self.sim):
+        for controller in (self.parent,):
             await self.run_update(controller)
             self.assertEqual(controller.data['plan'].get('adaptive_reason'),'daily',controller.data['adaptive_status'])
             self.assertEqual(controller.data['plan']['created'],epoch(14,30))
-        self.assertEqual(self.parent.data['plan_id'],self.sim.data['plan_id'])
         self.co.advance(301)
         await self.run_update()
         with self.co.journal.storage.transaction() as db:
-            self.assertEqual(db.execute("SELECT COUNT(*) FROM plan_runs WHERE status='accepted'").fetchone()[0],2)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM plan_runs WHERE status='accepted'").fetchone()[0],1)
         self.assertEqual(Live(self.co,self.co.journal.folder).data['mode'],'STOP')
 
     async def test_missing_hdo_then_midnight_restart(self):
         self.prices()
         await self.parent.persist()
-        await daily.confirmed(self.sim)
         rows=self.co.s[n.HDO_SCHEDULE]['attributes']['schedule']
         last=rows.pop()
         await self.run_update()
-        self.assertEqual(self.sim.data['plan'],self.old)
-        self.parent.data['mode']='SIM'
+        self.assertEqual(self.parent.data['plan'],self.old)
+        self.parent.data['mode']='LIVE'
         self.assertEqual((await daily.diagnostic(self.parent,None,self.co.t))['reason'],'wait_hdo')
         rows.append(last)
         self.co.advance(self.end+60-self.co.t)
         new=Live(self.co,self.co.journal.folder)
-        await simulation_step(new)
-        self.assertIsNotNone(new.simulator,new.status)
-        self.assertEqual(new.simulator.data['plan']['horizon_end'],self.end+86400,new.simulator.data['adaptive_status'])
-        self.assertEqual(new.simulator.data['plan']['created'],self.co.t)
+        self.assertEqual(new.data['mode'],'STOP')
+        new.data.update(mode='LIVE',native=True)
+        await self.run_update(new)
+        self.assertEqual(new.data['plan']['horizon_end'],self.end+86400,new.data['adaptive_status'])
+        self.assertEqual(new.data['plan']['created'],self.co.t)
         self.assertFalse(self.co.hass.services.calls)
 
     async def test_audit_failure_remains_pending(self):
@@ -113,61 +109,61 @@ class Daily(unittest.IsolatedAsyncioTestCase):
         with patch.object(self.co.journal,'finish_calculation',side_effect=OSError('disk')):
             with self.assertRaises(OSError):
                 await self.run_update()
-        self.assertEqual(self.sim.data['plan'],self.old)
-        self.assertEqual((await daily.load(self.sim))['schedule']['pending'],'2026-12-07')
+        self.assertEqual(self.parent.data['plan'],self.old)
+        self.assertEqual((await daily.load(self.parent))['schedule']['pending'],'2026-12-07')
 
-        status=await daily.diagnostic(self.parent,dict(mode='SIM',id='old',plan=self.old),self.co.t)
+        status=await daily.diagnostic(self.parent,dict(mode='LIVE',id='old',plan=self.old),self.co.t)
         self.assertEqual(status['reason'],'audit_error')
         self.assertIsNone(status['last_success'])
 
     async def test_active_transaction_and_own_plan(self):
         self.prices()
-        self.sim.data.update(phase='run',snapshot={'x':1},action={'kind':'house'})
+        self.parent.data.update(phase='run',snapshot={'x':1},action={'kind':'house'})
         await self.run_update()
-        self.assertEqual(self.sim.data['plan'],self.old)
-        self.sim.data.update(phase='idle',snapshot={},action=None)
-        self.sim.data['plan']['own_plan']={'approved':True,'end':self.end}
+        self.assertEqual(self.parent.data['plan'],self.old)
+        self.parent.data.update(phase='idle',snapshot={},action=None)
+        self.parent.data['plan']['own_plan']={'approved':True,'end':self.end}
         self.co.advance(300)
         await self.run_update()
-        self.assertEqual(self.sim.data['plan']['created'],self.old['created'])
-        self.assertIn('pending',(await daily.load(self.sim))['schedule'])
+        self.assertEqual(self.parent.data['plan']['created'],self.old['created'])
+        self.assertIn('pending',(await daily.load(self.parent))['schedule'])
 
     async def test_revalidation_keeps_pending(self):
         self.prices()
         changed=copy.deepcopy(self.co.s)
         changed[n.SOC]['state']='60'
-        with patch.object(self.sim,'raw',return_value=changed):
+        with patch.object(self.parent,'raw',return_value=changed):
             await self.run_update()
-        self.assertEqual(self.sim.data['plan'],self.old)
-        self.assertIn('pending',(await daily.load(self.sim))['schedule'])
+        self.assertEqual(self.parent.data['plan'],self.old)
+        self.assertIn('pending',(await daily.load(self.parent))['schedule'])
         self.co.advance(300)
         await self.run_update()
-        self.assertIn('done',(await daily.load(self.sim))['schedule'])
+        self.assertIn('done',(await daily.load(self.parent))['schedule'])
 
     async def test_complete_day_before_clock_and_missing_quarter(self):
         self.prices()
         self.co.advance(-10)
         await self.run_update()
-        self.assertEqual(self.sim.data['plan'],self.old)
+        self.assertEqual(self.parent.data['plan'],self.old)
         self.co.advance(10)
         attrs=self.co.s[PRICE]['attributes']
         slot=iso(self.end+900)
         del attrs[slot]
         await self.run_update()
-        self.assertEqual(self.sim.data['plan'],self.old)
-        self.assertEqual((await daily.load(self.sim))['schedule']['attempt'],epoch(14,30))
+        self.assertEqual(self.parent.data['plan'],self.old)
+        self.assertEqual((await daily.load(self.parent))['schedule']['attempt'],epoch(14,30))
         attrs[slot]=-10
         attrs[iso(self.end)]=0
         self.co.advance(300)
         await self.run_update()
-        self.assertEqual(self.sim.data['plan']['created'],self.co.t,self.sim.data['adaptive_status'])
+        self.assertEqual(self.parent.data['plan']['created'],self.co.t,self.parent.data['adaptive_status'])
 
     async def test_failed_sqlite_checkpoint_rolls_back_audit(self):
         self.prices()
-        await daily.confirmed(self.sim)
+        await self.parent.persist()
         with self.co.journal.storage.transaction(write=True) as db:
             db.execute("""CREATE TRIGGER reject_daily BEFORE INSERT ON monitor
-                WHEN NEW.key='daily_plan_sim' AND NEW.value LIKE '%"done"%'
+                WHEN NEW.key='daily_plan_live' AND NEW.value LIKE '%"done"%'
                 BEGIN SELECT RAISE(ABORT,'disk fault'); END""")
         import sqlite3
         with self.assertRaises(sqlite3.IntegrityError):
@@ -176,7 +172,7 @@ class Daily(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(db.execute("SELECT COUNT(*) FROM plan_runs WHERE status='accepted'").fetchone()[0],0)
         new=Live(self.co,self.co.journal.folder)
         self.assertIn('pending',(await daily.load(new))['schedule'])
-        self.assertEqual((await daily.load(new))['plan'],self.old)
+        self.assertEqual(new.data['plan'],self.old)
 
     async def test_disabled_or_stopped_never_arms(self):
         self.prices()
@@ -184,13 +180,13 @@ class Daily(unittest.IsolatedAsyncioTestCase):
         await self.parent.tick()
         self.assertEqual(self.parent.data['mode'],'STOP')
         self.assertFalse(self.co.hass.services.calls)
-        self.sim.data['settings']=dict(DEFAULT,auto_doplnit=False)
+        self.parent.data['settings']=dict(DEFAULT,auto_doplnit=False)
         await self.run_update()
-        self.assertEqual(self.sim.data['plan'],self.old)
-        self.assertNotIn('pending',(await daily.load(self.sim)).get('schedule',{}))
+        self.assertEqual(self.parent.data['plan'],self.old)
+        self.assertNotIn('pending',(await daily.load(self.parent)).get('schedule',{}))
 
     async def test_daily_status_survives_restart_and_matches_approval(self):
-        self.parent.data['mode']='SIM'
+        self.parent.data['mode']='LIVE'
         await self.run_update()
         self.parent._daily_records={}
         before=await daily.diagnostic(self.parent,None,self.co.t)
@@ -200,9 +196,9 @@ class Daily(unittest.IsolatedAsyncioTestCase):
         self.prices()
         self.co.advance(300)
         await self.run_update()
-        plan=copy.deepcopy(self.sim.data['plan'])
+        plan=copy.deepcopy(self.parent.data['plan'])
         plan['own_plan']=dict(approved=True,start=self.end,end=self.end+86400)
-        saved=dict(id=self.sim.data['plan_id'],mode='SIM',plan=plan)
+        saved=dict(id=self.parent.data['plan_id'],mode='LIVE',plan=plan)
         after=await daily.diagnostic(self.parent,saved,self.co.t)
         self.assertEqual(after['last_success'],self.co.t)
         self.assertEqual(after['next_at'],epoch(14,30)+86400)

@@ -6,7 +6,47 @@ if 'energie_ai_sim' not in sys.modules:
  m=types.ModuleType('energie_ai_sim');m.__path__=[str(base)];sys.modules[m.__name__]=m
 from energie_ai_sim.live import *
 from energie_ai_sim.adapter import MAPPED
+from energie_ai_sim.compare import REF
 from energie_ai_sim.journal import Journal
+
+LOCK='input_boolean.smart_energy_ai_legacy_lock'
+MARK='sensor.smart_energy_ai_legacy_interlock'
+OWNER='sensor.energie_vlastnik_deye'
+SCRIPT_KEYS=['auto_rizeni_jadro','auto_rizeni_puvodni','auto_zappi_poslat','energie_zapis','auto_rizeni_krok','energie_centralni_stop','energie_centralni_povolit']
+
+def interlock(s):return state(s,LOCK)=='on' and state(s,MARK)=='2.6.3-interlock-1'
+
+def legacy_errors(s,t,arming=False):
+ errors=[]
+ if not interlock(s):errors.append('Chybí potvrzený zámek pro obnovu')
+ if state(s,STOP)!='on':errors.append('CENTRÁLNÍ STOP není aktivní')
+ if any(state(s,'input_boolean.'+k)!='off' for k in FLAGS):errors.append('Některý původní režim není vypnutý')
+ a=n.journal(state(s,'input_text.auto_rizeni_zurnal'));b=n.journal(state(s,'input_text.fve_prodej_zurnal'))
+ if a.get('m')!='none' or a.get('p')!='idle' or a.get('n')!='none' or a.get('h') or b.get('p')!='idle' or state(s,'input_text.nt_baterie_prodej')!='{}':errors.append('Původní žurnály nejsou bezpečně ukončeny')
+ r=s.get('sensor.nt_baterie_plan',{}).get('attributes',{})
+ if r.get('faze')!='idle' or r.get('vlastni_prodej') or state(s,OWNER)!='Volno':errors.append('Původní řadič nepotvrdil obnovu / Volno')
+ if arming:
+  if any(state(s,'script.'+k)!='off' or n.number(s.get('script.'+k,{}).get('attributes',{}).get('current'),0)!=0 for k in SCRIPT_KEYS):errors.append('Čekám na dokončení skriptů')
+ return errors
+
+def safety(s,t,opts):
+ e=legacy_errors(s,t)
+ if opts.get('hdo_source')=='manual':e.append('Ruční rozvrh HDO není potvrzený LIVE profil')
+ # This release deliberately supports only the existing low-voltage Deye profile.
+ sel=opts.get('entities',{})
+ if not opts.get('paired',True) or sel.get('soc')!=n.SOC or sel.get('nt')!=n.NT or sel.get('duration')!=n.DUR or sel.get('schedule')!=n.HDO_SCHEDULE or sel.get('expiry')!=n.HDO_VALID or sel.get('battery')!=n.BP or sel.get('grid')!=POWER['grid'] or opts.get('invert_grid') or opts.get('invert_battery'):e.append('LIVE vyžaduje ověřený původní profil Deye a živé HDO/odpočet/platnost, baterii a síť')
+ if measured(s,POWER['house'],t) is None or s.get(POWER['house'],{}).get('attributes',{}).get('unit_of_measurement')!='W':e.append('Chybí živá spotřeba domu ve W')
+ if not fresh(s,n.NT,t,180) or state(s,n.NT) not in ('on','off') or not fresh(s,n.DUR,t,180):e.append('Neaktuální živé HDO')
+ if any(measured(s,k,t) is None for k in (n.SOC,n.BP,POWER['grid'])):e.append('Chybí živé měření SOC / baterie / sítě')
+ for k in (n.BP,POWER['grid']):
+  if s.get(k,{}).get('attributes',{}).get('unit_of_measurement')!='W':e.append('LIVE vyžaduje W: '+k)
+ # Preserve priority of the car; no Zappi writes in this release.
+ if not fresh(s,WALL,t) or not fresh(s,ZAPPI,t) or not fresh(s,PLUG,t) or not 0<=n.number(state(s,WALL),-1)<=100 or state(s,ZAPPI)!='Stopped' or state(s,PLUG)!='EV Disconnected':e.append('Auto není prokazatelně odpojeno a zastaveno')
+ # LIVE is limited to this verified 10-module profile; disappearing sensors fail closed.
+ if any(k not in s for k in ALARMS):e.append('Chybí některý z 22 alarmů/poruch Deye (10 modulů + sestava)')
+ if any(state(s,k)!='off' or not fresh(s,k,t,300) for k in ALARMS):e.append('Alarm / porucha / neaktuální stav modulu')
+ return e
+
 
 def epoch(h,m=0,s=0):return dt.datetime(2026,12,7,h,m,s,tzinfo=n.TZ).timestamp()
 def fixtures(now):
@@ -54,6 +94,20 @@ class FakeCo:
   self.t+=seconds
   for r in self.s.values():r['reported']=self.t
   nt=epoch(1,30)<=self.t<epoch(6,30);self.s[n.NT]['state']='on' if nt else 'off';self.s[n.DUR]['state']=str(max(0,epoch(6,30)-self.t) if nt else 0)
+def native_fixture(co):
+ # Keep real register values, but remove competing controllers and mapped
+ # historical virtual state. This is the native production fixture.
+ co.journal.options=dict(co.journal.options,paired=False)
+ for k in [STOP,OWNER,LOCK,MARK,REF,'input_text.auto_rizeni_zurnal','input_text.fve_prodej_zurnal','input_text.nt_baterie_prodej']+['script.'+name for name in SCRIPT_KEYS]+['input_boolean.'+name for name in FLAGS]:
+  co.s.pop(k,None)
+ from energie_ai_sim.automation_modes.common import CAR
+ co.s[ZAPPI]['attributes']['options']=['Stopped','Fast']
+ co.s[CAR]={'state':'30','reported':co.t,'attributes':{'unit_of_measurement':'%'}}
+ co.journal.options['entities']['carsoc']=CAR
+ co.journal.options['entities']['car']=WALL
+ co.journal.options['entities']['plug']=PLUG
+ return co
+
 class Pure(unittest.TestCase):
  def test_valid_plan(self):
   t=epoch(2);p=make_plan('charge',t,t+3600);self.assertTrue(valid_plan(p,t));p['windows'].append(copy.deepcopy(p['windows'][0]));self.assertFalse(valid_plan(p,t))
@@ -88,35 +142,35 @@ class Pure(unittest.TestCase):
   t=epoch(2);s,o=fixtures(t);s[EXPORT]['reported']=t-301;self.assertFalse(control_ok(s,EXPORT,20,t))
  def test_sim_own_model(self):
   with tempfile.TemporaryDirectory() as f:
-   t=epoch(2);s,o=fixtures(t);j=Journal(f,o);j.tick(copy.deepcopy(s),t);self.assertTrue(j.model_path.exists());self.assertFalse((pathlib.Path(f)/'energie').exists());self.assertEqual(j.runtime_mode,'SIM')
+   t=epoch(2);s,o=fixtures(t);j=Journal(f,o);j.runtime_mode='LIVE';j.tick(copy.deepcopy(s),t);self.assertTrue(j.model_path.exists());self.assertFalse((pathlib.Path(f)/'energie').exists());self.assertEqual(j.runtime_mode,'LIVE')
 
 class Controller(unittest.IsolatedAsyncioTestCase):
  async def asyncSetUp(self):
-  self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.co=FakeCo(self.tmp.name,epoch(1,30,1));self.l=Live(self.co,pathlib.Path(self.tmp.name)/'energie_ai_sim_data');self.orig=copy.deepcopy(self.co.s)
+  self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.co=native_fixture(FakeCo(self.tmp.name,epoch(1,30,1)));self.l=Live(self.co,pathlib.Path(self.tmp.name)/'energie_ai_sim_data');self.orig=copy.deepcopy(self.co.s)
   self.clock=patch('energie_ai_sim.live.time.time',side_effect=lambda:self.co.t);self.clock.start();self.addCleanup(self.clock.stop)
  async def tick(self,n=1):
   for _ in range(n):await self.l.tick();self.co.advance()
  def arm_direct(self,mode='charge',start=None,end=None):
   # Bypass HTTP arming only to isolate the state machine under test.
-  self.l.data.update(mode='LIVE',settings=dict(DEFAULT),plan=make_plan(mode,start or epoch(1,30),end or epoch(6,28)),phase='idle')
+  self.l.data.update(mode='LIVE',native=True,settings=dict(DEFAULT),plan=make_plan(mode,start or epoch(1,30),end or epoch(6,28)),phase='idle')
  async def run_until(self,phase,limit=80):
   for _ in range(limit):
    await self.tick()
    if self.l.data['phase']==phase:return
   self.fail(f'Phase {phase} not reached: {self.l.data["phase"]} {self.l.status}')
- async def test_sim_no_write(self):
+ async def test_idle_without_start_no_write(self):
   await self.tick(3);self.assertFalse(self.co.hass.services.calls)
  async def test_unarmed_stop_no_write(self):
   await self.l.command({'command':'stop'});await self.tick(3);self.assertFalse(self.co.hass.services.calls)
  async def test_arm_requires_confirmation(self):
   with self.assertRaises(ValueError):await self.l.command({'command':'arm'})
  async def test_arm_rejects_unlocked_legacy(self):
-  self.l.preview={'id':'p','created':self.co.t,'soc':40,'settings':dict(DEFAULT),'plan':make_plan('charge',epoch(1,30),epoch(6,28))};self.co.s[LOCK]['state']='off'
+  self.l.preview={'id':'p','created':self.co.t,'soc':40,'settings':dict(DEFAULT),'plan':make_plan('charge',epoch(1,30),epoch(6,28))};self.co.s[STOP]={'state':'off','reported':self.co.t}
   with self.assertRaises(ValueError):await self.l.command({'command':'arm','confirm':'OSTRY PROVOZ','id':'p'})
   self.assertFalse(self.co.hass.services.calls)
- async def test_arm_valid(self):
+ async def test_retired_arm_rejected(self):
   self.l.preview={'id':'p','created':self.co.t,'soc':40,'settings':dict(DEFAULT),'plan':make_plan('charge',epoch(1,30),epoch(6,28))}
-  r=await self.l.command({'command':'arm','confirm':'OSTRY PROVOZ','id':'p','ack_sale_risk':True});self.assertEqual(r['mode'],'LIVE');self.assertFalse(self.co.hass.services.calls)
+  with self.assertRaises(ValueError):await self.l.command({'command':'arm','id':'p'})
  async def test_hdo_lag_preserves_plan(self):
   self.arm_direct();p=copy.deepcopy(self.l.data['plan']);self.co.s[n.NT]['state']='off';self.co.s[n.DUR]['state']='0'
   await self.l.tick();self.assertEqual(self.l.data['plan'],p);self.assertFalse(self.l.data['snapshot']);self.assertFalse(self.co.hass.services.calls)
@@ -127,15 +181,15 @@ class Controller(unittest.IsolatedAsyncioTestCase):
   snap=copy.deepcopy(self.l.data['snapshot']);await self.l.command({'command':'stop'});await self.run_until('idle');self.assertFalse(self.l.data['snapshot']);self.assertEqual(self.l.data['mode'],'STOP');self.assertTrue(all(equal(state(self.co.s,e),v) for e,v in snap.items()))
  async def test_restart_recovery(self):
   self.arm_direct();await self.run_until('run');snap=copy.deepcopy(self.l.data['snapshot']);self.l=Live(self.co,self.l.folder);self.assertEqual(self.l.data['mode'],'STOP');await self.run_until('idle');self.assertTrue(all(equal(state(self.co.s,e),v) for e,v in snap.items()))
- async def test_lock_loss_no_further_writes(self):
-  self.arm_direct();await self.run_until('run');before=len(self.co.hass.services.calls);self.co.s[LOCK]['state']='off';await self.tick(3);self.assertEqual(len(self.co.hass.services.calls),before);self.assertEqual(self.l.data['mode'],'STOP');self.assertTrue(self.l.data['snapshot'])
+ async def test_mapping_loss_no_further_writes(self):
+  self.arm_direct();await self.run_until('run');before=len(self.co.hass.services.calls);self.co.journal.options['device_registers']={GRID:'switch.changed_grid'};await self.tick(3);self.assertEqual(len(self.co.hass.services.calls),before);self.assertEqual(self.l.data['mode'],'STOP');self.assertTrue(self.l.data['snapshot'])
  async def test_alarm_triggers_restore(self):
   self.arm_direct();await self.run_until('run');self.co.s[ALARMS[0]]['state']='on';await self.run_until('idle');self.assertEqual(self.l.data['mode'],'STOP');self.assertFalse(self.l.data['snapshot'])
  async def test_sale_and_restore(self):
-  self.co.t=epoch(8,15);self.co.s,self.co.journal.options=fixtures(self.co.t);self.co.s[n.SOC]['state']='50';self.arm_direct('sell',epoch(8,15),epoch(8,45));await self.run_until('run');self.assertEqual(state(self.co.s,EXPORT),'4600.0');self.co.s[n.SOC]['state']='30';await self.run_until('idle');self.assertEqual(float(state(self.co.s,EXPORT)),20);self.assertEqual(float(state(self.co.s,LOW)),25)
+  self.co.t=epoch(8,15);self.co.s,self.co.journal.options=fixtures(self.co.t);native_fixture(self.co);self.co.s[n.SOC]['state']='50';self.arm_direct('sell',epoch(8,15),epoch(8,45));await self.run_until('run');self.assertEqual(state(self.co.s,EXPORT),'4600.0');self.co.s[n.SOC]['state']='30';await self.run_until('idle');self.assertEqual(float(state(self.co.s,EXPORT)),20);self.assertEqual(float(state(self.co.s,LOW)),25)
  async def test_no_sale_risk_ack(self):
   self.co.t=epoch(8,15);self.co.s,self.co.journal.options=fixtures(self.co.t);self.l.preview={'id':'p','created':self.co.t,'soc':40,'settings':dict(DEFAULT),'plan':make_plan('sell',self.co.t,self.co.t+1800)}
-  with self.assertRaisesRegex(ValueError,'časové pojistky'):await self.l.command({'command':'arm','confirm':'OSTRY PROVOZ','id':'p'})
+  with self.assertRaises(ValueError):await self.l.command({'command':'start'})
  async def test_no_unconfirmed_second_command(self):
   self.arm_direct();await self.tick();self.co.hass.services.confirm=False;await self.tick(5);self.assertEqual(len(self.co.hass.services.calls),1);self.assertTrue(self.l.pending)
  async def test_corrupt_state_preserved(self):
@@ -174,8 +228,8 @@ class FinalAudit(unittest.IsolatedAsyncioTestCase):
    with self.assertRaises(ValueError):await l.command({'command':'ack_error'})
  async def test_audit_failure_blocks_new_write_not_restore(self):
   with tempfile.TemporaryDirectory() as d:
-   co=FakeCo(d,epoch(2));l=Live(co,co.journal.folder)
-   l.data.update(mode='LIVE',phase='prepare',snapshot={EXPORT:'20'},action={'mode':'sell'})
+   co=native_fixture(FakeCo(d,epoch(2)));l=Live(co,co.journal.folder)
+   l.data.update(mode='LIVE',native=True,phase='prepare',snapshot={EXPORT:'20'},action={'mode':'native','kind':'sell','owners':['manual_sale'],'values':{EXPORT:4600}})
    with patch('energie_ai_sim.live.time.time',return_value=co.t),patch('energie_ai_sim.live.append_log',side_effect=OSError('disk error')):
     with self.assertRaises(ValueError):await l.send(l.raw(),EXPORT,4600)
     self.assertFalse(co.hass.services.calls);self.assertEqual(l.data['mode'],'STOP')

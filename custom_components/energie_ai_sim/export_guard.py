@@ -46,7 +46,7 @@ def observe(raw, now, options, previous=None):
 
     The canonical raw key has not yet been inverted or converted by prepare().
     Only the explicitly mapped grid sensor is accepted. No inferred PV/battery
-    sum, no SIM overlay, no future or stale report.
+    sum, no forecast overlay, no future or stale report.
     """
     prior = previous if isinstance(previous, dict) else {}
     row = raw.get(GRID_KEY) or {}

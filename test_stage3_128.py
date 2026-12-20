@@ -8,7 +8,6 @@ from energie_ai_sim.automation_modes import car, house, sale
 from energie_ai_sim.automation_modes.common import CAR
 from energie_ai_sim.native_runtime import desired, restrictive_change, stopped, car_flow, car_start_safe
 from energie_ai_sim.live import WALL
-from energie_ai_sim.engine import controller264 as ref
 
 class Decisions(unittest.TestCase):
  def test_nt_hysteresis_and_reconnect(self):

@@ -83,7 +83,7 @@ def own_timeline(cfg,hdo,plan,t,active=None):
         key=r['mode']
         if key in owners:
             phase=active.get('phase')
-            r['status']=('SIM – hypoteticky běží' if active.get('mode')=='SIM' else 'PRODUKCE – řadič běží') if phase=='run' else 'Obnova' if phase=='restore' else 'Příprava / potvrzení'
+            r['status']='Zapnuto – řadič běží' if phase=='run' else 'Obnova' if phase=='restore' else 'Příprava / potvrzení'
         elif key in rank['deferred']:
             r['condition']='Při současném požadavku: '+rank['deferred'][key]
         if active.get('mode')=='STOP':
@@ -172,15 +172,18 @@ def replay(record):
     from .live import trusted_prices
     from .planning_runtime import initial_plan,candidate
     from .adaptive_runtime import propose
+    from .fields import archived_inputs
     r=copy.deepcopy(record)
+    for key in ("inputs","states"):
+        if isinstance(r.get(key),dict):archived_inputs(r[key])
     if r.get('trigger') in ('candidate_tick','manual_candidate'):
         if r.get('attempted') is False:raise ValueError('Výpočet nebyl proveden: '+str(r.get('reason','')))
         s=r['states'];t=r['now'];h=inputs(s,t)[1]
         return calculate(s,t,r['model'],h,trusted_prices(s,t))
     if r.get('trigger')=='activation_preview':
         return initial_plan(r['inputs'],r['now'],r['options'],r['mode_config'],r['settings'],r['model'])
-    if r.get('trigger')=='tuv_simulation':
-        from .tuv_simulation import joint
+    if r.get('trigger') in ('tuv_simulation','tuv_forecast'):
+        from .tuv_forecast import joint
         return joint(r['states'],r['now'],r['options'],r['mode_config'],r['model'],r['hdo'],r['prices'],r['previous_plan'],r['observation'],r['stable_seconds'],r.get('tuv_control'),r.get('tuv_learning'))
     if r.get('trigger')=='variant_generation':
         from .preference_runtime import attach
@@ -236,7 +239,7 @@ def write_run(db,record):
     if old_hash is not None:payload.pop('previous_plan',None);payload['_old_ref']=True
     if 'variants' in payload:payload.pop('variants');payload['_variants_ref']=True
     db.execute('INSERT INTO plan_runs(id,request_id,created,mode,trigger,revision_id,model_id,inputs_hash,old_hash,result_hash,status,completed,reason) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
-        (ident,r.get('request_id') or ident,t,r.get('mode','SIM'),r.get('trigger','adaptive'),revision,model_id,Storage.put(db,payload),old_hash,Storage.put(db,result) if result is not None else None,status,None if status in ('requested','proposed') else t,r.get('reason') or r.get('error')))
+        (ident,r.get('request_id') or ident,t,r.get('mode','STOP'),r.get('trigger','adaptive'),revision,model_id,Storage.put(db,payload),old_hash,Storage.put(db,result) if result is not None else None,status,None if status in ('requested','proposed') else t,r.get('reason') or r.get('error')))
     for i,variant in enumerate(variants):
         db.execute('INSERT INTO plan_variants VALUES(?,?,?,?,?,?)',(ident,i,str(variant.get('variant',i)),variant.get('status') or ('accepted' if variant.get('accepted') is True else 'rejected' if variant.get('accepted') is False else 'evaluated'),variant.get('reason'),Storage.put(db,variant)))
     return ident

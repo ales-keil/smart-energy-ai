@@ -221,7 +221,8 @@ class Data(unittest.TestCase):
     def test_reference_after_charge_replans_approved_horizon(self):
         from energie_ai_sim.live import own_states,trusted_prices
         from energie_ai_sim.mode_coordinator import inject
-        from energie_ai_sim.engine import energy_plan_policy as policy,controller264 as ref
+        from energie_ai_sim.engine import energy_plan_policy as policy
+        from tools import historical_battery_decision as ref
         cfg=copy.deepcopy(MODES);settings=dict(DEFAULT,prepocet_po=True);t=epoch(2)
         raw,opts=fixtures.fixtures(t);opts['paired']=False;s=inject(own_states(raw,t,opts,settings),t,cfg)
         old=policy.commercial_plan(s,ref.hdo_info(s,t),trusted_prices(s,t),{},t)

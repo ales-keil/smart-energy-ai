@@ -1,4 +1,4 @@
-"""Optional planning preferences. Defaults keep 2.6.1 objective."""
+"""Optional planning preferences. Default economic objective."""
 POWER='input_select.nt_baterie_vykon_rezim'
 CHARGE='input_select.nt_baterie_strategie_nabijeni'
 SALE='input_select.nt_baterie_strategie_prodeje'

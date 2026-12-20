@@ -1,4 +1,4 @@
-"""TUV decision and narrow, journalled switch transport. SIM never calls transport."""
+"""TUV decision and narrow, journalled switch transport."""
 import asyncio
 import copy
 import math
@@ -6,7 +6,7 @@ import time
 from .compare import n,POWER,state,digest
 from .fields import MAPPED
 from .tuv_config import active,validate,circulation_thresholds
-from .tuv_simulation import observe,allowed
+from .tuv_forecast import observe,allowed
 from .engine.learning_quality import number
 from .engine.energy_coordination import planning_priority
 
@@ -70,7 +70,7 @@ def offer(q,ob,raw,t,o,revision,buy):
                 buy_kc=buy)
 
 def decide(q,ob,control,memory,t,nt_end=None,blocked=False):
-    """Common pure decision for live and SIM, no service call or fake sensor.
+    """Common pure decision for production, no service call or fake sensor.
     OFF is immediate; minimum runtime is subordinate to all safety limits.
     """
     result=dict(b1=False,pump=False,source=None,reason='Čekám na podmínky')
@@ -261,11 +261,11 @@ def blocked_now(live,raw,q,ob,mem,t):
     if enabled['manual_charge'] and p['charge_from']<=t<p['charge_to']:return True
     from .mode_coordinator import inject,intents
     from .live import own_states
-    from .engine import controller264 as ref
-    controller=getattr(live,'simulator',None) if d['mode']=='SIM' else live
+    from .engine import nt_baterie as ref
+    controller=live
     native_memory=copy.deepcopy((controller.data if controller is not None else {}).get('native_memory',{}))
     normalized=inject(own_states(raw,t,live.co.journal.options,live.settings()),t,cfg)
-    requested=intents(normalized,t,ref.hdo_info(normalized,t),cfg,native_memory)
+    requested=intents(normalized,t,ref.live_hdo_info(normalized,t),cfg,native_memory)
     if requested['manual_sale'].requested:return True
     # Reserve existing approved trade before normal TUV. Explicit priority
     # may claim idle resources, never interrupt a transaction already running.
@@ -275,7 +275,7 @@ def blocked_now(live,raw,q,ob,mem,t):
     priority=q['tuv_priority'] and (critical or comfort)
     if explicit or priority:return False
     if any(requested[k].requested for k in ('auto_nt','auto_grid','auto_fve','house_nt')):return True
-    plan=d.get('plan',{}) if d['mode']=='LIVE' else (getattr(live.co.journal,'simulation_context',{}) or {}).get('plan',{})
+    plan=d.get('plan',{}) if d['mode']=='LIVE' else {}
     w=policy.active(plan,t)
     if w.get('mode') in ('charge','sell'):return True
     soc=n.number(state(raw,n.SOC))
@@ -286,7 +286,7 @@ async def cycle(live):
     o=live.co.journal.options;d=live.data;t=time.time();mem=memory(live);rows=recovery(d)
     if getattr(live,'hypothetical',False):return False
     live.co.journal.tuv_control_context={'control':settings(o,d)} if active(o) else {}
-    if not active(o) or d['mode']=='STOP' or live.error or live.corrupt or live.closing or live.backup_busy or live.health_errors() or getattr(live.co,'configuration_pending',False):
+    if not active(o) or d['mode']!='LIVE' or live.error or live.corrupt or live.closing or live.backup_busy or live.health_errors() or getattr(live.co,'configuration_pending',False):
         mem.clear();live._tuv_status=dict(enabled=active(o),reason='STOP / TUV nedostupná',recovery_pending=bool(rows),control=settings(o,d))
         return await stop_owned(live,t) if rows else False
     mode=d['mode']
@@ -312,7 +312,7 @@ async def cycle(live):
         if mem.get('notified')!=proposal['id']:
             mem['notified']=proposal['id']
             if mode=='LIVE':await live.notify_phone('Kritická teplota B1','TUV vyžaduje individuální schválení NT v panelu')
-            await live.event('tuv_nt_offer',offer=proposal,hypothetical=mode=='SIM')
+            await live.event('tuv_nt_offer',offer=proposal)
     else:mem.pop('offer',None)
     # A completed one-shot request must first finish OFF recovery, but cannot
     # permanently disable the separately enabled ordinary FVE automation.
@@ -329,7 +329,6 @@ async def cycle(live):
     if mode=='LIVE':
         blocked=blocked or not d.get('native') or not o.get(ACK) or not live.owns_device(raw) or bool(native.errors(raw,t,o,live.mode_config()))
         if any(ob.get(k) and role not in rows for role,k in [('b1','heater_on'),('pump','pump_on')]):blocked=True
-    # Only live owned running time is authoritative. SIM uses no fictitious relay confirmations.
     for role,row in rows.items():mem.setdefault('timers',{}).setdefault(role,{})['on']=row['started']
     configured=q
     q=effective(live,q,ctl)
@@ -400,7 +399,7 @@ async def command(live,body):
             if not body['value'] and recovery(d):await stop_owned(live,t)
         elif cmd=='b2_mode':
             value=body.get('value')
-            if value not in MODES or d['mode']=='STOP' and value!='Vypnuto':raise ValueError('Neplatný režim B2 nebo STOP')
+            if value not in MODES or d['mode']!='LIVE' and value!='Vypnuto':raise ValueError('Neplatný režim B2 nebo STOP')
             d['tuv_b2_mode']=value;mem.pop('manual_pump',None);await live.persist()
             if value=='Vypnuto' and recovery(d).get('pump'):await switch(live,'pump','off',t)
         elif cmd in ('manual_b1','manual_pump'):
@@ -436,6 +435,6 @@ async def command(live,body):
             mem.setdefault('resolved',[]).append(current['id']);mem['resolved']=mem['resolved'][-16:];mem.pop('offer',None)
         else:raise ValueError('Neznámý TUV příkaz')
         live.generation+=1;live.preview=None
-        await live.event('tuv_request',action=cmd,scope=body.get('scope'),hypothetical=d['mode']=='SIM')
+        await live.event('tuv_request',action=cmd,scope=body.get('scope'))
         # Do not call cycle here: only the regular controller loop may start ON.
         return dict(status(live),control=settings(o,d),offer=mem.get('offer'),approval=mem.get('approval'),manual_b1=mem.get('manual_b1'),manual_pump=mem.get('manual_pump'))

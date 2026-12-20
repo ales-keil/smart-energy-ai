@@ -1,5 +1,49 @@
 # Historie verzí – Smart Energy AI
 
+## 1.4.5 – 20. 12. 2026
+
+**NT blok 06 – samostatné dokončení a regrese**
+
+- Odstraněna překážka zapnutí způsobená starými pomocníky a druhé rozhodnutí historického řadiče. Aktivní rozhodnutí provádí pouze vlastní koordinátor. Zachováno ověření měření, BMS, registrů a obnovy.
+- Odstraněny starý konfigurační profil, formulář, publikační workflow a názvy režimu simulace v aktuálním panelu. Historické formáty se pouze načtou; stabilní identita integrace a data zůstávají.
+- Přímý upgrade z 1.4.4 zahrnut do HA CI. Standardní verze 1.4.5, bez meziverze.
+
+**20. 12. 2026 – [NT blok 05, úplná veřejná diagnostika](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md)**
+
+- Celých dostupných posledních 24 h bez stropu 2 MB nebo počtu záznamů; bezpečná projekce příkazů Deye, registrů, měření, plánů a variant. Manifest v2 s reálným pokrytím a kontrolními součty.
+- Přenos po částech se závěrečným atomickým zveřejněním; stav uvádí počet logů, vzorků a přepočtů. Bez změny soukromého ZIP, verbosity, řízení či konfigurace.
+
+
+**20. 12. 2026 – [produkční řízení, NT blok 04](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md)**
+
+- Pouze Zapnout / STOP, bez potvrzení již vyřešené chyby a bez starého simulovaného či párového řadiče.
+- Po restartu zachování poslední volby Zapnuto/STOP; automatické navázání po obnově a dostupnosti vstupů; zachování vlastních plánů, nastavení, historie a obnovy. Nové diagnostické záznamy již neporovnávají staré řízení.
+- Odstranění neaktuálních srovnávacích entit a popisů z aktuální konfigurace.
+
+**20. 12. 2026 – [souběh režimů, NT blok 03](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md)**
+
+- Domácnost NT drží Low SOC 99 % a může současně provádět schválené nabíjení. Pro kontrolu cíle se používá původní rezerva, která se obnoví po skončení posledního vlastníka.
+- Ruční prodej vyhrazuje řízení až při skutečném požadavku. Souběh auta zůstává omezen na 3 kW. Opravena předčasná obnova při krátkém zbývajícím okně a minutu zaokrouhleném odpočtu. Fyzický časovač Deye nepřesáhne společný konec.
+- Nové kontroly souběhu, ručního prodeje, FVE, výpadku HDO a STOP bez změny UI a konfigurace.
+
+**20. 12. 2026 – [oprava nabíjení NT](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md)**
+
+- Schválené samostatné AI nabíjení pokračuje při výpadku HDO rozvrhu podle platných aktuálních NT senzorů. Samostatné nabíjení doběhne až k hranici časovače, pokud stále platí podmínky. Žádná nová konfigurace.
+- Převzetí Deye s vypnutým Week či exportem, ověření připravených registrů těsně před Grid, potvrzení skutečného výkonu novým měřením a přesnější důvody ukončení. Obnova původních hodnot a fyzické limity zachovány.
+
+**20. 12. 2026 – [kontrola NT](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md)**
+
+- Výpadek aktuální výkupní ceny po schválení běžného nabíjení AI v NT sám o sobě nezastaví nabíjení. Vlastní plán a prodej si zachovávají kontrolu ceny. Ověření časovače a obnovy všech šesti programů proběhlo bez fyzického měniče.
+
+**19. 12. 2026 • REQ-PROD-20261219** podle [upřesnění vlastníka](https://github.com/ales-keil/smart-energy-ai/issues/15).
+
+- Konec nabíjení se zaokrouhluje dolů na minutu podle časovače Deye. Kolísání sekund odpočtu NT už nepřeruší stejný interval. Při drobném poklesu limitu výkonu se další pokus ve stejném okně spustí s rezervou. Diagnostika uvádí důvod ukončení.
+- Příprava nabíjení pokračuje po potvrzení příslušného registru Deye. Stav ukazuje očekávanou hodnotu. Záloha aktivní transakce se nezobrazuje jako neúspěšná obnova.
+- Zapnout jedním kliknutím spustí výpočet a kontrolu vstupů. STOP má přednost. Po restartu zůstává STOP a případná obnova zařízení. Staré návrhy se neaktivují.
+- Potvrzení nabíjení vyžaduje měřený příkon baterie nad 100 W. Do té doby panel hlásí čekání. Při překročení stávajícího limitu pěti minut se uloží událost s výkony baterie a sítě.
+- Auto NT, Domácnost NT a ruční řízení baterie zůstávají v integraci. Vypnutý samostatný přepínač Auto NT není potřeba. Domácnost NT může mít přednost před nabíjením.
+- Interní doména a čtení starších záznamů zůstávají kvůli aktualizacím. Ověřit přechod z 1.4.4 a fyzické chování Deye a Zappi před vydáním. Lokální testy používají náhradu zařízení.
+
 ## 1.4.4 — 2026-12-18
 - REQ-144-06. Diagnostika uvádí poslední úspěch a pokus, příští termín, důvod odkladu, ID a rozsah uloženého plánu i chráněné období. Veřejný report rozlišuje čekání na ceny a HDO i po pozdějším úspěchu.
 - REQ-144-05. V základním nastavení je čas přepočtu, limity, ceny, cíl a výstrahy. Rozšířené volby lze rozbalit. Přepnutí do AI zachová manuální strategie.

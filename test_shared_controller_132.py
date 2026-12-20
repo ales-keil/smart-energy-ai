@@ -1,8 +1,9 @@
+from test_live_110 import OWNER, SCRIPT_KEYS, LOCK, MARK
 """Parity foundation: explicit inputs, no I/O, no mutation of measured state."""
 import copy
 import unittest
 from test_live_110 import fixtures,epoch,make_plan
-from energie_ai_sim.live import DEFAULT,STOP,OWNER,LOCK,MARK,SCRIPT_KEYS,FLAGS,ALARMS,ZAPPI,PLUG,WALL,n
+from energie_ai_sim.live import DEFAULT,STOP,FLAGS,ALARMS,ZAPPI,PLUG,WALL,n
 from energie_ai_sim.automation_modes.common import CAR
 from energie_ai_sim.mode_coordinator import DEFAULT as MODES,clean
 from energie_ai_sim.native_runtime import decision_frame
@@ -33,7 +34,7 @@ class DecisionFrameTests(unittest.TestCase):
         self.assertEqual(sim['action']['kind'],'house')
         self.assertEqual(sim['action']['owners'],['house_nt'])
 
-    def test_stale_alarm_and_competing_controller_same_block(self):
+    def test_alarm_blocks_but_retired_helper_does_not(self):
         raw,t,opts,cfg=setup_frame()
         raw[ALARMS[0]]['state']='on'
         r=decision_frame(raw,t,opts,cfg,DEFAULT,{}, {})
@@ -42,8 +43,8 @@ class DecisionFrameTests(unittest.TestCase):
         raw[ALARMS[0]]['state']='off'
         raw[STOP]={'state':'on','reported':t}
         r=decision_frame(raw,t,opts,cfg,DEFAULT,{}, {})
-        self.assertIsNone(r['action'])
-        self.assertTrue(r['blockers'])
+        self.assertEqual(r['action']['kind'],'house')
+        self.assertFalse(r['blockers'])
 
     def test_car_guard_has_explicit_memory(self):
         raw,t,opts,cfg=setup_frame('auto_nt')
@@ -67,7 +68,7 @@ class DecisionFrameTests(unittest.TestCase):
 
 
 from energie_ai_sim.live import Live,LOW,state
-from energie_ai_sim.simulation_runtime import SimulatedLive
+from offline_shadow import SimulatedLive
 
 class SharedEffectTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
@@ -92,7 +93,7 @@ class SharedEffectTests(unittest.IsolatedAsyncioTestCase):
         physical.data['mode_config']=copy.deepcopy(cfg)
         plan={'windows':[],'created':self.co.t,'reason':'house'}
         await physical.command({'command':'preview'})
-        await physical.command({'command':'arm','id':physical.preview['id'],'confirm':'OSTRY PROVOZ','ack_exclusive':True,'ack_sale_risk':True})
+        await physical.command({'command':'start'})
         shadow=SimulatedLive(self.parent,plan,self.co.t)
         await physical.tick();await shadow.tick()
         self.assertEqual(physical.data['action'],shadow.data['action'])
@@ -115,38 +116,29 @@ class SharedEffectTests(unittest.IsolatedAsyncioTestCase):
             self.co.advance()
         self.assertEqual(self.parent.path.read_bytes(),saved)
         self.assertFalse(self.co.hass.services.calls)
-        shadow=self.parent.simulator
-        self.assertIsNotNone(shadow)
-        self.assertEqual(shadow.data['phase'],'run')
-        self.assertEqual(shadow.raw()[n.SOC],self.co.s[n.SOC])
-        self.assertEqual(shadow.raw()[n.BP],self.co.s[n.BP])
-        self.assertEqual(float(state(shadow.raw(),LOW)),99)
-        self.assertEqual(float(state(self.co.s,LOW)),25)
-        self.assertFalse(self.co.journal.simulation_context['physical_confirmed'])
-        with self.assertRaises(RuntimeError):
-            await Live.deliver(shadow,LOW,99)
+        self.assertEqual(self.parent.data['mode'],'STOP')
+        self.assertFalse(hasattr(self.parent,'simulator'))
 
     async def test_stop_does_not_restore_hypothetical_registers_physically(self):
         for i in range(6):
             await self.parent.tick();self.co.advance()
         await self.parent.command({'command':'stop'})
         await self.parent.tick()
-        self.assertIsNone(self.parent.simulator)
+        self.assertFalse(hasattr(self.parent,'simulator'))
         self.assertFalse(self.parent.data['snapshot'])
         self.assertFalse(self.co.hass.services.calls)
 
-    async def test_sim_blocks_competing_controller_and_alarm(self):
-        self.co.s[STOP]={'state':'on','reported':self.co.t}
+    async def test_stop_and_live_alarm_gate(self):
+        self.co.s[ALARMS[0]]['state']='on'
         await self.parent.tick()
-        self.assertIsNone(self.parent.simulator)
-        self.assertTrue(self.co.journal.simulation_context['blocked'])
+        self.assertFalse(hasattr(self.parent,'simulator'))
+        with self.assertRaises(ValueError):await self.parent.command({'command':'start'})
         self.assertFalse(self.co.hass.services.calls)
 
 
     async def test_initial_plan_shared_and_manual_request(self):
         from energie_ai_sim.planning_runtime import initial_plan
         from energie_ai_sim.adaptive_runtime import request_manual
-        from energie_ai_sim.simulation_runtime import request_recalculation
         raw,t,opts,cfg=setup_frame('battery_ai')
         self.co.s=raw;self.co.journal.options=opts;self.parent.data['mode_config']=cfg
         args=(raw,t,opts,cfg,DEFAULT,{})
@@ -154,14 +146,13 @@ class SharedEffectTests(unittest.IsolatedAsyncioTestCase):
         actual=self.co.journal.activation_preview(raw,t,opts,DEFAULT,cfg)
         self.assertEqual(expected,actual)
         shadow=SimulatedLive(self.parent,expected['plan'],t)
-        self.parent.simulator=shadow
         physical=Live(self.co,self.co.journal.folder)
         physical.data.update(copy.deepcopy(shadow.data))
         await request_manual(physical,t)
-        self.assertTrue(await request_recalculation(self.parent,t))
+        await request_manual(shadow,t)
         self.assertEqual(physical.data['adaptive_runtime'],shadow.data['adaptive_runtime'])
         self.assertEqual(physical.data['plan'],shadow.data['plan'])
-        self.assertEqual(self.parent.data['mode'],'SIM')
+        self.assertEqual(self.parent.data['mode'],'STOP')
         self.assertFalse(self.co.hass.services.calls)
 
     async def test_all_modes_effect_replay(self):

@@ -13,9 +13,9 @@ from .adapter import mapping,MAPPED
 from .const import VERSION, CONFIG_SCHEMA_VERSION
 from .config_check import missing_settings, LABELS as CONFIG_LABELS
 from .runtime_audit import RuntimeAudit, storage_checks, source_checks, runtime_checks, summarize_checks, emergency_export, clear_diagnostics
-from .compare import REF,STOP,n
+from .compare import n
 from .monitoring import compact,clock
-from .live import Live,EXTRA,OWNER
+from .live import Live,EXTRA
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP, EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_state_change_event
@@ -24,8 +24,8 @@ from homeassistant.components import persistent_notification
 DOMAIN='energie_ai_sim'
 CONFIG_SCHEMA=cv.config_entry_only_config_schema(DOMAIN)
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v1404'
-COMPONENT='energie-ai-sim-panel-v1404'
+URL='/energie_ai_sim_assets_v1405'
+COMPONENT='smart-energy-ai-panel-v1405'
 LOG=logging.getLogger(__name__)
 PLATFORMS=['sensor','button','number','select','switch','datetime']
 SELF_CHECK_INTERVAL=300  # independent full check every five minutes
@@ -47,7 +47,7 @@ def make_journal(base,opts):
     if opts.get('paired',True) and state_path.exists():
         try:
             saved=json.loads(state_path.read_text(encoding='utf-8'))
-            recovery=not isinstance(saved,dict) or (not saved.get('native') and bool(saved.get('snapshot') or saved.get('pending') or saved.get('mode')=='LIVE'))
+            recovery=not isinstance(saved,dict) or (not saved.get('native') and bool(saved.get('snapshot') or saved.get('pending')))
         except (OSError,ValueError,TypeError):recovery=True
     if not recovery:journal.options=standalone_options({},opts)
     return journal
@@ -61,6 +61,8 @@ class Monitor(DataUpdateCoordinator):
         self.events=[]
         self.closed=False
         self.configuration_pending=False
+        self.startup_complete=False
+        self.storage_deferred=False
         self.entry_id=entry.entry_id
         self._missing_config=None
         self.audit=hass.data[DOMAIN]["audit"]
@@ -102,16 +104,24 @@ class Monitor(DataUpdateCoordinator):
 
     @callback
     def listen(self):
-        watched={self.mapping[k]:k for k in (n.NT,n.DUR,n.HDO_SCHEDULE,n.HDO_VALID,REF,STOP,n.ENABLE,'sensor.energie_vlastnik_deye') if k in self.mapping}
+        watched={self.mapping[k]:k for k in (n.NT,n.DUR,n.HDO_SCHEDULE,n.HDO_VALID) if k in self.mapping}
         # Source integrations may finish setup after our first refresh. Watch
         # configured sources for availability transitions, not every power change.
         sources=set(self.mapping.values())
+        from .device_profile import aliases
+        registers=aliases(self.journal.options) if not self.journal.options.get('paired',True) else {}
+        register_ids=set(registers.values())
         @callback
         def changed(event):
             if self.closed:return
             entity=event.data['entity_id']
             old=event.data.get('old_state');new=event.data.get('new_state')
             available=lambda st:st is not None and st.state not in ('unknown','unavailable')
+            if entity in register_ids and self.live.pending and self.live.preparing_charge():
+                pending=self.live.pending
+                if registers.get(pending['entity'])==entity and available(new):
+                    from .live import equal
+                    if equal(new.state,pending['value']):self.live._wake.set()
             recovered=entity in sources and not available(old) and available(new)
             if recovered:
                 LOG.info('Smart Energy AI: zdroj je opět dostupný: %s',entity)
@@ -123,13 +133,7 @@ class Monitor(DataUpdateCoordinator):
                 if st is None:return {}
                 result={'state':st.state}
                 a=st.attributes
-                if key==REF:
-                    result['phase']=a.get('faze')
-                    result['reason']=plain(a.get('odchylka'))
-                    plan=plain(a.get('ai'))
-                    if st.state not in ('unknown','unavailable') and not a.get('nahled') and isinstance(plan,dict) and isinstance(plan.get('windows'),list):
-                        result['plan']=compact(plan)
-                elif key==n.HDO_SCHEDULE:
+                if key==n.HDO_SCHEDULE:
                     result['schedule']=plain(a.get('schedule'))
                 return result
             before=describe(event.data.get('old_state'))
@@ -137,10 +141,9 @@ class Monitor(DataUpdateCoordinator):
             if before==after:
                 if recovered:self.hass.async_create_task(self.async_request_refresh())
                 return
-            stop=self.hass.states.get(self.mapping.get(STOP,STOP))
-            self.events.append(dict(ts=event.time_fired.timestamp(),key=key,entity=event.data['entity_id'],before=before,after=after,stopped=stop is None or stop.state!='off'))
+            self.events.append(dict(ts=event.time_fired.timestamp(),key=key,entity=event.data['entity_id'],before=before,after=after,stopped=self.live.data['mode']!='LIVE'))
             self.hass.async_create_task(self.async_request_refresh())
-        return async_track_state_change_event(self.hass,sorted(sources | set(watched)),changed)
+        return async_track_state_change_event(self.hass,sorted(sources | set(watched) | register_ids),changed)
 
     def collect(self,extra=False):
         states={}
@@ -148,17 +151,15 @@ class Monitor(DataUpdateCoordinator):
         if extra:
             from .device_profile import aliases
             sources.update({k:k for k in EXTRA if k not in sources})
-            # Standalone mapping only; legacy ownership probes must use the actual IDs.
+            # Read only actual configured device registers and sources.
             if not self.journal.options.get('paired',True):
                 sources.update(aliases(self.journal.options))
                 for key in MAPPED.values():
                     if key not in self.mapping:sources.pop(key,None)
-                sources.update({k:k for k in (STOP,REF,OWNER)})
         for key,entity in sources.items():
             st=self.hass.states.get(entity)
             if st is None:continue
             attrs=dict(st.attributes)
-            if key=='sensor.nt_baterie_plan':attrs={k:attrs[k] for k in ('ai','nahled','spolecny_plan','faze','odchylka','vlastni_prodej') if k in attrs}
             states[key]=dict(state=st.state,attributes=plain(attrs),reported=getattr(st,'last_reported',st.last_updated).timestamp(),changed=st.last_changed.timestamp())
         from .solar_forecast import KEY
         if self.solar.row is not None:states[KEY]=plain(self.solar.row)
@@ -195,6 +196,34 @@ class Monitor(DataUpdateCoordinator):
     async def audit_checks(self, first=False):
         async with self.check_gate:
             await self._check_sources(first)
+
+    async def activate_storage(self):
+        journal=self.journal;live=self.live;audit=self.audit;hass=self.hass
+        try:
+            from .storage_runtime import activate
+            settings,modes,revision=await hass.async_add_executor_job(activate,journal,live.settings(),live.mode_config())
+            live.data.update(settings=settings,mode_config=modes,config_revision=revision)
+            if getattr(journal,'safety_migration',False):
+                live.data.update(mode='STOP',phase='idle');live.data.pop('restart_resume',None)
+                live.status='STOP – historický limit po prodeji opraven na 20 W'
+                journal.runtime_mode='STOP'
+                await audit.record(hass,'safety_sale_after_upgrade','WARNING',revision=revision)
+            journal.local_settings=settings;journal.mode_config=modes
+            audit.level=settings.get('logovani','DEBUG');audit.db_active=True
+            await audit.stage(hass,'SQLite revize','OK','Aktivní revize '+str(revision))
+            return True
+        except Exception as exc:
+            journal.storage_fault='Aktivace SQLite: '+str(exc)
+            await audit.stage(hass,'SQLite revize','ERROR',journal.storage_fault)
+            return False
+
+    async def activate_recovered_storage(self):
+        if not self.storage_deferred:return
+        # The controller gate guarantees the recovery is finished here.
+        self.storage_deferred=False
+        if await self.activate_storage():
+            await self.live.persist()
+            await self.full_check('restart_recovery')
 
     async def full_check(self,trigger='manual'):
         async with self.check_gate:
@@ -282,7 +311,7 @@ class Monitor(DataUpdateCoordinator):
         await self.audit.record(self.hass,'measurement_cycle','DEBUG',elapsed_s=round(time.monotonic()-start,3),
             status=r.get('status'),guard=r.get('guard'),soc=r.get('soc'),bms=r.get('bms'),tariff=r.get('tariff'),price=r.get('price'),
             battery=r.get('battery'),grid=r.get('grid'),house=r.get('house'),pv=r.get('pv'),car=r.get('car'),
-            mode=self.live.data['mode'],phase=self.live.data['phase'],sim=r.get('sim'),reason=r.get('reason'),notes=r.get('notes'),plan_id=r.get('plan_id'),live_plan_id=r.get('live_plan_id'),missing=result.get('missing'),automation_sim=r.get('automation_sim'))
+            mode=self.live.data['mode'],phase=self.live.data['phase'],candidate_action=r.get('candidate_action'),reason=r.get('reason'),notes=r.get('notes'),plan_id=r.get('plan_id'),live_plan_id=r.get('live_plan_id'),missing=result.get('missing'))
         return result
 
     async def publish_export_limit(self,states,t):
@@ -324,7 +353,7 @@ class Monitor(DataUpdateCoordinator):
             await self.audit_checks()
             await self.solar.refresh(self.hass,self.journal.options.get('solar_entry_id'),time.time())
             states=self.collect()
-            # Read physical registers for reference SIM; mapped measurements keep priority.
+            # Read physical registers ; mapped measurements keep priority.
             physical={k:v for k,v in self.collect(extra=True).items() if k not in states and k not in MAPPED.values()}
             t=time.time()
             export_limit=await self.publish_export_limit(states,t)
@@ -337,10 +366,10 @@ class Monitor(DataUpdateCoordinator):
             if pending and not self.closed:
                 try:
                     for ident,stamp,message in pending:
-                        persistent_notification.async_create(self.hass,clock(stamp)+' · '+message,title='Energie AI · SIMULACE',notification_id='energie_ai_sim_'+ident)
+                        persistent_notification.async_create(self.hass,clock(stamp)+' · '+message,title='Smart Energy AI',notification_id='energie_ai_sim_'+ident)
                     await self.hass.async_add_executor_job(self.journal.delivered,[x[0] for x in pending])
                 except Exception:
-                    LOG.exception('Nepodařilo se uložit místní upozornění SIM')
+                    LOG.exception('Nepodařilo se uložit místní upozornění')
             result['missing']=[self.mapping.get(k,k) for k in self.mapping if k not in states]
             return result
 
@@ -471,10 +500,13 @@ class ControlView(HomeAssistantView):
             current=None
             if co is not None and not co.closed:
                 try:
-                    current=plain({'mode':co.live.data.get('mode'),'phase':co.live.data.get('phase'),
+                    current=plain({**co.live.telemetry(),
+                        'version':VERSION, 'snapshot':co.live.data.get('snapshot'),
+                        'action':co.live.data.get('action'), 'pending':co.live.pending,
+                        'mode_config':co.live.mode_config(),
                         'plan':co.live.data.get('plan'),'adaptive_runtime':co.live.data.get('adaptive_runtime'),
                         'adaptive_status':co.live.data.get('adaptive_status'),
-                        'simulation':co.journal.simulation_context,'settings':co.live.settings(),
+                        'settings':co.live.settings(),
                         'inputs':co.collect(extra=True)})
                 except Exception:
                     current=None
@@ -637,7 +669,7 @@ class ControlView(HomeAssistantView):
                         action='set' if cmd=='charge_preference_set' else 'cancel'
                         result=await self.hass.async_add_executor_job(configure,co.journal,cfg,dict(body,action=action),now,co.live.data['mode'])
                         co.variant_batch=None;co.live.preview=None;co.live.generation+=1;co.journal.force=True
-                    active=co.live.simulator if co.live.data['mode']=='SIM' else co.live if co.live.data['mode']=='LIVE' else None
+                    active=co.live if co.live.data['mode']=='LIVE' else None
                     report=(active.data.get('plan') or {}).get('charge_interval_preference') if active else None
                     if result.get('status')=='active' and report and report.get('id')==result['preference']['id']:
                         result['plan_report']=report
@@ -659,32 +691,15 @@ class ControlView(HomeAssistantView):
                 from .variant_generation import cancel_job
                 job=getattr(co,'variant_job',None)
                 if job:cancel_job(co,job['id'])
-            if cmd=='simulation_preview':
+            if cmd=='plan_preview':
                 async with co.live.gate:
                     if co.closed or co.live.closing:raise ValueError('Integrace se ukončuje')
                     raw=co.collect(extra=True);settings=co.live.settings();cfg=co.live.mode_config()
                 result=await self.hass.async_add_executor_job(co.journal.audited_preview_plan,raw,time.time(),settings,cfg)
-                await co.audit.record(self.hass,'simulation_preview_complete',windows=len(result['plan'].get('windows',[])))
+                await co.audit.record(self.hass,'plan_preview_complete',windows=len(result['plan'].get('windows',[])))
                 return web.json_response(plain(result),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
-            if cmd=='simulation_recalculate':
-                async with co.live.gate:
-                    from .simulation_runtime import request_recalculation
-                    from .planning_history import new_id
-                    request_id=new_id();requested_at=time.time()
-                    raw=co.collect(extra=True);settings=co.live.settings();cfg=co.live.mode_config()
-                    if co.live.closing or co.live.data['mode']!='SIM' or co.live.data.get('snapshot') or co.live.pending or co.live.corrupt or co.live.error:
-                        reason='Ruční přepočet SIM pouze v simulaci bez obnovy a chyby'
-                        await self.hass.async_add_executor_job(co.journal.request_candidate,raw,requested_at,settings,cfg,request_id,'rejected',reason)
-                        raise ValueError(reason)
-                    await self.hass.async_add_executor_job(co.journal.request_candidate,raw,requested_at,settings,cfg,request_id)
-                    try:queued=await request_recalculation(co.live,requested_at,request_id)
-                    except Exception as exc:
-                        await self.hass.async_add_executor_job(co.journal.cancel_candidate,request_id,time.time(),str(exc));raise
-                await co.async_refresh()
-                if not co.last_update_success or not co.data:raise ValueError('Přepočet simulace selhal; viz diagnostika')
-                await co.audit.record(self.hass,'simulation_recalculate_complete',request_id=request_id,plan_id=co.data['row'].get('plan_id'),status=co.data['row'].get('status'),adaptive_queued=queued)
-                return web.json_response(plain(dict(co.data,live=co.live.public(),replan_pending=queued)),headers={'Cache-Control':'no-store'},dumps=lambda x:json.dumps(x,default=str,allow_nan=False))
-            if cmd in ('preview','arm') and not co.live.native_profile():
+            if cmd in ('arm','preview'):raise ValueError('Použij Zapnout v aktuálním panelu')
+            if cmd=='start' and not co.live.native_profile():
                 raise ValueError('Párový režim je ukončen. Dokonči případnou obnovu a znovu načti integraci.')
             result=await co.live.command(body)
             if cmd in ('stop','stop_all_modes'):
@@ -792,34 +807,17 @@ async def async_setup_entry(hass,entry):
         await audit.stage(hass,'Nastavení řadiče','ERROR',traceback.format_exc())
     # Do not let a storage upgrade overwrite an unresolved physical journal.
     if not co.live.corrupt and not co.live.data.get('snapshot') and not co.live.data.get('tuv_owned') and not co.live.pending and not co.live.data.get('native_cancelled_writes') and co.live.data.get('phase')!='restore' and not journal.restore_fault:
-        try:
-            from .storage_runtime import activate
-            settings,modes,revision=await hass.async_add_executor_job(activate,journal,co.live.settings(),co.live.mode_config())
-            co.live.data.update(settings=settings,mode_config=modes,config_revision=revision)
-            if getattr(journal,'safety_migration',False):
-                co.live.data.update(mode='STOP',phase='idle')
-                co.live.status='STOP – historický limit po prodeji opraven na 20 W'
-                journal.runtime_mode='STOP'
-                await audit.record(hass,'safety_sale_after_upgrade','WARNING',revision=revision)
-            journal.local_settings=settings;journal.mode_config=modes
-            audit.level=settings.get('logovani','DEBUG');audit.db_active=True
-            await audit.stage(hass,'SQLite revize','OK','Aktivní revize '+str(revision))
-        except Exception as exc:
-            journal.storage_fault='Aktivace SQLite: '+str(exc)
-            await audit.stage(hass,'SQLite revize','ERROR',journal.storage_fault)
+        await co.activate_storage()
     else:
-        journal.storage_fault=journal.restore_fault or 'Nejdříve dokončete obnovu zařízení a znovu načtěte integraci'
+        co.storage_deferred=not co.live.corrupt and not journal.restore_fault
+        journal.storage_fault=journal.restore_fault or 'Čekám na dokončení obnovy zařízení'
         await audit.stage(hass,'SQLite revize','WARNING',journal.storage_fault)
     await co.live.start()
     await audit.stage(hass,'Běh řadiče','ERROR' if co.live.error else 'OK',co.live.error or ('Obnova čeká' if co.live.data.get('snapshot') or co.live.data.get('tuv_owned') else 'Úloha spuštěna'))
     async def shutdown(event):
         await audit.record(hass,'ha_shutdown',mode=co.live.data['mode'],recovery_pending=bool(co.live.data.get('snapshot') or co.live.data.get('tuv_owned')))
-        # Best effort only; persisted recovery intent is authoritative after reboot.
-        # Preserve a read-only SIM or explicit STOP across routine HA restarts.
-        # Never resume LIVE: active or pending control must still recover.
-        if co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.data.get('tuv_owned') or co.live.pending:
-            try:await asyncio.wait_for(co.live.command({'command':'stop'}),timeout=15)
-            except Exception:LOG.exception('STOP during HA shutdown failed')
+        try:await asyncio.wait_for(co.live.shutdown(),timeout=15)
+        except Exception:LOG.exception('Uložení stavu při ukončení HA selhalo')
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP,shutdown))
     entry.async_on_unload(co.listen())
     async def sources_started(event):
@@ -869,6 +867,8 @@ async def async_setup_entry(hass,entry):
     background=getattr(hass,'async_create_background_task',None)
     co.health_task=background(co.health_loop(),'smart_energy_ai_self_check') if background else hass.async_create_task(co.health_loop())
     failed=any(x['status']=='ERROR' for x in audit.stages.values()) or any(x['status']=='ERROR' for x in audit.checks)
+    co.startup_complete=True
+    co.live._wake.set()
     await audit.record(hass,'startup_complete','WARNING' if failed else 'INFO',mode=co.live.data['mode'],elapsed_s=round(time.time()-audit.started,3),status='DEGRADED' if failed else 'INITIALIZED',recovery_pending=bool(co.live.data.get('snapshot') or co.live.data.get('tuv_owned')))
     return True
 

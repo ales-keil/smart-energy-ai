@@ -1,5 +1,48 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-NT-06-RELEASE-20261220
+
+Dokončit všech šest bloků, odstranit aktivní pozůstatky starého řadiče i simulace a vydat běžný Latest 1.4.5. Bez dalších pomocníků či uživatelských podmínek. Historie a fyzické ochrany zůstávají.
+
+## REQ-NT-05-20261220 – kompletní veřejný report 24h
+
+Vlastník požaduje odstranit zbytečné ořezávání logů. V ručním uploadu na diagnostics musí být všechny dostupné záznamy za posledních 24 hodin z databáze i log souborů, bezpečně filtrované pro veřejné zveřejnění. Nezavádět nový režim, pomocníka, omezení objemu ani potvrzení spouštění. Zachovat stávající veřejné potvrzení odeslání a soukromý ZIP. Manifest musí uvést skutečný rozsah, počet, integritu a případnou neúplnost; report nesmí tvrdit, že obnovil chybějící historii. Akceptace: [blok 05](PLAN_STABILIZACE_NT_20261219.md), [testy](../../test_github_diagnostics.py). Implementováno a technicky ověřeno v [CI](https://github.com/ales-keil/smart-energy-ai/actions/runs/50610428816) pro 9bcc71d; skutečný upload z HA neověřen.
+
+## REQ-PROD-RESTART-20261220 – zachovat režim po restartu
+
+Vlastník výslovně požaduje zachování poslední volby Zapnuto/STOP po restartu HA. Zapnuto se automaticky obnoví bez potvrzení po případné obnově fyzických hodnot a dostupnosti aktuálních vstupů. STOP zůstává STOP a při čekání ruší navázání. Neplatný/historický neprodukční stav se neaktivuje. Tento požadavek nahrazuje starší automatický STOP při restartu; zachovat nastavení, vlastní plán a beze změny ostatní funkce.
+
+## REQ-NT-20261219 – blok 03, 20. 12. 2026
+
+Domácnost NT má prioritu ochrany, nesmí automaticky vyloučit kompatibilní schválené ani ruční nabíjení baterie. Low SOC 99 % a původní uživatelský limit udržovat v jediné trvalé záloze. Ruční prodej je výhradní, pouze při platném požadavku. Při souběhu s autem zachovat limit 3 kW, STOP, potvrzení registrů, BMS a obnovu. Nové ovladače ani pomocníky nepřidávat. [Realizace a akceptace](PLAN_STABILIZACE_NT_20261219.md).
+
+## REQ-NT-20261219 – blok 02, 20. 12. 2026
+
+Vlastník po kontrole bloku 01 výslovně schválil opravu nabíjení. [Realizace](PLAN_STABILIZACE_NT_20261219.md) zachovává schválený plán, skutečný NT, časové a výkonové limity, STOP i obnovu registrů. Samostatný start nevyžaduje již zapnutý Week ani zapnutý export. Výpadek budoucího HDO sám o sobě neblokuje schválené samostatné AI nabíjení. Ověřeno [20 novými testy](../../test_nt_charge.py) a opakováním cyklů; fyzické zařízení zatím neověřeno. Nezavádět další uživatelská nastavení. Bez změny ostatních priorit a distribuce. Bloky 03–06 zůstávají otevřené.
+
+## REQ-NT-20261219 – kontrola prvního bloku 20. 12. 2026
+
+Vlastník požaduje důkladné zopakování prvního bloku [plánu NT](PLAN_STABILIZACE_NT_20261219.md). [Zadání](REQ_NT_REGRESE_20261219.md) zůstává otevřené. Ověřit přechody příprava, nabíjení, obnova, oddělit měření od povelu, prověřit důvody blokací a neúplnosti logů. Proveden rozbor a [regresní testy](../../test_nt_audit.py). Výjimka pro chybějící aktuální výkupní cenu se týká běžného schváleného AI nabíjení. Pravidla vlastního plánu a prodeje zůstávají. Bez dalších režimů, pomocníků a vydání.
+
+## Připravené změny (nevydáno)
+
+**19. 12. 2026 • REQ-PROD-20261219** podle [upřesnění vlastníka](https://github.com/ales-keil/smart-energy-ai/issues/15).
+
+- Zapnout jedním kliknutím spustí výpočet a kontrolu vstupů. STOP má přednost. Po restartu zůstává STOP a případná obnova zařízení. Staré návrhy se neaktivují.
+- Auto NT, Domácnost NT a ruční řízení baterie zůstávají v integraci. Vypnutý samostatný přepínač Auto NT není potřeba. Domácnost NT může mít přednost před nabíjením.
+- Interní doména a čtení starších záznamů zůstávají kvůli aktualizacím. Ověřit přechod z 1.4.4 a fyzické chování Deye a Zappi před vydáním. Lokální testy používají náhradu zařízení.
+
+## REQ-PROD-20261218 — další vydání pouze pro produkci
+
+Požadavek vlastníka ze dne 18. 12. 2026 po přesunu původního balíčku a restartu HA. Stav **implementováno ve vývojovém bloku NT 04**, vydaná verze nezměněna. Výsledky ověření v [plánu NT](PLAN_STABILIZACE_NT_20261219.md) a předání.
+
+- Odstranit celý provozní režim simulace, jeho řadič, přepínače, API příkazy, entity, simulované výsledky v grafech a související texty. Výpočet náhledu produkčního plánu musí zůstat bez zápisů do zařízení.
+- Odstranit z dodávané integrace veškeré zmínky o 2.x.x, párový režim a srovnávání s původním řadičem. Projít i konfiguraci, překlady, nápovědu, diagnostiku, exporty, API a aktuální dokumentaci.
+- Zachovat bezpečný STOP, obnovu hodnot a ochranu proti souběžnému ovládání. Aktualizace ani restart nesmí změnit simulovaný plán na příkaz pro zařízení. Zachovat nastavení, mapování, uživatelská data a platné ruční plány.
+- Ověřit čistou instalaci i aktualizaci z 1.4.4. Na mobilu i PC musí být dostupné pouze produkční řízení a bezpečné zastavení. Při blokaci ukázat konkrétní důvod a odpovídající stav startu. Ověřit chybějící profil, neaktivní zbytek entity i skutečný konflikt řadičů.
+
+[Podklad a ověření hlášky](PREDANI.md)
+
 ## REQ-144-RELEASE • 18. 12. 2026
 Vlastník výslovně schválil vydání 1.4.4 jako standardní Latest po dokončení 6/6 bloků. Toto schválení nahrazuje předchozí čekání na pokyn. Rozsah zahrnuje verzi, identifikátory panelu a cache, testy a dokumentaci. Použít stávající jednorázový postup po technických kontrolách přesného main commitu. Stav ověřit v [Releases/latest](https://github.com/ales-keil/smart-energy-ai/releases/latest). Fyzický LIVE, reálný upload a přehrání provozního incidentu zůstávají neověřené.
 

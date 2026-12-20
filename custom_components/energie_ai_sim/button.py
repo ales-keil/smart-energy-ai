@@ -5,7 +5,7 @@ from .sensor import device
 from . import DOMAIN
 
 async def async_setup_entry(hass,entry,async_add_entities):
-    async_add_entities([Local(entry.runtime_data,export) for export in (False,True)]+[SelfCheck(entry.runtime_data),LiveRecalculate(entry.runtime_data)]+[ModeStop(entry.runtime_data,key) for key in ('stop_all_modes','stop_car_modes','stop_house_modes','stop_battery_modes','unblock')])
+    async_add_entities([Local(entry.runtime_data,export) for export in (False,True)]+[SelfCheck(entry.runtime_data),LiveRecalculate(entry.runtime_data)]+[ModeStop(entry.runtime_data,key) for key in ('stop_all_modes','stop_car_modes','stop_house_modes','stop_battery_modes')])
 
 class Local(CoordinatorEntity,ButtonEntity):
     _attr_has_entity_name=True
@@ -14,13 +14,13 @@ class Local(CoordinatorEntity,ButtonEntity):
         super().__init__(co)
         self.export=export
         self._attr_unique_id=DOMAIN+('_export' if export else '_refresh')
-        self._attr_name='Export porovnání do ZIP' if export else 'Přepočítat simulaci'
+        self._attr_name='Export diagnostiky do ZIP' if export else 'Obnovit výpočet'
         self._attr_icon='mdi:archive-arrow-down' if export else 'mdi:calculator'
     async def async_press(self):
         co=self.coordinator
         if self.export:
             try:await self.hass.async_add_executor_job(co.journal.export,co.live.settings()['export_obdobi'])
-            except Exception as exc:raise HomeAssistantError('Export simulace selhal: '+str(exc)) from exc
+            except Exception as exc:raise HomeAssistantError('Export diagnostiky selhal: '+str(exc)) from exc
         else:co.journal.force=True
         await co.async_refresh()
 
@@ -30,7 +30,7 @@ class ModeStop(CoordinatorEntity,ButtonEntity):
     _attr_icon='mdi:stop-circle-outline'
     def __init__(self,co,key):
         super().__init__(co);self.key=key;self._attr_unique_id=DOMAIN+'_'+key
-        self._attr_name={'stop_all_modes':'CENTRÁLNÍ STOP – vše vypnout','stop_car_modes':'STOP auta','stop_house_modes':'STOP domácích automatizací','stop_battery_modes':'STOP baterie a obnova','unblock':'Odblokovat po STOP (bez startu)'}[key]
+        self._attr_name={'stop_all_modes':'CENTRÁLNÍ STOP – vše vypnout','stop_car_modes':'STOP auta','stop_house_modes':'STOP domácích automatizací','stop_battery_modes':'STOP baterie a obnova'}[key]
     @property
     def available(self):return not self.coordinator.live.closing
     async def async_press(self):

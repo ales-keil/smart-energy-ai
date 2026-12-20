@@ -6,7 +6,7 @@ from .config_check import missing_settings
 from .setup_sources import selectable
 from .const import CONTROL_MAX_AGE, PRICE_MAX_AGE, TOMORROW_PRICE_MAX_AGE
 
-GROUP_LABELS={'core':'Základní zdroje','bms':'BMS a teploty','meters':'Výkony','tariffs':'Tarif a ceny','legacy':'Původní řadič 2.x','modules':'Bateriové moduly','wallbox':'Wallbox','vehicle':'Vozidlo','summer':'Letní režim'}
+GROUP_LABELS={'core':'Základní zdroje','bms':'BMS a teploty','meters':'Výkony','tariffs':'Tarif a ceny','modules':'Bateriové moduly','wallbox':'Wallbox','vehicle':'Vozidlo','summer':'Letní režim'}
 
 def _sample(get_state,entity,now):
     st=get_state(entity) if entity else None
@@ -44,11 +44,11 @@ def mapping_status(opts,get_state,now,has_service=None,mode_config=None):
     schedule_value,_,_,schedule_attrs=_sample(get_state,schedule_id,now)
     derived_hdo=bool(schedule_id and schedule_value not in (None,'unknown','unavailable') and selectable('schedule',schedule_id,schedule_attrs,schedule_value))
     for group,fields in FIELDS.items():
-        enabled=opts.get('paired',True) if group=='legacy' else opts.get(group,False) if group in ('modules','wallbox','vehicle','summer') else True
+        enabled=opts.get(group,False) if group in ('modules','wallbox','vehicle','summer') else True
         rows=[]
         for key,_,label,help_text in fields:
             entity=selected.get(key)
-            required=key in required_keys or key in live_required and not manual or key=='schedule' and not manual or key=='stop' and opts.get('paired',True)
+            required=key in required_keys or key in live_required and not manual or key=='schedule' and not manual
             assignment='assigned' if entity else 'missing'
             value,unit,age,attrs=_sample(get_state,entity,now)
             max_age=PRICE_MAX_AGE if key=='price' else TOMORROW_PRICE_MAX_AGE if key=='tomorrow' else 180 if key in ('nt','duration','water','water2','heater','heater_switch','pump_switch','pump_power','plug') else CONTROL_MAX_AGE if key in ('soc','battery','grid','house','pv','car','amps','volts','maxamps','carsoc','temp') or key.startswith('cell') else None

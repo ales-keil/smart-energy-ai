@@ -63,7 +63,7 @@ def configure(j,cfg,body,now,mode):
     action=body.get('action')
     if action not in ('set','cancel') or type(body.get('expected')) is not int:raise ValueError('Neplatná změna preference')
     if action=='set':
-        if mode not in ('SIM','LIVE'):raise ValueError('Preferenci vyber v SIM nebo LIVE')
+        if mode!='LIVE':raise ValueError('Preferenci vyber při zapnutém řízení')
         a,b=body.get('start_ts'),body.get('end_ts')
         horizon=dt.datetime.combine(dt.datetime.fromtimestamp(now,TZ).date()+dt.timedelta(days=2),dt.time(),TZ).timestamp()
         if not finite(a) or not finite(b) or not now<=a<b<=horizon:raise ValueError('Vyber budoucí úsek dnes nebo zítra')

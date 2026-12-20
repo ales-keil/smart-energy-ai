@@ -200,10 +200,10 @@ class HistoryBrowser(unittest.TestCase):
                 for width in (1600,390):
                     page=browser.new_page(viewport={'width':width,'height':1700},has_touch=width==390,is_mobile=width==390)
                     errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-                    page.set_content('<meta name="viewport" content="width=device-width, initial-scale=1"><energie-ai-sim-panel-v1404></energie-ai-sim-panel-v1404>')
+                    page.set_content('<meta name="viewport" content="width=device-width, initial-scale=1"><smart-energy-ai-panel-v1405></smart-energy-ai-panel-v1405>')
                     page.expose_function('readHistory',read)
                     page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
-                    page.evaluate("""d=>{const el=document.querySelector('energie-ai-sim-panel-v1404');window.el=el;const t=Date.now()/1000;window.ctrl={mode:'STOP',settings:{}};window.payload={row:{ts:t,status:'SIMULACE',notes:[],stop:'samostatný profil',actual_energy:{ts:t,roles:{}}}};window.posts=[];el.live=ctrl;el.d=payload;el.page=1;el.historyDate=d;el.h={callApi:async(m,u,b)=>{if(m==='POST'){posts.push(b);throw Error('History must not write')}if(u.startsWith('energie_ai_sim/history?'))return await window.readHistory(u);return u.endsWith('health')?{stages:{}}:u.endsWith('control')?ctrl:payload}};el.draw()}""",d)
+                    page.evaluate("""d=>{const el=document.querySelector('smart-energy-ai-panel-v1405');window.el=el;const t=Date.now()/1000;window.ctrl={mode:'STOP',settings:{}};window.payload={row:{ts:t,status:'SIMULACE',notes:[],stop:'samostatný profil',actual_energy:{ts:t,roles:{}}}};window.posts=[];el.live=ctrl;el.d=payload;el.page=1;el.historyDate=d;el.h={callApi:async(m,u,b)=>{if(m==='POST'){posts.push(b);throw Error('History must not write')}if(u.startsWith('energie_ai_sim/history?'))return await window.readHistory(u);return u.endsWith('health')?{stages:{}}:u.endsWith('control')?ctrl:payload}};el.draw()}""",d)
                     graph=page.locator('#history-graph');graph.wait_for()
                     self.assertEqual(graph.get_attribute('data-minute-count'),'1440')
                     self.assertEqual(page.locator('.history-dashboard svg').count(),1)
@@ -310,10 +310,10 @@ class HistoryBrowser(unittest.TestCase):
             cfg=copy.deepcopy(MODES)
             cfg['enabled']['auto_nt']=True
             plan['reason']='Testovací plán nabíjení a prodeje'
-            dashboard=active_view('SIM',{'SIM':dict(available=True,id='p',plan=plan)},cfg,{'windows':[dict(start=tomorrow,end=tomorrow+5*3600)]},now,{'mode':'SIM'},weekly=dict(target=99,enabled=True,next_due=tomorrow),observation=a)
+            dashboard=active_view('LIVE',{'LIVE':dict(available=True,id='p',plan=plan)},cfg,{'windows':[dict(start=tomorrow,end=tomorrow+5*3600)]},now,{'mode':'LIVE'},weekly=dict(target=99,enabled=True,next_due=tomorrow),observation=a)
             dashboard['bms']=dict(charge_kw=5,discharge_kw=10,reported=now)
-            payload=dict(row=dict(ts=now,status='SIMULACE',notes=[],stop='samostatný profil',tariff='VT',price=3.2,actual_energy=a),energy_statistics=stats,calendar_days=days,dashboard=dashboard)
-            ctrl=dict(mode='SIM',status='Simulace – bez fyzických povelů',settings={},mode_config=cfg,mode_schema=dict(labels=LABELS),battery_ai=dict(mode='manual'),simulation=dict(plan=plan,plan_id='p',decisions=[]),charge_preference=dict(revision=0,preference=None,status='none',reason='Preference není nastavena'),layout=dict(version=1,profiles=dict(desktop={},mobile={}),vehicle_icon='eqv'),layout_revision=1)
+            payload=dict(row=dict(ts=now,status='Připraveno',notes=[],stop='samostatný profil',tariff='VT',price=3.2,actual_energy=a),energy_statistics=stats,calendar_days=days,dashboard=dashboard)
+            ctrl=dict(mode='LIVE',status='Zapnuto',settings={},mode_config=cfg,mode_schema=dict(labels=LABELS),battery_ai=dict(mode='manual'),plan=plan,plan_id='p',charge_preference=dict(revision=0,preference=None,status='none',reason='Preference není nastavena'),layout=dict(version=1,profiles=dict(desktop={},mobile={}),vehicle_icon='eqv'),layout_revision=1)
             def read(url):
                 params=parse_qs(urlparse(url).query)
                 return query(j,params['date'][0],int(params['start'][0]) if 'start' in params else None,int(params['end'][0]) if 'end' in params else None,now)
@@ -322,10 +322,10 @@ class HistoryBrowser(unittest.TestCase):
                 for width in (1600,390):
                     page=browser.new_page(viewport={'width':width,'height':1000},has_touch=width==390,is_mobile=width==390)
                     errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-                    page.set_content('<meta name="viewport" content="width=device-width, initial-scale=1"><energie-ai-sim-panel-v1404></energie-ai-sim-panel-v1404>')
+                    page.set_content('<meta name="viewport" content="width=device-width, initial-scale=1"><smart-energy-ai-panel-v1405></smart-energy-ai-panel-v1405>')
                     page.expose_function('readHistory',read)
                     page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
-                    page.evaluate("""args=>{const el=document.querySelector('energie-ai-sim-panel-v1404');window.el=el;window.posts=[];el.d=args.payload;el.live=args.ctrl;el.page=1;el.historyDate=args.date;el.h={callApi:async(m,u,b)=>{if(m==='POST'){posts.push(b);throw Error('unexpected write')}if(u.startsWith('energie_ai_sim/history?'))return await window.readHistory(u);return u.endsWith('health')?{stages:{}}:u.endsWith('control')?args.ctrl:args.payload}};el.draw()}""",dict(payload=payload,ctrl=ctrl,date=day(past)))
+                    page.evaluate("""args=>{const el=document.querySelector('smart-energy-ai-panel-v1405');window.el=el;window.posts=[];el.d=args.payload;el.live=args.ctrl;el.page=1;el.historyDate=args.date;el.h={callApi:async(m,u,b)=>{if(m==='POST'){posts.push(b);throw Error('unexpected write')}if(u.startsWith('energie_ai_sim/history?'))return await window.readHistory(u);return u.endsWith('health')?{stages:{}}:u.endsWith('control')?args.ctrl:args.payload}};el.draw()}""",dict(payload=payload,ctrl=ctrl,date=day(past)))
                     page.locator('#history-graph').wait_for()
                     self.assertEqual(page.locator('.flow-map svg:visible').count(),1)
                     self.assertEqual(page.locator('.flow-map svg:visible [data-flow-node]').count(),8)

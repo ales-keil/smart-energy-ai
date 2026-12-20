@@ -1,10 +1,10 @@
-"""Pure reference decision engine 2.6.4; no device I/O, no CLI or shell.
-Imported for migration and parity tests; not an active controller in this branch.
+"""Pure battery decision engine; no device I/O, no CLI or shell.
+Archived algorithm for offline historical replay only. Never imported by the integration.
 """
 import datetime as dt, json, math
 from zoneinfo import ZoneInfo
-from . import energy_charge, energy_adaptive, ai_engine, energy_accounts, energy_forecast, energy_timeline, energy_coordination, energy_plan_policy as policy
-from . import energy_preferences as pref
+from energie_ai_sim.engine import energy_charge, energy_adaptive, ai_engine, energy_accounts, energy_forecast, energy_timeline, energy_coordination, energy_plan_policy as policy
+from energie_ai_sim.engine import energy_preferences as pref
 TZ=ZoneInfo('Europe/Prague')
 _TRACE=None
 PREFIX='deye_stridac_'

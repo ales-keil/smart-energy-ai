@@ -276,8 +276,8 @@ def runtime_checks(co,now,plain):
     guarded('Parametry a mapování',settings,True)
     def lifecycle():
         active=live.task is not None and not live.task.done() and not live.closing
-        failed=live.corrupt or bool(live.error) or not active
-        add('Řadič a obnovovací žurnál','ERROR' if failed else 'OK',live.error or ('Úloha řadiče neběží' if not active else 'Úloha běží; režim '+str(live.data.get('mode'))),'Při chybě zkontroluj log a dokonči případnou bezpečnou obnovu.',True)
+        failed=live.corrupt or live.maintenance_fault or not active
+        add('Řadič a obnovovací žurnál','ERROR' if failed else 'WARNING' if live.error else 'OK',live.error or ('Úloha řadiče neběží' if not active else 'Úloha běží; režim '+str(live.data.get('mode'))),'Při chybě zkontroluj log a dokonči případnou bezpečnou obnovu.',failed)
         pending=bool(live.data.get('snapshot') or live.data.get('tuv_owned') or live.pending)
         add('Nedokončená transakce','ČEKÁ' if pending and live.data.get('mode')!='LIVE' else 'OK','Obnova nebo potvrzení povelu čeká' if pending else 'Bez nedokončené transakce','Nevynucuj start před obnovou.')
         for name in ('API a statické soubory','Frontend','Platformy entit'):
@@ -288,18 +288,20 @@ def runtime_checks(co,now,plain):
         add('API serializace','OK','Stav řadiče lze serializovat; bez síťového testu')
     guarded('Lifecycle a API',lifecycle,True)
     def modules():
-        handlers={'auto_nt':car.evaluate,'auto_fve':car.evaluate,'auto_grid':car.evaluate,'house_nt':house.evaluate,'manual_sale':sale.evaluate,'manual_charge':battery.evaluate,'battery_ai':battery.evaluate}
+        from .live import action_for
+        handlers={'auto_nt':car.evaluate,'auto_fve':car.evaluate,'auto_grid':car.evaluate,'house_nt':house.evaluate,'manual_sale':sale.evaluate,'manual_charge':battery.manual_charge,'battery_ai':action_for}
         cfg=live.mode_config()
         for key in MODES:
             ok=callable(handlers.get(key))
             add('Modul: '+LABELS[key],'ERROR' if not ok else 'OK' if cfg['enabled'][key] else 'NEPOUŽITO','Implementace dostupná; '+('povoleno' if cfg['enabled'][key] else 'vypnuto') if ok else 'Chybí obsluha modulu','Ověř konfiguraci modulu.',not ok)
-        if not callable(getattr(co.journal.mode_coordinator,'evaluate',None)):raise ValueError('Chybí společný koordinátor')
+        from .native_runtime import decision_frame
+        if not callable(decision_frame):raise ValueError('Chybí koordinátor')
         add('Koordinátor automatizací','OK','Společný vyhodnocovací modul dostupný')
     guarded('Moduly automatizací',modules,True)
     def tuv_module():
         from .tuv_config import active
         from .tuv_control import control_config,settings,recovery,ACK
-        from .tuv_simulation import observe
+        from .tuv_forecast import observe
         recovery(live.data)
         if not active(opts):
             add('Modul: TUV','NEPOUŽITO','Dvoubojlerový modul není povolen; žádné nové povinné mapování');return
@@ -316,16 +318,22 @@ def runtime_checks(co,now,plain):
         if not cfg['enabled']['battery_ai']:
             add('Plánovač AI','NEPOUŽITO','Baterie AI vypnuta');return
         ready=bool(plan and valid_plan(plan,now))
-        add('Plánovač AI','OK' if ready else 'ČEKÁ','Platný plán' if ready else 'Čeká na platné časové okno a vstupy','Ověř SOC, ceny a HDO; podle potřeby přepočítej SIM.')
+        add('Plánovač AI','OK' if ready else 'ČEKÁ','Platný plán' if ready else 'Čeká na platné časové okno a vstupy','Ověř SOC, ceny a HDO; podle potřeby přepočítej plán.')
     guarded('Plánovač AI',planner)
     def production():
         raw=live.raw()
         owned=native.ownership(raw,opts)
-        add('Výhradní řízení','OK' if owned else 'WARNING','Známý původní řadič nezjištěn; nejde o důkaz výhradního vlastnictví' if owned else 'Zjištěn starý profil nebo známé konfliktní entity','Před LIVE ověř, že Deye a Zappi neřídí jiná automatizace.')
+        add('Výhradní řízení','OK' if owned else 'WARNING','Samostatný řadič; fyzické registry se ověřují při každé transakci.' if owned else 'Čeká dokončení historické obnovy.','Před LIVE ověř, že Deye a Zappi neřídí jiná automatizace.')
         cfg=live.mode_config()
         if live.native_profile() and any(cfg['enabled'].values()):
-            errors=native.errors(raw,now,opts,cfg,False)
-            add('Podmínky produkce','ČEKÁ' if errors else 'OK','; '.join(errors) if errors else 'Kontroly čtení prošly; schválení LIVE stále povinné','Doplň zdroje a ověř fyzické registry; nikdy automaticky nespouštěj LIVE.')
+            running=live.data.get('mode')=='LIVE'
+            plan=live.data.get('plan') if running else None
+            existing=live.data.get('action') if running and live.data.get('snapshot') else None
+            errors=native.errors(raw,now,opts,cfg,arming=not running,plan=plan,existing=existing)
+            detail='Kontroly čtení prošly.' if running else 'Kontroly čtení prošly. Řízení spustí tlačítko Zapnout.'
+            if running and not errors and not native.current_tariff(raw,now)[0]:
+                detail='Pro schválené nabíjení platí živý NT a odpočet. Pro nový plán chybí platný rozvrh HDO.'
+            add('Podmínky produkce','ČEKÁ' if errors else 'OK','; '.join(errors) if errors else detail,'Doplň zdroje a ověř fyzické registry.')
         else:add('Podmínky produkce','NEPOUŽITO','Žádný aktivní samostatný režim')
         services=getattr(co.hass.services,'has_service',None)
         domains={key.split('.')[0] for key in CONTROLS}

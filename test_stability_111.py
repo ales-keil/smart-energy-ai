@@ -6,7 +6,7 @@ import unittest
 import zipfile
 from contextlib import closing
 from test_live_110 import (Controller, fixtures, epoch, make_plan, Live, DEFAULT, n,
-    CHARGING, POWERS, PRICE, EXPORT, LOCK, action_for, own_states, state, Journal,
+    CHARGING, POWERS, PRICE, EXPORT, STOP, action_for, own_states, state, Journal,
     tempfile, pathlib, copy, json)
 from energie_ai_sim.journal import pack, unpack
 from energie_ai_sim.const import VERSION
@@ -44,11 +44,11 @@ class StabilityController(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.l.data['phase'],'restore')
         self.assertTrue(self.l.data['snapshot'])
 
-    async def test_hdo_gap_during_run(self):
+    async def test_hdo_conflict_during_run(self):
         self.arm_direct();await self.run_until('run')
         original=copy.deepcopy(self.l.data['plan'])
         schedule=self.co.s[n.HDO_SCHEDULE]['attributes']['schedule']
-        self.co.s[n.HDO_SCHEDULE]['attributes']['schedule']=[x for x in schedule if x['tariff']!='NT']
+        self.co.s[n.HDO_SCHEDULE]['attributes']['schedule']=[dict(x,tariff='VT') for x in schedule]
         await self.l.tick()
         self.assertEqual(self.l.data['phase'],'restore')
         self.assertEqual(self.l.data['plan'],original)
@@ -96,9 +96,11 @@ class StabilityController(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(commands);self.assertEqual(commands,confirmations)
         self.assertTrue(all('previous' in r for r in records if r['event']=='command'))
 
-    async def test_loss_of_lock_logs_and_preserves_snapshot(self):
+    async def test_changed_register_mapping_logs_and_preserves_snapshot(self):
         self.arm_direct();await self.run_until('run')
-        self.co.s[LOCK]['state']='off';await self.l.tick();await self.l.publish_transition()
+        from energie_ai_sim.live import GRID
+        self.co.journal.options['device_registers']={GRID:'switch.changed_grid'}
+        await self.l.tick();await self.l.publish_transition()
         self.assertTrue(self.l.data['snapshot'])
         self.assertIn('ztracen',self.co.journal.live_context['status'])
 
@@ -126,6 +128,7 @@ class StabilityPure(unittest.TestCase):
     def test_journal_upgrade_and_cumulative_exports(self):
         with tempfile.TemporaryDirectory() as folder:
             t=epoch(2);s,o=fixtures(t);j=Journal(folder,o)
+            j.runtime_mode='LIVE'
             j.live_context=dict(plan_id='approved',run_id='run',phase='run',action='charge',target=65,kw=2)
             r=j.tick(copy.deepcopy(s),t)['row']
             self.assertEqual(r['version'],VERSION);self.assertEqual(r['live_plan_id'],'approved')

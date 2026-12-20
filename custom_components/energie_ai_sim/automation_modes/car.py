@@ -10,13 +10,18 @@ FULL=frozenset(('Charge complete','EV Full'))
 def nt_deadline(h,t,margin):
     """Use the earliest published window, expiry and live countdown boundary."""
     if not nt_ok(h,margin):return None
+    if h.get('live_nt_end') is not None:
+        end=h['live_nt_end']
+        cutoff=math.floor((end-60*margin)/60)*60
+        return cutoff if cutoff>t else None
     end=h.get('current_end')
     if end is None:return None
     if 'windows' in h:
         ends=[w['end'] for w in h['windows'] if w['start']<=t<w['end']]
         if not ends:return None
         end=min(end,min(ends))
-    return end-60*margin if end-60*margin>t else None
+    cutoff=math.floor((end-60*margin)/60)*60
+    return cutoff if cutoff>t else None
 
 def evaluate(mode,s,t,h,cfg,mem):
     if not cfg['enabled'][mode]:
@@ -47,7 +52,10 @@ def evaluate(mode,s,t,h,cfg,mem):
         if mem.get(mode+'_target_reached'):
             if car>target-p['auto_nt_hysteresis']:return Decision(mode,False,'Cíl dosažen – hystereze')
             remaining=h['remaining']
-            if 'windows' in h:remaining=min(remaining,(nt_deadline(h,t,0)-t)/60)
+            if 'windows' in h:
+                deadline=nt_deadline(h,t,0)
+                if deadline is None:return Decision(mode,False,'Konec NT okna')
+                remaining=min(remaining,(deadline-t)/60)
             if remaining<p['auto_nt_restart']:return Decision(mode,False,'Málo času NT pro opakovaný start')
             mem[mode+'_target_reached']=False
     if mode=='auto_fve':

@@ -2,25 +2,15 @@
 import datetime as dt
 from .compare import *
 from .fields import MAPPED,PARAMS,FIELDS
-from .profile import KEYS
 from .setup_sources import manual_schedule
 
 def mapping(opts):
-    selected=opts.get('entities',{})
-    result={}
-    if opts.get('paired',True):
-        for k in KEYS:
-            if k in MAPPED.values() or k.startswith(('update.','time.')):continue
-            if not opts.get('wallbox') and ('zappi' in k or 'auto_rizeni' in k or 'nabijeni_auta' in k):continue
-            if not opts.get('modules') and ('_battery_' in k and any('_'+str(i)+'_' in k for i in range(1,11))):continue
-            if k in (n.HDO_START,n.HDO_END) and (opts.get('hdo_source')=='manual' or selected.get('schedule')!=n.HDO_SCHEDULE):continue
-            result[k]=k
-    disabled={key for group in ('legacy','wallbox','vehicle','modules','summer')
-              if not opts.get('paired' if group=='legacy' else group, True)
+    """Only explicitly configured measurements; no former automation helpers."""
+    disabled={key for group in ('wallbox','vehicle','modules','summer')
+              if not opts.get(group,True)
               for key, *_ in FIELDS.get(group,())}
-    result.update({MAPPED[k]:v for k,v in selected.items() if k in MAPPED and k not in disabled
-                   and not (opts.get('hdo_source')=='manual' and k in ('schedule','duration','expiry'))})
-    return result
+    return {MAPPED[k]:v for k,v in opts.get('entities',{}).items() if k in MAPPED and k not in disabled
+            and not (opts.get('hdo_source')=='manual' and k in ('schedule','duration','expiry'))}
 
 def prepare(s,t,o):
     notes=[]
@@ -35,7 +25,7 @@ def prepare(s,t,o):
         inject('input_select.nt_baterie_vykon_rezim','Aktuální BMS')
         inject('input_boolean.nt_baterie_bms_plan','on')
         inject(STOP,'off')
-        notes.append('Samostatný profil bez řízení 2.x. Použity místní parametry.')
+        notes.append('Použity místní parametry.')
     missing_limit=False
     for key,attr,unit in [('amps','BMS Charging Current','A'),('volts','BMS Voltage','V'),('maxamps','BMS Max Charging Current','A')]:
         e=MAPPED[key]
@@ -104,9 +94,9 @@ def summer(s,t,o,r):
     kw=heating/(1000 if unit=='W' else 1) if unit in ('W','kW') and heating is not None else None
     grid,battery,pv,soc=(r[k] for k in ('grid','battery','pv','soc'))
     available=None if None in (grid,battery,pv) else max(0,min(pv,-grid-max(0,battery))-o['margin_kw'])
-    if r['status']!='SIMULACE':reason='Pozastaveno'
+    if r['status']!='Připraveno':reason='Pozastaveno'
     elif available is None or soc is None:reason='Chybí aktuální síť, výkon baterie, FVE nebo SOC'
-    elif r['sim']=='Prodej' or r['legacy']=='Prodej' or state(s,'input_boolean.fve_prodej_zapnuto')=='on':reason='Přednost má prodej'
+    elif r.get('candidate_action')=='Prodej' or r.get('live_action')=='sell':reason='Přednost má prodej'
     elif water is None or not 0<=water<=100:reason='Pouze přebytek, chybí platná teplota vody'
     elif water>=o['water_target']:reason='Voda dosáhla cíle'
     elif kw is not None and kw>0.05:reason='Ohřev již odebírá výkon'

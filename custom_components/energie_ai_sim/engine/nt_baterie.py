@@ -127,3 +127,14 @@ def hdo_info(states,now):
 
 
 
+
+
+def live_hdo_info(states, now):
+    """Same tariff parser for execution, but live readings must be fresh."""
+    from .energy_coordination import fresh
+    h = hdo_info(states, now)
+    live_fresh = fresh(states, NT, now, 180) and fresh(states, DUR, now, 180)
+    h['live_fresh'] = live_fresh
+    if not live_fresh:
+        h.update(remaining=None, nt=False, current_end=None)
+    return h

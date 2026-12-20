@@ -12,7 +12,7 @@ obnovovací žurnál a měřené omezení 3 kW zůstávají v `native_runtime.py
 | --- | --- | --- |
 | 1 | Ruční prodej | Výhradní Deye, Low SOC, export a STOP Zappi. Ostatní režimy čekají. |
 | 2 | Auto Grid / FVE / NT (právě jeden) | Vlastní Zappi; v NT/Grid také Low SOC 99. Ochrana domácnosti může přistoupit; nabíjení baterie jen při samostatně potvrzeném bezpečném souběhu. |
-| 3 | Domácnost NT | Drží Low SOC 99 s obnovením původní hodnoty. Samostatné nabíjení baterie blokuje. |
+| 3 | Domácnost NT | Drží Low SOC 99 s obnovením původní hodnoty. Kompatibilní nabíjení baterie může přistoupit (revize NT 03 z 20. 12. 2026). |
 | 4 | Ruční nabíjení baterie | Má přednost před baterií AI uvnitř platného okna. |
 | 5 | Baterie AI | Běží, pokud není blokována vyšší prioritou a existuje platný schválený plán. |
 
@@ -72,7 +72,7 @@ Dodaný ZIP (4), SHA-256 4e4ef96d880f1c6ccd4278f247b0b180c59d0da2011b804288785db
 |---|---|---|
 | Výhradní ruční prodej | YAML 269–271, 2007–2354, nt_baterie.py 454–465: blokuje nabití, car/home čekají na vlastnictví. | Shodná priorita platného požadavku, vlastní transakce. Před startem STOP a Disabled všech šesti Grid, BMS a čerstvá cena; bezpečnější. Mimo platné okno nebo při ukončeném požadavku není prodej vlastníkem. |
 | Ruční nabití vs AI | nt_baterie.py 287–295, 461–474: ruční okno před AI, může být mimo NT. | Shodná priorita; ruční plán má vlastní čas a cíl. |
-| Domácnost NT | YAML 358–432: Low SOC 99, návrat 5 min před koncem, vlastní hr; prodej má přednost. | Shodná ochrana, sdílený jediný snapshot, bezpečná obnova a handoff. Záměrně konzervativní rozdíl: samostatný požadavek domu má přednost před samostatným nabitím (starý kód mohl ruční okno vyjmout z ai_block, nt_baterie.py 472). Bez současného auta se tato kolize nyní nepovolí. |
+| Domácnost NT | YAML 358–432: Low SOC 99, návrat 5 min před koncem, vlastní hr; prodej má přednost. | Shodná ochrana, sdílený jediný snapshot, bezpečná obnova a handoff. Původní konzervativní vyloučení nabíjení bylo v NT bloku 03 odstraněno podle skutečného chování 2.6.4; ochrana domácnosti má nadále přednost při skutečném konfliktu. |
 | Auto NT | YAML 789–793 a následná kontrola cíle/hystereze/restartu; Low SOC 99. | Vlastní požadavek, platný HDO, stejná omezení a přísnější nové hlášení. |
 | Auto FVE | YAML 792–793, 985, 1413: cílové SOC auta, minimum a hystereze domácí baterie, FAST. | Stejný princip; FVE nemá samostatný Low SOC povel, není smyšlený měřič přebytku. |
 | Auto Grid | YAML 830–857, 1338–1349: cílové SOC, uložený a potvrzený Low SOC 99. | Shodný princip; jeden car režim, zákaz současných car režimů místo příkazového přepínání legacy. |

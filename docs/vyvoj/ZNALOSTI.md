@@ -1,5 +1,34 @@
 # Technické poznatky a otevřené výhrady
 
+## NT 06 – archiv a provoz
+
+Historická rozhodnutí mají pouze offline regresní využití mimo vlastní integraci. Historické aliasy ve starých záznamech a původní doména zůstávají pro čtení historie a upgrade, nikoliv pro sběr nevyžádaných údajů či řízení. Konfigurace zařízení je explicitní; skutečný konflikt se posuzuje podle registrů, jejich potvrzení a platných vstupů.
+
+## Veřejná diagnostika NT 05 – 20. 12. 2026
+
+Předchozí report obsahoval jen 5 h 30 min logů kvůli 2 MB na proud; 10k sken a další limity mohly způsobit další ořez. Export už nepoužívá budget interaktivního hledání. Report v2 má skutečné časové hranice, počty a SHA-256; krátká dostupná historie sama o sobě neznamená chybu čtení. Soukromá data uživatelů se nezveřejňují. Rozdělení reportu je pouze transportní. Deye, BMS, HDO, Zappi, průběh obnovy a plán lze spojit podle bezpečně promítnutých technických rolí/ID. Verbosity určuje, co bylo skutečně zapsáno; export ji nemění. [Blok 05](PLAN_STABILIZACE_NT_20261219.md).
+
+## Zachování režimu při restartu – REQ-PROD-RESTART-20261220
+
+Ukončení HA není totéž co explicitní STOP. Soukromý příznak restart_resume uchovává pouze dříve schválený nativní LIVE; skutečné nové zápisy jsou blokovány během obnovy, STOP jej ruší. Identita schváleného plánu i dokončená okna zůstávají; po restartu se obnoví aktuální pozorování místo přenosu časových pozorování. Odložená aktivace SQLite po dokončení fyzické obnovy se provede automaticky. V API je při čekání zachována zvolená volba, měření/telemetrie nadále rozlišují skutečný STOP do navázání.
+
+## NT – produkční řadič, 20. 12. 2026
+
+Starý textový režim v žurnálu či schématu SQLite není oprávnění k fyzickému zápisu. Jediný nový provoz je nativní LIVE; STOP umožňuje dokončit pouze existující obnovu. Starý neprodukční plán bez zápisů se archivuje; rozpor se snapshotem se neinterpretuje jako fyzická transakce. Běžná dřívější chyba nemá vyžadovat ruční potvrzení, pokud nový start splní aktuální podmínky. Aktuální požadavky nahrazují níže uvedené historické návrhy SIM.
+
+
+## NT – souběh vlastníků 20. 12. 2026
+
+Low SOC 99 % není cíl nabíjení ani uživatelova původní rezerva. Při souběhu domu, auta a baterie používat pro kontrolu nabití původní hodnotu ze snapshotu; chránit ji až do ukončení posledního vlastníka. Nezaměňovat zapnutý režim ručního prodeje s aktivním požadavkem v jeho okně. Po zapnutí Grid a FAST stále vyžadovat skutečné nové měření. Deye musí mít fyzický časový program omezený i dřívějším koncem společného okna. [Blok 03](PLAN_STABILIZACE_NT_20261219.md).
+
+## NT – provedení opravy 20. 12. 2026
+
+Rozlišovat dostupnost předpovědi a aktuálního potvrzeného NT. Provedení schváleného okna používá dříve schválené cenové podmínky, živý tarif, odpočet a skutečnou hranici časovače. Nový plán dál potřebuje úplné vstupy. Délka potřebná ke startu se nemá opakovaně uplatňovat za běhu. Po povelu Grid potvrzovat tok novou zprávou Battery Power, lhůtu neprodlužovat starým vzorkem. Při zmenšení limitu zachovat vypnutí, obnovu a návrat na omezený výkon. [Testy a přehrání](PLAN_STABILIZACE_NT_20261219.md).
+
+## NT – zjištění 20. 12. 2026
+
+[Blok 01](PLAN_STABILIZACE_NT_20261219.md) dokládá rozdíl mezi minutovým odpočtem a skutečným zkrácením NT. Rozhodnutí před zápisem, během přípravy a za běhu porovnávat podle stejné hranice časovače. Stav Grid ani odběr domu nepotvrzují nabíjení. Kontrolovat Battery Power a odlišovat odmítnutí startu od návratu k původním hodnotám. Částečný veřejný export bez důvodu ukončení nestačí k určení všech příčin.
+
 Živá znalostní báze. Aktualizovat při každém důležitém zjištění a rozhodnutí. Závazné požadavky jsou v [plánu](../../PLAN_STABILIZACE_1_3_X.md), aktuální postup v [PREDANI](PREDANI.md). Zde jsou ověřitelné důvody a odkazy, nikoli náhrada zdrojového kódu.
 
 ## Architektura a neměnné zásady

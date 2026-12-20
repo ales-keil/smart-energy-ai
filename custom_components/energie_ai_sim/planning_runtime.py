@@ -1,4 +1,4 @@
-"""Common initial plan construction for hypothetical and physical sessions.
+"""Common initial plan construction for production and read-only previews.
 
 The pure calculation takes a real snapshot, a fixed timestamp, validated
 configuration and the learned model. No actuator, session or storage mutation.
@@ -46,11 +46,9 @@ def candidate(raw,t,opts,cfg,settings,model,trace=None,*,deadline=None,cancel=No
 def initial_plan(raw,t,opts,cfg,settings,model,trace=None):
     from .live import valid_plan
     from .native_runtime import errors
-    standalone=not opts.get('paired',True)
-    if standalone:
-        blockers=errors(raw,t,opts,cfg,True)
-        if blockers:raise ValueError('; '.join(blockers))
-    if standalone and not cfg['enabled']['battery_ai']:
+    blockers=errors(raw,t,opts,cfg,True)
+    if blockers:raise ValueError('; '.join(blockers))
+    if not cfg['enabled']['battery_ai']:
         plan={'windows':[],'reason':'Schválené samostatné režimy bez baterie AI','created':t}
         soc=n.number(state(raw,n.SOC))
     else:
@@ -59,4 +57,4 @@ def initial_plan(raw,t,opts,cfg,settings,model,trace=None):
             raise ValueError(plan.get('reason','Prázdný nebo neplatný plán'))
     return {'id':digest([plan,settings,cfg]),'created':t,'soc':soc,
             'plan':plan,'settings':copy.deepcopy(settings),
-            'mode_config':copy.deepcopy(cfg),'native':standalone}
+            'mode_config':copy.deepcopy(cfg),'native':True}

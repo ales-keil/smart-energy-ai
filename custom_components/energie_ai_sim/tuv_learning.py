@@ -1,4 +1,4 @@
-"""Separate bounded TUV evidence; never updates battery physics or learns from SIM."""
+"""Separate bounded TUV evidence; never updates battery physics or learns from unexecuted forecasts."""
 import copy
 import math
 import statistics
@@ -7,7 +7,7 @@ from .compare import digest,n
 from .fields import MAPPED
 from .monitoring import get,put
 from .tuv_config import validate,circulation_thresholds
-from .tuv_simulation import observe,HEAT_CAPACITY
+from .tuv_forecast import observe,HEAT_CAPACITY
 
 KEY='tuv_learning_v1'
 MAX_EVIDENCE=180

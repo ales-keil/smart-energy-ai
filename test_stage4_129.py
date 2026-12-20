@@ -46,7 +46,7 @@ class Recorder(unittest.TestCase):
    opts={'wallbox':True,'entities':{'pv':'sensor.other_pv','house':'sensor.other_load','car':'sensor.other_car'}};m={};update_history(root,m,t,opts);day=next(iter(m['profiles']['pv']));self.assertEqual(list(m['profiles']['pv'][day].values()),[2]);self.assertEqual(list(m['profiles']['house'][day].values()),[1]);m2={};opts['wallbox']=False;update_history(root,m2,t,opts);self.assertEqual(list(m2['profiles']['house'][day].values()),[1.5]);opts['wallbox']=True;opts['entities'].pop('car');m3={};update_history(root,m3,t,opts);self.assertNotIn('house',m3['profiles'])
  def test_stale_price_blocks_sim_without_resetting_model(self):
   with tempfile.TemporaryDirectory() as d:
-   t=epoch(2);s,o=fixtures(t);o['paired']=False;s[PRICE]['reported']=t-86401;j=Journal(d,o);j.local_settings=DEFAULT;r=j.tick(s,t);self.assertFalse(r['windows']);self.assertIn('cena',r['row']['status']);self.assertTrue(j.model_path.exists())
+   t=epoch(2);s,o=fixtures(t);o['paired']=False;s[PRICE]['reported']=t-86401;j=Journal(d,o);j.runtime_mode='LIVE';j.local_settings=DEFAULT;r=j.tick(s,t);self.assertFalse(r['windows']);self.assertIn('cena',r['row']['status']);self.assertTrue(j.model_path.exists())
  def test_stored_invalid_model_not_overwritten(self):
   with tempfile.TemporaryDirectory() as d:
    t=epoch(2);s,o=fixtures(t);j=Journal(d,o);j.folder.mkdir();bad=b'{"foo":NaN}';j.model_path.write_bytes(bad);j.tick(s,t);self.assertEqual(j.model_path.read_bytes(),bad)

@@ -20,7 +20,7 @@ def bms(states,t,observation):
 def active_view(mode,sources,cfg,hdo,t,active,paired=False,weekly=None,observation=None):
     """Only controller-approved plans, never fall back to a solver candidate.
     The separate existing history and candidate API remain unchanged."""
-    enabled=cfg.get('enabled',{});entry=sources.get(mode,{}) if mode in ('SIM','LIVE') else {}
+    enabled=cfg.get('enabled',{});entry=sources.get(mode,{}) if mode =='LIVE' else {}
     p=entry.get('plan') if entry.get('available') and entry.get('id') and enabled.get('battery_ai') else None
     selected=dict(available=bool(p),mode=mode,id=entry.get('id') if p else None,plan=p or {})
     context=dict(active,approved=bool(p))
@@ -28,11 +28,6 @@ def active_view(mode,sources,cfg,hdo,t,active,paired=False,weekly=None,observati
     if paired:timeline=[r for r in timeline if r.get('mode')=='battery_ai']
     roles=(observation or {}).get('roles',{})
     if not roles.get('car'):timeline=[r for r in timeline if not r.get('mode','').startswith('auto_')]
-    # SIM rows must not claim physical authorization. Non-battery rows
-    # describe permissions and conditional intentions, never measured activity.
-    if mode=='SIM':
-        for row in timeline:
-            if row['status']=='schválený plán':row['status']='SIM – hypotetický plán'
     w=weekly or {};target=num(w.get('target'));high=dict(w)
     high['planned_window']=None
     if p and target is not None:
@@ -48,7 +43,7 @@ def active_view(mode,sources,cfg,hdo,t,active,paired=False,weekly=None,observati
 def archived_plan(history):
     """Only controller revisions, never the independent solver candidate."""
     choices=[]
-    for mode in ('LIVE','SIM'):
+    for mode in ('LIVE',):
         revision=history.get('sources',{}).get(mode,{}).get('latest') or {}
         if revision.get('id') and revision.get('windows'):
             choices.append(dict(mode=mode,id=revision['id'],plan=revision))
@@ -60,18 +55,9 @@ async def saved_view(live):
     from . import daily_plan
     from .live import valid_plan
     mode=live.data['mode']
-    sim=live.co.journal.simulation_context or {}
-    if mode in ('STOP','SIM') and not sim.get('plan_id'):
-        sim=getattr(live,'_daily_records',{}).get('sim')
-        if sim is None:
-            try:
-                sim=await live.hass.async_add_executor_job(daily_plan.read,live.folder/'daily_sim.json',
-                                                           getattr(live.co.journal,'storage',None),'sim')
-            except daily_plan.STORAGE_ERRORS:
-                sim={}
     if live.gate.locked() or live.data['mode']!=mode:return {'updating':True}
     choices=[]
-    for source,data in (('LIVE',live.data),('SIM',sim)):
+    for source,data in (('LIVE',live.data),):
         if mode not in ('STOP',source):continue
         plan=data.get('plan') or {}
         if data.get('plan_id') and valid_plan(plan,0):

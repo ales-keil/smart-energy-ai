@@ -2,11 +2,11 @@
 import os,json,zipfile,unittest,sqlite3,copy,csv,io
 from contextlib import closing
 import test_offline as old
-from energie_ai_sim.monitoring import compact,removed,execution
+from energie_ai_sim.monitoring import compact,removed
 from energie_ai_sim.journal import Journal,pack
 from energie_ai_sim.const import VERSION
 from energie_ai_sim.compare import REF,n,POWER,STOP
-from energie_ai_sim.adapter import mapping,MAPPED
+from tools.historical_profile import mapping,MAPPED
 
 class Update(unittest.TestCase):
  setUp=old.Tests.setUp
