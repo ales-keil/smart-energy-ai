@@ -181,6 +181,22 @@ class CarRuntime(unittest.IsolatedAsyncioTestCase):
   await self.until('idle',limit=4)
   self.assertEqual(float(state(self.co.s,LOW)),25)
 
+ async def test_other_settings_during_zappi_recovery(self):
+  self.setmode('auto_nt');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run')
+  await self.l.command(dict(command='stop_car_modes'))
+  await self.until('restore')
+  await self.tick()
+  pending=dict(self.l.pending)
+  await self.l.command(dict(command='mode_settings',parameters={'charge_target':86}))
+  await self.l.command(dict(command='set_parameter',key='nabijeni_kw',value=5))
+  self.assertEqual(self.l.mode_config()['parameters']['charge_target'],86)
+  self.assertEqual(self.l.settings()['nabijeni_kw'],5)
+  with self.assertRaisesRegex(ValueError,'Auto NT'):
+   await self.l.command(dict(command='mode_settings',parameters={'auto_nt_target':88}))
+  self.assertEqual(self.l.pending,pending)
+  await self.until('idle',limit=5)
+  self.assertEqual(self.l.data['mode'],'LIVE')
+
  async def test_stopped_ack_at_five_kw_is_not_a_physical_release(self):
   from energie_ai_sim.native_runtime import stop_acknowledged,stopped
   self.co.s[ZAPPI]['state']='Stopped'

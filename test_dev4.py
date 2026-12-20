@@ -44,6 +44,8 @@ class Overlap(unittest.IsolatedAsyncioTestCase):
         await self.prepare()
         self.co.s[n.BP]['state']='-3540'
         await self.until('restore')
+        self.assertIn('3540 W',self.l.public()['last_overlap']['reason'])
+        self.assertIn('3000 W',self.l.public()['last_overlap']['reason'])
         self.assertFalse(self.l.data['action']['fast_issued'])
         self.co.s[ZAPPI]['state']='Fast'
         await self.tick(10)

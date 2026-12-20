@@ -87,7 +87,11 @@ def errors(raw,t,opts,cfg,arming=False,*,plan=None,existing=None):
     if any(not fresh(raw,k,t,300) or state(raw,k)!='off' for k in ALARMS):e.append('Alarm nebo nedostupná ochrana Deye')
     owner=standalone_charge(raw,t,cfg,plan,existing)
     charging=(bool(owner) or (arming and (cfg['enabled']['battery_ai'] or cfg['enabled']['manual_charge']))) and (existing or {}).get('kind')!='sell'
-    if any(not control_ok(raw,k,state(raw,k),t) for k in CONTROLS):e.append('Neplatné ovládací registry Deye')
+    invalid=[k for k in CONTROLS if not control_ok(raw,k,state(raw,k),t)]
+    if invalid:
+        from .device_profile import aliases
+        ids=aliases(opts)
+        e.append('Neplatné ovládací registry Deye – '+', '.join(f'{ids[k]} = {state(raw,k)}' for k in invalid))
     if arming:e+=baseline(raw,t,charging=charging)
     if arming and not any(cfg['enabled'].values()):e.append('Není povolen žádný režim')
     return list(dict.fromkeys(e))
@@ -229,7 +233,9 @@ def register_issues(live):
     can_retry=(d.get('mode')=='LIVE' and d.get('phase')=='idle' and not d.get('snapshot') and not live.error and
                history.get('run')==d.get('run_id') and any(faults.get(k)==history.get('reason') for k in history.get('owners',[])))
     for k,v in history.get('values',{}).items():
-        if k in CONTROLS:row(k,v,'Při přerušení','retry' if can_retry else None,history['at'],history['actual'].get(k))
+        if k in CONTROLS:
+            row(k,v,'Při přerušení','retry' if can_retry else None,history['at'],history['actual'].get(k))
+            rows[-1]['resolved']=not any(faults.get(owner)==history.get('reason') for owner in history.get('owners',[]))
     if d.get('phase')=='restore' and d.get('native'):
         for k,v in differences(raw,d.get('snapshot',{}),t).items():
             if k==EXPORT and 'manual_sale' in (d.get('action') or {}).get('owners',[]):continue
@@ -237,7 +243,7 @@ def register_issues(live):
             row(k,v,'Obnova zálohy','restore' if allowed else None)
     elif not d.get('snapshot') and d.get('phase')=='idle':
         for k in CONTROLS:
-            if k not in raw:continue
+            if k not in raw and not d.get('native'):continue
             if not control_ok(raw,k,state(raw,k),t):
                 row(k,'aktuální platné čtení','Ověř napojení')
             elif k in CHARGING and state(raw,k)!='Disabled':
@@ -927,9 +933,13 @@ async def tick(live):
                     if t-mem['overlap_attempt']>=90:
                         mem['pause_combined_until']=t+OVERLAP_RETRY_S
                         d['phase']='restore'
-                        live.status='Souběh nepotvrzen do 90 s – přednost má auto, vypínám nabíjení baterie'
+                        watts=measured(raw,n.BP,t)
+                        limit=min(OVERLAP_W,1000*old['kw'])
+                        detail=f'Baterie odebírá {-watts:.0f} W při limitu {limit:.0f} W' if watts is not None and watts < -limit else 'Chybí nové potvrzení výkonu baterie nebo šesti programů'
+                        live.status=detail+' · po 90 s má přednost auto, vypínám nabíjení baterie'
+                        d['last_overlap']=dict(at=t,reason=live.status)
                         await live.persist()
-                        await live.event('overlap_prepare_timeout',action=old,battery_w=measured(raw,n.BP,t))
+                        await live.event('overlap_prepare_timeout',action=old,battery_w=watts,limit_w=limit)
                     return
                 report=raw[n.BP]['reported']
                 if 'overlap_since' not in mem or not 0<=t-mem.get('overlap_last_check',-1e20)<=30 or t<mem['overlap_since']:
@@ -949,7 +959,11 @@ async def tick(live):
             if any(not control_ok(raw,k,v,t) or not equal(state(raw,k),v) for k,v in old['values'].items() if k!=ZAPPI):
                 await mismatch(live,raw,old['values'],t,'Nesoulad ovládání Deye');return
             if old['kind']=='charge_car' and not overlap_safe(raw,t,old):
-                mem['pause_combined_until']=t+OVERLAP_RETRY_S;d['phase']='restore';live.status='Souběh překročil potvrzený limit – obnova';await live.persist();await live.event('overlap_limit',action=old);return
+                mem['pause_combined_until']=t+OVERLAP_RETRY_S;d['phase']='restore'
+                watts=measured(raw,n.BP,t);limit=min(OVERLAP_W,1000*old['kw'])
+                live.status=f'Souběh přerušen · výkon baterie {watts} W, limit nabíjení {limit:.0f} W' if watts is not None else 'Souběh přerušen · chybí měření výkonu baterie'
+                d['last_overlap']=dict(at=t,reason=live.status)
+                await live.persist();await live.event('overlap_limit',action=old,battery_w=watts,limit_w=limit);return
             if old['kind'] in ('car','charge_car'):
                 from .live import WALL
                 physical=within(value(raw,WALL,t),3000.000001,100000) and raw[WALL].get('attributes',{}).get('unit_of_measurement')=='W'

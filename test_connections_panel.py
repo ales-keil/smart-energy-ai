@@ -183,5 +183,17 @@ class ConnectionBrowser(unittest.TestCase):
             page.mouse.move(box['x']+box['width']*292/565,box['y']+box['height']/2)
             for label in ('NT','42','55'):self.assertIn(label,page.locator('[data-soc-readout]').text_content())
             self.assertTrue(page.locator('[data-cursor]').get_attribute('d'))
+            page.evaluate("""()=>{
+             window.calls=[];
+             e.live={mode:'LIVE',register_issues:[{entity:'number.test',was:33,at:1,expected:99,actual:25,operation:'retry',token:'abc'}],
+             tuv:{enabled:true,hardware_confirmed:true,config:{tuv_b2_type:'pump'}}};
+             e.q('#body').innerHTML=e.registerWarnings()+e.quickWater(e.live);
+             e.tuvAction=e.control=(cmd,args)=>calls.push([cmd,args]);
+             e.bindModeToggles();e.bindRepairs()
+            }""")
+            page.locator('[data-quick-water=quick_b1]').click()
+            page.locator('[data-quick-water=quick_b2]').click()
+            page.locator('[data-repair]').click()
+            self.assertEqual(page.evaluate('window.calls'),[['quick_b1',{'value':True}],['quick_b2',{'value':True}],['repair_register',{'token':'abc'}]])
             self.assertFalse(errors,errors)
             browser.close()

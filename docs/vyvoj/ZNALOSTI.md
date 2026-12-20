@@ -1,5 +1,9 @@
 # Technické poznatky a otevřené výhrady
 
+## Kontrola změn REQ-LIVE-20261220
+
+Na 66971b5 prošly přímo v HA Core 2026.12.2 registr entit, uložení za provozu i skutečný průvodce po odmítnutí kvůli probíhajícímu Auto NT. Po uvolnění Auto NT druhé odeslání zachovalo ostatní výběry. Lokálně prošlo 645 testů, 36 přeskočeno. Test hranice STOP rozlišuje 100, 101, 5 000 a 5 001 W. Původní test prohlížeče vynucoval zámek posuvníku a času při každém Zapnuto. Nahrazen ověřením úpravy a odeslání za provozu a zámku pouze při výměně konfigurace. Další test ověřuje nesouvisející změnu v průběhu potvrzování STOP Zappi beze změny rozpracovaného povelu. Diagnostika uvádí důvod a čas posledního přerušení souběhu včetně rozdílu měřeného výkonu a limitu.
+
 ## REQ-LIVE-20261220 · rozdíl mezi povelem a skutečností
 
 Export ukázal dvě různé příčiny. Při přípravě souběhu bylo po nastavení 3 000 W naměřeno nabíjení baterie přes 3 500 W. Po 90 s proto nebyl povolen Fast. Později Deye vrátil 16:35 a 19:00 po zápisu 16:36 a 19:04. Reprodukce ověřila přesné zkrácení na pětiminutovou mřížku. První pokus zaokrouhlovat vždy rozbil sedm testů. Nová detekce vyžaduje doložené hlášení a zachování pořadí časů. Při jiném rozporu panel ukazuje hodnoty jednotlivě. Obnova používá existující zálohu. Opakování po obnově znovu vyhodnotí právě platný plán. Zakázání vybraného cizího Grid programu je výslovný jednotlivý příkaz v Zapnuto, jen bez probíhající akce. Identifikátor opravy závisí na skutečném stavu. Klient neurčuje zapisovanou hodnotu.

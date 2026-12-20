@@ -275,6 +275,11 @@ class SettingsGroups140(unittest.TestCase):
    self.assertEqual(clock.input_value(),'15:37')
    self.assertFalse(page.evaluate("Boolean(window.saved)"))
    page.evaluate("""()=>{const el=document.querySelector('smart-energy-ai-panel-v1407');el.live.mode='LIVE';el.livePage()}""")
+   self.assertTrue(daily.is_enabled());self.assertTrue(clock.is_enabled())
+   clock.fill('17:00')
+   page.locator('#ai-settings button[type=submit]').click()
+   self.assertEqual(page.evaluate('window.saved.args.settings'),{'auto_doplnit':True,'auto_doplnit_minuta':1020})
+   page.evaluate("""()=>{const el=document.querySelector('smart-energy-ai-panel-v1407');el.live.configuration_pending=true;el.livePage()}""")
    self.assertTrue(daily.is_disabled());self.assertTrue(clock.is_disabled())
    self.assertFalse(errors,errors);browser.close()
 
