@@ -1,5 +1,10 @@
 # Předání vývoje — čti jako první
 
+## REQ-HDO-146-20261220 – vydáno 20. 12. 2026
+
+[Smart Energy AI 1.4.6](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.6) je standardní Latest. [Publikace a ověření Latest](https://github.com/ales-keil/smart-energy-ai/actions/runs/50641791935) i lokální kontrola tagu potvrdily shodu s [main 0584f40](https://github.com/ales-keil/smart-energy-ai/commit/0584f4069aa3b10bf25a31d8a59f43671a2487c6).
+[Regrese](https://github.com/ales-keil/smart-energy-ai/actions/runs/50641783073) prošly včetně prohlížeče (657 úspěšných, 36 přeskočených). [HA Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/50641783024) 2026.11.0, 2026.12.0 a 2026.12.2 prošly včetně přímé aktualizace z 1.4.5, všech 77 nastavení a restartu. První běh očekával u čisté 1.4.5 historický režim. Oprava testu vyžaduje od 1.4.5 STOP. [Zátěž úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/50641783066) a Hassfest prošly. [Katalog HACS](https://github.com/ales-keil/smart-energy-ai/actions/runs/50641783065) nadále hlásí licenci a témata repozitáře. Doručení na fyzický telefon, Deye a Zappi na místě zůstávají neověřené.
+
 ## REQ-HDO-146-20261220 – příprava vydání 1.4.6
 
 Obecná kontrola HDO běží po vyhodnocení řízení i ve STOP. Eviduje doručení do služby telefonu v souboru `hdo_notice.json`. Při nedostupnosti služby zůstane upozornění v HA a nastavenou službu zkusí znovu za minutu. Testy `test_hdo_notifications_146.py` (6) a `test_mode_parity_145.py` (14) prošly lokálně. Do kontrol HA přibyl přímý upgrade z 1.4.5. Vlastník schválil vydání včetně níže uvedených oprav Auto NT a ručních režimů. Doručení na fyzický telefon ani provoz zařízení nebyly ověřeny.
