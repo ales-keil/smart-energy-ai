@@ -40,6 +40,10 @@ def stop():
     run('docker','stop','-t','30',NAME)
     run('docker','rm',NAME)
 
+def startup_mode(version):
+    # The first production-only release was 1.4.5.
+    return 'STOP' if tuple(map(int,version.split('.'))) >= (1,4,5) else 'SIM'
+
 def wait_ready(config,previous,version=VERSION,legacy=False):
     db=config/'energie_ai_sim_data/comparison.sqlite'
     deadline=time.monotonic()+240
@@ -66,7 +70,8 @@ def wait_ready(config,previous,version=VERSION,legacy=False):
                 for name in ('Datový žurnál','Řadič','Frontend','Platformy entit','Serializace API po načtení platforem'):
                     assert stages.get(name)=='OK',(name,stages)
                 if not legacy:assert stages.get('SQLite revize')=='OK',stages
-                assert last['version']==version and last['mode']==('STOP' if version==VERSION else 'SIM') and not last.get('recovery_pending'),last
+                expected_mode=startup_mode(version)
+                assert last['version']==version and last['mode']==expected_mode and not last.get('recovery_pending'),last
                 assert any(x.get('event')=='self_check_complete' and x.get('boot_id')==boot_id for x in records)
                 assert not any(x.get('event')=='startup_error' and x.get('boot_id')==boot_id for x in records)
                 registry=config/'.storage/core.entity_registry'
@@ -391,10 +396,7 @@ def direct_140_upgrade(config,source):
     print('PASS: actual release v1.4.0 -> candidate; 76 existing settings preserved (NORMAL to MED), manual battery policy, layout, sample, immutable config/model/plan/variant/history, pending cancelled, idempotent restart',before,flush=True)
 
 def direct_142_upgrade(config,source,source_version="1.4.2"):
-    """Boot exact v1.4.2, replace its code, retain own data, restart twice.
-    The development manifest is intentionally still 1.4.2; count boots of
-    the same version and prove the candidate tree was actually copied.
-    """
+    """Boot the exact release, retain its data and verify two candidate boots."""
     assert read(source/'manifest.json')['version']==source_version
     storage=seed(config,source,{'paired':False,'entities':{'soc':'sensor.ci_missing_soc'},'summer':True,'min_soc':33})
     boot(config);old_boot=wait_ready(config,0,source_version);stop()
@@ -426,7 +428,7 @@ def direct_142_upgrade(config,source,source_version="1.4.2"):
         plan_hash=put_payload(c,plan)
         for suffix,status in (('_done','completed'),('_pending','requested')):
             ident=mark+suffix
-            c.execute('INSERT INTO plan_runs(id,request_id,created,mode,trigger,revision_id,model_id,result_hash,status,completed,reason) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(ident,ident,1,'SIM','ci_upgrade',old_rev,model_id,plan_hash,status,1 if status=='completed' else None,mark))
+            c.execute('INSERT INTO plan_runs(id,request_id,created,mode,trigger,revision_id,model_id,result_hash,status,completed,reason) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(ident,ident,1,startup_mode(source_version),'ci_upgrade',old_rev,model_id,plan_hash,status,1 if status=='completed' else None,mark))
         c.execute('INSERT INTO plan_variants(run_id,ordinal,label,status,reason,payload_hash) VALUES(?,?,?,?,?,?)',(mark+'_done',0,'CI','candidate',mark,plan_hash))
         c.execute('INSERT INTO monitor VALUES(?,?)',(mark,json.dumps({'preserve':True})))
         event_hash=put_payload(c,dict(ts=1,event=mark,level='INFO',version=source_version))
