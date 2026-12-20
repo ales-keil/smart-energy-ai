@@ -81,3 +81,69 @@ class Connections(unittest.TestCase):
         self.assertTrue(result(heater_on=True)['pump'])
         self.assertFalse(result(heater_on=True,pump_on=True,t1=50)['pump'])
         self.assertFalse(result(heater_on=True,pump_on=True,t2=55)['pump'])
+
+    def test_solar_reservation(self):
+        from energie_ai_sim.tuv_control import protected_soc
+        config=dict(min_soc=30,kapacita=20,ucinnost_cyklu=80)
+        q=dict(summer_soc=45)
+        plan=dict(windows=[dict(start=0,end=3600,power=4,mode='sell')])
+        self.assertEqual(protected_soc(config,q,plan,0),55)
+        self.assertEqual(protected_soc(config,q,plan,3600),45)
+
+    def test_independent_energy_balance(self):
+        from test_tuv_simulation_140 import TuvSimulation
+        s,t,o,cfg,p=frame(50,40,pv=6,grid=-5)
+        o.update(tuv_simple=True,tuv_b2_type='element',tuv_pump_w=2000)
+        result=TuvSimulation().run_thermal(s,t,o,cfg,p)
+        self.assertTrue(result['complete'])
+        self.assertAlmostEqual(result['heat_balance_error_kwh'],0)
+        self.assertEqual(result['transfer_kwh'],0)
+        self.assertTrue(any(x['pump_kwh'] and x['heater_kwh'] for x in result['slots']))
+
+class ConnectionBrowser(unittest.TestCase):
+    def test_panel_mapping_and_drag(self):
+        import os
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+            page=browser.new_page(viewport={'width':1400,'height':1000})
+            errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+            page.set_content('<smart-energy-ai-panel-v1405></smart-energy-ai-panel-v1405>')
+            page.add_script_tag(path='custom_components/energie_ai_sim/frontend/panel.js')
+            page.evaluate("""q=>{
+            const e=window.e=document.querySelector('smart-energy-ai-panel-v1405');
+            const fields=Array.from({length:15},(_,i)=>({key:'cell'+(i+1),group:'modules',choices:[],chosen:'',suggested:[]}));
+            fields.push({key:'pump_switch',group:'summer',chosen:'',choices:[],suggested:[]},
+                        {key:'carrange',group:'vehicle',chosen:'',choices:['sensor.test_range'],suggested:['sensor.test_range']});
+            e.page=4;e.live={mode:'LIVE'};e.h={callApi:async(m,url,body)=>{
+              if(body.command==='connection_save')window.saved=body;
+              return {rows:fields,thermal:q,groups:{vehicle:true,modules:true,summer:false},count:1,sources:{},revision:'a'}
+            }};e.refresh=async()=>{};e.mappingPage()}""",thermal({}))
+            page.locator('#edit-connections').click()
+            page.locator('summary').filter(has_text='Bateriové moduly').first.click()
+            self.assertEqual(page.locator('[data-source^=cell]:visible').count(),1)
+            page.locator('#module-count').select_option('15')
+            self.assertEqual(page.locator('[data-source^=cell]:visible').count(),15)
+            page.locator('summary').filter(has_text='Údaje z auta').first.click()
+            page.locator('.proposal').click()
+            page.locator('#edit-links [type=submit]').click()
+            page.wait_for_function('window.saved?.count===15')
+            self.assertEqual(page.evaluate('window.saved.changes'),{'carrange':'sensor.test_range'})
+            page.evaluate("""()=>{
+             const t=Date.now()/1000;
+             e.page=1;e.d={row:{ts:t,actual_energy:{ts:t,roles:{car:true},states:{
+             plug:{value:'EV Connected',reported:t},carrange:{value:212,reported:t,unit:'km'}}}}};
+             e.q('#body').innerHTML=e.energyFlowBlock();e.bindFlowDrag()
+            }""")
+            node=page.locator('.flow-desktop [data-flow-node=car]')
+            edge=page.locator('.flow-desktop [data-flow-role=car]')
+            self.assertIn('Připojeno',node.text_content())
+            self.assertIn('212 km',node.text_content().replace('\xa0',' '))
+            d=edge.get_attribute('d');xy=node.get_attribute('transform')
+            box=node.bounding_box();x=box['x']+box['width']/2;y=box['y']+box['height']/2
+            page.mouse.move(x,y);page.mouse.down();page.mouse.move(x-35,y-30,steps=4);page.mouse.up()
+            self.assertNotEqual(node.get_attribute('transform'),xy)
+            self.assertNotEqual(edge.get_attribute('d'),d)
+            self.assertNotIn('NaN',edge.get_attribute('d'))
+            self.assertFalse(errors,errors)
+            browser.close()

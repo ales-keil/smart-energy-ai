@@ -24,7 +24,7 @@ def module_count(o):
     return int(o.get('module_count',max([1,*used])))
 
 def thermal(o):
-    q={k:o.get(k,v) for k,v in THERMAL.items()}
+    q={k:o.get(k) if o.get(k) is not None else v for k,v in THERMAL.items()}
     for key,default in [('start',10),('stop',15)]:
         q[key]=q['tuv_b1_max']-o.get('tuv_pump_'+key+'_below_max',default)
     return q
@@ -66,7 +66,8 @@ def catalog(hass,o):
         suffix='charge_mode' if zappi else k.split('deye_stridac_')[-1].split('.')[-1]
         add('wallbox' if zappi else 'registers','reg_'+str(i),'Zappi • režim' if zappi else suffix.replace('_',' '),
             'Ověř fyzické zařízení a funkci registru před uložením.',o.get('device_registers',{}).get(k,k if hass.states.get(k) else ''),register_candidates(k,states),suffix)
-    return dict(rows=rows,revision=digest(o),groups={k:o.get(k,False) for k in GROUPS},count=module_count(o),
+    notifications=['notify.'+key for key in hass.services.async_services().get('notify',{}) if key.startswith('mobile_app_')]
+    return dict(rows=rows,revision=digest(o),notifications=notifications,phone=o.get('notify_service',''),groups={k:o.get(k,False) for k in GROUPS},count=module_count(o),
                 thermal=thermal(o),solar=o.get('solar_entry_id',''),sources={e.entry_id:e.title for e in hass.config_entries.async_entries('forecast_solar')})
 
 def proposed(old,form,body):
@@ -101,6 +102,10 @@ def proposed(old,form,body):
         if solar:o['solar_entry_id']=solar
         else:o.pop('solar_entry_id',None)
         changed.add('solar')
+    phone=body.get('phone',old.get('notify_service',''))
+    if phone!=old.get('notify_service',''):
+        if phone and phone not in form['notifications']:raise ValueError('Neznámá služba telefonu')
+        o['notify_service']=phone;changed.add('notify_service')
     if 'thermal' in body and body['thermal']!=form['thermal']:
         apply_thermal(o,body['thermal']);changed.add('summer')
     if changed & ({'summer'}|{x[0] for x in FIELDS['summer']}) or active(o):validate(o)
@@ -111,7 +116,7 @@ def guard(live,changed):
     d=live.data
     if live.closing or live.corrupt or live.backup_busy or live.maintenance_fault or live.restart_pending or live.co.configuration_pending:
         raise ValueError('Probíhá obnova nebo změna konfigurace.')
-    sensitive=changed-DETAILS-{'solar'}
+    sensitive=changed-DETAILS-{'solar','minutes','notify_service'}
     if not sensitive:return
     enabled={k for k,on in live.mode_config()['enabled'].items() if on} if d['mode']=='LIVE' else set()
     owners=set((d.get('action') or {}).get('owners',[]))
@@ -121,7 +126,7 @@ def guard(live,changed):
         if k in {'summer',*(x[0] for x in FIELDS['summer'])}:continue
         if k in ('vehicle','carsoc','wallbox','plug','car','reg_'+str(len(keys())-1)):blocked.update((enabled|owners)&car)
         elif k.startswith('cell') or k in ('modules','temp','tomorrow','price','amps','volts','maxamps'):blocked.update((enabled|owners)&{'battery_ai','manual_charge','manual_sale'})
-        elif k in ('nt','schedule','duration','expiry'):blocked.update((enabled|owners)&{'house_nt','auto_nt','battery_ai'})
+        elif k in ('nt','schedule','duration','expiry') or k.startswith('hdo_'):blocked.update((enabled|owners)&{'house_nt','auto_nt','battery_ai'})
         else:blocked.update(enabled|owners)
     if blocked:raise ValueError('Nejdřív vypni: '+', '.join(LABELS[k] for k in sorted(blocked)))
     if d.get('tuv_owned') and sensitive & {'summer','pv','house','battery','grid','car','wallbox','soc',*(x[0] for x in FIELDS['summer'])}:
@@ -129,7 +134,16 @@ def guard(live,changed):
     if any(k.startswith('reg_') for k in sensitive) and (d.get('snapshot') or live.pending or d.get('native_cancelled_writes') or d.get('phase')=='restore'):
         raise ValueError('Probíhá transakce měniče. Vyčkej na dokončení obnovy registrů.')
 
-async def save(co,body):
+def changes(old,o):
+    result={k for k in set(old)|set(o) if k not in ('entities','device_registers') and old.get(k)!=o.get(k)}
+    a=old.get('entities',{});b=o.get('entities',{})
+    result.update(k for k in set(a)|set(b) if a.get(k)!=b.get(k))
+    before=aliases(old);after=aliases(o)
+    result.update('reg_'+str(i) for i,k in enumerate(keys()) if before[k]!=after[k])
+    if 'solar_entry_id' in result:result.remove('solar_entry_id');result.add('solar')
+    return result
+
+async def save(co,body,*,wizard=None):
     from .adapter import mapping
     from .migration import config_backup
     from .tuv_control import memory
@@ -138,7 +152,14 @@ async def save(co,body):
         entry=hass.config_entries.async_get_entry(co.entry_id)
         old=j.options
         if not entry or dict(entry.options)!=old:raise ValueError('Konfigurace se změnila.')
-        o,changed=proposed(old,catalog(hass,old),body)
+        if wizard is None:
+            o,changed=proposed(old,catalog(hass,old),body)
+        else:
+            if body.get('revision')!=digest(old):raise ValueError('Nastavení se mezitím změnilo. Otevři průvodce znovu.')
+            o=deepcopy(wizard);changed=changes(old,o)
+            if active(o):validate(o)
+            if duplicate_measurements(o['entities']):raise ValueError('Duplicitní zdroj měření.')
+            if o.get('vehicle') and not o['entities'].get('carsoc') and changed & {'carsoc','vehicle'}:raise ValueError('Vyber SOC vozidla.')
         if not changed:return
         guard(live,changed)
         if j.storage_fault:raise ValueError('Úložiště konfigurace není dostupné.')
@@ -158,8 +179,7 @@ async def save(co,body):
         if 'solar' in changed:co.solar.reset()
         if changed & {'summer',*(x[0] for x in FIELDS['summer'])}:
             memory(live).clear();live._tuv_status={};j.tuv_cache=None;j.tuv_stability=None;j.tuv_learning_cache={}
-            if o.get('tuv_simple'):
-                live.data.update(tuv_b1_enabled=False,tuv_b2_mode='Vypnuto')
+            live.data.update(tuv_b1_enabled=False,tuv_b2_mode='Vypnuto')
         live.preview=None;live.generation+=1;j.force=True
         await live.persist()
         await live.event('mapping_changed',roles=sorted(changed))

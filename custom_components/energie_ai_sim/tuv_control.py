@@ -106,8 +106,9 @@ def decide(q,ob,control,memory,t,nt_end=None,blocked=False):
     if approval and t>=approval.get('start',-1e20) and not nt and not manual:return stop('Kritický NT ukončen')
     on=ob.get('heater_on',False);pump_on=ob.get('pump_on',False)
     if q.get('tuv_simple') and source=='FVE':target=q['tuv_b1_max']
-    if q.get('tuv_b2_type')=='element' and source=='FVE':
-        return elements(q,ob,control,memory,t)
+    if q.get('tuv_b2_type')=='element':
+        if source=='FVE':return elements(q,ob,control,memory,t)
+        want_pump=False
     if t1>=target or (not on and not manual and not nt and t1>=target-q['tuv_temp_hysteresis']):return stop('Cíl B1 dosažen / hystereze')
     margin=q['tuv_power_hysteresis_w']/1000
     def stable(k):
@@ -279,13 +280,10 @@ def blocked_now(live,raw,q,ob,mem,t):
     comfort=ob.get('t1',100)<q['water_target'] and ob.get('t2',100)<q['water_target']
     explicit=bool(mem.get('manual_b1') or mem.get('manual_pump') or mem.get('approval'))
     priority=q['tuv_priority'] and (critical or comfort)
-    if q.get('tuv_simple'):
-        if settings(live.co.journal.options,d)['b2_mode']=='AI':
+    if q.get('tuv_simple') or d.get('water_mode_selected'):
+        if settings(live.co.journal.options,d)['b2_mode']=='AI' and not mem.get('approval'):
             soc=n.number(state(raw,n.SOC))
-            reserve=max(live.settings().get('min_soc',0),q['summer_soc'])
-            for window in (d.get('plan') or {}).get('windows',[]):
-                if window.get('mode')=='sell' and window.get('end',0)>t:
-                    reserve=max(reserve,n.number(window.get('start_soc'),100))
+            reserve=protected_soc(live.settings(),q,d.get('plan') if enabled['battery_ai'] else None,t)
             if soc is None or soc<reserve:return True
         return any(requested[k].requested for k in ('auto_nt','auto_grid','auto_fve','house_nt')) or policy.active(d.get('plan') or {},t).get('mode') in ('charge','sell')
     if explicit or priority:return False
@@ -400,16 +398,19 @@ async def command(live,body):
         cmd=body.get('action')
         disabling=cmd=='water_mode' and body.get('value')=='Vypnuto' or cmd in ('stop_b1','stop_pump') or cmd=='b1_enabled' and body.get('value') is False or cmd=='b2_mode' and body.get('value')=='Vypnuto'
         q=None if disabling else control_config(o,d,body.get('value') if cmd=='b2_mode' else None)
+        if o.get('tuv_simple') and cmd in ('manual_b1','manual_pump','b1_enabled','b2_mode'):
+            raise ValueError('Použij režim bojlerů')
         if cmd in ('learning_enabled','learning_reset'):
             from .tuv_learning import configure
             learned=await live.hass.async_add_executor_job(configure,live.co.journal,body,t,d['mode'])
             live.co.journal.tuv_learning_cache=learned;live.generation+=1;live.preview=None
             return dict(status(live),learning=learned,control=settings(o,d))
         if cmd=='water_mode':
+            if body.get('value')!='Vypnuto':control_config(o,d,'Teploty')
             value=body.get('value')
             if value not in ('Vypnuto','Manuál','AI') or value!='Vypnuto' and (d['mode']!='LIVE' or live.error or not o.get(ACK)):
                 raise ValueError('Nejdřív zapni řízení a ověř zapojení bojlerů.')
-            d.update(tuv_b1_enabled=value!='Vypnuto',tuv_b2_mode='Teploty' if value=='Manuál' else value)
+            d.update(water_mode_selected=True,tuv_b1_enabled=value!='Vypnuto',tuv_b2_mode='Teploty' if value=='Manuál' else value)
             mem.clear();await live.persist()
             if value=='Vypnuto' and recovery(d):await stop_owned(live,t)
         elif cmd=='b1_enabled':
@@ -447,7 +448,7 @@ async def command(live,body):
             if cmd=='nt_approve':
                 if not settings(o,d)['b1_enabled']:raise ValueError('B1 vypnut')
                 scope=body.get('scope')
-                if scope not in ('b1','both') or scope=='both' and (not current['circulation_possible'] or settings(o,d)['b2_mode']=='Vypnuto'):raise ValueError('Nepřípustný rozsah NT')
+                if scope not in ('b1','both') or scope=='both' and (q.get('tuv_b2_type')=='element' or not current['circulation_possible'] or settings(o,d)['b2_mode']=='Vypnuto'):raise ValueError('Nepřípustný rozsah NT')
                 if body.get('confirm')!='TUV NT':raise ValueError('Výslovně schval NT')
                 mem.pop('hold_b1',None);mem.pop('manual_b1',None);mem.pop('manual_pump',None)
                 begin=max(t,current['nt_start'])
@@ -485,3 +486,18 @@ def elements(q,ob,ctl,mem,t):
             and ready('pump',second,stable) and budget>=cost2+(0 if second else margin)):
         result.update(pump=True,source='FVE',reason='Obě spirály z FVE' if first else 'B1 nahřátý, ohřev B2')
     return result
+
+
+def protected_soc(settings,q,plan,t):
+    """Cover remaining planned sales in addition to the household floor."""
+    floor=settings.get('min_soc',0)
+    kwh=0.
+    for window in (plan or {}).get('windows',[]):
+        if window.get('mode')!='sell' or window.get('end',0)<=t:continue
+        kw=n.number(window.get('power'))
+        if kw is None or kw<=0:return 100.
+        kwh+=kw*(window['end']-max(t,window['start']))/3600
+    capacity=settings.get('kapacita',0)
+    eff=settings.get('ucinnost_cyklu',85)/100
+    sale=100*kwh/(capacity*eff) if capacity>0 and eff>0 else 100 if kwh else 0
+    return min(100,max(q['summer_soc'],floor+sale))

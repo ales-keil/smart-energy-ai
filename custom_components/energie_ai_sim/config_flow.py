@@ -43,6 +43,7 @@ class Wizard:
             form[vol.Required('module_count',default=module_count(old))]=NumberSelector(NumberSelectorConfig(min=1,max=15,step=1,mode=NumberSelectorMode.BOX))
             form[vol.Required('minutes',default=old.get('minutes',5))]=NumberSelector(NumberSelectorConfig(min=1,max=15,step=1,mode=NumberSelectorMode.BOX))
             return self.async_show_form(step_id=step,data_schema=vol.Schema(form))
+        if 'module_count' in data:data['module_count']=int(data['module_count'])
         self.values.update(data)
         self.values.update(paired=False,read_model=False)
         return await self.async_step_sources()
@@ -122,6 +123,8 @@ class Wizard:
                 self.values=standalone_options({},self.values)
                 if isinstance(self,config_entries.OptionsFlow):
                     co=getattr(self.config_entry,'runtime_data',None)
+                    if co and co.live.data['mode']=='LIVE':
+                        return await self.save_running(co,self.saved,self.values)
                     if co:
                         async with co.live.gate:
                             if co.live.closing or co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.data.get('tuv_owned') or co.live.pending or co.live.backup_busy or co.live.maintenance_fault or co.live.corrupt or getattr(co,'configuration_pending',False):
@@ -203,9 +206,17 @@ class Flow(Wizard,config_entries.ConfigFlow,domain='energie_ai_sim'):
     def async_get_options_flow(config_entry):return Options()
 
 class Options(Wizard,config_entries.OptionsFlow):
+    async def save_running(self,co,old,updated):
+        from .connections import save
+        from .compare import digest
+        try:await save(co,dict(revision=digest(old)),wizard=updated)
+        except ValueError as exc:
+            return self.async_abort(reason='connection_busy',description_placeholders={'reason':str(exc)})
+        return self.async_create_entry(title='',data=dict(self.config_entry.options))
+
     def busy(self):
         co=getattr(self.config_entry,'runtime_data',None)
-        return bool(co and (co.live.closing or co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.data.get('tuv_owned') or co.live.pending or co.live.backup_busy or co.live.maintenance_fault or co.live.corrupt or getattr(co,'configuration_pending',False)))
+        return bool(co and (co.live.closing or co.live.data['mode']!='LIVE' and (co.live.data.get('snapshot') or co.live.data.get('tuv_owned') or co.live.pending) or co.live.backup_busy or co.live.maintenance_fault or co.live.corrupt or getattr(co,'configuration_pending',False)))
 
     async def async_step_init(self,user_input=None):
         if self.busy():return self.async_abort(reason='live_active')
@@ -234,6 +245,8 @@ class Options(Wizard,config_entries.OptionsFlow):
         if source:updated['solar_entry_id']=source
         else:updated.pop('solar_entry_id',None)
         co=getattr(self.config_entry,'runtime_data',None)
+        if co and co.live.data['mode']=='LIVE':
+            return await self.save_running(co,dict(self.config_entry.options),updated)
         if co:
             async with co.live.gate:
                 if self.busy():return self.async_abort(reason='live_active')
@@ -360,6 +373,8 @@ class Options(Wizard,config_entries.OptionsFlow):
             if duplicate_measurements(entities):errors['base']='duplicate_source'
             if not errors:
                 co=getattr(self.config_entry,'runtime_data',None)
+                if co and co.live.data['mode']=='LIVE':
+                    return await self.save_running(co,old,updated)
                 if co:
                     async with co.live.gate:
                         if self.busy():return self.async_abort(reason='live_active')

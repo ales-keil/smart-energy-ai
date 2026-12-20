@@ -16,3 +16,9 @@ Stav při zápisu: evidováno. Akceptace vyžaduje samostatné doložení testů
 - Graf historie používá zaznamenané ceny, tarif, znaménko výkonu přípojky a výkon auta. Detail SOC odděluje měření a odhad. Poloha uzlů se ukládá v konkrétním prohlížeči zvlášť pro mobil a PC.
 - TUV používá pro obě spirály aktuální fyzické přebytky. Tepelný model přenosu čerpadlem se pro dvě spirály nepoužije. Nová konfigurace vyžaduje zadání správných štítkových příkonů a ověření měřicí hranice i nezávislých ochran. Start čerpadla až po ověření relé B1.
 - První offline sada 620 OK, 36 přeskočeno bez archivu. Šest cílených testů test_connections_panel OK. Samostatný běh test_tuv bez inicializace offline balíku selhal při importu, společná sada importuje správně. Chromium lokálně nedostupné (stažení HTTP 403). Následuje CI, bez fyzického ověření.
+
+## Kontrola 4695107 a opravy
+
+První CI 50644087524 mělo dvě regresní chyby. Historie bez bodů nově hlásí chybějící měření i při viditelné legendě. Neomezené požadavky auta nebo prodeje se ukážou jen v právě zahájené čtvrthodině, ne jako fiktivní celodenní plán. 50644087523 a 50644087507 prošly. Hassfest prošel, katalog nadále hlásí licenci a témata.
+
+Za běhu sdílí také nativní průvodce stejnou kontrolu změn jako panel. Přidán výběr telefonu a ověření zápisu napojení přes skutečný správce konfigurace HA se zkušebním řadičem. Druhá spirála má vlastní elektrickou a tepelnou bilanci. AI chrání vyšší z prahu přebytků a rezervy domu včetně energie potřebné ke zbývajícím plánovaným prodejům. První lokální test přejmenovaného prohlížečového scénáře selhal při spuštění chybějícího Chromia. Osm lokálních testů napojení a bilance prošlo, nové testy UI ověří CI.

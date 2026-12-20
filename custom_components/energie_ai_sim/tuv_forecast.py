@@ -173,7 +173,7 @@ def thermal(q,s,now,model,baseline,observation,stable_seconds=0):
             want_b2=q['tuv_b2_enabled'] and t2<q['tuv_b2_target']-EPS
             goal=min(q['tuv_b1_max'],max(q['tuv_b1_min']+q['tuv_temp_hysteresis'],
                      safe1 if cursor<deadline and t2<safe2 else q['tuv_b1_min']+q['tuv_temp_hysteresis']))
-            if want_b2 and not critical and not comfort_due:
+            if q.get('tuv_simple') or want_b2 and not critical and not comfort_due:
                 goal=q['tuv_b1_max']
             def ready(k):
                 r=run[k];return (r['elapsed']<q['tuv_'+k+'_max_run_s']-EPS if r['on'] else r['pause']>=q['tuv_'+k+'_pause_s'])
@@ -199,9 +199,19 @@ def thermal(q,s,now,model,baseline,observation,stable_seconds=0):
             # First reach at least one evening target. A colder B2 cannot
             # consume the only achievable comfort target while B1 is warming.
             if pump and (critical or comfort_due):pump=False
+            independent=q.get('tuv_b2_type')=='element'
+            if independent:
+                # The second element draws its own AC energy. It takes no heat from B1.
+                amount=pump_kw*h*q['tuv_efficiency']/100
+                pump=(permitted and want_b2 and ready('pump') and (heater or t1>=goal-q['tuv_temp_hysteresis'])
+                      and e2+amount<=min(max2,q['tuv_b2_target']*cap2)+EPS
+                      and available+EPS>=(heat_kw if heater else 0)+pump_kw+(0 if run['pump']['on'] else start_margin))
             if pump and (run['pump']['elapsed']+secs>q['tuv_pump_max_run_s']+EPS or stamp==first and not confirmed('both')):pump=False
             if heater:e1+=heat;row['thermal_in_kwh']+=heat;row['heater_kwh']+=heat_kw*h;row['b1_seconds']+=secs
-            if pump:e1-=amount;e2+=amount;row['transfer_kwh']+=amount;row['pump_kwh']+=pump_kw*h;row['pump_seconds']+=secs
+            if pump:
+                if independent:row['thermal_in_kwh']+=amount
+                else:e1-=amount;row['transfer_kwh']+=amount
+                e2+=amount;row['pump_kwh']+=pump_kw*h;row['pump_seconds']+=secs
             for k,on in (('b1',heater),('pump',pump)):
                 r=run[k]
                 if on:r.update(on=True,elapsed=r['elapsed']+secs if r['on'] else secs,pause=0.)
@@ -238,8 +248,6 @@ def thermal(q,s,now,model,baseline,observation,stable_seconds=0):
 def joint(s,now,o,cfg,model,h,prices,baseline,observation,stable_seconds=0,control=None,learned=None):
     from .compare import calculate
     q=validate(o)
-    if q['tuv_b2_type']=='element':
-        return dict(complete=False,forecast_only=True,reason='Dvě spirály řídí aktuálně měřený přebytek. Tepelný přenos čerpadlem se nemodeluje.',slots=[])
     if control is not None:
         if not control.get('b1_enabled'):return dict(complete=False,forecast_only=True,reason='B1 vypnut',slots=[])
         q=validate(dict(o,tuv_b2_enabled=control.get('b2_mode') in ('AI','Teploty')))
