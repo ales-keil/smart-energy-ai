@@ -151,12 +151,18 @@ def safety(s,t,opts):
  if any(state(s,k)!='off' or not fresh(s,k,t,300) for k in ALARMS):e.append('Alarm / porucha / neaktuální stav modulu')
  return e
 
-def baseline(s,t):
+def export_ready(s,t,*,charging=False):
+ # Battery charging never writes either export control. An explicitly
+ # disabled export switch is fine for charging, never for a sale.
+ return fresh(s,SOLAR,t,CONTROL_MAX_AGE) and (state(s,SOLAR)=='on' or (charging and state(s,SOLAR)=='off'))
+
+def baseline(s,t,*,charging=False):
  errors=[]
  if any(not control_ok(s,k,state(s,k),t) for k in CONTROLS):errors.append('Neplatné nebo neaktuální ovládací entity Deye')
  if any(state(s,k)!='Disabled' for k in CHARGING):errors.append('Program 1–6 Charging musí být Disabled')
- if state(s,TOU)!='Week':errors.append('Time of Use musí být Week')
- if state(s,SOLAR)!='on' or not fresh(s,SOLAR,t,300):errors.append('Export Surplus není potvrzen')
+ if state(s,TOU)!='Week' and not (charging and state(s,TOU)=='Disabled' and control_ok(s,TOU,'Week',t)):
+  errors.append('Time of Use nelze přepnout na Week' if charging else 'Time of Use musí být Week')
+ if not export_ready(s,t,charging=charging):errors.append('Export Surplus není potvrzen')
  if not 0<=n.number(state(s,EXPORT),-1)<=20:errors.append('Výchozí exportní limit musí být 0–20 W')
  if not 20<=n.number(state(s,LOW),-1)<=99:errors.append('Výchozí Low SOC musí být 20–99 %')
  return errors
@@ -185,10 +191,10 @@ def trusted_prices(s, t):
                       if key in s and fresh(s, key, t, limit-1)})
 
 
-def action_for(plan,s,raw,t,settings):
+def action_for(plan,s,raw,t,settings,*,continuing=False,standalone=False):
  from .own_plan import runtime_view
  plan=runtime_view(plan,t)
- w=policy.active(plan,t);mode=w.get('mode');h=n.hdo_info(s,t);b=charge.read(s,t)
+ w=policy.active(plan,t);mode=w.get('mode');b=charge.read(s,t)
  if plan.get('analysis_only') or w.get('analysis_only'):return None,'Experimentální prodejní varianta není povolena pro řízení'
  from .own_plan import approved_window
  own=approved_window(plan,w,t)
@@ -197,8 +203,12 @@ def action_for(plan,s,raw,t,settings):
   if not isinstance(info,dict) or info.get('approved') is not True:return None,'Vlastní plán není potvrzen'
   if mode in ('charge','sell') and info.get('start',0)<=t<info.get('end',0) and not own:return None,'Akce mimo schválené vlastní intervaly'
  if not w or mode not in ('charge','sell') or (w.get('conditional') and not own) or w.get('manual'):return None,'Čekám podle schváleného plánu'
- if not h['valid'] or h['conflict'] or validity(s,t,h,{}) or state(raw,n.NT) not in ('on','off') or any(state(raw,k) in (None,'unknown','unavailable') for k in (n.HDO_SCHEDULE,n.HDO_VALID)):return None,'HDO: čekám na platné údaje; plán zachován'
- if any(not control_ok(raw,k,state(raw,k),t) for k in CONTROLS) or not fresh(raw,SOLAR,t,CONTROL_MAX_AGE) or state(raw,SOLAR)!='on':return None,'Neaktuální nebo neplatný registr Deye'
+ # Only standalone battery execution has checked ownership for live NT alone.
+ direct_charge=standalone and mode=='charge'
+ if not direct_charge:
+  h=n.hdo_info(s,t)
+  if not h['valid'] or h['conflict'] or validity(s,t,h,{}) or state(raw,n.NT) not in ('on','off') or any(state(raw,k) in (None,'unknown','unavailable') for k in (n.HDO_SCHEDULE,n.HDO_VALID)):return None,'HDO: čekám na platné údaje; plán zachován'
+ if any(not control_ok(raw,k,state(raw,k),t) for k in CONTROLS) or not export_ready(raw,t,charging=direct_charge):return None,'Neaktuální nebo neplatný registr Deye'
  if not b['fresh'] or b['soc'] is None or not 0<=b['soc']<=100 or b['bms_kw'] is None:return None,'Chybí platné SOC/BMS'
  prices=trusted_prices(s,t)
  spot=prices.get(dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat())
@@ -211,8 +221,16 @@ def action_for(plan,s,raw,t,settings):
  if mode=='charge':
   if plan.get('__weekly_block__') and not own:return None,plan['__weekly_block__']
   if own and 'charge_intents' in info and not w.get('runtime_intent'):return None,'Mimo schválené nabíjecí okno NT'
-  if not h['nt'] or h['remaining'] is None or h['remaining']<=settings['pred_koncem_nt']:return None,'Čekám na potvrzený NT'
+  _,interval=native.current_tariff(raw,t)
+  if not interval:return None,'Čekám na potvrzený NT a platný odpočet HDO'
+  nt_start,nt_end=interval
+  if not direct_charge:nt_end=min(nt_end,h['expiry'])
+  deadline=nt_end-settings['pred_koncem_nt']*60
+  if deadline<=t:return None,'Konec nabíjení před koncem NT'
   target=99 if own else min(99,math.ceil(n.number(w.get('end_soc'),-1)))
+  if target<=b['soc']:return None,'Cíl nabíjení dosažen'
+  if target<n.number(state(raw,LOW),100):return None,'Cíl nabíjení je pod Low SOC'
+  if b['bms_kw']<.1:return None,'BMS nepovoluje výkon alespoň 100 W'
   # Old approved windows stay locked to their original power; newly generated
   # ones explicitly approve a conservative cost ceiling independent of estimate.
   ceiling=n.number(w.get('charge_command_ceiling_kw',w.get('power')),0)
@@ -222,25 +240,22 @@ def action_for(plan,s,raw,t,settings):
    # the old snapshot's car/BMS restriction. Legacy own plans keep time bounds.
    ceiling=w['charge_command_ceiling_kw'] if w.get('runtime_intent') else settings['nabijeni_kw']
   power=min(settings['nabijeni_kw'],ceiling,b['bms_kw'])
+  if power<.1:return None,'Schválený nabíjecí výkon je menší než 100 W'
   device=charge.device_ceiling(raw,POWERS,power,t)
   registers=charge.register_power(raw,POWERS,device,t)
   if registers is None:return None,'Neplatný rozsah nebo krok nabíjecích registrů'
   power_values,power=registers
-  if target<=b['soc'] or target<n.number(state(raw,LOW),100) or power<.1:return None,'Cíl dosažen / BMS nepovoluje výkon'
   # The device-side timer ends independently of HA; never extend beyond approved end.
-  scheduled_end=next((x['end'] for x in h['windows'] if x['start']<=t<x['end']),t)
-  end=min(w['end'],min(h['current_end'] or t,scheduled_end,h['expiry'])-settings['pred_koncem_nt']*60)
+  end=min(w['end'],deadline)
   # Deye stores only HH:MM. A whole-minute HDO countdown makes the
   # reconstructed deadline oscillate by up to 59s within that same minute.
   # Use the earlier physical boundary both for writes and revalidation.
   end=math.floor(end/60)*60
-  start=w['start']
-  if own:
-   current=next((x for x in h.get('calendar_intervals',[]) if x['tariff']=='NT' and x['start']<=t<x['end']),None)
-   if current is None:return None,'Chybí potvrzený interval NT'
-   start=max(start,current['start'])
+  start=max(w['start'],nt_start) if own and nt_start is not None else w['start']
+  if end<=t:return None,'Skončilo časové okno Deye'
+  if not continuing and end-t<180:return None,'Na zahájení nabíjení zbývají méně než 3 minuty'
   layout=charge.time_layout(start,end,t)
-  if layout is None or end-t<180:return None,'Nelze vytvořit bezpečné časové okno'
+  if layout is None:return None,'Nelze vytvořit bezpečné časové okno'
   vals={**{e:state(raw,e) for e in SOCS},**power_values,TOU:'Week',GRID:'on'}
   for i,(clock,ch) in enumerate(layout,1):
    vals[prog(i,'time')]=clock;vals[prog(i,'charging')]=ch
@@ -766,19 +781,28 @@ class Live:
     frame=native.decision_frame(check,now,self.co.journal.options,cfg,self.settings(),weekly_plan,self.data.get('native_memory',{}),self.data.get('action'))
     if frame['blockers']:raise ValueError('Bezpečnostní podmínky se změnily před zápisem')
     a=frame['action']
+    if self.data['action'].get('kind')=='charge' and self.data['phase']=='prepare':
+     if any(state(check,k)!='Disabled' for k in CHARGING):raise ValueError('Během přípravy se změnil program nabíjení')
     if e==ZAPPI and v=='Fast' and self.data['action'].get('kind')=='car':
      owner=next((k for k in self.data['action']['owners'] if k.startswith('auto_')),None)
      if not native.car_start_safe(check,now,self.data.get('native_memory',{}),owner):raise ValueError('FAST bez aktuálního potvrzení bezpečného startu je zakázán')
     if e in CHARGING and v in ('Grid','Both'):
      if not native.stopped(check,now):raise ValueError('Nabíjení baterie bez potvrzeného STOP Zappi je zakázáno')
+     if self.data['action'].get('kind')=='charge':
+      values=self.data['action']['values']
+      if (any(not equal(state(check,k),value) for k,value in values.items() if k not in CHARGING)
+          or any(state(check,k) not in ('Disabled',values[k]) for k in CHARGING)
+          or (all(state(check,k)=='Disabled' for k in CHARGING) and not native.charge_start_ready(check,now,'charge'))):
+       raise ValueError('Před povolením Grid se změnilo nastavení Deye')
      if self.data['action'].get('kind')=='charge_car' and (not native.overlap_registers(check,now,self.data['action']) or not native.overlap_readback(check,now,POWERS,self.data.get('native_memory',{}).get('overlap_prepared_at'))):raise ValueError('Grid bez nově potvrzených limitů 3 kW je zakázán')
     if e==ZAPPI and v=='Fast' and self.data['action'].get('kind')=='charge_car':
      if not native.overlap_start_safe(check,now,self.data['action'],self.data.get('native_memory',{})):raise ValueError('FAST bez potvrzeného souběhu je zakázán')
    else:
     if safety(check,now,self.co.journal.options):raise ValueError('Bezpečnostní podmínky se změnily před zápisem')
-    normalized=own_states(check,now,self.co.journal.options,self.settings(),self.mode_config());a,_=action_for(weekly_plan,normalized,check,now,self.settings())
+    normalized=own_states(check,now,self.co.journal.options,self.settings(),self.mode_config());a,_=action_for(weekly_plan,normalized,check,now,self.settings(),continuing=bool(self.data.get('snapshot')))
    if not a or a['key']!=self.data.get('action',{}).get('key'):raise ValueError('Platné okno se změnilo před zápisem')
    old=self.data['action']
+   if now>=old['end']:raise ValueError('Před zápisem skončilo schválené okno')
    if (old.get('kw') is not None and (a.get('kw') or 0)+.1<old['kw']) or a['end']+5<old['end']:raise ValueError('Dostupný výkon nebo časové okno se zkrátilo před zápisem')
    if self.data.get('native') and native.restrictive_change(old,a):raise ValueError('Bezpečný rozsah akce se změnil před zápisem')
   if not restoring and self.stop_requested:return False
@@ -885,7 +909,7 @@ class Live:
   if (self.data.get('action') or {}).get('kind')=='sell' and 'manual_sale' in (self.data.get('action') or {}).get('owners',[]):self.data['last_sale_end']={'at':time.time(),'reason':self.status}
   self.data['snapshot']={};self.data['phase']='idle';self.data.pop('action',None);self.data.pop('native_stop_since',None);self.data.pop('native_stop_report',None);self.data.pop('native_disable_since',None);self.data.pop('native_cancelled_writes',None)
   native.reset_car_guard(self.data.setdefault('native_memory',{}))
-  for key in ('car_flow_since','car_flow_deadline','car_flow_confirmed'):self.data.pop(key,None)
+  for key in ('car_flow_since','car_flow_deadline','car_flow_confirmed','battery_flow_since'):self.data.pop(key,None)
   try:await self.persist()
   except OSError:
    self.data=previous
@@ -939,7 +963,7 @@ class Live:
   if not valid_plan(d['plan'],t):
    d['mode']='STOP';d['phase']='restore' if d.get('snapshot') else 'idle';self.status='Schválený plán vypršel nebo je neplatný';await self.persist();return
   s=own_states(raw,t,self.co.journal.options,self.settings(),self.mode_config())
-  desired,why=action_for(await self.weekly_plan(raw,t),s,raw,t,self.settings());self.status=why
+  desired,why=action_for(await self.weekly_plan(raw,t),s,raw,t,self.settings(),continuing=bool(d.get('snapshot')));self.status=why
   if self.stop_requested:return
   if d.get('snapshot'):
    a=d['action'];mode=a['mode'];w=policy.active(d['plan'],t)

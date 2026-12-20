@@ -2,6 +2,11 @@
 
 ## Připravené změny (nevydáno)
 
+**20. 12. 2026 – [oprava nabíjení NT](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md)**
+
+- Schválené samostatné AI nabíjení pokračuje při výpadku HDO rozvrhu podle platných aktuálních NT senzorů. Samostatné nabíjení doběhne až k hranici časovače, pokud stále platí podmínky. Žádná nová konfigurace.
+- Převzetí Deye s vypnutým Week či exportem, ověření připravených registrů těsně před Grid, potvrzení skutečného výkonu novým měřením a přesnější důvody ukončení. Obnova původních hodnot a fyzické limity zachovány.
+
 **20. 12. 2026 – [kontrola NT](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md)**
 
 - Výpadek aktuální výkupní ceny po schválení běžného nabíjení AI v NT sám o sobě nezastaví nabíjení. Vlastní plán a prodej si zachovávají kontrolu ceny. Ověření časovače a obnovy všech šesti programů proběhlo bez fyzického měniče.

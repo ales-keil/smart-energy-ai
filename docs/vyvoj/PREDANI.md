@@ -1,5 +1,9 @@
 # Předání vývoje — čti jako první
 
+## 20. 12. 2026 – REQ-NT-20261219, blok 02
+
+[Bloky 01 a 02](PLAN_STABILIZACE_NT_20261219.md) dokončeny lokálně. Vlastník schválil rovnou opravu nabíjení. Samostatné AI nabíjení v uloženém okně pokračuje podle živého NT a odpočtu i při výpadku předpovědi. Limit 180 s platí jen při zahájení samostatného nabíjení. Převzetí Deye umožní vypnutý Week a vypnutý export, bez zapínání exportu a s původní obnovou 26 hodnot. Nová měření potvrzují skutečný tok. 153 cílených testů prošlo, širší sada 572 úspěšných a 36 přeskočených. Další krok je blok 03 po dokončení CI a ověření zápisu na GitHub. Fyzická akceptace a vydání zůstávají otevřené.
+
 ## 20. 12. 2026 – REQ-NT-20261219, blok 01
 
 [Audit a předání](PLAN_STABILIZACE_NT_20261219.md) obsahuje porovnání obou cest 2.6.4, rozbor skutečného částečného exportu, test minutového odpočtu a návrat 26 registrů po restartu. Opraven rozsah cenové výjimky pro schválené AI nabíjení. 101 cílených testů prošlo. Pokračovat blokem 02, nejprve oddělit start od doběhu při zbývajících 180 s a ověřit HDO. Bez vydání a fyzické akceptace.

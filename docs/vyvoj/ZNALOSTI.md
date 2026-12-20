@@ -1,5 +1,9 @@
 # Technické poznatky a otevřené výhrady
 
+## NT – provedení opravy 20. 12. 2026
+
+Rozlišovat dostupnost předpovědi a aktuálního potvrzeného NT. Provedení schváleného okna používá dříve schválené cenové podmínky, živý tarif, odpočet a skutečnou hranici časovače. Nový plán dál potřebuje úplné vstupy. Délka potřebná ke startu se nemá opakovaně uplatňovat za běhu. Po povelu Grid potvrzovat tok novou zprávou Battery Power, lhůtu neprodlužovat starým vzorkem. Při zmenšení limitu zachovat vypnutí, obnovu a návrat na omezený výkon. [Testy a přehrání](PLAN_STABILIZACE_NT_20261219.md).
+
 ## NT – zjištění 20. 12. 2026
 
 [Blok 01](PLAN_STABILIZACE_NT_20261219.md) dokládá rozdíl mezi minutovým odpočtem a skutečným zkrácením NT. Rozhodnutí před zápisem, během přípravy a za běhu porovnávat podle stejné hranice časovače. Stav Grid ani odběr domu nepotvrzují nabíjení. Kontrolovat Battery Power a odlišovat odmítnutí startu od návratu k původním hodnotám. Částečný veřejný export bez důvodu ukončení nestačí k určení všech příčin.

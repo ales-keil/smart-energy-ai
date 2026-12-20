@@ -23,17 +23,19 @@ def evaluate(s,t,h,cfg,mem,plan,model,blocked):
     requested=bool(actions or result.get('phase') not in ('idle',None) or result.get('sale_owned'))
     return Decision(mode,requested,result.get('status','Bez požadavku'),('deye',) if requested else (),actions),result
 
-def manual_charge(s,raw,t,cfg):
+def manual_charge(s,raw,t,cfg,*,continuing=False):
     from ..live import CHARGING, POWERS, SOCS, TOU, GRID, prog
     p=cfg['parameters'];b=charge.read(s,t)
     if not b['fresh'] or b['bms_kw'] is None or not within(b['soc'],0,100) or not within(b['bms_max_a'],0,2000):return None,'Chybí ověřený BMS limit / SOC'
     target=min(99,p['charge_target']);power=min(p['charge_kw'],b['bms_kw'])
-    if target<=b['soc'] or power<.1:return None,'Cíl dosažen / BMS nepovoluje výkon'
+    if target<=b['soc']:return None,'Cíl nabíjení dosažen'
+    if b['bms_kw']<.1:return None,'BMS nepovoluje výkon alespoň 100 W'
+    if power<.1:return None,'Nastavený nabíjecí výkon je menší než 100 W'
     if target<ref.number(state(raw,LOW),100):return None,'Cíl je pod Low SOC'
     layout=charge.time_layout(p['charge_from'],p['charge_to'],t)
     if layout is None:return None,'Nelze vytvořit bezpečné časové okno'
     here=dt.datetime.fromtimestamp(t,n.TZ);mid=dt.datetime.combine(here.date(),dt.time(),n.TZ).timestamp();end=min(p['charge_to'],mid+1439*60)
-    if end-t<180:return None,'Krátké okno'
+    if not continuing and end-t<180:return None,'Na zahájení nabíjení zbývají méně než 3 minuty'
     device=charge.device_ceiling(raw,POWERS,power,t)
     registers=charge.register_power(raw,POWERS,device,t)
     if registers is None:return None,'Neplatný rozsah nebo krok nabíjecích registrů'

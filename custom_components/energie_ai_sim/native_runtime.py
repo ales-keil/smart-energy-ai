@@ -25,8 +25,54 @@ def ownership(raw,opts):
     if state(raw,key)=='off':legacy.discard(key)
     return not opts.get('paired',True) and not any(k in raw for k in legacy)
 
-def errors(raw,t,opts,cfg,arming=False):
-    from .live import ALARMS, CONTROLS, SOLAR, CHARGING, TOU, fresh, control_ok, baseline, WALL
+def current_tariff(raw,t):
+    """Return full schedule availability and the independently confirmed live NT interval.
+
+    The reference drops all windows when one future row is invalid. Inspect
+    current rows even then, so a live conflict cannot be hidden by that row.
+    Never manufacture a forecast from a live countdown.
+    """
+    h=ref.hdo_info(raw,t)
+    if h['conflict'] or not h['live_fresh'] or state(raw,n.NT) not in ('on','off'):
+        return False,None
+    rows=raw.get(n.HDO_SCHEDULE,{}).get('attributes',{}).get('schedule')
+    current=[]
+    for row in rows if isinstance(rows,list) else ():
+        if not isinstance(row,dict):continue
+        start,end=ref.timestamp(row.get('start')),ref.timestamp(row.get('end'))
+        if start is not None and end is not None and start<=t<end:
+            current.append((start,end,row.get('tariff')))
+    calendar=(h['valid'] and len(current)==1 and
+              state(raw,n.HDO_SCHEDULE) not in (None,'unknown','unavailable'))
+    end=h['current_end']
+    if not h['nt'] or end is None or not math.isfinite(end) or end<=t:return calendar,None
+    start=None
+    if current:
+        start,published,tariff=current[0]
+        if len(current)!=1 or tariff!='NT' or abs(end-published)>120:return False,None
+        end=min(end,published)
+    if h['clock_end'] is not None:end=min(end,h['clock_end'])
+    return calendar,(start,end) if end>t else None
+
+
+def standalone_charge(raw,t,cfg,plan,existing):
+    """Resolve the scope of charge-only checks without admitting another owner."""
+    from .own_plan import runtime_view
+    enabled=cfg['enabled'];p=cfg['parameters']
+    if plan is None or enabled['house_nt'] or enabled['manual_sale']:return None
+    if state(raw,PLUG) in car.CONNECTED and any(enabled[k] for k in ('auto_nt','auto_grid','auto_fve')):return None
+    if existing and existing.get('kind')!='charge':return None
+    if enabled['manual_charge'] and (p['charge_from']<=t<p['charge_to'] or
+                                     (existing and existing.get('owners')==['manual_charge'])):
+        return 'manual_charge'
+    if enabled['battery_ai'] and (policy.active(runtime_view(plan,t),t).get('mode')=='charge' or
+                                  (existing and existing.get('owners')==['battery_ai'])):
+        return 'battery_ai'
+    return None
+
+
+def errors(raw,t,opts,cfg,arming=False,*,plan=None,existing=None):
+    from .live import ALARMS, CONTROLS, fresh, control_ok, baseline, export_ready, WALL
     from .device_profile import validate_mapped_units
     e=validate_mapped_units(raw,opts);selected=opts.get('entities',{})
     if not ownership(raw,opts):e.append('Konflikt řízení – ověř výhradní správu Deye a Zappi')
@@ -36,13 +82,13 @@ def errors(raw,t,opts,cfg,arming=False):
     if any(measured(raw,k,t) is None for k in (n.SOC,n.BP,POWER['grid'],POWER['house'])) or not within(measured(raw,n.SOC,t),0,100) or raw.get(n.SOC,{}).get('attributes',{}).get('unit_of_measurement')!='%':e.append('Chybí živé měření Deye')
     if any(raw.get(k,{}).get('attributes',{}).get('unit_of_measurement')!='W' for k in (n.BP,POWER['grid'],POWER['house'])):e.append('LIVE vyžaduje výkony ve W')
     if any(not fresh(raw,k,t,300) or state(raw,k)!='off' for k in ALARMS):e.append('Alarm nebo nedostupná ochrana Deye')
-    h=ref.hdo_info(raw,t)
-    if not h['valid'] or h['conflict'] or not h['live_fresh'] or state(raw,n.NT) not in ('on','off') or not any(a['start']<=t<a['end'] for a in h.get('intervals',[])):
-        # Reference hdo_info has no exposed full intervals on older builds; validate raw schedule independently.
-        rows=raw.get(n.HDO_SCHEDULE,{}).get('attributes',{}).get('schedule') or []
-        if not h['valid'] or h['conflict'] or not h['live_fresh'] or state(raw,n.NT) not in ('on','off') or not any((ref.timestamp(a.get('start')) or 0)<=t<(ref.timestamp(a.get('end')) or 0) for a in rows if isinstance(a,dict)):
-            e.append('HDO není platné nebo aktuální')
-    if any(not control_ok(raw,k,state(raw,k),t) for k in CONTROLS) or not fresh(raw,SOLAR,t,300) or state(raw,SOLAR)!='on':e.append('Neplatné ovládací registry Deye')
+    calendar,nt=current_tariff(raw,t)
+    owner=standalone_charge(raw,t,cfg,plan,existing)
+    if not calendar and (arming or not nt or owner!='battery_ai'):
+        e.append('HDO není platné nebo aktuální')
+    charging=bool(owner) or (arming and (cfg['enabled']['battery_ai'] or cfg['enabled']['manual_charge']))
+    if any(not control_ok(raw,k,state(raw,k),t) for k in CONTROLS):e.append('Neplatné ovládací registry Deye')
+    if not export_ready(raw,t,charging=charging):e.append('Export Surplus není potvrzen')
     wants_car=any(cfg['enabled'][k] for k in ('auto_nt','auto_fve','auto_grid'))
     wallbox=opts.get('wallbox') or ZAPPI in raw or wants_car
     if wallbox:
@@ -50,7 +96,7 @@ def errors(raw,t,opts,cfg,arming=False):
         if wants_car and (not opts.get('vehicle') or not selected.get('carsoc') or not selected.get('car') or not selected.get('plug')):e.append('Auto vyžaduje známý profil Zappi a SOC vozidla')
         if wants_car and not {'Stopped','Fast'}<=set(raw.get(ZAPPI,{}).get('attributes',{}).get('options',[])):e.append('Zappi nepodporuje Stopped/Fast')
         if arming and not stopped(raw,t):e.append('Před převzetím musí být Zappi zastavené')
-    if arming:e+=baseline(raw,t)
+    if arming:e+=baseline(raw,t,charging=charging)
     if not any(cfg['enabled'].values()):e.append('Není povolen žádný režim')
     return list(dict.fromkeys(e))
 
@@ -101,6 +147,20 @@ def no_grid(raw,t):
     from .live import CHARGING, fresh
     return (all(fresh(raw,k,t,300) and state(raw,k)=='Disabled' for k in CHARGING)
             and fresh(raw,n.BP,t,90) and within(measured(raw,n.BP,t),-100,100000))
+
+
+def charge_start_ready(raw,t,kind):
+    """A stopped charger and disabled programs may still show genuine PV charging."""
+    from .live import CHARGING, fresh
+    if not stopped(raw,t):return False
+    if no_grid(raw,t):return True
+    if kind!='charge' or any(not fresh(raw,k,t,300) or state(raw,k)!='Disabled' for k in CHARGING):return False
+    from .engine.learning_quality import physical, coherent
+    readings=[physical(raw,k,t,('W',),-100000,100000,age=90)
+              for k in (n.BP,POWER['pv'],POWER['house'],POWER['grid'])]
+    if not coherent(*readings):return False
+    bp,pv,house,grid=(row[0] for row in readings)
+    return bp < -100 and house>=0 and grid<=0 and pv>=house-bp
 
 def overlap_safe(raw,t,action):
     """All six limits and a fresh measured battery flow, never a register-only approval."""
@@ -285,12 +345,13 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None):
     if priority['primary']=='house_nt':
         if not stopped(raw,t):return None,'Domácnost čeká na STOP Zappi mimo vlastnictví'
         return house_action(h,t),'Domácnost NT'
+    continuing=(existing or {}).get('kind')=='charge'
     if priority['primary']=='manual_charge':
         if not stopped(raw,t):return None,'Ruční nabití čeká na STOP Zappi'
-        return battery.manual_charge(s,raw,t,cfg)
+        return battery.manual_charge(s,raw,t,cfg,continuing=continuing)
     if priority['primary']=='battery_ai':
         if not stopped(raw,t):return None,'Baterie AI čeká na STOP Zappi'
-        a,why=action_for(plan,s,raw,t,settings)
+        a,why=action_for(plan,s,raw,t,settings,continuing=continuing,standalone=True)
         if a:return make(a['mode'],['battery_ai'],a['values'],a['end'],'ai:'+a['key'],a['target'],a['kw']),why
         return None,why
     car_mode=next((k for k in ('auto_nt','auto_fve','auto_grid') if cfg['enabled'][k]),None)
@@ -303,7 +364,7 @@ def decision_frame(raw,t,opts,cfg,settings,plan,memory,existing=None):
     revalidation. It deliberately does not pretend measurements or ownership.
     """
     mem=copy.deepcopy(memory)
-    errs=errors(raw,t,opts,cfg)
+    errs=errors(raw,t,opts,cfg,plan=plan,existing=existing)
     if errs:
         invalidate_observation(mem)
         return dict(action=None,reason='; '.join(errs),blockers=errs,memory=mem)
@@ -319,7 +380,7 @@ async def tick(live):
         await live.restore(raw);return
     if not live.owns_device(raw):
         await stop_fault(live,'KRITICKÉ: ztraceno výhradní vlastnictví');return
-    e=errors(raw,t,opts,cfg)
+    e=errors(raw,t,opts,cfg,plan=d.get('plan'),existing=d.get('action') if d.get('snapshot') else None)
     if e:
         invalidate_observation(d.setdefault('native_memory',{}))
         live.status='; '.join(e)
@@ -352,14 +413,18 @@ async def tick(live):
         if old['kind']=='house' and action and action['kind'] in ('car','charge_car') and action['values'].get(LOW)==99 and d['phase']=='run' and not live.pending and equal(state(raw,LOW),99):
             await start_action(live,raw,t,opts,cfg,mem,action,retain={LOW:d['snapshot'][LOW]});return
         stop_reason=None
-        if not action:stop_reason='no_action'
+        if t>=old['end']:stop_reason='window_ended'
+        elif not action:stop_reason='no_action'
         elif action['key']!=old['key']:stop_reason='window_changed'
-        elif t>=old['end']:stop_reason='window_ended'
         elif action['end']+5<old['end']:stop_reason='deadline_reduced'
         elif old.get('kw') is not None and (action.get('kw') or 0)+.1<old['kw']:stop_reason='power_reduced'
         elif restrictive_change(old,action):stop_reason='limit_reduced'
         elif own_power_increase(d.get('plan',{}),t,old,action,d['phase']):stop_reason='power_increased'
         if stop_reason:
+            if old['kind']=='charge':
+                if stop_reason=='window_ended':live.status='Skončilo časové okno nabíjení'
+                elif stop_reason=='deadline_reduced':live.status='Zkrátil se čas pro nabíjení'
+                elif stop_reason in ('power_reduced','limit_reduced'):live.status='Snížil se povolený výkon nebo cíl nabíjení'
             # Always disable first on a tighter limit. If a small power drop
             # interrupted this AI window, leave headroom on its next attempt.
             if (stop_reason=='limit_reduced' and old['kind']=='charge' and action['kind']=='charge'
@@ -371,7 +436,7 @@ async def tick(live):
                 # explicitly selected time. Permit re-evaluation if SOC changes.
                 if t>=old['end'] or not own_action_now(d.get('plan',{}),t,old):
                     d.setdefault('done',[]).append(old['key'])
-            reset_car_guard(mem);d['phase']='restore';await live.persist();await live.event('native_end_requested',reason=stop_reason,action=old,proposed_end=(action or {}).get('end'),proposed_kw=(action or {}).get('kw'));return
+            reset_car_guard(mem);d['phase']='restore';await live.persist();await live.event('native_end_requested',reason=stop_reason,detail=live.status,action=old,proposed_end=(action or {}).get('end'),proposed_kw=(action or {}).get('kw'));return
         # NT/Grid already own Low SOC 99%. House membership can change
         # without touching the charger or extending its committed deadline.
         if old.get('owners')!=action.get('owners') and old['values']==action['values']:
@@ -412,7 +477,9 @@ async def tick(live):
                 d['phase']='run';d['flow_deadline']=t+300;d['car_flow_since']=t;d['car_flow_deadline']=t+300;await live.persist();await live.event('native_running',action=old);return
             if await live.batch(raw,enable):
                 d['phase']='run';d['flow_deadline']=t+300
-                if old['kind']=='charge':live.status='Čekám na měřený příkon baterie'
+                if old['kind']=='charge':
+                    d['battery_flow_since']=t
+                    live.status='Čekám na měřený příkon baterie'
                 if old['kind']=='car':d['car_flow_since']=t;d['car_flow_deadline']=t+300
                 await live.persist();await live.event('native_running',action=old)
         elif d['phase']=='run':
@@ -432,7 +499,14 @@ async def tick(live):
             if old['kind'] in ('charge','charge_car','sell'):
                 bp=measured(raw,n.BP,t);grid=measured(raw,POWER['grid'],t)
                 flow=bp is not None and (bp<-100 if old['kind'] in ('charge','charge_car') else bp>100 and grid is not None and grid<-100)
-                if flow:d['flow_deadline']=t+300
+                report=t
+                if old['kind']=='charge':
+                    # A pre-existing PV sample is not evidence after Grid was enabled.
+                    report=ref.number(raw[n.BP].get('reported'),0)
+                    flow=flow and d.get('battery_flow_since',d.get('started',t))<report<=t and t-report<300
+                if flow:
+                    d['flow_deadline']=report+300
+                    if old['kind']=='charge':live.status=f'Baterie se nabíjí, měřený příkon {abs(bp):.0f} W'
                 elif t>=d.get('flow_deadline',t):
                     d['mode']='STOP';d['phase']='restore';live.status='Skutečný tok nepotvrzen'
                     await live.persist()
@@ -449,7 +523,7 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
     d=live.data
     if getattr(live,'stop_requested',False) or action['key'] in d.get('done',[]):return
     if retain and (set(retain)!={LOW} or action['values'].get(LOW)!=99):raise ValueError('Neplatné předání ochrany domácnosti')
-    if action['kind'] in ('charge','charge_car','car') and (not stopped(raw,t) or not no_grid(raw,t)):
+    if action['kind'] in ('charge','charge_car','car') and not charge_start_ready(raw,t,action['kind']):
         live.status='Čekám na fyzický STOP a ukončení nabíjení před novým převzetím';return
     retry=mem.get('charge_retry')
     if retry and (retry['key']!=action['key'] or t>=retry['until']):
@@ -460,7 +534,7 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
         if safe and all(v<=action['values'][k] for k,v in safe[0].items()):
             action['values'].update(safe[0])
             action['kw']=safe[1]
-    e=baseline(raw,t)
+    e=baseline(raw,t,charging=action['kind']=='charge')
     if e:live.status='; '.join(e);return
     if any(not control_ok(raw,k,v,t) for k,v in action['values'].items()):live.status='Rozsah / volby zařízení nepodporují plán';return
     if any(not control_ok(raw,k,state(raw,k),t) for k in action['values']):live.status='Chybí platná původní hodnota';return
@@ -502,7 +576,8 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
     if (getattr(live,'stop_requested',False) or d['mode']!='LIVE' or live.health_errors() or not live.owns_device(check) or
         frame['blockers'] or not candidate or candidate['key']!=action['key'] or
         restrictive_change(action,candidate) or candidate['end']+5<action['end'] or
-        baseline(check,now) or any(state(check,k)!=state(raw,k) or not control_ok(check,k,v,now) for k,v in action['values'].items())):
+        (action['kind']=='charge' and not charge_start_ready(check,now,'charge')) or
+        baseline(check,now,charging=action['kind']=='charge') or any(state(check,k)!=state(raw,k) or not control_ok(check,k,v,now) for k,v in action['values'].items())):
         live.status='Vstupy se změnily před uložením transakce';return
     raw=check;t=now
     for k in ('overlap_since','overlap_report','overlap_attempt','overlap_last_check','overlap_prepared_at','overlap_enabled_at'):mem.pop(k,None)

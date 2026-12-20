@@ -74,3 +74,34 @@ Všechny tři proudy hlásí `partial=true`. Průchod stejných řádků přes `
 Dodatečná lokální kontrola běžícího okna potvrdila chybu na hranici 180 s. Při stálém NT, výkonu a SOC pod cílem v časech 181 a 180 sekund před koncem řadič zůstal v běhu, při 179 sekundách už zahájil obnovu. Samostatně jsem ověřil i chybějící rozvrh před přípravou, výpadek platnosti HDO za běhu, prioritu domácnosti a nový start bez cen. Žádné povely neopustily náhradu služeb HA.
 
 **Soukromé archivní regrese mimo CI.** Pro `test_offline` a `test_101` se podařilo dohledat oba původní archivy. U nezměněných 36 testů prošlo 18, selhalo 15 kontrol a 3 testy skončily chybou. Na výchozím `aeab360` i na `d09b3c2` shodných 18 neúspěchů, už na tagu v1.4.4 jich bylo 5. Při samostatném diagnostickém pokusu s výslovně aktivovaným výpočtem v testovacím žurnálu prošlo 27 včetně nočního případu. To nemění původní výsledek 18/36. Otevřené rozdíly zahrnují předpoklad automatické simulace při startu, popisy starých polí, starý model, letní režim a zákaz i čtecí služby Forecast.Solar. Při bloku 04 a závěrečné regresi oddělit historická očekávání od platných kontrol. Neměnit výchozí STOP kvůli starému testu. Soukromá data zůstala mimo repozitář.
+
+
+## Blok 02 – provedení schváleného nabíjení a obnova Deye, 20. 12. 2026
+
+Vlastník upřesnil rozsah: po kontrole bloku 01 rovnou opravit nabíjení v bloku 02. Výchozí commit 593666f. Bez změny verze, distribuce, pomocníků, nastavení nebo panelů.
+
+- Samostatná AI baterie provede schválené okno i při nedostupném, prošlém nebo částečně poškozeném rozvrhu HDO. Použije fyzický NT a čerstvý odpočet; případný dostupný aktuální rozpor se stále odmítne. Skutečný konec je nejdřívější z potvrzeného konce NT po odečtu stávající rezervy a konce schváleného okna, zaokrouhlený dolů na minutu. Výpadek rozvrhu sám neprodlužuje již zahájenou transakci. Nový výpočet a zapnutí dále potřebují platný rozvrh i ceny. Starý párový režim, prodej a koordinace ostatních spotřebičů si zachovávají kontrolu rozvrhu.
+- Tři minuty jsou minimum pro zahájení samostatného nabití. Již připravované a potvrzené nabíjení pokračuje k původnímu konci, pokud se nezmění skutečný limit, SOC, tarif nebo jiné platné podmínky. Platí také pro samostatné ruční nabití. Vlastní plán se nemění.
+- Nativní nabíjení může uložit vypnutý Time of Use a přepnout jej na Week, pokud měnič tuto volbu podporuje. Vypnutý Export Surplus nevyžaduje zapnutí exportu kvůli nabíjení. Do exportních registrů nabíjení nezapisuje. Ostatní ochrany a výchozí limit exportu zůstávají.
+- Nabíjení z FVE doložené současným měřením přebytku v jednotkách W může pokračovat při převzetí baterie. Cizí aktivní Grid/Generator nebo import i nejasné měření během již probíhajícího nabíjení převzetí stále blokují.
+- Zapsané časy, výkon, SOC, hlavní přepínač a Week jsou znovu ověřeny před povolením Grid. Zůstává stávající záloha všech 26 hodnot, postup zápis–potvrzení, omezení výkonu dle BMS a registrů. Obnova začíná zakázáním všech šesti Grid programů, včetně kompenzace nepotvrzeného příkazu po restartu. Před obnovou závislých hodnot se vyžadují nové zprávy všech šesti programů.
+- Stav a důvod konce jsou jednoznačné. Nulový BMS, dosažený cíl, konflikt Low SOC, menší výkon a konec okna mají odlišnou zprávu. Pro potvrzení fyzického nabíjení je nutná nová zpráva Battery Power po povolení Grid. Pětiminutová lhůta se počítá od posledního nového potvrzujícího měření, nikoliv opakovaného čtení staré hodnoty.
+
+### Opakovaný běh řadiče
+
+Lokální rekonstrukce 424 časů cyklu ze skutečného exportu. Všechny časy posunuty do testovacího tarifu, jedno pevné schválené okno, SOC z nejbližšího předchozího vzorku, další stavové vstupy a potvrzení registrů řízeny náhradou HA. Odpočet je rekonstruovaný, nikoliv zaznamenaný v každém skutečném cyklu. Zvlášť pevný limit BMS a proměnlivý limit odvozený ze vzorků. Čtvrtá varianta má navíc výpadek rozvrhu během nabíjení. Nepublikovat soukromá měření ani surová data.
+
+| Varianta | Starší kód před d09b3c2, starty | 593666f, starty | Po bloku 02, starty |
+| --- | ---: | ---: | ---: |
+| Celé minuty, stálý BMS | 2 | 1 | 1 |
+| Sekundy, stálý BMS | 1 | 1 | 1 |
+| Celé minuty, proměnlivý BMS | 13 | 2 | 2 |
+| Výpadek rozvrhu, stálý BMS | nezkoušeno | nezkoušeno | 1 |
+
+Po opravě začala obnova v prvním zaznamenaném testovacím cyklu po konci nastaveného časovače (1,59 s). Před opravou začínala přibližně 175 s před touto hranicí. U proměnlivého BMS zůstává jedna vynucená obnova a opětovná příprava na nižší výkon při skutečném poklesu limitu, v souladu se stávajícím testem `test_bms_drop_disables_then_retries_below_fluctuations`. Každý běh skončil s obnovenými 26 registry, nezměněným plánem a bez otevřené zálohy. Žádné skutečné zařízení nebylo ovládáno.
+
+### Akceptace
+
+- [20 nových testů](../../test_nt_charge.py), včetně reálného výpočtu nového plánu s tlačítkem Zapnout, ztráty HDO, potvrzení výkonu, přerušení před Grid, dosažení cíle, doběhu, STOP a obnovení po restartu. Rozsah cenové výjimky a chování starého párového režimu původní testy nadále ověřují. Žádný původní test nebyl změněn.
+- Cílená sada 153/153. Širší lokální sada 608 testů, 572 úspěšných a 36 přeskočených. 37 prohlížečových testů čeká na CI, místní Chromium není k dispozici. Samostatně 36 historických testů se soukromými archivy: zůstává shodných 18 neúspěchů oproti výchozí větvi. Doplňková aktivace výpočtu v izolovaném testovacím žurnálu stále vede k 27/36 úspěchům; testy ani jejich očekávání se neupravují.
+- Blok 02 implementován a lokálně ověřen. Fyzické ověření měniče a Zappi ani úplné přehrání skutečného incidentu není možné z dostupných dat. Přetrvávající koordinace domácnosti, EV a prodeje patří do bloku 03. Odstranění pozůstatků SIM a úplný export 24 h jsou bloky 04 a 05. Další postup podle plánu, žádné automatické vydání.

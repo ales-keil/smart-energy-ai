@@ -325,8 +325,14 @@ def runtime_checks(co,now,plain):
         add('Výhradní řízení','OK' if owned else 'WARNING','Známý původní řadič nezjištěn; nejde o důkaz výhradního vlastnictví' if owned else 'Zjištěn starý profil nebo známé konfliktní entity','Před LIVE ověř, že Deye a Zappi neřídí jiná automatizace.')
         cfg=live.mode_config()
         if live.native_profile() and any(cfg['enabled'].values()):
-            errors=native.errors(raw,now,opts,cfg,False)
-            add('Podmínky produkce','ČEKÁ' if errors else 'OK','; '.join(errors) if errors else 'Kontroly čtení prošly. Řízení spustí tlačítko Zapnout.','Doplň zdroje a ověř fyzické registry; nikdy automaticky nespouštěj LIVE.')
+            running=live.data.get('mode')=='LIVE'
+            plan=live.data.get('plan') if running else None
+            existing=live.data.get('action') if running and live.data.get('snapshot') else None
+            errors=native.errors(raw,now,opts,cfg,arming=not running,plan=plan,existing=existing)
+            detail='Kontroly čtení prošly.' if running else 'Kontroly čtení prošly. Řízení spustí tlačítko Zapnout.'
+            if running and not errors and not native.current_tariff(raw,now)[0]:
+                detail='Pro schválené nabíjení platí živý NT a odpočet. Pro nový plán chybí platný rozvrh HDO.'
+            add('Podmínky produkce','ČEKÁ' if errors else 'OK','; '.join(errors) if errors else detail,'Doplň zdroje a ověř fyzické registry.')
         else:add('Podmínky produkce','NEPOUŽITO','Žádný aktivní samostatný režim')
         services=getattr(co.hass.services,'has_service',None)
         domains={key.split('.')[0] for key in CONTROLS}

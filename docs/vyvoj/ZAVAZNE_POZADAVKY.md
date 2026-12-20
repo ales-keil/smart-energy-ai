@@ -1,5 +1,9 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-NT-20261219 – blok 02, 20. 12. 2026
+
+Vlastník po kontrole bloku 01 výslovně schválil opravu nabíjení. [Realizace](PLAN_STABILIZACE_NT_20261219.md) zachovává schválený plán, skutečný NT, časové a výkonové limity, STOP i obnovu registrů. Samostatný start nevyžaduje již zapnutý Week ani zapnutý export. Výpadek budoucího HDO sám o sobě neblokuje schválené samostatné AI nabíjení. Ověřeno [20 novými testy](../../test_nt_charge.py) a opakováním cyklů; fyzické zařízení zatím neověřeno. Nezavádět další uživatelská nastavení. Bez změny ostatních priorit a distribuce. Bloky 03–06 zůstávají otevřené.
+
 ## REQ-NT-20261219 – kontrola prvního bloku 20. 12. 2026
 
 Vlastník požaduje důkladné zopakování prvního bloku [plánu NT](PLAN_STABILIZACE_NT_20261219.md). [Zadání](REQ_NT_REGRESE_20261219.md) zůstává otevřené. Ověřit přechody příprava, nabíjení, obnova, oddělit měření od povelu, prověřit důvody blokací a neúplnosti logů. Proveden rozbor a [regresní testy](../../test_nt_audit.py). Výjimka pro chybějící aktuální výkupní cenu se týká běžného schváleného AI nabíjení. Pravidla vlastního plánu a prodeje zůstávají. Bez dalších režimů, pomocníků a vydání.
