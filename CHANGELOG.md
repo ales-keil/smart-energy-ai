@@ -1,6 +1,6 @@
 # Historie verzí – Smart Energy AI
 
-## 1.4.5 – 20. 12. 2026
+## 1.4.5 — 20. 12. 2026
 
 **NT blok 06 – samostatné dokončení a regrese**
 
