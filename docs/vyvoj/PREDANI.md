@@ -1,5 +1,11 @@
 # Předání vývoje — čti jako první
 
+## REQ-PANEL-20261220 · vydáno 20. 12. 2026
+
+[Smart Energy AI 1.4.7](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.7) je standardní Latest. [Publikace a kontrola Latest](https://github.com/ales-keil/smart-energy-ai/actions/runs/50645857619) prošly. Stažený tag odpovídá [main 6dc4bf3](https://github.com/ales-keil/smart-energy-ai/commit/6dc4bf36a5c23d534939aea30364f8eb188a8a9b) a ověřenému stromu 9913e13.
+
+[Regrese](https://github.com/ales-keil/smart-energy-ai/actions/runs/50645817783) prošly včetně prohlížeče, 666 úspěšných a 36 přeskočených bez archivních dat. [HA Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/50645817723) 2026.11.0, 2026.12.0 a 2026.12.2 prošly včetně přímé aktualizace z 1.4.6, zachování 77 nastavení, mapování, plánu, historie i restartu. [Zátěž úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/50645817673) i Hassfest prošly. [Katalog HACS](https://github.com/ales-keil/smart-energy-ai/actions/runs/50645817811) stále hlásí chybějící licenci a témata. [Návod](NAVOD_NAPOJENI.md). Další krok je ověření v Marketplace a na fyzických zařízeních v domácnosti.
+
 ## REQ-PANEL-20261220 · vydání 1.4.7
 
 Vlastník výslovně schválil standardní vydání 1.4.7 jako Latest v rozsahu [napojení, panelu a bojlerů](NASTAVENI_20261220.md). Ověřit přímý přechod z 1.4.6, kontroly na přesném main a po publikaci shodu tagu i Latest. Fyzické ověření zůstává otevřené.
