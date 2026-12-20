@@ -52,9 +52,12 @@ def initial_plan(raw,t,opts,cfg,settings,model,trace=None):
         plan={'windows':[],'reason':'Schválené samostatné režimy bez baterie AI','created':t}
         soc=n.number(state(raw,n.SOC))
     else:
-        plan,soc=candidate(raw,t,opts,cfg,settings,model,trace)
-        if not plan.get('windows') or not valid_plan(plan,t):
-            raise ValueError(plan.get('reason','Prázdný nebo neplatný plán'))
+        try:
+            plan,soc=candidate(raw,t,opts,cfg,settings,model,trace)
+            if not plan.get('windows') or not valid_plan(plan,t):raise ValueError(plan.get('reason','Prázdný nebo neplatný plán'))
+        except ValueError as exc:
+            plan={'windows':[],'reason':'AI čeká na platné vstupy: '+str(exc),'created':t,'awaiting_inputs':True}
+            soc=n.number(state(raw,n.SOC))
     return {'id':digest([plan,settings,cfg]),'created':t,'soc':soc,
             'plan':plan,'settings':copy.deepcopy(settings),
             'mode_config':copy.deepcopy(cfg),'native':True}

@@ -234,14 +234,14 @@ class Coordination(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any(clock>='06:10:00' and mode=='Grid' for clock,mode in slots))
         await self.stopped(original)
 
-    async def test_missing_forecast_defers_manual_charge_but_keeps_house(self):
+    async def test_missing_forecast_allows_manual_charge_and_house(self):
         self.setmode('house_nt','manual_charge',charge_from=self.co.t-60,charge_to=self.co.t+1800,charge_target=80)
         original=self.snapshot()
         await self.arm()
         self.co.s.pop(n.HDO_SCHEDULE)
-        await self.wait('house')
+        await self.wait('charge')
         self.assertEqual(float(state(self.co.s,LOW)),99)
-        self.assertFalse(any(key in CHARGING and value=='Grid' for key,value,_ in self.co.hass.services.calls))
+        self.assertTrue(any(key in CHARGING and value=='Grid' for key,value,_ in self.co.hass.services.calls))
         await self.stopped(original)
 
     async def test_confirmed_earlier_house_deadline_still_ends_transaction(self):

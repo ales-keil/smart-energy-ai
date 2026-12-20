@@ -35,12 +35,12 @@ class Recovery(unittest.IsolatedAsyncioTestCase):
   self.setmode('auto_nt');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('enable');self.co.hass.services.confirm=False;await self.tick();self.assertEqual(self.l.pending['entity'],ZAPPI);self.assertEqual(state(self.co.s,ZAPPI),'Stopped')
   self.co.hass.services.confirm=True;await self.l.command({'command':'stop'});await self.tick();self.assertTrue(any(e==ZAPPI and v=='Stopped' for e,v,t in self.co.hass.services.calls));self.assertIn(ZAPPI,self.l.data['native_cancelled_writes']);self.l=Live(self.co,self.co.journal.folder);await self.until('idle');self.assertFalse(self.l.data['snapshot']);self.assertNotIn('native_cancelled_writes',self.l.data)
  async def test_sale_timer_not_started_when_baseline_invalid(self):
-  self.setmode('manual_sale',sale_duration_limit=True,sale_minutes=1);await self.arm();self.co.s[EXPORT]['state']='50';await self.tick(3);self.assertFalse(self.l.data['snapshot']);self.assertNotIn('sale_started',self.l.data.get('native_memory',{}));self.assertFalse(self.co.hass.services.calls)
+  self.setmode('manual_sale',sale_duration_limit=True,sale_minutes=1);await self.arm();self.co.s[EXPORT]['state']='4601';await self.tick(3);self.assertFalse(self.l.data['snapshot']);self.assertNotIn('sale_started',self.l.data.get('native_memory',{}));self.assertFalse(self.co.hass.services.calls)
  async def test_house_and_car_exclusive_sale_priority(self):
   self.setmode('house_nt','auto_grid','manual_sale');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run');self.assertEqual(self.l.data['action']['owners'],['manual_sale']);self.assertFalse(any(e==ZAPPI and v=='Fast' for e,v,t in self.co.hass.services.calls));await self.stop()
  async def test_alarm_while_car_running(self):
   from energie_ai_sim.live import ALARMS
-  self.setmode('auto_grid');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run');self.co.s[ALARMS[0]]['state']='on';await self.until('idle');self.assertEqual(self.l.data['mode'],'STOP');self.assertEqual(state(self.co.s,ZAPPI),'Stopped');self.assertEqual(float(state(self.co.s,LOW)),25)
+  self.setmode('auto_grid');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run');self.co.s[ALARMS[0]]['state']='on';await self.until('idle');self.assertEqual(self.l.data['mode'],'LIVE');self.assertEqual(state(self.co.s,ZAPPI),'Stopped');self.assertEqual(float(state(self.co.s,LOW)),25)
  async def test_ai_car_overlap(self):
   self.setmode('battery_ai','auto_nt');self.co.s[PLUG]['state']='EV Connected';await self.arm(make_plan('charge',self.co.t-60,self.co.t+3600))
   for _ in range(120):
@@ -103,12 +103,11 @@ class CarSafety(unittest.TestCase):
 class CarRuntime(unittest.IsolatedAsyncioTestCase):
  asyncSetUp=fixture.Native.asyncSetUp
  setmode=fixture.Native.setmode;arm=fixture.Native.arm;tick=fixture.Native.tick;until=fixture.Native.until;stop=fixture.Native.stop
- async def test_fast_without_flow_times_out_and_restores(self):
+ async def test_confirmed_fast_without_flow_waits_like_reference(self):
   self.setmode('auto_grid');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run')
   self.assertEqual(state(self.co.s,ZAPPI),'Fast');self.assertEqual(float(state(self.co.s,LOW)),99)
-  await self.tick(62);self.assertEqual(self.l.data['mode'],'STOP');await self.until('idle')
-  self.assertEqual(state(self.co.s,ZAPPI),'Stopped');self.assertEqual(float(state(self.co.s,LOW)),25)
-  count=len(self.co.hass.services.calls);await self.tick(5);self.assertEqual(len(self.co.hass.services.calls),count)
+  await self.tick(62);self.assertEqual(self.l.data['mode'],'LIVE');self.assertEqual(self.l.data['phase'],'run')
+  self.assertEqual(state(self.co.s,ZAPPI),'Fast');await self.stop()
  async def test_target_stop_waits_for_physical_confirmation(self):
   self.setmode('auto_nt');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run')
   self.co.s[WALL]['state']='3000';self.co.s[PLUG]['state']='Charging';await self.tick(2)
@@ -141,7 +140,7 @@ class Safety09(unittest.IsolatedAsyncioTestCase):
   self.co.advance(301);await self.tick()
   self.assertEqual(self.l.data['mode'],'STOP');await self.until('idle')
   self.assertEqual(float(state(self.co.s,LOW)),25)
- async def test_legacy_unsafe_sale_after_preserves_recovery(self):
+ async def test_legacy_sale_after_preserves_recovery_and_settings(self):
   import json
   self.setmode('manual_sale');await self.arm();await self.until('run')
   saved=json.loads(self.l.path.read_text())
@@ -150,13 +149,13 @@ class Safety09(unittest.IsolatedAsyncioTestCase):
   self.l=Live(self.co,self.co.journal.folder)
   self.assertFalse(self.l.corrupt);self.assertEqual(self.l.data['mode'],'STOP')
   self.assertTrue(self.l.data['snapshot'])
-  self.assertEqual(self.l.mode_config()['parameters']['sale_after'],20)
-  self.assertFalse(self.l.mode_config()['enabled']['manual_sale'])
+  self.assertEqual(self.l.mode_config()['parameters']['sale_after'],500)
+  self.assertTrue(self.l.mode_config()['enabled']['manual_sale'])
   await self.until('idle');self.assertEqual(float(state(self.co.s,EXPORT)),20)
   self.assertEqual(float(state(self.co.s,LOW)),25)
  async def test_invalid_sale_after_rejected_before_save(self):
   with self.assertRaises(ValueError):
-   await self.l.command({'command':'set_mode_parameter','key':'sale_after','value':21})
+   await self.l.command({'command':'set_mode_parameter','key':'sale_after','value':24001})
   self.assertEqual(self.l.mode_config()['parameters']['sale_after'],20)
   self.assertFalse(self.co.hass.services.calls)
 

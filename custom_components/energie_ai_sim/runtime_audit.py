@@ -331,8 +331,9 @@ def runtime_checks(co,now,plain):
             existing=live.data.get('action') if running and live.data.get('snapshot') else None
             errors=native.errors(raw,now,opts,cfg,arming=not running,plan=plan,existing=existing)
             detail='Kontroly čtení prošly.' if running else 'Kontroly čtení prošly. Řízení spustí tlačítko Zapnout.'
-            if running and not errors and not native.current_tariff(raw,now)[0]:
-                detail='Pro schválené nabíjení platí živý NT a odpočet. Pro nový plán chybí platný rozvrh HDO.'
+            calendar,nt=native.current_tariff(raw,now)
+            if not errors and not calendar:
+                detail=('Pro schválené nabíjení platí živý NT a odpočet. ' if nt else 'Automatické úkony závislé na NT čekají. ')+'Pro nový plán chybí platný rozvrh HDO; ruční režimy nejsou blokovány.'
             add('Podmínky produkce','ČEKÁ' if errors else 'OK','; '.join(errors) if errors else detail,'Doplň zdroje a ověř fyzické registry.')
         else:add('Podmínky produkce','NEPOUŽITO','Žádný aktivní samostatný režim')
         services=getattr(co.hass.services,'has_service',None)

@@ -159,11 +159,11 @@ class NtCharge(unittest.IsolatedAsyncioTestCase):
         self.co.s[n.DUR]['state'] = '00:10:20'
         self.assertEqual(self.decision(plan)['action']['end'], self.co.t + 300)
 
-    async def test_no_new_plan_sale_or_manual_charge_by_fallback(self):
+    async def test_auto_sale_waits_but_manual_charge_independent_of_forecast(self):
         self.setmode('battery_ai')
         self.co.s.pop(n.HDO_SCHEDULE)
-        with self.assertRaisesRegex(ValueError, 'HDO'):
-            await self.arm(self.plan())
+        await self.arm(self.plan())
+        self.assertEqual(self.l.data['mode'],'LIVE')
         self.assertFalse(self.co.hass.services.calls)
         self.assertIsNone(self.decision(base.make_plan('sell', self.co.t - 60, self.co.t + 900))['action'])
         self.setmode('battery_ai', 'house_nt')
@@ -172,7 +172,7 @@ class NtCharge(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(shared['values'][LOW], 99)
         self.setmode('battery_ai', 'manual_charge', charge_from=self.co.t - 60,
                      charge_to=self.co.t + 900, charge_target=80)
-        self.assertIsNone(self.decision(self.plan())['action'])
+        self.assertEqual(self.decision(self.plan())['action']['owners'],['manual_charge'])
 
     async def test_own_approved_interval_during_forecast_outage(self):
         from test_own_runtime_143 import approved, block
@@ -269,14 +269,16 @@ class NtCharge(unittest.IsolatedAsyncioTestCase):
             return result
 
         with patch.object(self.l, 'event', side_effect=change_after_audit):
-            with self.assertRaisesRegex(ValueError, 'Grid'):
-                await self.l.tick()
+            await self.l.tick()
+            self.assertEqual(self.l.data['phase'],'restore')
+            self.assertEqual(self.l.data['mode'],'LIVE')
+            self.assertIn('Grid',self.l.status)
         self.assertFalse(any(k in CHARGING and v == 'Grid' for k, v, _ in self.co.hass.services.calls))
         # Simulate a restart before the failed intent can be cleared.
         original = self.l.data['snapshot']
         self.l = Live(self.co, self.co.journal.folder)
         await self.restored(original)
-        self.assertEqual(self.l.data['mode'], 'STOP')
+        self.assertEqual(self.l.enabled_mode, 'LIVE')
 
     async def test_export_off_does_not_require_enabling_sale(self):
         self.setmode('battery_ai')
@@ -285,7 +287,7 @@ class NtCharge(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.decision(base.make_plan('sell', self.co.t - 60, self.co.t + 900))['action'])
         with patch.dict(self.co.s[SOLAR], state='unavailable'):
             self.assertIsNone(self.decision(plan)['action'])
-        with patch.dict(self.co.s[EXPORT], state='4600'):
+        with patch.dict(self.co.s[EXPORT], state='4601'):
             with self.assertRaisesRegex(ValueError, 'exportní limit'):
                 await self.arm(plan)
         await self.arm(plan)
@@ -310,7 +312,8 @@ class NtCharge(unittest.IsolatedAsyncioTestCase):
             self.co.s[n.BP]['reported'] = report
             await self.l.tick()
             self.assertEqual(self.l.data['phase'], 'run' if elapsed < 300 else 'restore')
-        self.assertEqual(self.l.data['mode'], 'STOP')
+        self.assertEqual(self.l.data['mode'], 'LIVE')
+        self.assertIn('battery_ai',self.l.data['native_memory']['faulted_modes'])
         await self.restored(original)
 
     async def test_restart_after_unconfirmed_grid_compensates_before_registers(self):
@@ -398,5 +401,5 @@ class NtCharge(unittest.IsolatedAsyncioTestCase):
         self.assertIn('živý NT', row['detail'])
         await self.l.command({'command': 'stop'})
         await self.until('idle')
-        self.assertEqual(conditions()['status'], 'ČEKÁ')
+        self.assertEqual(conditions()['status'], 'OK')
         self.assertIn('HDO', conditions()['detail'])

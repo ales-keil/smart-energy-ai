@@ -1,5 +1,9 @@
 # Předání vývoje — čti jako první
 
+## Auto NT / ruční režimy – provedené opravy, 20. 12. 2026
+
+Vlastník schválil všechny tři opravy a upřesnil HDO, lokální STOP a telefonní upozornění. Viz [audit + výsledky](AUDIT_AUTO_NT_RUCNI_20261220.md). Runtime: samostatné čekání na HDO, ruční nabíjení/prodej nezávislé na HDO, tři pokusy Zappi po 180 s, 90 s výpadek dat auta, 180 s rozpor, 540 s čekání; po nepotvrzeném STOP ponechat zálohu a čekat, nový ruční STOP obnoví pokusy. Lokální chyba ponechá LIVE, zablokuje konkrétní neúspěšný režim nebo při chybějících datech čeká na návrat, oznámí přes existující telefonní službu. Oddělené Low SOC a konečné SOC prodeje, volitelnost podmínek, žádné implicitní ukončení ručního prodeje kvůli nulovému toku, uložené hodnoty zachované; skutečný export stále max. 4600 W. Offline sada bez browserů 648 testů (612 OK, 36 archivních skipped), závěrečný cílený běh 87 OK včetně nových 14 případů; Chromium v tomto executor prostředí chybí (37 UI testů nemohlo nastartovat; spustit v CI). Fyzická zařízení neověřena. Větev vývoje, ne release; main/Latest stále 1.4.5.
+
 ## Nový audit po vydání 1.4.5 – Auto NT / ruční režimy, 20. 12. 2026
 
 [Audit Auto NT a ručních funkcí](AUDIT_AUTO_NT_RUCNI_20261220.md), 0/3 navržených oprav. Vlastník požádal o srovnání s referenčním chováním, prioritně Auto NT. Reprodukce na vydaném runtime: jediné unavailable Zappi vyvolá globální STOP; nepotvrzený Fast vyvolá po 185 s výjimku, pouze jeden pokus; chybějící HDO blokuje ruční prodej i nabití; Low SOC 10 % a koncové 30 % zapisuje 30 %, i při vypnutém SOC limitu (zapnutá délka) zapisuje nejméně 20 %. Předčasné odmítnutí prodeje při zbývajících 60 s. Podrobná evidence a pořadí oprav v auditu. Příčina konkrétního historického STOP z diagnostiky není prokázána. Žádné runtime změny, merge ani vydání; nejdřív řešit Auto NT a Zappi na výslovný pokyn vlastníka.

@@ -1,5 +1,9 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-PARITY-MODES-20261220
+
+Vlastník upřesnil: neznámé HDO omezuje jen úkon, pro který je HDO podmínkou. Zapnuto zůstává; návrat dat obnoví vyhodnocení bez dalšího potvrzení. Ruční časové nabíjení je nezávislé na tarifu/spotu; VT nebo nedostupné HDO oznámit na stávající mobilní službu. Auto NT a Zappi podle původního referenčního protokolu (90/180/540 s, tři pokusy, potvrzené vypnutí před obnovou). Ruční prodej obnovit podle samostatných parametrů: Low SOC, volitelný koncový SOC, cena, čas, délka, výkon po prodeji. Bez dodatečných uživatelských podmínek; zachovat hardware/BMS, skutečné časové pojistky, schválený souběh 3 kW a smluvní limit 4,6 kW. Lokální chyba zastavuje jen dotčený úkon, upozorní na telefon; sdílené fyzické prostředky zůstávají rezervované do bezpečné obnovy. Žádné vydání bez pokynu. [Výsledky](AUDIT_AUTO_NT_RUCNI_20261220.md).
+
 ## REQ-NT-06-RELEASE-20261220
 
 Dokončit všech šest bloků, odstranit aktivní pozůstatky starého řadiče i simulace a vydat běžný Latest 1.4.5. Bez dalších pomocníků či uživatelských podmínek. Historie a fyzické ochrany zůstávají.

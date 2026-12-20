@@ -102,10 +102,10 @@ class Native(unittest.IsolatedAsyncioTestCase):
   await self.l.command({'command':'set_mode_enabled','key':'auto_nt','value':True});self.assertTrue(self.l.mode_config()['enabled']['auto_nt'])
   with self.assertRaises(ValueError):await self.l.command({'command':'set_mode_parameter','key':'auto_nt_target','value':90})
   await self.l.command({'command':'set_mode_enabled','key':'house_nt','value':False});await self.until('idle');self.assertEqual(float(state(self.co.s,LOW)),25)
- async def test_stale_hdo_blocks_start(self):
+ async def test_stale_hdo_waits_without_global_stop(self):
   self.setmode('house_nt');self.co.s[n.NT]['reported']=self.co.t-181
-  with self.assertRaises(ValueError):await self.arm()
-  self.assertFalse(self.co.hass.services.calls)
+  await self.arm();await self.l.tick()
+  self.assertEqual(self.l.data['mode'],'LIVE');self.assertFalse(self.co.hass.services.calls)
  async def test_mode_settings_validated_atomically(self):
   old=self.l.mode_config();p=dict(old['parameters'],auto_fve_min=95,auto_fve_hysteresis=10)
   with self.assertRaises(ValueError):await self.l.command({'command':'mode_settings','parameters':p})

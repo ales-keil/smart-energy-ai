@@ -125,7 +125,8 @@ class Start(unittest.IsolatedAsyncioTestCase):
         self.co.s[base.n.BP]['state']='0'
         self.l.data['flow_deadline']=self.co.t
         await self.tick()
-        self.assertEqual(self.l.data['mode'],'STOP')
+        self.assertEqual(self.l.data['mode'],'LIVE')
+        self.assertIn('manual_charge',self.l.data['native_memory']['faulted_modes'])
         self.assertEqual(self.l.data['phase'],'restore')
 
     tick=base.Native.tick
@@ -144,7 +145,8 @@ class Start(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.co.hass.services.calls),count)
         self.l.data['started']=self.co.t-241
         await self.tick()
-        self.assertEqual(self.l.data['mode'],'STOP')
+        self.assertEqual(self.l.data['mode'],'LIVE')
+        self.assertIn('manual_charge',self.l.data['native_memory']['faulted_modes'])
         self.assertIn(key,self.l.status)
         self.assertEqual(self.l.data['phase'],'restore')
 

@@ -60,7 +60,10 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None
         return None,'Vlastní plán – časy zachovány, výkon podle aktuálních limitů'
     if not old.get('windows'):
         adapt.observe_power(ctx,s,old,t,None,'idle')
-        return None,'Bez schváleného plánu'
+        if not old.get('awaiting_inputs') or active_action is not None or phase!='idle':return None,'Bez schváleného plánu'
+        from .planning_runtime import candidate
+        q,_=candidate(raw,t,opts,cfg,settings,model,trace)
+        return (q,'První plán po doplnění vstupů') if valid_plan(q,t) else (None,'AI čeká na platné vstupy')
     horizon=old.get('horizon_end',0)
     day=ctx.get('daily_due')
     if day and ctx.get('manual_request') is None:
@@ -244,7 +247,7 @@ async def update(live,raw,t):
     prior_status=d.get('adaptive_status')
     # Keep regular 5s device checks cheap. Track charge start/end each cycle;
     # expensive calculation only when policy determines a replan is due.
-    enabled=ctx.get('manual_request') is not None or settings.get('prepocet_vstupy',True) or settings['prepocet_behem'] or settings['prepocet_po'] or settings['auto_doplnit'] or settings['odchylka_rezim']!=pref.NOTIFY or settings['notify_odchylka'] or settings['notify_navrat'] or bool(old.get('windows'))
+    enabled=ctx.get('manual_request') is not None or settings.get('prepocet_vstupy',True) or settings['prepocet_behem'] or settings['prepocet_po'] or settings['auto_doplnit'] or settings['odchylka_rezim']!=pref.NOTIFY or settings['notify_odchylka'] or settings['notify_navrat'] or bool(old.get('windows')) or old.get('awaiting_inputs')
     if not enabled and not (d.get('action') or ctx.get('power_notice')):return
     if not due and t-ctx.get('last_check',-1e20)<30:return
     if due:

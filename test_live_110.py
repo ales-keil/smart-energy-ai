@@ -184,7 +184,7 @@ class Controller(unittest.IsolatedAsyncioTestCase):
  async def test_mapping_loss_no_further_writes(self):
   self.arm_direct();await self.run_until('run');before=len(self.co.hass.services.calls);self.co.journal.options['device_registers']={GRID:'switch.changed_grid'};await self.tick(3);self.assertEqual(len(self.co.hass.services.calls),before);self.assertEqual(self.l.data['mode'],'STOP');self.assertTrue(self.l.data['snapshot'])
  async def test_alarm_triggers_restore(self):
-  self.arm_direct();await self.run_until('run');self.co.s[ALARMS[0]]['state']='on';await self.run_until('idle');self.assertEqual(self.l.data['mode'],'STOP');self.assertFalse(self.l.data['snapshot'])
+  self.arm_direct();await self.run_until('run');self.co.s[ALARMS[0]]['state']='on';await self.run_until('idle');self.assertEqual(self.l.data['mode'],'LIVE');self.assertFalse(self.l.data['snapshot'])
  async def test_sale_and_restore(self):
   self.co.t=epoch(8,15);self.co.s,self.co.journal.options=fixtures(self.co.t);native_fixture(self.co);self.co.s[n.SOC]['state']='50';self.arm_direct('sell',epoch(8,15),epoch(8,45));await self.run_until('run');self.assertEqual(state(self.co.s,EXPORT),'4600.0');self.co.s[n.SOC]['state']='30';await self.run_until('idle');self.assertEqual(float(state(self.co.s,EXPORT)),20);self.assertEqual(float(state(self.co.s,LOW)),25)
  async def test_no_sale_risk_ack(self):

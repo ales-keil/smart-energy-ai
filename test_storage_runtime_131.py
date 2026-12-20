@@ -102,7 +102,7 @@ class RuntimeStorageTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall(),[('unrelated',)])
 
 class UnsafeHistoricalRevision(unittest.TestCase):
- def test_legacy_sale_after_sqlite_corrected_as_new_revision(self):
+ def test_legacy_sale_after_sqlite_preserved(self):
   from energie_ai_sim.revisions import Revisions
   from energie_ai_sim.storage_runtime import activate
   with tempfile.TemporaryDirectory() as d:
@@ -114,12 +114,11 @@ class UnsafeHistoricalRevision(unittest.TestCase):
    # Simulate the former validator, not a bypass in today's production code.
    legacy=Revisions(j.storage,lambda x:x).save(old,expected=first,source='historical_fixture')
    _,modes,new=activate(j,DEFAULT,MODE_DEFAULT)
-   self.assertTrue(j.safety_migration);self.assertNotEqual(new,legacy)
-   self.assertEqual(modes['parameters']['sale_after'],20)
-   self.assertFalse(modes['enabled']['manual_sale'])
+   self.assertFalse(j.safety_migration)
+   self.assertEqual(modes['parameters']['sale_after'],500)
+   self.assertTrue(modes['enabled']['manual_sale'])
    self.assertEqual(j.revisions.get(legacy)['config']['manual']['parameters:sale_after'],500)
-   self.assertEqual(j.revisions.get(new)['source'],'safety_sale_after_upgrade')
-   with self.assertRaises(ValueError):j.revisions.preview_restore(legacy,['manual'],expected=new)
+   self.assertEqual(j.revisions.get(new)['config']['manual']['parameters:sale_after'],500)
    _,_,same=activate(j,DEFAULT,MODE_DEFAULT)
    self.assertFalse(j.safety_migration);self.assertEqual(same,new)
 
