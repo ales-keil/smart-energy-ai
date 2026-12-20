@@ -32,7 +32,7 @@ CLOCK = re.compile(r'(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?\Z')
 # Only named engineering metrics, not general-purpose JSON redaction.
 KEYS = frozenset('''
 daily_status plan_mode protected_interval success_day daily_due updating
-ts time now at created completed start end until horizon_end available_until
+ts time now at created completed start end until horizon_end available_until first attempt attempts latency_s
 extended_at last_attempt last_extend_attempt last_inputs_attempt last_conditional_attempt
 last_manual_attempt last_success last_sale_end extension_pending_day next_at
 start_soc end_soc min_soc target target_soc soc soc_reported soc_expected expected_soc
@@ -92,6 +92,11 @@ domacnost_nt auto_nt auto_fve auto_grid house_nt ai_battery ai_charge ai_sale
 house battery ev arm enable_charge manual_charge
 '''.split()) | {'Bez akce', 'Čekám na podmínky', 'Čekám na nabíjení', '24 hodin'}
 REASON_PREFIXES = (
+    'Chybí platný rozvrh HDO',
+    'Zappi nepotvrdilo Fast','Zappi nepotvrdilo STOP','Zappi: nedostupná data','Zappi: nepotvrzený Fast',
+    'HDO není známé','HDO: aktuální NT nelze potvrdit','Ruční nabíjení: vysoký tarif','Ruční nabíjení: HDO není známé',
+    'Auto: data vozidla nedostupná','Auto: data nedostupná','Nesoulad ovládání Deye','Skutečný tok baterie nepotvrzen',
+    'Příprava nepotvrzena','Úkon ukončen',
     'HDO: neaktuální živá data', 'HDO: rozpor rozvrhu a živého stavu',
     'HDO: neplatný rozvrh', 'HDO: neznámý aktuální tarif',
     'HDO: neznámý zbývající čas NT', 'Neúplné ceny',
@@ -121,7 +126,7 @@ restored clock_guard_stop self_check_stop contract_export_command_blocked
 variant_selection settings mode_settings diagnostic_settings api_command api_command_complete
 api_command_error api_command_rejected database_migration_complete database_migration_error
 github_diagnostics_sent github_diagnostics_failed
-native_decision native_snapshot native_running native_house_handoff native_owners_changed
+native_decision native_snapshot native_running native_house_handoff native_owners_changed native_notice native_action_fault
 car_flow_timeout restart_resumed shutdown_restart_intent contract_export_limit
 legacy_unparsed backup_error car_flow_confirmed config_migration_complete
 config_migration_error config_migration_start control_read_error data_restore_committing

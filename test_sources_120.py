@@ -31,9 +31,8 @@ class Sources(unittest.TestCase):
   t=ts('2026-12-07T14:00');opts={'hdo_source':'manual','hdo_workdays':'13:00-15:00','hdo_weekend':'','entities':{},'paired':False}
   s={};prepare(s,t,opts);h=n.hdo_info(s,t);self.assertTrue(h['valid']);self.assertTrue(h['nt']);self.assertEqual(h['remaining'],60)
   s={n.NT:{'state':'off','reported':t,'attributes':{}}};opts['entities']['nt']='binary_sensor.actual';prepare(s,t,opts);self.assertTrue(n.hdo_info(s,t)['conflict']);
-  from energie_ai_sim.native_runtime import errors
-  from energie_ai_sim.mode_coordinator import DEFAULT as cfg
-  self.assertTrue(any('ruční HDO' in x for x in errors(s,t,opts,cfg)))
+  from energie_ai_sim.native_runtime import current_tariff
+  self.assertEqual(current_tariff(s,t),(False,None))
  def test_filters(self):
   self.assertTrue(compatible('amps','sensor.bms_charging_current',{'unit_of_measurement':'A'}));self.assertFalse(compatible('amps','sensor.battery_current',{'unit_of_measurement':'A'}));self.assertFalse(compatible('amps','sensor.bms_max_discharging_current',{'unit_of_measurement':'A'}))
   self.assertTrue(compatible('volts','sensor.deye_battery_voltage',{'unit_of_measurement':'V'}));self.assertFalse(compatible('volts','sensor.grid_voltage',{'unit_of_measurement':'V'}));self.assertFalse(compatible('pv','sensor.pv_energy',{'unit_of_measurement':'kWh'}));self.assertFalse(compatible('price','sensor.price',{'unit_of_measurement':'Kč/kWh'}));self.assertTrue(compatible('price','sensor.price',{'unit_of_measurement':'Kč/kWh','2026-12-07T12:15:00+01:00':2}));self.assertFalse(compatible('price','sensor.price',{'unit_of_measurement':'Kč/kWh','2026-12-07T12:16:00+01:00':2}))

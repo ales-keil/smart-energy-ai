@@ -135,13 +135,7 @@ def activate(journal,settings,modes):
         current=revisions.current()
         if current is None: raise ValueError('Active database has no configuration revision')
         stored=deepcopy(current['config'])
-        # Only the single formerly legal but unsafe sale_after range is
-        # corrected. Preserve the immutable old revision and all other fields.
-        after=stored.get('manual',{}).get('parameters:sale_after')
-        safety_migration=type(after) in (int,float) and math.isfinite(after) and 20<after<=24000
-        if safety_migration:
-            stored['manual']['parameters:sale_after']=20
-            stored['manual']['enabled:manual_sale']=False
+        safety_migration=False  # Preserve configured values; the export cap is enforced at actual writes.
         settings,modes,_,layout=decode_config(stored)
         # The HA entry, including a newly saved OptionsFlow, is authoritative for mapping.
         candidate=encode_config(settings,modes,journal.options,layout)

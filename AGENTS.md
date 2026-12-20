@@ -1,5 +1,13 @@
 # Smart Energy AI — závazný vstup pro každý nový chat a vývojáře
 
+## REQ-HDO-146-20261220 – pokyn vlastníka
+
+Obecné upozornění na telefon při výpadku HDO platí i ve STOP a bez zapnutého režimu. Nemění řízení. Zachovat pravidla REQ-PARITY-MODES-20261220. Vlastník schválil přímé vydání 1.4.6 jako standardní Latest po technických kontrolách.
+
+## REQ-PARITY-MODES-20261220 – aktuální pokyn vlastníka
+
+Chování Auto NT, ručního nabíjení a ručního prodeje srovnat s funkční předlohou. Žádné svévolné podmínky nebo nové ovladače. Pouze režim podmíněný HDO nesmí spustit úkon bez potvrzeného potřebného HDO; při návratu dat automaticky pokračuje bez centrálního STOP. Ruční časový plán nabíjí i ve VT či při neznámém HDO, pouze upozorní na telefon. Zappi: do tří pokusů po 180 s / celkem 540 s, krátký výpadek dat auta 90 s, rozpor za běhu 180 s; při nepotvrzeném Stopped neobnovit Deye, další explicitní STOP obnoví pokusy. Stop pouze dotčeného úkonu, oznámit chybu přes existující službu telefonu a zachovat volbu Zapnuto. Globální STOP zůstává pro explicitní STOP a skutečnou nezajištěnou společnou obnovu/vlastnictví/úložiště. Ruční prodej: Low SOC jako nastavení registru, koncové SOC/cena/délka/časové okno jsou nezávislé volitelné stop podmínky, výkon po prodeji dle nastavení v rámci již schváleného smluvního limitu 4,6 kW. Nevracet původní balík ani simulaci, neměnit uložené volby. Dokumentace: [audit a opravy](docs/vyvoj/AUDIT_AUTO_NT_RUCNI_20261220.md). Bez pokynu nevydávat release.
+
 ## REQ-NT-06-RELEASE-20261220 – aktuální pokyn vlastníka
 
 Vlastník výslovně schválil dokončení šestého bloku a standardní Latest 1.4.5. Platí [aktuální plán NT](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md). Žádný starý řídicí balík, jeho pomocník, rozhodovací veto ani režim simulace v aktivním provozu. Zachovat skutečná fyzická omezení, trvalou zálohu, historii a instalované identifikátory. Historické pokyny níže neplatí pro aktuální řízení. Publikaci ověřit na přesném main SHA, bez dalších podmínek mimo stávající technické kontroly.

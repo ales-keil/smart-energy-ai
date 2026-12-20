@@ -40,7 +40,7 @@ class StabilityController(unittest.IsolatedAsyncioTestCase):
         self.arm_direct();await self.run_until('run')
         self.co.s[POWERS[0]]['reported']=self.co.t-301
         await self.l.tick()
-        self.assertEqual(self.l.data['mode'],'STOP')
+        self.assertEqual(self.l.data['mode'],'LIVE')
         self.assertEqual(self.l.data['phase'],'restore')
         self.assertTrue(self.l.data['snapshot'])
 

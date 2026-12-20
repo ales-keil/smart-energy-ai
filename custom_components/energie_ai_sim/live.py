@@ -124,8 +124,8 @@ def baseline(s,t,*,charging=False):
  if state(s,TOU)!='Week' and not (charging and state(s,TOU)=='Disabled' and control_ok(s,TOU,'Week',t)):
   errors.append('Time of Use nelze přepnout na Week' if charging else 'Time of Use musí být Week')
  if not export_ready(s,t,charging=charging):errors.append('Export Surplus není potvrzen')
- if not 0<=n.number(state(s,EXPORT),-1)<=20:errors.append('Výchozí exportní limit musí být 0–20 W')
- if not 20<=n.number(state(s,LOW),-1)<=99:errors.append('Výchozí Low SOC musí být 20–99 %')
+ if not 0<=n.number(state(s,EXPORT),-1)<=LIMIT_W:errors.append('Výchozí exportní limit mimo smluvní strop 4600 W')
+ if not 0<=n.number(state(s,LOW),-1)<=100:errors.append('Výchozí Low SOC mimo rozsah registru')
  return errors
 
 def valid_plan(plan,t):
@@ -247,17 +247,7 @@ class Live:
     old=json.loads(self.path.read_text());
     if not isinstance(old,dict) or old.get('mode') not in ('SIM','STOP','LIVE') or not isinstance(old.get('snapshot'),dict):raise ValueError('invalid journal')
     former_mode=old['mode']
-    # Upgrade only the formerly accepted unsafe post-sale limit. Never lose
-    # a valid physical recovery snapshot because of this schema tightening.
     saved_modes=old.get('mode_config',MODE_DEFAULT)
-    prior_after=(saved_modes.get('parameters',{}) or {}).get('sale_after',20)
-    if type(prior_after) in (int,float) and math.isfinite(prior_after) and 20<prior_after<=24000:
-     saved_modes=copy.deepcopy(saved_modes)
-     saved_modes['parameters']['sale_after']=20
-     saved_modes['enabled']['manual_sale']=False
-     old['mode_config']=saved_modes
-     old['mode']='STOP'
-     logging.getLogger(__name__).warning('Unsafe historical sale_after reset to 20 W; manual sale disabled, STOP required')
     clean_modes(saved_modes)
     pending=old.get('pending')
     if pending is not None and (not isinstance(pending,dict) or not {'entity','value','at'}<=pending.keys() or not isinstance(pending['entity'],str) or pending['entity'] not in old['snapshot'] or n.number(pending['at']) is None):raise ValueError('pending without valid recovery snapshot')
@@ -275,7 +265,7 @@ class Live:
      old.pop('action',None);old.pop('restart_resume',None)
     # Persist only the last genuine native production intent, never a historic SIM.
     resume=old.get('native') is True and not self.co.journal.options.get('paired',True) and (old['mode']=='LIVE' or old.get('restart_resume') is True)
-    if former_mode=='SIM' or prior_after!=saved_modes.get('parameters',{}).get('sale_after',20):resume=False
+    if former_mode=='SIM':resume=False
     if resume:old['restart_resume']=True
     else:old.pop('restart_resume',None)
     self.data.update(old);self.data['version']=VERSION;self.pending=pending
@@ -338,7 +328,10 @@ class Live:
   return dict(plan,__weekly_block__=reason) if reason else plan
  def health_errors(self):
   check=getattr(self.co,'production_blockers',None)
-  return check() if callable(check) else []
+  return [x for x in check() if not x.startswith('AI model: ')] if callable(check) else []
+ def ai_health_errors(self):
+  check=getattr(self.co,'production_blockers',None)
+  return [x for x in check() if x.startswith('AI model: ')] if callable(check) else []
  def settings(self):
   if self.data.get('settings'):return clean_settings(self.data['settings'])
   opts=self.co.journal.options
@@ -546,6 +539,9 @@ class Live:
     cancelled=[]
     ctx=self.data.get('adaptive_runtime',{})
     if ctx.pop('manual_request',None) is not None and ctx.get('manual_request_id'):cancelled.append(ctx['manual_request_id'])
+    if not _restart and self.pending and self.pending.get('entity')==ZAPPI and self.pending.get('restore') and time.time()-self.pending.get('first',self.pending['at'])>=540:
+     now=time.time();self.pending.update(first=now,at=now-180,attempts=0)
+     self.data.get('native_memory',{}).get('notices',{}).pop('zappi_stop',None)
     self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle';self.status='STOP – obnova' if self.data.get('snapshot') or self.data.get('tuv_owned') else 'STOP – bez zápisu';await self.persist();await self.event('shutdown_restart_intent' if _restart else 'stop',restart_resume=self.restart_pending)
     if self.data.get('tuv_owned'):await tuv_stop(self,time.time())
     for ident in set(cancelled):
@@ -607,10 +603,12 @@ class Live:
     if in_live and cmd=='set_mode_enabled' and body.get('value') is True:
      if self.health_errors():raise ValueError('Self-check blokuje aktivaci')
      if self.data.get('phase')=='restore' or self.pending:raise ValueError('Nejprve dokončete probíhající povel nebo obnovu')
-     if body.get('key')=='battery_ai' and not valid_plan(self.data.get('plan',{}),time.time()):raise ValueError('Baterie AI vyžaduje platný schválený plán')
      errs=native.errors(self.raw(),time.time(),self.co.journal.options,cfg)
      if errs:raise ValueError('; '.join(errs))
     before=self.data.get('mode_config');previous_memory=copy.deepcopy(self.data.get('native_memory',{}));previous_adaptive=copy.deepcopy(self.data.get('adaptive_runtime',{}));self.data['mode_config']=cfg
+    if cmd=='set_mode_enabled' and body.get('value') is True:
+     mem=self.data.setdefault('native_memory',{});mem.get('faulted_modes',{}).pop(body['key'],None)
+     mem['notices']={k:v for k,v in mem.get('notices',{}).items() if not k.startswith('fault:')}
     if not cfg['enabled']['battery_ai']:self.data.get('adaptive_runtime',{}).pop('manual_request',None)
     if clean_modes(before or MODE_DEFAULT)['enabled']['manual_sale']!=cfg['enabled']['manual_sale']:
      mem=self.data.setdefault('native_memory',{});mem.pop('sale_started',None);mem.pop('sale_done',None)
@@ -673,9 +671,12 @@ class Live:
     e=native.errors(raw,t,self.co.journal.options,cfg,True)
     if self.preview.get('native') is not True or self.preview.get('mode_config')!=cfg:e.append('Náhled režimů se změnil')
     if not 0<=t-self.preview['created']<=300 or abs(n.number(state(raw,n.SOC),-100)-self.preview['soc'])>3:e.append('Náhled zastaral / SOC se změnilo')
-    if cfg['enabled']['battery_ai']:
-     s=own_states(raw,t,self.co.journal.options,self.settings(),self.mode_config());_,h,prices,_,errors=inputs(s,t);e+=errors+validity(s,t,h,trusted_prices(s,t))
-     if dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat() not in trusted_prices(s,t):e.append('Chybí aktuální ověřená cena')
+    if cfg['enabled']['battery_ai'] and not self.preview['plan'].get('awaiting_inputs'):
+     s=own_states(raw,t,self.co.journal.options,self.settings(),self.mode_config());_,h,prices,_,issues=inputs(s,t);issues+=validity(s,t,h,trusted_prices(s,t))
+     if dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat() not in trusted_prices(s,t):issues.append('Chybí aktuální ověřená cena')
+     if issues:
+      waiting={'windows':[],'reason':'AI čeká na vstupy: '+'; '.join(dict.fromkeys(issues)),'created':t,'awaiting_inputs':True}
+      self.preview=dict(self.preview,plan=waiting,id=digest([waiting,cfg,self.settings()]))
     if self.preview['settings']!=self.settings():e.append('Změněné nastavení')
     if e:raise ValueError('; '.join(dict.fromkeys(e)))
     from .device_profile import aliases
@@ -720,7 +721,8 @@ class Live:
    self.preview=None;self.generation+=1
    await self.persist();await self.event('contract_export_command_blocked',entity=e,requested=v,limit_w=LIMIT_W)
    raise ValueError(self.status)
-  if not self.valid_control(raw,e,v,t):raise ValueError('Neplatná ovládací entita nebo hodnota '+e)
+  stop_zappi=restoring and e==ZAPPI and v=='Stopped' and self.data.get('snapshot',{}).get(ZAPPI)=='Stopped'
+  if not stop_zappi and not self.valid_control(raw,e,v,t):raise ValueError('Neplatná ovládací entita nebo hodnota '+e)
   if self.pending:
    p=self.pending
    if p['entity']==e and equal(p['value'],v):
@@ -737,6 +739,7 @@ class Live:
    self.pending=None
   if equal(state(raw,e),v) and not force:return True
   self.pending=dict(entity=e,value=v,at=t,restore=restoring,id=digest([self.data.get('run_id'),e,v,t]))
+  if e==ZAPPI:self.pending.update(first=t,attempts=1)
   try:await self.persist()
   except OSError:
    if not restoring:raise
@@ -750,7 +753,7 @@ class Live:
   # Re-read lock immediately before each native service call.
   check=self.raw();now=time.time()
   if not self.owns_device(check):raise ValueError('Vlastnictví se změnilo před zápisem')
-  if not self.valid_control(check,e,v,now):raise ValueError('Registr se změnil před zápisem '+e)
+  if not stop_zappi and not self.valid_control(check,e,v,now):raise ValueError('Registr se změnil před zápisem '+e)
   if restoring and self.data.get('native') and not native.restore_dependencies(check,now,self.data,e):
    # No delivery has taken place. Cancel this intent so a newly unsafe
    # Grid/FAST state can be stopped on the next cycle, not after a timeout.
@@ -763,6 +766,8 @@ class Live:
    if self.health_errors():raise ValueError('Self-check se změnil před zápisem')
    if self.data.get('native'):
     if e not in self.data.get('action',{}).get('values',{}) or not equal(self.data['action']['values'][e],v):raise ValueError('Povel není součástí schválené akce')
+    if 'battery_ai' in self.data['action'].get('owners',[]) and self.ai_health_errors():
+     raise ValueError('AI model nedostupný; ukončuji pouze baterii AI')
     cfg=self.mode_config()
     frame=native.decision_frame(check,now,self.co.journal.options,cfg,self.settings(),weekly_plan,self.data.get('native_memory',{}),self.data.get('action'),completed=self.data.get('done',()))
     if frame['blockers']:raise ValueError('Bezpečnostní podmínky se změnily před zápisem')
@@ -792,7 +797,10 @@ class Live:
    if (old.get('kw') is not None and (a.get('kw') or 0)+.1<old['kw']) or a['end']+5<old['end']:raise ValueError('Dostupný výkon nebo časové okno se zkrátilo před zápisem')
    if self.data.get('native') and native.restrictive_change(old,a):raise ValueError('Bezpečný rozsah akce se změnil před zápisem')
   if not restoring and self.stop_requested:return False
-  await self.deliver(e,v,restoring)
+  try:await self.deliver(e,v,restoring)
+  except Exception as exc:
+   if e!=ZAPPI:raise ValueError('Povel zařízení selhal: '+str(exc)) from exc
+   await self.event('native_notice',scope='zappi',reason=str(exc))
   return False
  async def deliver(self,e,v,restoring=False):
   # The physical transport cannot be called by offline test adapters.
@@ -822,10 +830,10 @@ class Live:
   now=time.time()
   unresolved=[]
   for entity,value in values.items():
-   if not self.valid_control(raw,entity,value,now):
+   if not self.valid_control(raw,entity,value,now) and not (entity==ZAPPI and value=='Stopped' and self.data.get('snapshot',{}).get(ZAPPI)=='Stopped'):
     unresolved.append(entity)
     continue
-   force=entity in self.data.get('native_cancelled_writes',{})
+   force=entity in self.data.get('native_cancelled_writes',{}) or (entity==ZAPPI and value=='Stopped' and not native.stopped(raw,now))
    if equal(state(raw,entity),value) and not force:continue
    if self._restore_retry.get(entity,0)>now:
     unresolved.append(entity)
@@ -855,11 +863,25 @@ class Live:
    p=self.pending;now=time.time();entity=p['entity']
    confirmed=(equal(state(raw,entity),p['value']) and fresh(raw,entity,now,CONTROL_MAX_AGE)
               and raw[entity]['reported']>p['at'])
+   if entity==ZAPPI and p.get('restore'):
+    confirmed=native.car_confirmed(raw,now,p)
+    if not confirmed and now-p.get('first',p['at'])<540:
+     if now-p['at']>=180 and p.get('attempts',1)<3 and self.data.get('snapshot',{}).get(ZAPPI)=='Stopped':
+      p.update(at=now,attempts=p.get('attempts',1)+1)
+      await self.persist();await self.event('command',entity=entity,value=p['value'],attempt=p['attempts'],restore=True)
+      try:await self.deliver(entity,p['value'],True)
+      except Exception as exc:await self.event('restore_retry',entity=entity,message=str(exc))
+     return
+    if not confirmed:
+     self.status='Zappi nepotvrdilo STOP; obnova čeká na skutečné vypnutí nebo nový ruční STOP'
+     await native.notify_once(self,'zappi_stop','Zappi nepotvrdilo STOP do 540 s. Deye neobnovuji; další ruční STOP obnoví pokusy.')
+     return
    # For native STOP, cancel an unconfirmed enable intent and issue the safe restore sequence.
    preempt=self.data.get('native') and not p.get('restore')
    if not confirmed and not preempt and now-p['at']<(180 if entity==ZAPPI else 60):return
    if confirmed:
     if p.get('restore'):self.data.get('native_cancelled_writes',{}).pop(entity,None)
+    if entity==ZAPPI:await native.notify_once(self,'zappi_stop',None)
     await self.event('confirmed',entity=entity,value=p['value'],command_id=p.get('id'),latency_s=round(now-p['at'],3))
    else:
     if not preempt:self._restore_retry[entity]=now+60
@@ -926,13 +948,77 @@ class Live:
    self.status='Zapnuto – čekám po restartu: '+'; '.join(dict.fromkeys(errors));return
   # Keep the approved plan ID, completed windows, user settings and schedule;
   # reset only observations which must be freshly established after restart.
-  self.data.update(mode='LIVE',phase='idle',native_memory={})
+  mem=self.data.get('native_memory',{});self.data.update(mode='LIVE',phase='idle',native_memory={k:copy.deepcopy(mem[k]) for k in ('faulted_modes','sale_started','sale_done','notices') if k in mem})
   self.data.pop('restart_resume',None)
   self.error=''
   self.status='Zapnuto – řízení obnoveno po restartu'
   await self.persist()
   await self.event('restart_resumed',plan_id=self.data.get('plan_id'),run_id=self.data.get('run_id'))
+ async def monitor_hdo(self):
+  """Independent read-only tariff monitoring, including STOP and recovery."""
+  if (getattr(self,'hypothetical',False) or self.closing or self._shutting_down
+      or not getattr(self.co,'startup_complete',True) or not getattr(self.hass,'is_running',True)):
+   return
+  opts=self.co.journal.options
+  raw=self.raw();now=time.time()
+  calendar,nt=native.current_tariff(raw,now)
+  known_vt=state(raw,n.NT)=='off' and fresh(raw,n.NT,now,180) and not n.live_hdo_info(raw,now)['conflict']
+  # A valid NT countdown can coexist with a missing calendar. Losing the
+  # actual tariff later is a distinct event affecting execution.
+  issue=('tariff' if not nt and not known_vt else 'schedule' if not calendar else None)
+  path=self.folder/'hdo_notice.json'
+  if not hasattr(self,'_hdo_notice'):
+   def load_notice():
+    try:return json.loads(path.read_text(encoding='utf-8'))
+    except (OSError,ValueError):return {}
+   saved=await self.hass.async_add_executor_job(load_notice)
+   self._hdo_notice=saved if isinstance(saved,dict) else {}
+  previous=self._hdo_notice
+  if not issue:
+   if not previous:return
+   self._hdo_notice={}
+   await self.hass.async_add_executor_job(atomic,path,{})
+   try:
+    from homeassistant.components import persistent_notification
+    persistent_notification.async_dismiss(self.hass,'smart_energy_ai_hdo')
+   except (ImportError,AttributeError):pass
+   return
+  if previous.get('issue')=='tariff' and issue=='schedule':
+   # Partial recovery of an existing outage is not a new outage.
+   issue='tariff'
+  target=opts.get('notify_service','')
+  if previous.get('issue')==issue:
+   if previous.get('sent') or not target:return
+   if now<getattr(self,'_hdo_retry',0):return
+  cfg=self.mode_config();p=cfg['parameters']
+  manual=(self.data['mode']=='LIVE' and cfg['enabled']['manual_charge'] and p['charge_from']<=now<p['charge_to'])
+  if issue=='schedule' or nt or known_vt:
+   message='Chybí platný rozvrh HDO. Aktuální tarif je '+('NT.' if nt else 'VT.')
+  elif manual:
+   message='Ruční nabíjení: HDO není známé. Ruční časový plán zůstává v platnosti.'
+  else:
+   message='HDO není známé. Automatické úkony závislé na tarifu čekají na potvrzení dat.'
+  self._hdo_retry=now+60
+  sent=await self.notify_phone('HDO',message)
+  record={'issue':issue,'sent':bool(sent)}
+  if previous==record:return
+  self._hdo_notice=record
+  await self.event('native_notice',scope='hdo',reason=message)
+  await self.hass.async_add_executor_job(atomic,path,record)
+  if not sent:
+   try:
+    from homeassistant.components import persistent_notification
+    persistent_notification.async_create(self.hass,message,title='Smart Energy AI – HDO',notification_id='smart_energy_ai_hdo')
+   except (ImportError,AttributeError):pass
+
  async def tick(self):
+  await self.control_tick()
+  try:await self.monitor_hdo()
+  except Exception:
+   # Failed notification or an unreadable marker must not stop operation.
+   logging.getLogger(__name__).exception('Upozornění na výpadek HDO se nezdařilo')
+
+ async def control_tick(self):
   if self.stop_requested:return
   recovering=bool(self.data.get('snapshot') or self.data.get('tuv_owned') or self.pending or self.data.get('native_cancelled_writes'))
   # Startup postponed SQLite activation until physical recovery was complete.
@@ -977,5 +1063,10 @@ class Live:
   if self.corrupt or (self.error and not self.data.get('snapshot')):return
   if self.data['mode']!='LIVE' and not self.data.get('snapshot'):return
   if self.data.get('native'):
-   await native.tick(self);return
+   try:await native.tick(self)
+   except (ValueError,RuntimeError,TimeoutError) as exc:
+    if self.data.get('snapshot') and self.data['mode']=='LIVE' and self.owns_device(self.raw()) and not self.health_errors():
+     await native.action_fault(self,'Úkon ukončen: '+str(exc),latch=self.data['phase']!='restore')
+    else:raise
+   return
   if self.data.get('snapshot'):await self.restore(self.raw())

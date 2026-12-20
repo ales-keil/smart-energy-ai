@@ -1,5 +1,11 @@
 # Historie verzí – Smart Energy AI
 
+## 1.4.6 — 20. 12. 2026
+
+- Při výpadku HDO přijde zpráva na nastavený telefon i bez aktivního úkonu a ve STOP. Stejná zpráva se po restartu neopakuje. Chybějící rozvrh se rozlišuje od ztráty aktuálního tarifu.
+- Úkony závislé na HDO počkají a po návratu dat se znovu vyhodnotí. Ruční časové nabíjení pokračuje i ve VT nebo bez HDO. Chyba jednotlivého úkonu sama nevypne celé řízení.
+- Zappi má až tři pokusy po 180 sekundách na potvrzení režimu. Při ručním prodeji lze nastavit Low SOC nezávisle na koncovém SOC.
+
 ## 1.4.5 — 20. 12. 2026
 
 **NT blok 06 – samostatné dokončení a regrese**

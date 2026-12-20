@@ -1,5 +1,27 @@
 # Předání vývoje — čti jako první
 
+## REQ-HDO-146-20261220 – příprava vydání 1.4.6
+
+Obecná kontrola HDO běží po vyhodnocení řízení i ve STOP. Eviduje doručení do služby telefonu v souboru `hdo_notice.json`. Při nedostupnosti služby zůstane upozornění v HA a nastavenou službu zkusí znovu za minutu. Testy `test_hdo_notifications_146.py` (6) a `test_mode_parity_145.py` (14) prošly lokálně. Do kontrol HA přibyl přímý upgrade z 1.4.5. Vlastník schválil vydání včetně níže uvedených oprav Auto NT a ručních režimů. Doručení na fyzický telefon ani provoz zařízení nebyly ověřeny.
+
+## Auto NT / ruční režimy – provedené opravy, 20. 12. 2026
+
+Vlastník schválil všechny tři opravy a upřesnil HDO, lokální STOP a telefonní upozornění. Viz [audit + výsledky](AUDIT_AUTO_NT_RUCNI_20261220.md). Runtime: samostatné čekání na HDO, ruční nabíjení/prodej nezávislé na HDO, tři pokusy Zappi po 180 s, 90 s výpadek dat auta, 180 s rozpor, 540 s čekání; po nepotvrzeném STOP ponechat zálohu a čekat, nový ruční STOP obnoví pokusy. Lokální chyba ponechá LIVE, zablokuje konkrétní neúspěšný režim nebo při chybějících datech čeká na návrat, oznámí přes existující telefonní službu. Oddělené Low SOC a konečné SOC prodeje, volitelnost podmínek, žádné implicitní ukončení ručního prodeje kvůli nulovému toku, uložené hodnoty zachované; skutečný export stále max. 4600 W. Offline sada bez browserů 648 testů (612 OK, 36 archivních skipped), závěrečný cílený běh 87 OK včetně nových 14 případů; Chromium v tomto executor prostředí chybí (37 UI testů nemohlo nastartovat; spustit v CI). Fyzická zařízení neověřena. Větev vývoje, ne release; main/Latest stále 1.4.5.
+
+## Nový audit po vydání 1.4.5 – Auto NT / ruční režimy, 20. 12. 2026
+
+[Audit Auto NT a ručních funkcí](AUDIT_AUTO_NT_RUCNI_20261220.md), 0/3 navržených oprav. Vlastník požádal o srovnání s referenčním chováním, prioritně Auto NT. Reprodukce na vydaném runtime: jediné unavailable Zappi vyvolá globální STOP; nepotvrzený Fast vyvolá po 185 s výjimku, pouze jeden pokus; chybějící HDO blokuje ruční prodej i nabití; Low SOC 10 % a koncové 30 % zapisuje 30 %, i při vypnutém SOC limitu (zapnutá délka) zapisuje nejméně 20 %. Předčasné odmítnutí prodeje při zbývajících 60 s. Podrobná evidence a pořadí oprav v auditu. Příčina konkrétního historického STOP z diagnostiky není prokázána. Žádné runtime změny, merge ani vydání; nejdřív řešit Auto NT a Zappi na výslovný pokyn vlastníka.
+
+## NT 06 – ověřené vydání 1.4.5, 20. 12. 2026
+
+**6/6 dokončeno.** Standardní Latest [v1.4.5](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.5), 11:33:52 Europe/Prague, tag/main `7ebcd8a6241b280f7fe228de912b528b97ac2b84`. Verze i Git strom ověřeny přímým čtením tagu. [Publikace](https://github.com/ales-keil/smart-energy-ai/actions/runs/50613410301).
+- [Offline a prohlížeč](https://github.com/ales-keil/smart-energy-ai/actions/runs/50613381935): 673 testů, 637 prošlo, 36 přeskočeno (archivní vstupy).
+- [HA Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/50613382023): 2026.11.0, 2026.12.0, 2026.12.2 i solar-flow úspěšně; přímá aktualizace z 1.4.4 zachovala 77 nastavení, historii, mapování, logování a idempotentní restart.
+- [Databázová zátěž](https://github.com/ales-keil/smart-energy-ai/actions/runs/50613382013) a [Hassfest](https://github.com/ales-keil/smart-energy-ai/actions/runs/50613381971) úspěšné. Katalog HACS nadále chybějící licence a topics; nevyžaduje se při přidání repozitáře URL v nativním Marketplace.
+- Sedm místních doplňkových cyklů NT / STOP / obnovy na testovacích datech prošlo; rekonstrukce 32 přechodů z částečného logu nezjistila zkrácení běhu při zaokrouhlení odpočtu. Nejde o úplný replay ani fyzický test Deye/Zappi. Skutečný upload z HA a Marketplace UI neověřeny.
+
+Další krok pouze po pokynu vlastníka: provozní ověření nainstalované 1.4.5 a nový 24h report. Žádné další release podmínky.
+
 ## NT 06 – 1.4.5, 20. 12. 2026
 
 Dokončení šestého bloku podle [plánu NT](PLAN_STABILIZACE_NT_20261219.md). Nativní koordinátor bez sekundárního historického rozhodování a bez kontrol starých pomocníků. Nepřidávat režimy; instalované identifikátory, diagnostická historie a fyzická obnova zůstávají. Vlastník schválil standardní vydání 1.4.5; výsledek publikace ověřit na GitHub Releases.
