@@ -131,3 +131,14 @@ Základ c188c94. Porovnána funkční předloha ZIP (7), stejný SHA-256 jako ZI
 - Přidáno 13 syntetických scénářů v test_nt_coordination.py. Dvě staré sady očekávání upraveny pouze podle změny priority domácnosti a povoleného souběhu po výpadku předpovědi. Testy limitů 3 kW, STOP, obnovy, šesti potvrzení a cíle zachovány. Fyzický Deye/Zappi a úplný skutečný incident nelze touto sadou potvrdit. Žádné skutečné zařízení nebylo ovládáno.
 
 - Cílené testy: 102/102 úspěšných. Kompletní lokální testy mimo prohlížeč: 621, z nich 585 úspěšných a 36 přeskočených bez soukromých archivů. 37 prohlížečových testů čeká na CI. Kontrolní součty a syntaxe ověřeny. CI a fyzické ověření jsou odlišné kroky.
+
+### CI pro [dbf6cf2](https://github.com/ales-keil/smart-energy-ai/commit/dbf6cf254bd13893a85abeba740cbbdb569ff260)
+
+| Ověření | Výsledek |
+| --- | --- |
+| [CI včetně prohlížeče](https://github.com/ales-keil/smart-energy-ai/actions/runs/50587072992) | 658 testů, 622 úspěšných, 36 přeskočených bez soukromých archivů. |
+| [Úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/50587072971) a [zátěž](https://github.com/ales-keil/smart-energy-ai/actions/runs/50587072984) | Oba běhy prošly. |
+| [Home Assistant Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/50587072993) | Core 2026.11.0, 2026.12.0, 2026.12.2 a Forecast.Solar prošly. |
+| [Katalog](https://github.com/ales-keil/smart-energy-ai/actions/runs/50587073009) | Hassfest prošel. HACS hlásí stejné dva nedostatky: chybí licence a platná témata repozitáře. |
+
+Blok 03 implementován a technicky ověřen. Fyzické ověření Deye/Zappi a vydání zůstávají otevřené. Pokračovat blokem 04. Následující commit mění jen dokumentaci a její kontrolní součty.
