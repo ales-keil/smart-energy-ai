@@ -105,3 +105,16 @@ Po opravě začala obnova v prvním zaznamenaném testovacím cyklu po konci nas
 - [20 nových testů](../../test_nt_charge.py), včetně reálného výpočtu nového plánu s tlačítkem Zapnout, ztráty HDO, potvrzení výkonu, přerušení před Grid, dosažení cíle, doběhu, STOP a obnovení po restartu. Rozsah cenové výjimky a chování starého párového režimu původní testy nadále ověřují. Žádný původní test nebyl změněn.
 - Cílená sada 153/153. Širší lokální sada 608 testů, 572 úspěšných a 36 přeskočených. 37 prohlížečových testů čeká na CI, místní Chromium není k dispozici. Samostatně 36 historických testů se soukromými archivy: zůstává shodných 18 neúspěchů oproti výchozí větvi. Doplňková aktivace výpočtu v izolovaném testovacím žurnálu stále vede k 27/36 úspěchům; testy ani jejich očekávání se neupravují.
 - Blok 02 implementován a lokálně ověřen. Fyzické ověření měniče a Zappi ani úplné přehrání skutečného incidentu není možné z dostupných dat. Přetrvávající koordinace domácnosti, EV a prodeje patří do bloku 03. Odstranění pozůstatků SIM a úplný export 24 h jsou bloky 04 a 05. Další postup podle plánu, žádné automatické vydání.
+
+
+### CI pro [902a7b3](https://github.com/ales-keil/smart-energy-ai/commit/902a7b357185a365193df08fe0921747824609a4)
+
+| Ověření | Výsledek |
+| --- | --- |
+| [CI včetně prohlížeče](https://github.com/ales-keil/smart-energy-ai/actions/runs/50579866355) | 645 testů, 609 úspěšných, 36 přeskočených bez soukromých archivů. Všech 20 nových testů prošlo. |
+| [Storage](https://github.com/ales-keil/smart-energy-ai/actions/runs/50579866322) | 134/134 úspěšných. |
+| [Zátěž úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/50579866328) | Úspěch včetně souběžného zápisu, obnovy, integrity a restartu. |
+| [Skutečný HA Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/50579866401) | Core 2026.11.0, 2026.12.0, 2026.12.2 a Forecast.Solar prošly. |
+| [Katalog](https://github.com/ales-keil/smart-energy-ai/actions/runs/50579866350) | Hassfest prošel. HACS má stále dva stejné nedostatky: repozitář bez licence a bez platných témat. |
+
+Blok 02 implementován a technicky ověřen. Další blok je souběh baterie, domácnosti, EV a prodeje. Používat tento commit jako ověřený kódový základ. Následující zápis výsledků mění pouze dokumentaci a její kontrolní součty. Fyzickou zkoušku a vydání zatím nehlásit jako hotové.

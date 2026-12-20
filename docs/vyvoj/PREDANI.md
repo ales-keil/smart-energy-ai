@@ -2,7 +2,7 @@
 
 ## 20. 12. 2026 – REQ-NT-20261219, blok 02
 
-[Bloky 01 a 02](PLAN_STABILIZACE_NT_20261219.md) dokončeny lokálně. Vlastník schválil rovnou opravu nabíjení. Samostatné AI nabíjení v uloženém okně pokračuje podle živého NT a odpočtu i při výpadku předpovědi. Limit 180 s platí jen při zahájení samostatného nabíjení. Převzetí Deye umožní vypnutý Week a vypnutý export, bez zapínání exportu a s původní obnovou 26 hodnot. Nová měření potvrzují skutečný tok. 153 cílených testů prošlo, širší sada 572 úspěšných a 36 přeskočených. Další krok je blok 03 po dokončení CI a ověření zápisu na GitHub. Fyzická akceptace a vydání zůstávají otevřené.
+[Bloky 01 a 02](PLAN_STABILIZACE_NT_20261219.md) dokončeny a technicky ověřeny na [902a7b3](https://github.com/ales-keil/smart-energy-ai/commit/902a7b357185a365193df08fe0921747824609a4). Vlastník schválil rovnou opravu nabíjení. Samostatné AI nabíjení v uloženém okně pokračuje podle živého NT a odpočtu i při výpadku předpovědi. Limit 180 s platí jen při zahájení samostatného nabíjení. Převzetí Deye umožní vypnutý Week a vypnutý export, bez zapínání exportu a s původní obnovou 26 hodnot. Nová měření potvrzují skutečný tok. 153 cílených testů prošlo, širší sada 572 úspěšných a 36 přeskočených. [CI](https://github.com/ales-keil/smart-energy-ai/actions/runs/50579866355) prošlo (609 úspěšných a 36 přeskočených). Úložiště, zátěž, Core 2026.11.0/12.0/12.2, Forecast.Solar a Hassfest prošly. HACS má stejnou výhradu licence a témat. Další krok je blok 03. Fyzická akceptace a vydání zůstávají otevřené.
 
 ## 20. 12. 2026 – REQ-NT-20261219, blok 01
 
