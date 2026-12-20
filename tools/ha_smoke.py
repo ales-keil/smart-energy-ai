@@ -131,7 +131,21 @@ def main(config):
         assert c.execute('PRAGMA user_version').fetchone()==(1,)
         assert c.execute("SELECT value FROM monitor WHERE key='ci_upgrade_marker'").fetchone()==('preserve',)
         assert c.execute('PRAGMA integrity_check').fetchone()==('ok',)
-    print('PASS: real HA clean config-entry setup, restart and direct schema upgrade; no physical devices',flush=True)
+    # No physical devices exist in this isolated real HA: seed a previously
+    # authorized native mode and verify it remains selected while inputs wait,
+    # including the real HA shutdown event on the following stop.
+    path=config/'energie_ai_sim_data/live_state.json'
+    live=read(path)
+    live.update(mode='LIVE',native=True,plan={'windows':[],'reason':'restart CI'},plan_id='ci-restart',phase='idle')
+    write(path,live)
+    boot(config);third=wait_ready(config,2)
+    assert third not in (first,second)
+    restored=read(path)
+    assert restored.get('restart_resume') is True and restored['plan_id']=='ci-restart',restored
+    stop()
+    saved=read(path)
+    assert saved.get('restart_resume') is True and saved['plan_id']=='ci-restart' and not saved.get('snapshot'),saved
+    print('PASS: real HA clean config-entry setup, STOP restart, direct schema upgrade and persistence of previously enabled mode across actual HA startup/shutdown with sources missing; no physical devices',flush=True)
 
 def direct_release_upgrade(config,source):
     assert read(source/'manifest.json')['version']=='1.3.0'

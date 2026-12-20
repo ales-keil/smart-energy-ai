@@ -5,7 +5,7 @@
 **20. 12. 2026 – [produkční řízení, NT blok 04](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md)**
 
 - Pouze Zapnout / STOP, bez potvrzení již vyřešené chyby a bez starého simulovaného či párového řadiče.
-- Po restartu STOP; zachování vlastních plánů, nastavení, historie a obnovy. Nové diagnostické záznamy již neporovnávají staré řízení.
+- Po restartu zachování poslední volby Zapnuto/STOP; automatické navázání po obnově a dostupnosti vstupů; zachování vlastních plánů, nastavení, historie a obnovy. Nové diagnostické záznamy již neporovnávají staré řízení.
 - Odstranění neaktuálních srovnávacích entit a popisů z aktuální konfigurace.
 
 **20. 12. 2026 – [souběh režimů, NT blok 03](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md)**

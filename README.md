@@ -1,6 +1,6 @@
 # Smart Energy AI
 
-**Vývojová větev po 1.4.4** – po restartu je řízení zastaveno. K dispozici jsou pouze Zapnout a STOP. Zapnout přímo povolí fyzické řízení po kontrole vstupů; samostatný potvrzovací krok není potřeba. STOP ukončí řízení a zahájí potřebnou obnovu. Zkontrolujte výhradní správu zařízení.
+**Vývojová větev po 1.4.4** – po restartu se zachová poslední zvolený stav Zapnuto nebo STOP; zapnuté řízení naváže automaticky po případné obnově a dostupnosti vstupů. K dispozici jsou pouze Zapnout a STOP. Zapnout přímo povolí fyzické řízení po kontrole vstupů; samostatný potvrzovací krok není potřeba. STOP ukončí řízení a zahájí potřebnou obnovu. Zkontrolujte výhradní správu zařízení.
 
 **Smart Energy AI 1.4.4** přidává pevný denní přepočet s opakováním po 5 minutách, ochranu ručního plánu, jeho zobrazení v grafech, jednodušší nastavení a [ruční diagnostiku za 24 hodin](docs/vyvoj/REQ_GITHUB_DIAGNOSTIKA_20261218.md). [GitHub Releases](https://github.com/ales-keil/smart-energy-ai/releases/latest) · [Výsledky testů](docs/vyvoj/PREDANI.md). Fyzický LIVE provoz zatím neověřen.
 

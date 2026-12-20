@@ -1,5 +1,9 @@
 # Technické poznatky a otevřené výhrady
 
+## Zachování režimu při restartu – REQ-PROD-RESTART-20261220
+
+Ukončení HA není totéž co explicitní STOP. Soukromý příznak restart_resume uchovává pouze dříve schválený nativní LIVE; skutečné nové zápisy jsou blokovány během obnovy, STOP jej ruší. Identita schváleného plánu i dokončená okna zůstávají; po restartu se obnoví aktuální pozorování místo přenosu časových pozorování. Odložená aktivace SQLite po dokončení fyzické obnovy se provede automaticky. V API je při čekání zachována zvolená volba, měření/telemetrie nadále rozlišují skutečný STOP do navázání.
+
 ## NT – produkční řadič, 20. 12. 2026
 
 Starý textový režim v žurnálu či schématu SQLite není oprávnění k fyzickému zápisu. Jediný nový provoz je nativní LIVE; STOP umožňuje dokončit pouze existující obnovu. Starý neprodukční plán bez zápisů se archivuje; rozpor se snapshotem se neinterpretuje jako fyzická transakce. Běžná dřívější chyba nemá vyžadovat ruční potvrzení, pokud nový start splní aktuální podmínky. Aktuální požadavky nahrazují níže uvedené historické návrhy SIM.

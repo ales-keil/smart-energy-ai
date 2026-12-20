@@ -1,6 +1,6 @@
 """Native battery controller for Deye/Zappi.
 Durable intent before write; confirm in subsequent samples.
-Restart never resumes trading automatically. No legacy service is called.
+Restart restores the last selected mode after any pending physical recovery. No legacy service is called.
 """
 from .const import VERSION, CONTROL_MAX_AGE, PRICE_MAX_AGE, TOMORROW_PRICE_MAX_AGE
 from .runtime_audit import append_log
@@ -278,7 +278,7 @@ def action_for(plan,s,raw,t,settings,*,continuing=False,standalone=False):
 class Live:
  def __init__(self,co,folder):
   self.co=co;self.hass=co.hass;self.folder=Path(folder);self.path=self.folder/'live_state.json';self.model_path=self.folder/'learned_model.json';self.event_path=self.folder/'live_events.jsonl';self.gate=asyncio.Lock();self.preview=None;self.generation=0;self.task=None;self.closing=False;self.error='';self.status='STOP – bez zápisu';self.pending=None;self.corrupt=False;self._last_transition=None;self._restore_retry={};self.maintenance_result=None;self.backup_busy=False;self.maintenance_fault=False
-  self._stop_requests=0;self._stop_signal=asyncio.Event();self._wake=asyncio.Event()
+  self._stop_requests=0;self._stop_signal=asyncio.Event();self._wake=asyncio.Event();self._shutting_down=False
   self.data={'version':VERSION,'mode':'STOP','settings':None,'plan':{},'snapshot':{},'phase':'idle','done':[]}
   if self.path.exists():
    try:
@@ -310,19 +310,25 @@ class Live:
      archive=self.folder/'backup'/('controller_before_production_'+digest(old)[:16]+'.json')
      if not archive.exists():atomic(archive,old)
      old.update(mode='STOP',plan={},plan_id=None,run_id=None,done=[],native_memory={},adaptive_runtime={},phase='idle')
-     old.pop('action',None)
+     old.pop('action',None);old.pop('restart_resume',None)
+    # Persist only the last genuine native production intent, never a historic SIM.
+    resume=old.get('native') is True and not self.co.journal.options.get('paired',True) and (old['mode']=='LIVE' or old.get('restart_resume') is True)
+    if former_mode=='SIM' or prior_after!=saved_modes.get('parameters',{}).get('sale_after',20):resume=False
+    if resume:old['restart_resume']=True
+    else:old.pop('restart_resume',None)
     self.data.update(old);self.data['version']=VERSION;self.pending=pending
     if self.data.get('tuv_b2_mode')=='Manuál':self.data['tuv_b2_mode']='Vypnuto'
     if old.get('tuv_owned'):self.data['mode']='STOP';self.status='Restart – TUV obnova bez startu'
     if old.get('mode')=='LIVE' or old.get('snapshot'):
-     self.data['mode']='STOP';self.data['phase']='restore' if old.get('snapshot') else 'idle';self.status='Restart – bez automatického startu'
+     self.data['mode']='STOP';self.data['phase']='restore' if old.get('snapshot') else 'idle';self.status='Restart – obnova zařízení' if old.get('snapshot') else 'STOP – bez zápisu'
      for key in ('native_stop_since','native_stop_report','native_disable_since'):self.data.pop(key,None)
     elif old.get('mode')=='STOP':self.status='STOP – bez zápisu'
+    if resume:self.status='Zapnuto – čekám na obnovení řízení po restartu'
    except Exception:self.error='Nečitelný live_state.json; obnovu nelze potvrdit';self.data['mode']='STOP';self.corrupt=True
   if getattr(co.journal,'restore_fault',None):
    self.maintenance_fault=True
    self.error=self.error or co.journal.restore_fault
-   self.data.update(mode='STOP',phase='restore' if self.data.get('snapshot') else 'idle')
+   self.data.update(mode='STOP',phase='restore' if self.data.get('snapshot') else 'idle');self.data.pop('restart_resume',None)
  async def persist(self):
   if self.corrupt:raise ValueError('Poškozený žurnál se nesmí přepsat')
   self.data['pending']=copy.deepcopy(self.pending)
@@ -335,7 +341,7 @@ class Live:
   except Exception as exc:
    journal.storage_fault='Zápis revize/checkpointu: '+str(exc)
    self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle'
-   self.error=journal.storage_fault
+   self.error=journal.storage_fault;self.data.pop('restart_resume',None)
    # Preserve the physical recovery journal even when SQLite cannot commit.
    await self.hass.async_add_executor_job(atomic,self.path,copy.deepcopy(self.data))
    raise OSError(self.error) from exc
@@ -390,7 +396,7 @@ class Live:
   saved=self.data.get('device_registers')
   # Old recovery journals used only the canonical IDs. Never restore through
   # a changed mapping after a restart or an external edit to HA options.
-  if (self.data.get('snapshot') or self.data['mode']=='LIVE') and (saved is None and any(k!=v for k,v in actual.items()) or saved is not None and actual!=saved):return False
+  if (self.data.get('snapshot') or self.data['mode']=='LIVE' or self.restart_pending) and (saved is None and any(k!=v for k,v in actual.items()) or saved is not None and actual!=saved):return False
   return native.ownership(raw,self.co.journal.options)
  def valid_control(self,raw,e,v,t):return native.control_ok(raw,e,v,t) if self.data.get('native') else control_ok(raw,e,v,t)
  def deviation_status(self):
@@ -408,9 +414,13 @@ class Live:
    mapped=(self.data.get('device_registers') or {}).get(register,register)
    return f"{label} – čekám na potvrzení {mapped} = {self.pending['value']}"
   return label+' – čekám na ověření střídače'
+ @property
+ def restart_pending(self):return self.data.get('restart_resume') is True and not self.corrupt and not self.maintenance_fault
+ @property
+ def enabled_mode(self):return 'LIVE' if self.restart_pending else self.data['mode']
  def public(self):
   from .tuv_control import status as tuv_status
-  return dict(car_configured=bool(self.co.journal.options.get('wallbox') or self.co.journal.options.get('vehicle')),stop_requested=self.stop_requested,tuv=tuv_status(self),tuv_recovery_pending=bool(self.data.get('tuv_owned')),export_limit=dict(configuration=export_configuration(self.settings(),self.mode_config()),measurement=copy.deepcopy(getattr(self.co.journal,'export_alert_state',None))),deviation=self.deviation_status(),layout=copy.deepcopy((getattr(self.co.journal,'config_cache',None) or {}).get('layout',{})),layout_revision=getattr(self.co.journal,'config_revision',None),backup_busy=self.backup_busy,replan_pending=self.data['mode']=='LIVE' and self.data.get('adaptive_runtime',{}).get('manual_request') is not None,replan_result=self.data.get('adaptive_runtime',{}).get('manual_result'),car_flow_confirmed=bool(self.data.get('car_flow_confirmed')),configuration_pending=getattr(self.co,'configuration_pending',False),corrupt=self.corrupt,command_pending=bool(self.pending),adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),battery_ai=battery_policy_status(self.settings(),self.mode_config()),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.data['mode'],phase=self.data['phase'],status=self.charge_stage(),error=self.error,settings=self.settings(),preview=self.preview,plan_id=self.data.get('plan_id'),plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot') or self.data.get('tuv_owned')),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL,'presentation':presentation_schema()})
+  return dict(car_configured=bool(self.co.journal.options.get('wallbox') or self.co.journal.options.get('vehicle')),stop_requested=self.stop_requested,tuv=tuv_status(self),tuv_recovery_pending=bool(self.data.get('tuv_owned')),export_limit=dict(configuration=export_configuration(self.settings(),self.mode_config()),measurement=copy.deepcopy(getattr(self.co.journal,'export_alert_state',None))),deviation=self.deviation_status(),layout=copy.deepcopy((getattr(self.co.journal,'config_cache',None) or {}).get('layout',{})),layout_revision=getattr(self.co.journal,'config_revision',None),backup_busy=self.backup_busy,replan_pending=self.data['mode']=='LIVE' and self.data.get('adaptive_runtime',{}).get('manual_request') is not None,replan_result=self.data.get('adaptive_runtime',{}).get('manual_result'),car_flow_confirmed=bool(self.data.get('car_flow_confirmed')),configuration_pending=getattr(self.co,'configuration_pending',False),corrupt=self.corrupt,command_pending=bool(self.pending),adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),battery_ai=battery_policy_status(self.settings(),self.mode_config()),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.enabled_mode,restart_pending=self.restart_pending,phase=self.data['phase'],status=self.charge_stage(),error=self.error,settings=self.settings(),preview=self.preview,plan_id=self.data.get('plan_id'),plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot') or self.data.get('tuv_owned') or self.restart_pending),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL,'presentation':presentation_schema()})
  async def start(self):
   if not self.error:
    try:await self.persist()
@@ -420,7 +430,7 @@ class Live:
  def telemetry(self):
   action=self.data.get('action') or {}
   return dict(plan_id=self.data.get('plan_id'),run_id=self.data.get('run_id'),
-              mode=self.data['mode'],phase=self.data['phase'],status=self.charge_stage(),
+              mode=self.data['mode'],selected_mode=self.enabled_mode,restart_pending=self.restart_pending,phase=self.data['phase'],status=self.charge_stage(),
               error=self.error,action=action.get('kind') if action.get('mode')=='native' else action.get('mode'),target=action.get('target'),
               owners=action.get('owners',[]),native=bool(self.data.get('native')),kw=action.get('kw'),recovery_pending=bool(self.data.get('snapshot') or self.data.get('tuv_owned')))
  async def publish_transition(self):
@@ -455,7 +465,7 @@ class Live:
     except Exception as exc:
      if self.error!='Chyba řadiče: '+str(exc):logging.getLogger(__name__).exception('Chyba cyklu řadiče')
      self.error='Chyba řadiče: '+str(exc)
-     self.data['mode']='STOP'
+     self.data['mode']='STOP';self.data.pop('restart_resume',None)
      self.data['phase']='restore' if self.data.get('snapshot') else 'idle'
      try:await self.persist()
      except Exception:logging.getLogger(__name__).exception('Nepodařilo se uložit STOP; záloha může vyžadovat ruční obnovu')
@@ -497,18 +507,24 @@ class Live:
  @property
  def stop_requested(self):
   return bool(getattr(self,'_stop_requests',0)) or bool(getattr(getattr(self,'parent',None),'stop_requested',False))
- async def command(self,body):
+ async def shutdown(self):
+  # HA shutdown is not the user's STOP. Save the previous selection before
+  # best-effort recovery and prevent restarting in the terminating HA process.
+  self._shutting_down=True
+  if self.enabled_mode=='LIVE' or self.data.get('snapshot') or self.data.get('tuv_owned') or self.pending:
+   await self.command({'command':'stop'},_restart=True)
+ async def command(self,body,*,_restart=False):
   cmd=body.get('command')
   central=cmd in ('stop','stop_all_modes')
   if not central:
-   if self.stop_requested:raise ValueError('STOP požadován; dokonči obnovu')
+   if self.stop_requested or self._shutting_down:raise ValueError('STOP požadován nebo HA se ukončuje')
    return await self._command(body)
   # No await before latching STOP. Do not mutate the active transaction while
   # the gate is held by a service call or checkpoint.
   self._stop_requests+=1;self._stop_signal.set();self._wake.set()
   self.generation+=1;self.preview=None
   async def finish():
-   try:return await self._command(body)
+   try:return await self._command(body,_restart=_restart)
    finally:
     self._stop_requests-=1
     if not self._stop_requests:self._stop_signal.clear()
@@ -522,12 +538,14 @@ class Live:
   result=await asyncio.shield(task)
   result['stop_requested']=self.stop_requested
   return result
- async def _command(self,body):
+ async def _command(self,body,*,_restart=False):
   cmd=body.get('command')
   if cmd=='set_battery_mode' and body.get('value')=='off':
    cmd='set_mode_enabled'
    body=dict(body,command=cmd,key='battery_ai',value=False)
   if cmd in ('data_backup','model_backup'):return await self.backup_command(body)
+  if self.restart_pending and cmd in ('start','preview','settings','set_parameter','mode_settings','set_mode_parameter','set_battery_mode','data_restore','model_restore','model_reset','live_recalculate'):
+   raise ValueError('Zapnuto – probíhá obnovení řízení po restartu')
   if self.maintenance_fault and cmd not in ('stop','stop_all_modes','stop_battery_modes','stop_car_modes','stop_house_modes'):raise ValueError('Nedokončená obnova dat; znovu načti integraci a ověř diagnostiku')
   if cmd in ('preview','start') and self.health_errors():
    raise ValueError('Self-check blokuje LIVE: '+'; '.join(self.health_errors()))
@@ -550,6 +568,8 @@ class Live:
    if self.closing:raise ValueError('Integrace se ukončuje')
    if self.stop_requested and cmd not in ('stop','stop_all_modes'):raise ValueError('STOP požadován; dokonči obnovu')
    if cmd in ('stop','stop_all_modes'):
+    if _restart and self.enabled_mode=='LIVE' and self.data.get('native') is True and self.native_profile():self.data['restart_resume']=True
+    else:self.data.pop('restart_resume',None)
     if cmd=='stop_all_modes':
      cfg=self.mode_config();cfg['enabled']={k:False for k in cfg['enabled']};self.data['mode_config']=cfg
      from .tuv_config import active as tuv_active
@@ -560,7 +580,7 @@ class Live:
     cancelled=[]
     ctx=self.data.get('adaptive_runtime',{})
     if ctx.pop('manual_request',None) is not None and ctx.get('manual_request_id'):cancelled.append(ctx['manual_request_id'])
-    self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle';self.status='STOP – obnova' if self.data.get('snapshot') or self.data.get('tuv_owned') else 'STOP – bez zápisu';await self.persist();await self.event('stop')
+    self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle';self.status='STOP – obnova' if self.data.get('snapshot') or self.data.get('tuv_owned') else 'STOP – bez zápisu';await self.persist();await self.event('shutdown_restart_intent' if _restart else 'stop',restart_resume=self.restart_pending)
     if self.data.get('tuv_owned'):await tuv_stop(self,time.time())
     for ident in set(cancelled):
      try:await self.hass.async_add_executor_job(self.co.journal.finish_manual_request,ident,'cancelled',time.time(),'CENTRÁLNÍ STOP')
@@ -600,7 +620,7 @@ class Live:
     if getattr(self.co,'configuration_pending',False) and not cmd.startswith('stop_') and not (cmd=='set_mode_enabled' and body.get('value') is False):raise ValueError('Nejprve dokonči konfiguraci')
     if self.pending and (cmd in ('set_mode_parameter','mode_settings','set_battery_mode') or cmd=='set_mode_enabled' and body.get('value') is True):raise ValueError('Nejprve dokonči probíhající povel')
     if self.error or self.corrupt:raise ValueError('Nejdříve vyřeš chybu')
-    in_live=self.data['mode']=='LIVE'
+    in_live=self.enabled_mode=='LIVE'
     if (self.data.get('snapshot') or self.data.get('tuv_owned')) and not in_live:raise ValueError('Nejdříve dokonči obnovu')
     if in_live and (not self.data.get('native') or not (cmd.startswith('stop_') or cmd=='set_mode_enabled')):raise ValueError('Změna parametrů vyžaduje STOP a schválení')
     cfg=self.mode_config()
@@ -919,8 +939,40 @@ class Live:
   action=previous.get('action') or {}
   if action.get('kind')=='sell' and 'manual_sale' in action.get('owners',[]) and self.settings()['notify_sale_end']:
    await self.notify_phone('Ruční prodej ukončen','Obnova Deye potvrzena. '+str((self.data.get('last_sale_end') or {}).get('reason','')))
+ async def resume_after_restart(self):
+  if self._shutting_down or self.stop_requested or self.closing or self.backup_busy:return
+  if not getattr(self.co,'startup_complete',True):
+   self.status='Zapnuto – čekám na dokončení startu HA';return
+  if not self.restart_pending:return
+  errors=self.health_errors()
+  if getattr(self.co,'configuration_pending',False):errors.append('Konfigurace se mění')
+  raw=self.raw();t=time.time();cfg=self.mode_config()
+  if not self.owns_device(raw):errors.append('Konflikt řízení nebo změněné mapování Deye/Zappi')
+  plan=self.data.get('plan') or {}
+  if plan.get('windows') and not valid_plan(plan,0):errors.append('Uložený plán není platný')
+  if any(cfg['enabled'].values()):
+   errors+=native.errors(raw,t,self.co.journal.options,cfg,plan=plan)
+  if errors:
+   self.status='Zapnuto – čekám po restartu: '+'; '.join(dict.fromkeys(errors));return
+  # Keep the approved plan ID, completed windows, user settings and schedule;
+  # reset only observations which must be freshly established after restart.
+  self.data.update(mode='LIVE',phase='idle',native_memory={})
+  self.data.pop('restart_resume',None)
+  self.error=''
+  self.status='Zapnuto – řízení obnoveno po restartu'
+  await self.persist()
+  await self.event('restart_resumed',plan_id=self.data.get('plan_id'),run_id=self.data.get('run_id'))
  async def tick(self):
   if self.stop_requested:return
+  recovering=bool(self.data.get('snapshot') or self.data.get('tuv_owned') or self.pending or self.data.get('native_cancelled_writes'))
+  # Startup postponed SQLite activation until physical recovery was complete.
+  # Also complete it for an explicit STOP, without activating the controller.
+  if (not recovering and getattr(self.co,'storage_deferred',False) and getattr(self.co,'startup_complete',True)
+      and not (self._shutting_down or self.closing or self.corrupt or self.maintenance_fault or self.backup_busy)):
+   await self.co.activate_recovered_storage()
+   if self.stop_requested:return
+  if self.restart_pending and not recovering:
+   await self.resume_after_restart();return
   if self.data['mode']=='LIVE' and (not self.data.get('native') or not self.native_profile()):
    self.data.update(mode='STOP',phase='restore' if self.data.get('snapshot') else 'idle')
    self.status='STOP – starší řadič nelze spustit'

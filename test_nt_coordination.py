@@ -97,10 +97,14 @@ class Coordination(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.l.data['snapshot'][LOW], original[LOW])
         self.assertEqual(float(state(self.co.s, LOW)), 99)
         self.l = Live(self.co, self.co.journal.folder)
+        self.assertTrue(self.l.restart_pending)
         await self.wait(None, 'idle')
-        self.assertEqual(self.l.data['mode'], 'STOP')
         for key, value in original.items():
             self.assertTrue(equal(state(self.co.s, key), value), key)
+        await self.wait('charge')
+        self.assertEqual(self.l.data['mode'], 'LIVE')
+        self.assertTrue(equal(self.l.data['snapshot'][LOW], original[LOW]))
+        await self.stopped(original)
 
     async def test_house_does_not_override_real_low_soc(self):
         self.setmode('house_nt', 'battery_ai')

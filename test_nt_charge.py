@@ -334,8 +334,11 @@ class NtCharge(unittest.IsolatedAsyncioTestCase):
         await self.tick()
         self.assertEqual(services.calls[count][:2], (key, 'Disabled'))
         await self.restored(original)
-        self.assertEqual(self.l.data['mode'], 'STOP')
+        self.assertTrue(self.l.restart_pending)
         self.assertFalse(any(v == 'Grid' for _, v, _ in services.calls[count:]))
+        await self.until('run')
+        self.assertEqual(self.l.data['mode'], 'LIVE')
+        self.assertTrue(any(v == 'Grid' for _, v, _ in services.calls[count:]))
 
     async def test_live_countdown_shortens_during_forecast_outage(self):
         self.setmode('battery_ai')

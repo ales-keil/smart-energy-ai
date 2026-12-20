@@ -1,5 +1,9 @@
 # Smart Energy AI — závazný vstup pro každý nový chat a vývojáře
 
+## REQ-PROD-RESTART-20261220 – aktuální rozhodnutí vlastníka
+
+Restart HA zachovává poslední zvolený režim Zapnuto/STOP. Zapnuté řízení naváže automaticky po potřebné obnově a dostupnosti vstupů; bez ručního potvrzení. Explicitní STOP a zastavení následkem skutečné chyby se nesmějí samovolně aktivovat. Tento požadavek má přednost před dřívějšími zmínkami o povinném STOP po restartu. Žádné vydání bez pokynu.
+
 ## REQ-144-RELEASE • 18. 12. 2026
 Vlastník výslovně schválil vydání 1.4.4 jako standardní Latest po dokončení 6/6 bloků. Toto schválení nahrazuje předchozí čekání na pokyn. Rozsah zahrnuje verzi, identifikátory panelu a cache, testy a dokumentaci. Použít stávající jednorázový postup po technických kontrolách přesného main commitu. Stav ověřit v [Releases/latest](https://github.com/ales-keil/smart-energy-ai/releases/latest). Fyzický LIVE, reálný upload a přehrání provozního incidentu zůstávají neověřené.
 

@@ -79,8 +79,8 @@ class Native(unittest.IsolatedAsyncioTestCase):
   self.setmode('house_nt');await self.arm();await self.until('run');count=len(self.co.hass.services.calls);self.co.s[STOP]={'state':'on','reported':self.co.t};await self.tick(4);self.assertEqual(self.l.data['mode'],'STOP');self.assertTrue(self.l.data['snapshot']);self.assertEqual(len(self.co.hass.services.calls),count)
  async def test_stop_with_pending_fast(self):
   self.setmode('auto_nt');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('enable');self.co.hass.services.confirm=False;await self.tick();self.assertEqual(self.l.pending['entity'],ZAPPI);self.co.s[ZAPPI]['state']='Fast';self.co.hass.services.confirm=True;await self.l.command({'command':'stop'});await self.tick(2);self.assertEqual(state(self.co.s,ZAPPI),'Stopped');await self.until('idle');self.assertFalse(self.l.data['snapshot'])
- async def test_restart_no_resume(self):
-  self.setmode('house_nt');await self.arm();await self.until('run');self.l=Live(self.co,self.co.journal.folder);self.assertEqual(self.l.data['mode'],'STOP');await self.until('idle');self.assertEqual(float(state(self.co.s,LOW)),25)
+ async def test_restart_restores_then_resumes(self):
+  self.setmode('house_nt');await self.arm();await self.until('run');self.l=Live(self.co,self.co.journal.folder);self.assertTrue(self.l.restart_pending);await self.until('idle');self.assertEqual(float(state(self.co.s,LOW)),25);await self.until('run');self.assertEqual(self.l.data['mode'],'LIVE');self.assertEqual(float(state(self.co.s,LOW)),99)
  async def test_explicit_native_confirmation(self):
   self.setmode('house_nt');await self.l.command({'command':'preview'})
   self.assertEqual((await self.l.command({'command':'start'}))['mode'],'LIVE')

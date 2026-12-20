@@ -48,6 +48,7 @@ class ModeStatus(CoordinatorEntity,SensorEntity):
     @property
     def native_value(self):
         live=self.coordinator.live;data=live.data
+        if live.restart_pending:return 'Čeká po restartu' if live.mode_config()['enabled'][self.key] else 'Vypnuto'
         if data['mode']=='STOP':return 'STOP / obnova' if data.get('snapshot') else 'STOP'
         if not live.mode_config()['enabled'][self.key]:return 'Vypnuto'
         if data['mode']=='LIVE':return data['phase'] if self.key in (data.get('action') or {}).get('owners',[]) else 'Čeká / není vlastník'

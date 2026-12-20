@@ -61,6 +61,8 @@ class Monitor(DataUpdateCoordinator):
         self.events=[]
         self.closed=False
         self.configuration_pending=False
+        self.startup_complete=False
+        self.storage_deferred=False
         self.entry_id=entry.entry_id
         self._missing_config=None
         self.audit=hass.data[DOMAIN]["audit"]
@@ -196,6 +198,34 @@ class Monitor(DataUpdateCoordinator):
     async def audit_checks(self, first=False):
         async with self.check_gate:
             await self._check_sources(first)
+
+    async def activate_storage(self):
+        journal=self.journal;live=self.live;audit=self.audit;hass=self.hass
+        try:
+            from .storage_runtime import activate
+            settings,modes,revision=await hass.async_add_executor_job(activate,journal,live.settings(),live.mode_config())
+            live.data.update(settings=settings,mode_config=modes,config_revision=revision)
+            if getattr(journal,'safety_migration',False):
+                live.data.update(mode='STOP',phase='idle');live.data.pop('restart_resume',None)
+                live.status='STOP – historický limit po prodeji opraven na 20 W'
+                journal.runtime_mode='STOP'
+                await audit.record(hass,'safety_sale_after_upgrade','WARNING',revision=revision)
+            journal.local_settings=settings;journal.mode_config=modes
+            audit.level=settings.get('logovani','DEBUG');audit.db_active=True
+            await audit.stage(hass,'SQLite revize','OK','Aktivní revize '+str(revision))
+            return True
+        except Exception as exc:
+            journal.storage_fault='Aktivace SQLite: '+str(exc)
+            await audit.stage(hass,'SQLite revize','ERROR',journal.storage_fault)
+            return False
+
+    async def activate_recovered_storage(self):
+        if not self.storage_deferred:return
+        # The controller gate guarantees the recovery is finished here.
+        self.storage_deferred=False
+        if await self.activate_storage():
+            await self.live.persist()
+            await self.full_check('restart_recovery')
 
     async def full_check(self,trigger='manual'):
         async with self.check_gate:
@@ -776,33 +806,17 @@ async def async_setup_entry(hass,entry):
         await audit.stage(hass,'Nastavení řadiče','ERROR',traceback.format_exc())
     # Do not let a storage upgrade overwrite an unresolved physical journal.
     if not co.live.corrupt and not co.live.data.get('snapshot') and not co.live.data.get('tuv_owned') and not co.live.pending and not co.live.data.get('native_cancelled_writes') and co.live.data.get('phase')!='restore' and not journal.restore_fault:
-        try:
-            from .storage_runtime import activate
-            settings,modes,revision=await hass.async_add_executor_job(activate,journal,co.live.settings(),co.live.mode_config())
-            co.live.data.update(settings=settings,mode_config=modes,config_revision=revision)
-            if getattr(journal,'safety_migration',False):
-                co.live.data.update(mode='STOP',phase='idle')
-                co.live.status='STOP – historický limit po prodeji opraven na 20 W'
-                journal.runtime_mode='STOP'
-                await audit.record(hass,'safety_sale_after_upgrade','WARNING',revision=revision)
-            journal.local_settings=settings;journal.mode_config=modes
-            audit.level=settings.get('logovani','DEBUG');audit.db_active=True
-            await audit.stage(hass,'SQLite revize','OK','Aktivní revize '+str(revision))
-        except Exception as exc:
-            journal.storage_fault='Aktivace SQLite: '+str(exc)
-            await audit.stage(hass,'SQLite revize','ERROR',journal.storage_fault)
+        await co.activate_storage()
     else:
-        journal.storage_fault=journal.restore_fault or 'Nejdříve dokončete obnovu zařízení a znovu načtěte integraci'
+        co.storage_deferred=not co.live.corrupt and not journal.restore_fault
+        journal.storage_fault=journal.restore_fault or 'Čekám na dokončení obnovy zařízení'
         await audit.stage(hass,'SQLite revize','WARNING',journal.storage_fault)
     await co.live.start()
     await audit.stage(hass,'Běh řadiče','ERROR' if co.live.error else 'OK',co.live.error or ('Obnova čeká' if co.live.data.get('snapshot') or co.live.data.get('tuv_owned') else 'Úloha spuštěna'))
     async def shutdown(event):
         await audit.record(hass,'ha_shutdown',mode=co.live.data['mode'],recovery_pending=bool(co.live.data.get('snapshot') or co.live.data.get('tuv_owned')))
-        # Best effort only; persisted recovery intent is authoritative after reboot.
-        # Never resume LIVE: active or pending control must still recover.
-        if co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.data.get('tuv_owned') or co.live.pending:
-            try:await asyncio.wait_for(co.live.command({'command':'stop'}),timeout=15)
-            except Exception:LOG.exception('STOP during HA shutdown failed')
+        try:await asyncio.wait_for(co.live.shutdown(),timeout=15)
+        except Exception:LOG.exception('Uložení stavu při ukončení HA selhalo')
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP,shutdown))
     entry.async_on_unload(co.listen())
     async def sources_started(event):
@@ -852,6 +866,8 @@ async def async_setup_entry(hass,entry):
     background=getattr(hass,'async_create_background_task',None)
     co.health_task=background(co.health_loop(),'smart_energy_ai_self_check') if background else hass.async_create_task(co.health_loop())
     failed=any(x['status']=='ERROR' for x in audit.stages.values()) or any(x['status']=='ERROR' for x in audit.checks)
+    co.startup_complete=True
+    co.live._wake.set()
     await audit.record(hass,'startup_complete','WARNING' if failed else 'INFO',mode=co.live.data['mode'],elapsed_s=round(time.time()-audit.started,3),status='DEGRADED' if failed else 'INITIALIZED',recovery_pending=bool(co.live.data.get('snapshot') or co.live.data.get('tuv_owned')))
     return True
 

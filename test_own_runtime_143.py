@@ -176,3 +176,7 @@ class OwnEffect143(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(live.data['snapshot'])
         self.assertTrue(all(state(raw,k)=='Disabled' for k in CHARGING))
         self.assertEqual(live.data['plan'],p)
+        self.assertTrue(live.restart_pending)
+        await until('run')
+        self.assertEqual(live.data['mode'],'LIVE')
+        self.assertEqual(live.data['plan'],p)

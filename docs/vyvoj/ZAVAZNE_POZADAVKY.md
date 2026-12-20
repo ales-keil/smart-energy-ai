@@ -1,5 +1,9 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-PROD-RESTART-20261220 – zachovat režim po restartu
+
+Vlastník výslovně požaduje zachování poslední volby Zapnuto/STOP po restartu HA. Zapnuto se automaticky obnoví bez potvrzení po případné obnově fyzických hodnot a dostupnosti aktuálních vstupů. STOP zůstává STOP a při čekání ruší navázání. Neplatný/historický neprodukční stav se neaktivuje. Tento požadavek nahrazuje starší automatický STOP při restartu; zachovat nastavení, vlastní plán a beze změny ostatní funkce.
+
 ## REQ-NT-20261219 – blok 03, 20. 12. 2026
 
 Domácnost NT má prioritu ochrany, nesmí automaticky vyloučit kompatibilní schválené ani ruční nabíjení baterie. Low SOC 99 % a původní uživatelský limit udržovat v jediné trvalé záloze. Ruční prodej je výhradní, pouze při platném požadavku. Při souběhu s autem zachovat limit 3 kW, STOP, potvrzení registrů, BMS a obnovu. Nové ovladače ani pomocníky nepřidávat. [Realizace a akceptace](PLAN_STABILIZACE_NT_20261219.md).

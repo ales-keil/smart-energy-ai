@@ -235,6 +235,45 @@ async def lifecycle():
         assert calls
         assert sum(e['event']=='ha_started_refresh' for e in events)==2
         assert any(e['event']=='measurement_readiness' and e.get('ready') for e in events)
+        # A true native LIVE journal can survive a crash with a physical
+        # snapshot. Setup defers SQLite until that snapshot is resolved, then
+        # activates storage and resumes automatically without user reload.
+        from custom_components.energie_ai_sim.live import LOW
+        from custom_components.energie_ai_sim.mode_coordinator import DEFAULT as cfg,clean
+        from custom_components.energie_ai_sim.device_profile import aliases
+        import copy
+        old=entry.runtime_data.live
+        modes=copy.deepcopy(cfg);modes['enabled']={k:k=='house_nt' for k in modes['enabled']}
+        t=epoch(8);fixed,_=fixtures(t) # VT after the previously owned NT window
+        available.clear()
+        available.update({k:state_obj(v) for k,v in fixed.items() if not k.startswith(('input_','script.','sensor.energie_','sensor.nt_baterie_plan','sensor.smart_energy_ai_legacy_interlock'))})
+        old.data.update(mode='LIVE',native=True,mode_config=clean(modes),phase='run',snapshot={LOW:'25'},action={'mode':'native','kind':'house','owners':['house_nt'],'values':{LOW:99}},plan={'windows':[],'reason':'saved'},plan_id='saved',device_registers=aliases(entry.options))
+        with patch.object(pkg.time,'time',return_value=t):
+            await old.persist()
+            assert await pkg.async_setup_entry(hass,entry)
+            co=entry.runtime_data
+            assert co.live.public()['mode']=='LIVE'
+            for _ in range(10):
+                async with co.live.gate:await co.live.tick()
+                if co.live.data['mode']=='LIVE':break
+            assert co.live.data['mode']=='LIVE',(co.live.status,co.production_blockers())
+            assert not co.live.restart_pending and not co.live.data['snapshot']
+            assert co.journal.revisions is not None and not co.storage_deferred
+            assert co.live.data['plan_id']=='saved'
+            await co.live.command({'command':'stop'})
+            assert await pkg.async_unload_entry(hass,entry)
+            # A prior explicit STOP with an interrupted restoration must
+            # activate the database too, but never activate control.
+            co.live.data.update(mode='STOP',phase='restore',snapshot={LOW:'25'},action={'mode':'native','kind':'house','owners':['house_nt'],'values':{LOW:99}})
+            await co.live.persist()
+            assert await pkg.async_setup_entry(hass,entry)
+            co=entry.runtime_data
+            for _ in range(10):
+                async with co.live.gate:await co.live.tick()
+                if not co.storage_deferred and not co.live.data['snapshot']:break
+            assert co.live.data['mode']=='STOP' and not co.live.restart_pending
+            assert co.journal.revisions is not None and not co.storage_deferred
+            assert await pkg.async_unload_entry(hass,entry)
 asyncio.run(lifecycle())
 '''
     run=subprocess.run([sys.executable,'-c',textwrap.dedent(script)],cwd=Path(__file__).parent,capture_output=True,text=True)

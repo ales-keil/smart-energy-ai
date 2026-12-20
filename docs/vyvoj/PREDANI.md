@@ -1,5 +1,11 @@
 # Předání vývoje — čti jako první
 
+## 20. 12. 2026 – doplnění NT 04 (REQ-PROD-RESTART-20261220)
+
+Vlastník upřesnil, že restart má zachovat stav jako před restartem. Implementováno automatické navázání předchozího nativního LIVE po obnově, načtení úložiště a dostupnosti vstupů, bez nového potvrzovacího kroku; zachován schválený vlastní plán. STOP zůstává STOP, včetně zastavení během čekání. Aktuální rozhodnutí nahrazuje níže uvedený původní výchozí STOP po restartu. Viz [plán NT](PLAN_STABILIZACE_NT_20261219.md). Další blok 05 a release nezahájeny.
+
+Místní ověření výsledného kódu: 630 testů, 594 úspěšných / 36 historických přeskočeno, prohlížečové scénáře a skutečný Core ověřuje CI. Cílené testy včetně úplného lifecycle náhradního HA a odloženého SQLite prošly. Přidán skutečný HA smoke s uloženou dříve zapnutou volbou a chybějícími zdroji přes boot i shutdown; fyzická zařízení nejsou přístupná. Python, Node a kontrolní součty v pořádku.
+
 ## 20. 12. 2026 – REQ-NT-20261219, blok 04
 
 [Blok 04](PLAN_STABILIZACE_NT_20261219.md): pouze Zapnout/STOP a nativní fyzické řízení, bez simulace, párového běhu a srovnávacích senzorů. Zachovány vlastní plány, nastavení, historická data a obnova. Po restartu STOP, jedním kliknutím znovu zapnout po platné kontrole. Historický neprodukční plán se nepřevádí na aktivní. Staré skryté klíče se uchovávají jako historické hodnoty konfigurace bez vlivu na řízení, aby nedošlo ke změně revize při přímé aktualizaci. Následuje blok 05 (úplný 24h export, sanitizace, manifest). Neprovádět release. CI a fyzické ověření jsou samostatné kroky.
