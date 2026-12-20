@@ -1,5 +1,9 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-NT-05-20261220 – kompletní veřejný report 24h
+
+Vlastník požaduje odstranit zbytečné ořezávání logů. V ručním uploadu na diagnostics musí být všechny dostupné záznamy za posledních 24 hodin z databáze i log souborů, bezpečně filtrované pro veřejné zveřejnění. Nezavádět nový režim, pomocníka, omezení objemu ani potvrzení spouštění. Zachovat stávající veřejné potvrzení odeslání a soukromý ZIP. Manifest musí uvést skutečný rozsah, počet, integritu a případnou neúplnost; report nesmí tvrdit, že obnovil chybějící historii. Akceptace: [blok 05](PLAN_STABILIZACE_NT_20261219.md), [testy](../../test_github_diagnostics.py). Implementováno a lokálně ověřeno, CI a skutečný upload z HA samostatně.
+
 ## REQ-PROD-RESTART-20261220 – zachovat režim po restartu
 
 Vlastník výslovně požaduje zachování poslední volby Zapnuto/STOP po restartu HA. Zapnuto se automaticky obnoví bez potvrzení po případné obnově fyzických hodnot a dostupnosti aktuálních vstupů. STOP zůstává STOP a při čekání ruší navázání. Neplatný/historický neprodukční stav se neaktivuje. Tento požadavek nahrazuje starší automatický STOP při restartu; zachovat nastavení, vlastní plán a beze změny ostatní funkce.

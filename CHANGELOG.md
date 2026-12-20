@@ -2,6 +2,12 @@
 
 ## Připravené změny (nevydáno)
 
+**20. 12. 2026 – [NT blok 05, úplná veřejná diagnostika](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md)**
+
+- Celých dostupných posledních 24 h bez stropu 2 MB nebo počtu záznamů; bezpečná projekce příkazů Deye, registrů, měření, plánů a variant. Manifest v2 s reálným pokrytím a kontrolními součty.
+- Přenos po částech se závěrečným atomickým zveřejněním; stav uvádí počet logů, vzorků a přepočtů. Bez změny soukromého ZIP, verbosity, řízení či konfigurace.
+
+
 **20. 12. 2026 – [produkční řízení, NT blok 04](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md)**
 
 - Pouze Zapnout / STOP, bez potvrzení již vyřešené chyby a bez starého simulovaného či párového řadiče.

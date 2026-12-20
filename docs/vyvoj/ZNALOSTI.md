@@ -1,5 +1,9 @@
 # Technické poznatky a otevřené výhrady
 
+## Veřejná diagnostika NT 05 – 20. 12. 2026
+
+Předchozí report obsahoval jen 5 h 30 min logů kvůli 2 MB na proud; 10k sken a další limity mohly způsobit další ořez. Export už nepoužívá budget interaktivního hledání. Report v2 má skutečné časové hranice, počty a SHA-256; krátká dostupná historie sama o sobě neznamená chybu čtení. Soukromá data uživatelů se nezveřejňují. Rozdělení reportu je pouze transportní. Deye, BMS, HDO, Zappi, průběh obnovy a plán lze spojit podle bezpečně promítnutých technických rolí/ID. Verbosity určuje, co bylo skutečně zapsáno; export ji nemění. [Blok 05](PLAN_STABILIZACE_NT_20261219.md).
+
 ## Zachování režimu při restartu – REQ-PROD-RESTART-20261220
 
 Ukončení HA není totéž co explicitní STOP. Soukromý příznak restart_resume uchovává pouze dříve schválený nativní LIVE; skutečné nové zápisy jsou blokovány během obnovy, STOP jej ruší. Identita schváleného plánu i dokončená okna zůstávají; po restartu se obnoví aktuální pozorování místo přenosu časových pozorování. Odložená aktivace SQLite po dokončení fyzické obnovy se provede automaticky. V API je při čekání zachována zvolená volba, měření/telemetrie nadále rozlišují skutečný STOP do navázání.

@@ -502,7 +502,10 @@ class ControlView(HomeAssistantView):
             current=None
             if co is not None and not co.closed:
                 try:
-                    current=plain({'mode':co.live.data.get('mode'),'phase':co.live.data.get('phase'),
+                    current=plain({**co.live.telemetry(),
+                        'version':VERSION, 'snapshot':co.live.data.get('snapshot'),
+                        'action':co.live.data.get('action'), 'pending':co.live.pending,
+                        'mode_config':co.live.mode_config(),
                         'plan':co.live.data.get('plan'),'adaptive_runtime':co.live.data.get('adaptive_runtime'),
                         'adaptive_status':co.live.data.get('adaptive_status'),
                         'settings':co.live.settings(),

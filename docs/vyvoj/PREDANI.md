@@ -1,5 +1,9 @@
 # Předání vývoje — čti jako první
 
+## 20. 12. 2026 – NT 05, kompletní diagnostika 24h
+
+Implementováno podle [bloku 05](PLAN_STABILIZACE_NT_20261219.md): odstraněna celková omezení 2 MB/12k/sken/čas, doplněn manifest v2 a technická sanitizace povelů/registrů/variant, přenos po dávkách s jedním commitem a stavový počet logů, vzorků a přepočtů. Soukromý ZIP, sběr a řízení beze změn. Cílené testy 10/10; závěrečná místní regrese 598 úspěšných, 36 archivních testů přeskočených, 37 browser testů čeká na CI. Fyzický HA upload dosud neproveden. Další krok je blok 06 (CI, regresní audit, replay a příprava vydání pouze po potvrzení vlastníka).
+
 ## 20. 12. 2026 – doplnění NT 04 (REQ-PROD-RESTART-20261220)
 
 Vlastník upřesnil, že restart má zachovat stav jako před restartem. Implementováno automatické navázání předchozího nativního LIVE po obnově, načtení úložiště a dostupnosti vstupů, bez nového potvrzovacího kroku; zachován schválený vlastní plán. STOP zůstává STOP, včetně zastavení během čekání. Aktuální rozhodnutí nahrazuje níže uvedený původní výchozí STOP po restartu. Viz [plán NT](PLAN_STABILIZACE_NT_20261219.md). Další blok 05 a release nezahájeny.

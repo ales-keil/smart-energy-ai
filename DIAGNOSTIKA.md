@@ -1,6 +1,6 @@
 # Aktuální diagnostika samostatného provozu
 
-Měření a diagnostika běží také při STOP. Návrh výkonu, skutečný výkon, potvrzení povelů, průběh obnovy, stav zařízení, přepočty a alarmy jsou aktuální data. Staré soukromé záznamy zůstávají čitelné; nejsou zdrojem rozhodnutí ani nových notifikací. V panelu Diagnostika je k dispozici vývoz ZIP a kontrola stavu. Úplnost 24h exportu a veřejný manifest se řeší v [bloku 05](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md).
+Měření a diagnostika běží také při STOP. Návrh výkonu, skutečný výkon, potvrzení povelů, průběh obnovy, stav zařízení, přepočty a alarmy jsou aktuální data. Staré soukromé záznamy zůstávají čitelné; nejsou zdrojem rozhodnutí ani nových notifikací. V panelu Diagnostika je k dispozici vývoz ZIP a kontrola stavu. **Odeslat na GitHub (24 hodin)** exportuje všechny dostupné záznamy přesného klouzavého okna, nikoli celý soukromý ZIP. Už není omezeno 2 MB na typ dat ani počtem řádků. Panel zobrazí počty, velikost, případnou neúplnost a odkaz. Manifest report.json v2 obsahuje počet záznamů, první/poslední čas (UTC epoch), soupis částí s SHA-256 a kódy případných problémů. Identifikátory zařízení, tokeny, soukromý text a nepovolená data se nezveřejňují. Zachovává se úroveň logování LOW/MED/HIGH/DEBUG; skutečně neuložené záznamy nelze zpětně získat. Podrobnosti a používání: [blok 05](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md), [požadavek](docs/vyvoj/REQ_GITHUB_DIAGNOSTIKA_20261218.md).
 
 ## Historické popisy dřívějších verzí – pouze archiv
 
