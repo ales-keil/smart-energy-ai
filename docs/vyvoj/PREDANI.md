@@ -1,5 +1,9 @@
 # Předání vývoje — čti jako první
 
+## Nový audit po vydání 1.4.5 – Auto NT / ruční režimy, 20. 12. 2026
+
+[Audit Auto NT a ručních funkcí](AUDIT_AUTO_NT_RUCNI_20261220.md), 0/3 navržených oprav. Vlastník požádal o srovnání s referenčním chováním, prioritně Auto NT. Reprodukce na vydaném runtime: jediné unavailable Zappi vyvolá globální STOP; nepotvrzený Fast vyvolá po 185 s výjimku, pouze jeden pokus; chybějící HDO blokuje ruční prodej i nabití; Low SOC 10 % a koncové 30 % zapisuje 30 %, i při vypnutém SOC limitu (zapnutá délka) zapisuje nejméně 20 %. Předčasné odmítnutí prodeje při zbývajících 60 s. Podrobná evidence a pořadí oprav v auditu. Příčina konkrétního historického STOP z diagnostiky není prokázána. Žádné runtime změny, merge ani vydání; nejdřív řešit Auto NT a Zappi na výslovný pokyn vlastníka.
+
 ## NT 06 – ověřené vydání 1.4.5, 20. 12. 2026
 
 **6/6 dokončeno.** Standardní Latest [v1.4.5](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.5), 11:33:52 Europe/Prague, tag/main `7ebcd8a6241b280f7fe228de912b528b97ac2b84`. Verze i Git strom ověřeny přímým čtením tagu. [Publikace](https://github.com/ales-keil/smart-energy-ai/actions/runs/50613410301).
