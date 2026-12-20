@@ -1,5 +1,15 @@
 # Předání vývoje — čti jako první
 
+## NT 06 – ověřené vydání 1.4.5, 20. 12. 2026
+
+**6/6 dokončeno.** Standardní Latest [v1.4.5](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.5), 11:33:52 Europe/Prague, tag/main `7ebcd8a6241b280f7fe228de912b528b97ac2b84`. Verze i Git strom ověřeny přímým čtením tagu. [Publikace](https://github.com/ales-keil/smart-energy-ai/actions/runs/50613410301).
+- [Offline a prohlížeč](https://github.com/ales-keil/smart-energy-ai/actions/runs/50613381935): 673 testů, 637 prošlo, 36 přeskočeno (archivní vstupy).
+- [HA Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/50613382023): 2026.11.0, 2026.12.0, 2026.12.2 i solar-flow úspěšně; přímá aktualizace z 1.4.4 zachovala 77 nastavení, historii, mapování, logování a idempotentní restart.
+- [Databázová zátěž](https://github.com/ales-keil/smart-energy-ai/actions/runs/50613382013) a [Hassfest](https://github.com/ales-keil/smart-energy-ai/actions/runs/50613381971) úspěšné. Katalog HACS nadále chybějící licence a topics; nevyžaduje se při přidání repozitáře URL v nativním Marketplace.
+- Sedm místních doplňkových cyklů NT / STOP / obnovy na testovacích datech prošlo; rekonstrukce 32 přechodů z částečného logu nezjistila zkrácení běhu při zaokrouhlení odpočtu. Nejde o úplný replay ani fyzický test Deye/Zappi. Skutečný upload z HA a Marketplace UI neověřeny.
+
+Další krok pouze po pokynu vlastníka: provozní ověření nainstalované 1.4.5 a nový 24h report. Žádné další release podmínky.
+
 ## NT 06 – 1.4.5, 20. 12. 2026
 
 Dokončení šestého bloku podle [plánu NT](PLAN_STABILIZACE_NT_20261219.md). Nativní koordinátor bez sekundárního historického rozhodování a bez kontrol starých pomocníků. Nepřidávat režimy; instalované identifikátory, diagnostická historie a fyzická obnova zůstávají. Vlastník schválil standardní vydání 1.4.5; výsledek publikace ověřit na GitHub Releases.
