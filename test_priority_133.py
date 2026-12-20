@@ -32,7 +32,10 @@ class PriorityMatrixTests(unittest.TestCase):
                 self.assertEqual(result["candidate_coowners"], ())
                 self.assertEqual(set(result["deferred"]), set(active) - {"manual_sale"})
             if result["primary"] == "house_nt":
-                self.assertFalse(result["candidate_coowners"])
+                charge = next((k for k in ("manual_charge", "battery_ai") if requested[k]), None)
+                self.assertEqual(result["candidate_coowners"], (charge,) if charge else ())
+                if charge:
+                    self.assertIn(charge, result["deferred"])
 
     def test_manual_charge_beats_battery_ai(self):
         result = resolve({"manual_charge": True, "battery_ai": True})
@@ -62,15 +65,21 @@ class PriorityMatrixTests(unittest.TestCase):
 
 
 class NativePriorityTests(unittest.TestCase):
-    def test_house_reserve_outranks_independent_manual_charge(self):
+    def test_house_reserve_shares_compatible_manual_charge(self):
         raw, t, opts, cfg = setup_frame(
-            "house_nt", charge_from=1730000000, charge_to=4102444800
+            "house_nt", charge_from=1730000000, charge_to=4102444800, charge_target=80
         )
         cfg["enabled"]["manual_charge"] = True
         result = decision_frame(raw, t, opts, cfg, DEFAULT, {}, {})
         self.assertEqual(result["blockers"], [])
-        self.assertEqual(result["action"]["kind"], "house")
-        self.assertEqual(result["action"]["owners"], ["house_nt"])
+        self.assertEqual(result["action"]["kind"], "charge")
+        self.assertEqual(result["action"]["owners"], ["manual_charge", "house_nt"])
+        from energie_ai_sim.live import LOW
+        self.assertEqual(result["action"]["values"][LOW], 99)
+        raw[LOW]["state"] = "99"
+        blocked = decision_frame(raw, t, opts, cfg, DEFAULT, {}, {})
+        self.assertEqual(blocked["action"]["kind"], "house")
+        self.assertEqual(blocked["action"]["owners"], ["house_nt"])
 
     def test_sale_does_not_fall_back_to_house_on_failed_safety(self):
         raw, t, opts, cfg = setup_frame("house_nt")

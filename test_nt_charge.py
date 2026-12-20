@@ -159,7 +159,7 @@ class NtCharge(unittest.IsolatedAsyncioTestCase):
         self.co.s[n.DUR]['state'] = '00:10:20'
         self.assertEqual(self.decision(plan)['action']['end'], self.co.t + 300)
 
-    async def test_no_new_plan_sale_or_other_owner_by_fallback(self):
+    async def test_no_new_plan_sale_or_manual_charge_by_fallback(self):
         self.setmode('battery_ai')
         self.co.s.pop(n.HDO_SCHEDULE)
         with self.assertRaisesRegex(ValueError, 'HDO'):
@@ -167,7 +167,9 @@ class NtCharge(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.co.hass.services.calls)
         self.assertIsNone(self.decision(base.make_plan('sell', self.co.t - 60, self.co.t + 900))['action'])
         self.setmode('battery_ai', 'house_nt')
-        self.assertIsNone(self.decision(self.plan())['action'])
+        shared = self.decision(self.plan())['action']
+        self.assertEqual(shared['owners'], ['battery_ai', 'house_nt'])
+        self.assertEqual(shared['values'][LOW], 99)
         self.setmode('battery_ai', 'manual_charge', charge_from=self.co.t - 60,
                      charge_to=self.co.t + 900, charge_target=80)
         self.assertIsNone(self.decision(self.plan())['action'])

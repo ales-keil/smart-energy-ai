@@ -1,5 +1,9 @@
 # Technické poznatky a otevřené výhrady
 
+## NT – souběh vlastníků 20. 12. 2026
+
+Low SOC 99 % není cíl nabíjení ani uživatelova původní rezerva. Při souběhu domu, auta a baterie používat pro kontrolu nabití původní hodnotu ze snapshotu; chránit ji až do ukončení posledního vlastníka. Nezaměňovat zapnutý režim ručního prodeje s aktivním požadavkem v jeho okně. Po zapnutí Grid a FAST stále vyžadovat skutečné nové měření. Deye musí mít fyzický časový program omezený i dřívějším koncem společného okna. [Blok 03](PLAN_STABILIZACE_NT_20261219.md).
+
 ## NT – provedení opravy 20. 12. 2026
 
 Rozlišovat dostupnost předpovědi a aktuálního potvrzeného NT. Provedení schváleného okna používá dříve schválené cenové podmínky, živý tarif, odpočet a skutečnou hranici časovače. Nový plán dál potřebuje úplné vstupy. Délka potřebná ke startu se nemá opakovaně uplatňovat za běhu. Po povelu Grid potvrzovat tok novou zprávou Battery Power, lhůtu neprodlužovat starým vzorkem. Při zmenšení limitu zachovat vypnutí, obnovu a návrat na omezený výkon. [Testy a přehrání](PLAN_STABILIZACE_NT_20261219.md).

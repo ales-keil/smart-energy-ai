@@ -778,25 +778,27 @@ class Live:
    if self.data.get('native'):
     if e not in self.data.get('action',{}).get('values',{}) or not equal(self.data['action']['values'][e],v):raise ValueError('Povel není součástí schválené akce')
     cfg=self.mode_config()
-    frame=native.decision_frame(check,now,self.co.journal.options,cfg,self.settings(),weekly_plan,self.data.get('native_memory',{}),self.data.get('action'))
+    frame=native.decision_frame(check,now,self.co.journal.options,cfg,self.settings(),weekly_plan,self.data.get('native_memory',{}),self.data.get('action'),completed=self.data.get('done',()))
     if frame['blockers']:raise ValueError('Bezpečnostní podmínky se změnily před zápisem')
     a=frame['action']
-    if self.data['action'].get('kind')=='charge' and self.data['phase']=='prepare':
+    if self.data['action'].get('kind') in ('charge','charge_car') and self.data['phase']=='prepare':
      if any(state(check,k)!='Disabled' for k in CHARGING):raise ValueError('Během přípravy se změnil program nabíjení')
     if e==ZAPPI and v=='Fast' and self.data['action'].get('kind')=='car':
      owner=next((k for k in self.data['action']['owners'] if k.startswith('auto_')),None)
      if not native.car_start_safe(check,now,self.data.get('native_memory',{}),owner):raise ValueError('FAST bez aktuálního potvrzení bezpečného startu je zakázán')
     if e in CHARGING and v in ('Grid','Both'):
      if not native.stopped(check,now):raise ValueError('Nabíjení baterie bez potvrzeného STOP Zappi je zakázáno')
-     if self.data['action'].get('kind')=='charge':
+     if self.data['action'].get('kind') in ('charge','charge_car'):
       values=self.data['action']['values']
-      if (any(not equal(state(check,k),value) for k,value in values.items() if k not in CHARGING)
+      if (any(not equal(state(check,k),value) for k,value in values.items() if k not in CHARGING+[ZAPPI])
           or any(state(check,k) not in ('Disabled',values[k]) for k in CHARGING)
-          or (all(state(check,k)=='Disabled' for k in CHARGING) and not native.charge_start_ready(check,now,'charge'))):
+          or (all(state(check,k)=='Disabled' for k in CHARGING) and not native.charge_start_ready(check,now,self.data['action']['kind']))):
        raise ValueError('Před povolením Grid se změnilo nastavení Deye')
      if self.data['action'].get('kind')=='charge_car' and (not native.overlap_registers(check,now,self.data['action']) or not native.overlap_readback(check,now,POWERS,self.data.get('native_memory',{}).get('overlap_prepared_at'))):raise ValueError('Grid bez nově potvrzených limitů 3 kW je zakázán')
     if e==ZAPPI and v=='Fast' and self.data['action'].get('kind')=='charge_car':
-     if not native.overlap_start_safe(check,now,self.data['action'],self.data.get('native_memory',{})):raise ValueError('FAST bez potvrzeného souběhu je zakázán')
+     if (not native.overlap_start_safe(check,now,self.data['action'],self.data.get('native_memory',{}))
+         or any(not equal(state(check,k),value) for k,value in self.data['action']['values'].items() if k!=ZAPPI)):
+      raise ValueError('FAST bez potvrzeného souběhu je zakázán')
    else:
     if safety(check,now,self.co.journal.options):raise ValueError('Bezpečnostní podmínky se změnily před zápisem')
     normalized=own_states(check,now,self.co.journal.options,self.settings(),self.mode_config());a,_=action_for(weekly_plan,normalized,check,now,self.settings(),continuing=bool(self.data.get('snapshot')))

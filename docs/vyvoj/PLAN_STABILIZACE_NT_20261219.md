@@ -118,3 +118,16 @@ Po opravě začala obnova v prvním zaznamenaném testovacím cyklu po konci nas
 | [Katalog](https://github.com/ales-keil/smart-energy-ai/actions/runs/50579866350) | Hassfest prošel. HACS má stále dva stejné nedostatky: repozitář bez licence a bez platných témat. |
 
 Blok 02 implementován a technicky ověřen. Další blok je souběh baterie, domácnosti, EV a prodeje. Používat tento commit jako ověřený kódový základ. Následující zápis výsledků mění pouze dokumentaci a její kontrolní součty. Fyzickou zkoušku a vydání zatím nehlásit jako hotové.
+
+
+## Blok 03 – souběh baterie, domácnosti, EV a prodeje, 20. 12. 2026
+
+Základ c188c94. Porovnána funkční předloha ZIP (7), stejný SHA-256 jako ZIP (6): automatizace_fve.yaml kolem řádků 358–459, core/nt_baterie.py 454–475 a core/energy_coordination.py 39–111. Nejsou potřeba staré pomocníky ani změna konfigurace.
+
+- Ochrana domácnosti v NT drží Low SOC 99 % i při současném nabíjení baterie. Původní hodnota se uchovává v jediné záloze; BMS a cíl se vyhodnocují proti původní rezervě. Dosažení cíle ukončí Grid a obnoví nabíjecí registry, ochrana domácnosti zůstává, dokud ji skutečně požaduje. Tím se reviduje původní konzervativní úplné vyloučení v prioritě 07. Skutečný konflikt s původním Low SOC nadále brání nabití.
+- Při souběhu s autem zůstávají všechny stávající podmínky (povel i měření nejvýše 3 kW, nových šest potvrzení registrů, 30 s stabilního příkonu, potvrzený STOP a 180 s pro obnovu auta). Nabíjení z doloženého přebytku FVE při vypnutých Grid programech samo neblokuje auto. Před každým povolením Grid/FAST znovu ověřit připravené registry. Neprodlužovat schválené okno; při dřívějším konci společného okna zkrátit i fyzický časovač Deye. Rozlišit minimální dobu startu a doběh.
+- Při odpočtu na celé minuty lze hranici ověřit publikovaným koncem a hodinovým senzorem, pokud se liší o méně než minutu. Skutečné zkrácení o minutu stále ukončí akci. Když předpověď chybí po zapnutí, potvrzené živé NT umožňuje pokračování ochrany domácnosti, auta NT a schváleného AI nabíjení. Ruční nabíjení a prodej stále vyžadují platný rozvrh. Nový výpočet a zapnutí zůstávají oddělené.
+- Platný požadavek ručního prodeje zůstává výhradní a předchází mu obnova předchozího vlastníka. Pouhé zapnutí prodeje s budoucím časem nesmí blokovat právě platné nabíjení. Po ukončení prodeje se znovu posoudí aktuální požadavky podle plánu.
+- Přidáno 13 syntetických scénářů v test_nt_coordination.py. Dvě staré sady očekávání upraveny pouze podle změny priority domácnosti a povoleného souběhu po výpadku předpovědi. Testy limitů 3 kW, STOP, obnovy, šesti potvrzení a cíle zachovány. Fyzický Deye/Zappi a úplný skutečný incident nelze touto sadou potvrdit. Žádné skutečné zařízení nebylo ovládáno.
+
+- Cílené testy: 102/102 úspěšných. Kompletní lokální testy mimo prohlížeč: 621, z nich 585 úspěšných a 36 přeskočených bez soukromých archivů. 37 prohlížečových testů čeká na CI. Kontrolní součty a syntaxe ověřeny. CI a fyzické ověření jsou odlišné kroky.

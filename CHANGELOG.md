@@ -2,6 +2,12 @@
 
 ## Připravené změny (nevydáno)
 
+**20. 12. 2026 – [souběh režimů, NT blok 03](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md)**
+
+- Domácnost NT drží Low SOC 99 % a může současně provádět schválené nabíjení. Pro kontrolu cíle se používá původní rezerva, která se obnoví po skončení posledního vlastníka.
+- Ruční prodej vyhrazuje řízení až při skutečném požadavku. Souběh auta zůstává omezen na 3 kW. Opravena předčasná obnova při krátkém zbývajícím okně a minutu zaokrouhleném odpočtu. Fyzický časovač Deye nepřesáhne společný konec.
+- Nové kontroly souběhu, ručního prodeje, FVE, výpadku HDO a STOP bez změny UI a konfigurace.
+
 **20. 12. 2026 – [oprava nabíjení NT](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md)**
 
 - Schválené samostatné AI nabíjení pokračuje při výpadku HDO rozvrhu podle platných aktuálních NT senzorů. Samostatné nabíjení doběhne až k hranici časovače, pokud stále platí podmínky. Žádná nová konfigurace.

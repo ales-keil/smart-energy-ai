@@ -1,5 +1,9 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-NT-20261219 – blok 03, 20. 12. 2026
+
+Domácnost NT má prioritu ochrany, nesmí automaticky vyloučit kompatibilní schválené ani ruční nabíjení baterie. Low SOC 99 % a původní uživatelský limit udržovat v jediné trvalé záloze. Ruční prodej je výhradní, pouze při platném požadavku. Při souběhu s autem zachovat limit 3 kW, STOP, potvrzení registrů, BMS a obnovu. Nové ovladače ani pomocníky nepřidávat. [Realizace a akceptace](PLAN_STABILIZACE_NT_20261219.md).
+
 ## REQ-NT-20261219 – blok 02, 20. 12. 2026
 
 Vlastník po kontrole bloku 01 výslovně schválil opravu nabíjení. [Realizace](PLAN_STABILIZACE_NT_20261219.md) zachovává schválený plán, skutečný NT, časové a výkonové limity, STOP i obnovu registrů. Samostatný start nevyžaduje již zapnutý Week ani zapnutý export. Výpadek budoucího HDO sám o sobě neblokuje schválené samostatné AI nabíjení. Ověřeno [20 novými testy](../../test_nt_charge.py) a opakováním cyklů; fyzické zařízení zatím neověřeno. Nezavádět další uživatelská nastavení. Bez změny ostatních priorit a distribuce. Bloky 03–06 zůstávají otevřené.

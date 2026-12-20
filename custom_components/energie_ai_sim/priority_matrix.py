@@ -32,7 +32,7 @@ def resolve(requested):
       * A car may share the house reserve; its actual Low SOC write must agree.
       * A battery charge may share a car only AFTER the <=3 kW gate,
         six Deye register readbacks and fresh measured power.
-      * House-only protection excludes independent battery charging.
+      * House protection remains primary, and compatible charging may share its Low SOC snapshot.
       * A manual charge window outranks battery AI.
       * The gateway, never this function, owns physical writes and recovery.
     """
@@ -64,9 +64,12 @@ def resolve(requested):
         if charge == "manual_charge" and requested.get("battery_ai"):
             deferred["battery_ai"] = "Přednost ručního nabití"
     elif primary == "house_nt":
+        if charge:
+            compatible.append(charge)
+            deferred[charge] = "Souběh při zachování ochrany domácnosti NT"
         for k in ("manual_charge", "battery_ai"):
-            if requested.get(k):
-                deferred[k] = "Přednost ochrany domácnosti NT"
+            if requested.get(k) and k != charge:
+                deferred[k] = "Přednost ručního nabití"
     elif primary == "manual_charge" and requested.get("battery_ai"):
         deferred["battery_ai"] = "Přednost ručního nabití"
     return {
