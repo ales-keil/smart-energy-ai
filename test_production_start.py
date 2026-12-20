@@ -223,3 +223,16 @@ class Start(unittest.IsolatedAsyncioTestCase):
         self.assertTrue({'sim','legacy','match','execution_code'}.isdisjoint(row))
         with closing(self.co.journal.connect()) as db:
             self.assertEqual(db.execute('SELECT matched FROM samples').fetchall(),[(None,)])
+
+    async def test_historical_options_do_not_change_config_revision_or_pause(self):
+        from energie_ai_sim.migration import migrate_options,standalone_options
+        self.setmode('house_nt')
+        opts=migrate_options({},self.co.journal.options)
+        opts['paused']=True;opts['alerts']=False
+        opts['paired']=False;opts['read_model']=False
+        for key in ('stop','ref','owner','controller','auto','home','cartarget'):opts['entities'].pop(key,None)
+        self.assertEqual(standalone_options({},opts),opts)
+        self.co.journal.options=opts
+        await self.l.command({'command':'start'})
+        await base.Native.until(self,'run')
+        self.assertEqual(self.l.data['mode'],'LIVE')

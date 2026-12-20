@@ -135,7 +135,6 @@ def control_ok(s,e,v,t):
 def safety(s,t,opts):
  e=legacy_errors(s,t)
  if opts.get('hdo_source')=='manual':e.append('Ruční rozvrh HDO není potvrzený LIVE profil')
- if opts.get('paused'):e.append('Integrace je pozastavena')
  # This release deliberately supports only the existing low-voltage Deye profile.
  sel=opts.get('entities',{})
  if not opts.get('paired',True) or sel.get('soc')!=n.SOC or sel.get('nt')!=n.NT or sel.get('duration')!=n.DUR or sel.get('schedule')!=n.HDO_SCHEDULE or sel.get('expiry')!=n.HDO_VALID or sel.get('battery')!=n.BP or sel.get('grid')!=POWER['grid'] or opts.get('invert_grid') or opts.get('invert_battery'):e.append('LIVE vyžaduje ověřený původní profil Deye a živé HDO/odpočet/platnost, baterii a síť')
