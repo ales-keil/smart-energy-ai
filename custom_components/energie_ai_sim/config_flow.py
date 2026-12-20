@@ -33,6 +33,7 @@ class Wizard:
         if data is None:
             old=standalone_options({},self.config_entry.options) if step=='init' else {}
             self.saved=old
+            self.initial_options=dict(self.config_entry.options) if step=='init' else {}
             self.values=dict(old)
             self.selected=dict(old.get('entities') or {})
             defaults=dict(FLAGS,wallbox=self.hass.states.get('sensor.myenergi_wallbox1_power_charging') is not None,
@@ -124,7 +125,7 @@ class Wizard:
                 if isinstance(self,config_entries.OptionsFlow):
                     co=getattr(self.config_entry,'runtime_data',None)
                     if co and co.live.data['mode']=='LIVE':
-                        return await self.save_running(co,self.saved,self.values)
+                        return await self.save_running(co,self.initial_options,self.values)
                     if co:
                         async with co.live.gate:
                             if co.live.closing or co.live.data['mode']=='LIVE' or co.live.data.get('snapshot') or co.live.data.get('tuv_owned') or co.live.pending or co.live.backup_busy or co.live.maintenance_fault or co.live.corrupt or getattr(co,'configuration_pending',False):
@@ -211,8 +212,21 @@ class Options(Wizard,config_entries.OptionsFlow):
         from .compare import digest
         try:await save(co,dict(revision=digest(old)),wizard=updated)
         except ValueError as exc:
-            return self.async_abort(reason='connection_busy',description_placeholders={'reason':str(exc)})
+            self.retry_options=(co,old,updated)
+            self.retry_reason=str(exc)
+            return await self.async_step_connection_retry()
         return self.async_create_entry(title='',data=dict(self.config_entry.options))
+
+    async def async_step_connection_retry(self,user_input=None):
+        if user_input is not None:
+            if user_input.get('edit') and getattr(self,'pages',None):
+                self.values=dict(self.retry_options[2])
+                self.saved=dict(self.values)
+                self.selected=dict(self.values['entities'])
+                return await self.page(self.pages[0],None)
+            return await self.save_running(*self.retry_options)
+        return self.async_show_form(step_id='connection_retry',description_placeholders={'reason':self.retry_reason},
+            data_schema=vol.Schema({vol.Optional('edit',default=False):bool} if getattr(self,'pages',None) else {}))
 
     def busy(self):
         co=getattr(self.config_entry,'runtime_data',None)
@@ -374,7 +388,7 @@ class Options(Wizard,config_entries.OptionsFlow):
             if not errors:
                 co=getattr(self.config_entry,'runtime_data',None)
                 if co and co.live.data['mode']=='LIVE':
-                    return await self.save_running(co,old,updated)
+                    return await self.save_running(co,dict(self.config_entry.options),updated)
                 if co:
                     async with co.live.gate:
                         if self.busy():return self.async_abort(reason='live_active')

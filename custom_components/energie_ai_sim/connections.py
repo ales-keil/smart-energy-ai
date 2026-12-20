@@ -108,7 +108,7 @@ def proposed(old,form,body):
         o['notify_service']=phone;changed.add('notify_service')
     if 'thermal' in body and body['thermal']!=form['thermal']:
         apply_thermal(o,body['thermal']);changed.add('summer')
-    if changed & ({'summer'}|{x[0] for x in FIELDS['summer']}) or active(o):validate(o)
+    if changed & ({'summer'}|{x[0] for x in FIELDS['summer']}|{'pv','house','battery','grid'}):validate(o)
     return o,changed
 
 def guard(live,changed):
@@ -118,16 +118,15 @@ def guard(live,changed):
         raise ValueError('Probíhá obnova nebo změna konfigurace.')
     sensitive=changed-DETAILS-{'solar','minutes','notify_service'}
     if not sensitive:return
-    enabled={k for k,on in live.mode_config()['enabled'].items() if on} if d['mode']=='LIVE' else set()
     owners=set((d.get('action') or {}).get('owners',[]))
     car={'auto_nt','auto_grid','auto_fve'}
     blocked=set()
     for k in sensitive:
         if k in {'summer',*(x[0] for x in FIELDS['summer'])}:continue
-        if k in ('vehicle','carsoc','wallbox','plug','car','reg_'+str(len(keys())-1)):blocked.update((enabled|owners)&car)
-        elif k.startswith('cell') or k in ('modules','temp','tomorrow','price','amps','volts','maxamps'):blocked.update((enabled|owners)&{'battery_ai','manual_charge','manual_sale'})
-        elif k in ('nt','schedule','duration','expiry') or k.startswith('hdo_'):blocked.update((enabled|owners)&{'house_nt','auto_nt','battery_ai'})
-        else:blocked.update(enabled|owners)
+        if k in ('vehicle','carsoc','wallbox','plug','car','reg_'+str(len(keys())-1)):blocked.update((owners)&car)
+        elif k.startswith('cell') or k in ('modules','temp','tomorrow','price','amps','volts','maxamps'):blocked.update((owners)&{'battery_ai','manual_charge','manual_sale'})
+        elif k in ('nt','schedule','duration','expiry') or k.startswith('hdo_'):blocked.update((owners)&{'house_nt','auto_nt','battery_ai'})
+        else:blocked.update(owners)
     if blocked:raise ValueError('Nejdřív vypni: '+', '.join(LABELS[k] for k in sorted(blocked)))
     if d.get('tuv_owned') and sensitive & {'summer','pv','house','battery','grid','car','wallbox','soc',*(x[0] for x in FIELDS['summer'])}:
         raise ValueError('Vypni ohřev vody a počkej na potvrzení vypnutí.')
@@ -141,6 +140,14 @@ def changes(old,o):
     before=aliases(old);after=aliases(o)
     result.update('reg_'+str(i) for i,k in enumerate(keys()) if before[k]!=after[k])
     if 'solar_entry_id' in result:result.remove('solar_entry_id');result.add('solar')
+    for k in list(result):
+        if k.startswith('tuv_') or k in ('water_target','heater_kw','margin_kw','summer_soc'):
+            result.discard(k);result.add('summer')
+        elif k=='module_count':
+            result.discard(k)
+            if module_count(old)!=module_count(o):result.add('modules')
+        elif k in ('paired','read_model','invert_grid','invert_battery',*GROUPS) and not old.get(k) and not o.get(k):
+            result.discard(k)
     return result
 
 async def save(co,body,*,wizard=None):
@@ -157,7 +164,7 @@ async def save(co,body,*,wizard=None):
         else:
             if body.get('revision')!=digest(old):raise ValueError('Nastavení se mezitím změnilo. Otevři průvodce znovu.')
             o=deepcopy(wizard);changed=changes(old,o)
-            if active(o):validate(o)
+            if active(o) and changed & {'summer','pv','house','battery','grid',*(x[0] for x in FIELDS['summer'])}:validate(o)
             if duplicate_measurements(o['entities']):raise ValueError('Duplicitní zdroj měření.')
             if o.get('vehicle') and not o['entities'].get('carsoc') and changed & {'carsoc','vehicle'}:raise ValueError('Vyber SOC vozidla.')
         if not changed:return

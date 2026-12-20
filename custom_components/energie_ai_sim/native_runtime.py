@@ -97,9 +97,37 @@ def control_ok(raw,e,v,t):
     if e==ZAPPI:return v in ('Stopped','Fast') and fresh(raw,e,t,180) and v in raw.get(e,{}).get('attributes',{}).get('options',[])
     return battery_ok(raw,e,v,t)
 
-def stopped(raw,t):
+def stop_acknowledged(raw,t,after):
+    """The command is acknowledged independently of physical release of the Deye reserve."""
+    from .live import WALL,fresh
+    return (state(raw,ZAPPI)=='Stopped' and all(fresh(raw,k,t,180) and raw[k]['reported']>after for k in (ZAPPI,WALL))
+            and raw[WALL].get('attributes',{}).get('unit_of_measurement')=='W' and within(value(raw,WALL,t),0,5000))
+
+
+def stop_feedback(raw,t,after=None):
+    """Reason a mapped wallbox is not yet physically stopped. No command side effects."""
     from .live import WALL, fresh
-    return ZAPPI not in raw or (fresh(raw,ZAPPI,t,180) and state(raw,ZAPPI)=='Stopped' and within(value(raw,WALL,t),0,100) and fresh(raw,PLUG,t,180) and state(raw,PLUG) in car.STOPPED_PLUG and raw.get(WALL,{}).get('attributes',{}).get('unit_of_measurement')=='W')
+    if not fresh(raw,ZAPPI,t,180) or state(raw,ZAPPI)!='Stopped':
+        return 'Čekám na režim Stopped ze Zappi'
+    if after is not None and raw[ZAPPI]['reported']<=after:
+        return 'Čekám na nové hlášení režimu Zappi po STOP'
+    if (not fresh(raw,WALL,t,180) or after is not None and raw[WALL]['reported']<=after
+            or raw[WALL].get('attributes',{}).get('unit_of_measurement')!='W'):
+        return 'Zappi Stopped – čekám na čerstvé měření výkonu ve W'
+    if not within(value(raw,WALL,t),0,100):
+        watts=value(raw,WALL,t)
+        if within(watts,100,5000):
+            return f'Zappi vypnuto · měření {watts:g} W, obnova Deye čeká na pokles na 100 W'
+        return f'Zappi Stopped – rozporný odběr {watts} W, ověř měření wallboxu'
+    if not fresh(raw,PLUG,t,180) or state(raw,PLUG) not in car.STOPPED_PLUG:
+        return 'Zappi Stopped – čekám na potvrzení, že zásuvka nenabíjí'
+    return None
+
+
+def stopped(raw,t):
+    # A site without a wallbox can still use the battery. An owned car
+    # transaction always uses stop_feedback directly and requires the device.
+    return ZAPPI not in raw or stop_feedback(raw,t) is None
 
 
 def car_flow(raw,t,after):
@@ -159,6 +187,104 @@ async def action_fault(live,reason,owners=None,*,latch=True,notify=True):
     if notify:await notify_once(live,'fault:'+','.join(owners),reason)
 
 
+def differences(raw,values,t):
+    from .live import equal,CONTROLS
+    return {k:v for k,v in values.items() if k in CONTROLS and
+            (not control_ok(raw,k,v,t) or not equal(state(raw,k),v))}
+
+
+async def mismatch(live,raw,values,t,reason):
+    from .github_diagnostics import register_roles
+    diff=differences(raw,values,t)
+    if not diff:return
+    roles=register_roles()
+    actual={k:state(raw,k) for k in diff}
+    reason+=' – '+', '.join(f'{roles[k]} = {actual[k]} → {v}'+(' (ověř dostupnost a rozsah)' if not control_ok(raw,k,v,t) else '') for k,v in diff.items())
+    d=live.data
+    d['last_register_mismatch']=dict(at=t,values=diff,actual=actual,owners=d['action']['owners'],
+                                     reason=reason,run=d.get('run_id'))
+    await action_fault(live,reason)
+    await live.event('native_register_mismatch',snapshot=actual,values=diff,owners=d['action']['owners'])
+
+
+def register_issues(live):
+    """Render only known controls. A UI token never authorizes a client-supplied value."""
+    from .live import CHARGING,CONTROLS,TOU
+    from .device_profile import aliases
+    d=live.data
+    if live.corrupt or not live.native_profile():return []
+    try:
+        raw=live.raw();mapped=aliases(live.co.journal.options)
+    except (ValueError,TypeError,KeyError,AttributeError):return []
+    t=time.time();rows=[];history=d.get('last_register_mismatch') or {}
+    busy=bool(live.pending or live.backup_busy or live.restart_pending or live.maintenance_fault or live.closing or
+              getattr(live.co,'configuration_pending',False) or live.stop_requested)
+    def row(k,v,source,op=None,at=None,was=None):
+        value=state(raw,k)
+        item=dict(entity=mapped[k],actual=value,expected=v,source=source,at=at,was=was)
+        if op and not busy:
+            item.update(operation=op,token=digest([item,k,d.get('run_id'),d.get('started'),op]))
+        rows.append(item)
+    faults=d.get('native_memory',{}).get('faulted_modes',{})
+    can_retry=(d.get('mode')=='LIVE' and d.get('phase')=='idle' and not d.get('snapshot') and not live.error and
+               history.get('run')==d.get('run_id') and any(faults.get(k)==history.get('reason') for k in history.get('owners',[])))
+    for k,v in history.get('values',{}).items():
+        if k in CONTROLS:row(k,v,'Při přerušení','retry' if can_retry else None,history['at'],history['actual'].get(k))
+    if d.get('phase')=='restore' and d.get('native'):
+        for k,v in differences(raw,d.get('snapshot',{}),t).items():
+            if k==EXPORT and 'manual_sale' in (d.get('action') or {}).get('owners',[]):continue
+            allowed=control_ok(raw,k,v,t) and restore_dependencies(raw,t,d,k) and k not in d.get('native_cancelled_writes',{})
+            row(k,v,'Obnova zálohy','restore' if allowed else None)
+    elif not d.get('snapshot') and d.get('phase')=='idle':
+        for k in CONTROLS:
+            if k not in raw:continue
+            if not control_ok(raw,k,state(raw,k),t):
+                row(k,'aktuální platné čtení','Ověř napojení')
+            elif k in CHARGING and state(raw,k)!='Disabled':
+                row(k,'Disabled','Před převzetím','disable' if d['mode']=='LIVE' and d.get('native') and not live.error and not d.get('tuv_owned') and control_ok(raw,k,'Disabled',t) else None)
+            elif k==TOU and state(raw,k) not in ('Week','Disabled'):
+                row(k,'Week','Ověř časové programy')
+    return rows
+
+
+async def repair_register(live,token):
+    from .device_profile import aliases
+    from .live import CHARGING
+    issue=next((x for x in register_issues(live) if token and x.get('token')==token),None)
+    if not issue:raise ValueError('Stav se změnil. Zkontroluj aktuální hodnoty Deye.')
+    d=live.data;op=issue['operation'];raw=live.raw();t=time.time()
+    k=next(k for k,v in aliases(live.co.journal.options).items() if v==issue['entity'])
+    if not live.owns_device(raw) or state(raw,k)!=issue['actual']:raise ValueError('Změnil se registr nebo vlastnictví Deye.')
+    if op=='retry':
+        # Re-evaluate the *current* plan under the ordinary gate. Never replay old timers or Grid.
+        history=d['last_register_mismatch']
+        faults=d['native_memory']['faulted_modes']
+        if live.health_errors() or errors(raw,t,live.co.journal.options,live.mode_config()):raise ValueError('Ověř měření a ochrany Deye.')
+        old=copy.deepcopy(faults)
+        for owner in history['owners']:
+            if faults.get(owner)==history['reason']:faults.pop(owner)
+        try:await live.persist()
+        except Exception:d['native_memory']['faulted_modes']=old;raise
+        live.status='Znovu ověřuji aktuální plán'
+        live._wake.set()
+    elif op=='disable':
+        if k not in CHARGING or not control_ok(raw,k,'Disabled',t) or live.health_errors():raise ValueError('Vypnutí programu nyní nelze potvrdit.')
+        # Explicit administrative disable, recoverable through the normal STOP-only gateway.
+        before=copy.deepcopy(d)
+        d.update(phase='restore',started=t,snapshot={k:'Disabled'},
+                 action=dict(mode='native',kind='disable_program',values={k:'Disabled'},owners=[]))
+        try:await live.persist()
+        except Exception:live.data=before;raise
+        await live.restore(live.raw())
+    else:
+        # Validate the full snapshot and all interlocks in restore_values, then prioritize this row.
+        live._restore_retry.pop(k,None)
+        live._priority_restore=k
+        try:await live.restore(raw)
+        finally:live._priority_restore=None
+    await live.event('native_register_repair',entity=k,value=issue['expected'])
+
+
 def car_owners(action):
     return [k for k in action.get('owners',[]) if k.startswith('auto_')]
 
@@ -184,7 +310,7 @@ def car_confirmed(raw,t,p):
             p.pop('stable_since',None);return False
         p.setdefault('stable_since',t)
         return t-p['stable_since']>=30 and t-first>=30
-    return stopped(raw,t) and raw[ZAPPI]['reported']>first
+    return stop_feedback(raw,t,first) is None
 
 
 def retry_fast_ready(raw,t,old,mem,owner):
@@ -545,7 +671,7 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None,completed=()):
         house=house_action(h,t)
         a,_=charge_proposal(raw,s,t,cfg,settings,plan,existing)
         if (house and a and a['kind']=='charge'
-                and ((existing or {}).get('kind')=='charge' or charge_start_ready(raw,t,'charge'))
+                and ((existing or {}).get('kind') in ('charge','charge_car') or charge_start_ready(raw,t,'charge'))
                 and limit_charge_window(a,house['end'],t)):
             a['values'].update(house['values']);a['owners'].append('house_nt')
             a['key']+=':house_nt'
@@ -560,6 +686,52 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None,completed=()):
         return charge_proposal(raw,s,t,cfg,settings,plan,existing)
     car_mode=next((k for k in ('auto_nt','auto_fve','auto_grid') if cfg['enabled'][k]),None)
     return None,sd.reason if cfg['enabled']['manual_sale'] else dec[car_mode].reason if car_mode else 'Čekám podle nastavení'
+
+def five_minute_timer(action,t):
+    """Project only a running window into the inverter's exact 5-minute slots."""
+    from .live import TIMES, CHARGING
+    clocks=[]
+    for key in TIMES:
+        tm=dt.time.fromisoformat(action['values'][key])
+        clocks.append(tm.replace(minute=tm.minute//5*5,second=0,microsecond=0).isoformat())
+    if clocks!=sorted(set(clocks)):return None
+    now=dt.datetime.fromtimestamp(t,n.TZ)
+    active=[i for i,k in enumerate(CHARGING) if action['values'][k]=='Grid']
+    if not active or active[-1]>=5 or active!=list(range(active[0],active[-1]+1)):return None
+    if not clocks[active[0]]<=now.strftime('%H:%M:%S')<clocks[active[-1]+1]:return None
+    end=dt.datetime.combine(now.date(),dt.time.fromisoformat(clocks[active[-1]+1]),n.TZ).timestamp()
+    if not t<end<=action['end']:return None
+    return dict(zip(TIMES,clocks)),end
+
+
+async def timer_readback(live,raw,t,old):
+    """Recognize exact truncation, never arbitrary time, power or SOC drift."""
+    from .live import TIMES
+    d=live.data
+    if old['kind'] not in ('charge','charge_car') or d['phase'] not in ('prepare','enable','run'):return
+    projected=five_minute_timer(old,t)
+    if not projected:return
+    clocks,end=projected
+    pending=live.pending or {}
+    changed={}
+    for key,clock in clocks.items():
+        before=old['values'][key]
+        if before==clock or state(raw,key)!=clock or not control_ok(raw,key,clock,t):continue
+        writing=pending.get('entity')==key and pending.get('value')==before and not pending.get('restore')
+        if d['phase']=='prepare' and not writing:continue
+        if raw[key]['reported']<=(pending['at'] if writing else d.get('started',t)):continue
+        changed[key]=clock
+    if not changed:return
+    # A clock update must not reorder or merge slots, even for one cycle.
+    proposed=[changed.get(k,old['values'][k]) for k in TIMES]
+    if proposed!=sorted(set(proposed)):return
+    old['values'].update(changed)
+    if pending.get('entity') in changed:pending['value']=changed[pending['entity']]
+    old['end']=end
+    d.setdefault('native_memory',{})['deye_five_minutes']=True
+    await live.persist()
+    await live.event('deye_timer_readback',values=changed,end=end)
+
 
 def decision_frame(raw,t,opts,cfg,settings,plan,memory,existing=None,*,completed=()):
     """Deterministic decision on explicit inputs, no transport or caller mutation.
@@ -582,7 +754,33 @@ def decision_frame(raw,t,opts,cfg,settings,plan,memory,existing=None,*,completed
         invalidate_observation(mem)
         return dict(action=None,reason='; '.join(errs),blockers=errs,memory=mem)
     action,reason=desired(raw,t,opts,cfg,settings,plan,mem,copy.deepcopy(existing),completed)
+    if action and action['kind'] in ('charge','charge_car'):
+        # The hardware ceiling is distinct from the measured software cutoff.
+        from .live import SOCS
+        action['values']={LOW:99,**action['values'],**dict.fromkeys(SOCS,99)}
+    if action and action['kind'] in ('charge','charge_car') and mem.get('deye_five_minutes'):
+        projected=five_minute_timer(action,t)
+        if not projected or (not existing and projected[1]-t<180):
+            return dict(action=None,reason='Deye – do konce pětiminutového okna nezbývá dost času',blockers=[],memory=mem)
+        clocks,action['end']=projected
+        action['values'].update(clocks)
     return dict(action=action,reason=reason,blockers=[],memory=mem)
+
+
+def same_charge_without_ev(live,old,new):
+    """Drop only the already stopped EV from an otherwise identical active charge."""
+    from .live import equal
+    d=live.data
+    if (old['kind']!='charge_car' or not new or new['kind']!='charge'
+            or d['phase']!='run' or live.pending or d.get('native_cancelled_writes')
+            or d['snapshot'].get(ZAPPI)!='Stopped' or set(d['snapshot'])!=set(old['values'])
+            or [k for k in old['owners'] if k not in car_owners(old)]!=new['owners']
+            or any(old.get(k)!=new.get(k) for k in ('end','target','kw'))
+            or {k:v for k,v in old['values'].items() if k!=ZAPPI}!=new['values']):
+        return False
+    raw=live.raw();now=time.time()
+    return (now<old['end'] and stop_feedback(raw,now) is None and overlap_safe(raw,now,old)
+            and all(control_ok(raw,k,v,now) and equal(state(raw,k),v) for k,v in new['values'].items()))
 
 
 async def tick(live):
@@ -615,6 +813,7 @@ async def tick(live):
     if any(cfg['enabled'][k] for k in ('auto_nt','auto_grid','auto_fve')) and not car_cloud_ok(raw,t):
         await notify_once(live,'zappi_data','Zappi: nedostupná data, čekám na potvrzení komunikace.')
     else:await notify_once(live,'zappi_data',None)
+    if old:await timer_readback(live,raw,t,old)
     if old and live.pending and live.pending.get('entity')==ZAPPI and live.pending.get('value')=='Fast' and not live.pending.get('restore'):
         await wait_fast(live,raw,t,cfg,old);return
     if old and old['kind'] in ('car','charge_car') and d['phase']=='run':
@@ -657,6 +856,19 @@ async def tick(live):
     if old:
         if ('auto_nt' in old['owners'] or 'house_nt' in old['owners'] or 'battery_ai' in old['owners']) and not nt and not calendar:
             await action_fault(live,'HDO: aktuální NT nelze potvrdit; ukončuji závislý úkon, čekám na data',latch=False,notify=False);return
+        if same_charge_without_ev(live,old,action):
+            previous=copy.deepcopy(d)
+            d['snapshot'].pop(ZAPPI)
+            d['action']=action
+            for key in ('car_flow_since','car_flow_deadline','car_flow_confirmed'):d.pop(key,None)
+            for key in ('car_data_bad_since','car_conflict_since','car_active_key'):mem.pop(key,None)
+            try:await live.persist()
+            except Exception:
+                live.data=previous
+                raise
+            live.status='Zappi zastaveno – nabíjení baterie pokračuje beze změny'
+            await live.event('native_owners_changed',owners=action['owners'])
+            return
         # Atomic handoff: the household keeps its ORIGINAL Low SOC backup, not 99 %.
         if old['kind']=='house' and action and action['kind'] in ('car','charge','charge_car') and action['values'].get(LOW)==99 and d['phase']=='run' and not live.pending and equal(state(raw,LOW),99):
             await start_action(live,raw,t,opts,cfg,mem,action,retain={LOW:d['snapshot'][LOW]});return
@@ -698,7 +910,7 @@ async def tick(live):
                 if old['kind']=='charge_car':mem['overlap_prepared_at']=t
                 d['phase']='enable';await live.persist()
         elif d['phase']=='enable':
-            if any(not equal(state(raw,k),v) for k,v in prepare.items()):await action_fault(live,'Nesoulad přípravy ovládání');return
+            if differences(raw,prepare,t):await mismatch(live,raw,prepare,t,'Nesoulad přípravy ovládání');return
             if old['kind']=='charge_car':
                 # Enable only the capped battery first. FAST remains impossible until
                 # all limits and 30 seconds of fresh physical power are confirmed.
@@ -713,7 +925,11 @@ async def tick(live):
                     raw[n.BP]['reported']<=mem['overlap_enabled_at']):
                     for key in ('overlap_since','overlap_report','overlap_last_check'):mem.pop(key,None)
                     if t-mem['overlap_attempt']>=90:
-                        mem['pause_combined_until']=t+OVERLAP_RETRY_S;d['phase']='restore';await live.persist();await live.event('overlap_prepare_timeout',action=old)
+                        mem['pause_combined_until']=t+OVERLAP_RETRY_S
+                        d['phase']='restore'
+                        live.status='Souběh nepotvrzen do 90 s – přednost má auto, vypínám nabíjení baterie'
+                        await live.persist()
+                        await live.event('overlap_prepare_timeout',action=old,battery_w=measured(raw,n.BP,t))
                     return
                 report=raw[n.BP]['reported']
                 if 'overlap_since' not in mem or not 0<=t-mem.get('overlap_last_check',-1e20)<=30 or t<mem['overlap_since']:
@@ -731,7 +947,7 @@ async def tick(live):
                 await live.persist();await live.event('native_running',action=old)
         elif d['phase']=='run':
             if any(not control_ok(raw,k,v,t) or not equal(state(raw,k),v) for k,v in old['values'].items() if k!=ZAPPI):
-                await action_fault(live,'Nesoulad ovládání Deye');return
+                await mismatch(live,raw,old['values'],t,'Nesoulad ovládání Deye');return
             if old['kind']=='charge_car' and not overlap_safe(raw,t,old):
                 mem['pause_combined_until']=t+OVERLAP_RETRY_S;d['phase']='restore';live.status='Souběh překročil potvrzený limit – obnova';await live.persist();await live.event('overlap_limit',action=old);return
             if old['kind'] in ('car','charge_car'):
@@ -815,6 +1031,7 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
     previous=copy.deepcopy(d)
     snap={k:state(raw,k) for k in action['values']};snap.update(retain or {})
     if LOW in snap:action['low_before']=snap[LOW]
+    if ZAPPI in snap:action['fast_issued']=False
     d.update(snapshot=snap,action=action,phase='prepare',started=t)
     try:await live.persist()
     except Exception:
@@ -841,19 +1058,13 @@ def house_handoff(live,raw,snap,t):
     return out
 
 
-async def confirmed_car_stop(live,raw,t):
-    """Observe STOP continuously; a clock jump, stale data or a gap resets the timer."""
-    from .live import WALL
-    d=live.data
-    if not stopped(raw,t):
-        d.pop('native_stop_since',None);d.pop('native_stop_report',None)
-        live.status='Čekám na fyzický STOP a pokles výkonu Zappi';return False
-    since=d.get('native_stop_since');last=d.get('native_stop_report')
-    if since is None or last is None or not 0<=t-last<=30 or t<since:
-        d['native_stop_since']=t;d['native_stop_report']=t;await live.persist();return False
-    d['native_stop_report']=t
-    if t-since<180 or any(raw.get(k,{}).get('reported',0)<=since for k in (ZAPPI,WALL,PLUG)):
-        live.status='Čekám na potvrzený STOP Zappi (180 s)';return False
+def confirmed_car_stop(live,raw,t):
+    # An outstanding STOP was already checked against post-command reports
+    # in Live.restore. Do not start a second timer during Deye restoration.
+    reason=stop_feedback(raw,t)
+    if reason:
+        live.status=reason
+        return False
     return True
 
 
@@ -868,9 +1079,7 @@ def restore_dependencies(raw,t,d,entity):
         if (not overlap_readback(raw,t,CHARGING,d.get('native_disable_since'))
             or any(state(raw,k)!='Disabled' for k in CHARGING)):return False
     if kind in ('car','charge_car'):
-        since=d.get('native_stop_since');last=d.get('native_stop_report')
-        if since is None or last is None or t-since<180 or not 0<=t-last<=30:return False
-        if not stopped(raw,t) or any(raw.get(k,{}).get('reported',0)<=since for k in (ZAPPI,WALL,PLUG)):return False
+        if stop_feedback(raw,t) is not None:return False
     if kind=='sell' and entity==LOW:
         from .export_guard import LIMIT_W
         if not fresh(raw,EXPORT,t,300) or not within(value(raw,EXPORT,t,300),0,LIMIT_W):return False
@@ -888,7 +1097,11 @@ async def restore_values(live,raw,snap):
     """Restore only the owned resources, STOP/disable before restoring dependent values."""
     from .live import CHARGING, TIMES, POWERS, SOCS, TOU, GRID, WALL, equal, fresh
     d=live.data;action=d.get('action') or {};kind=action.get('kind');t=time.time();safe={}
-    expected={'charge':set(CHARGING+TIMES+POWERS+SOCS+[TOU,GRID])|({LOW} if 'house_nt' in action.get('owners',[]) else set()),'sell':{LOW,EXPORT},'house':{LOW}}.get(kind)
+    if kind=='disable_program':
+        if len(snap)!=1 or not set(snap)<=set(CHARGING) or list(snap.values())!=['Disabled'] or action.get('values')!=snap:
+            raise ValueError('Neplatný požadavek vypnutí programu')
+        return await live.restore_batch(raw,snap)
+    expected={'charge':set(CHARGING+TIMES+POWERS+SOCS+[TOU,GRID])|({LOW} if LOW in action.get('values',{}) else set()),'sell':{LOW,EXPORT},'house':{LOW}}.get(kind)
     if kind=='charge_car':expected=set(CHARGING+TIMES+POWERS+SOCS+[TOU,GRID,ZAPPI])|({LOW} if LOW in action.get('values',{}) else set())
     if kind=='car':expected={ZAPPI,LOW} if LOW in action.get('values',{}) else {ZAPPI}
     if not expected or set(snap)!=expected or set(action.get('values',{}))!=expected:raise ValueError('Neplatná záloha samostatného režimu')
@@ -899,12 +1112,12 @@ async def restore_values(live,raw,snap):
         safe={k:'Disabled' for k in CHARGING}
         if kind=='charge_car':safe[ZAPPI]='Stopped'
         if not await live.restore_batch(raw,safe):
-            d.pop('native_disable_since',None);d.pop('native_stop_since',None);d.pop('native_stop_report',None);return False
+            d.pop('native_disable_since',None);return False
         # All six actual programs must have been reported again after disable.
         if 'native_disable_since' not in d:
             d['native_disable_since']=t;await live.persist();return False
         if any(raw.get(k,{}).get('reported',0)<=d['native_disable_since'] for k in CHARGING):return False
-        if kind=='charge_car' and not await confirmed_car_stop(live,raw,t):return False
+        if kind=='charge_car' and not confirmed_car_stop(live,raw,t):return False
         vals={k:v for k,v in snap.items() if k not in safe}
     elif kind=='sell':
         from .export_guard import LIMIT_W,cap_w
@@ -923,9 +1136,8 @@ async def restore_values(live,raw,snap):
     elif kind=='car':
         if snap[ZAPPI]!='Stopped':raise ValueError('Neplatný původní stav Zappi')
         safe={ZAPPI:'Stopped'}
-        if not await live.restore_batch(raw,safe):
-            d.pop('native_stop_since',None);d.pop('native_stop_report',None);return False
-        if not await confirmed_car_stop(live,raw,t):return False
+        if not await live.restore_batch(raw,safe):return False
+        if not confirmed_car_stop(live,raw,t):return False
         vals={LOW:snap[LOW]} if LOW in snap else {}
     else:vals=snap
     handoff=house_handoff(live,raw,snap,t) if kind in ('car','charge','charge_car') else None

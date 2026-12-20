@@ -100,7 +100,10 @@ class Native(unittest.IsolatedAsyncioTestCase):
  async def test_switch_modes_in_live(self):
   self.setmode('house_nt');await self.arm();await self.until('run');
   await self.l.command({'command':'set_mode_enabled','key':'auto_nt','value':True});self.assertTrue(self.l.mode_config()['enabled']['auto_nt'])
-  with self.assertRaises(ValueError):await self.l.command({'command':'set_mode_parameter','key':'auto_nt_target','value':90})
+  await self.l.command({'command':'set_mode_parameter','key':'auto_nt_target','value':90})
+  self.assertEqual(self.l.mode_config()['parameters']['auto_nt_target'],90)
+  await self.l.command({'command':'settings','settings':{'nabijeni_kw':4}})
+  self.assertEqual(self.l.settings()['nabijeni_kw'],4)
   await self.l.command({'command':'set_mode_enabled','key':'house_nt','value':False});await self.until('idle');self.assertEqual(float(state(self.co.s,LOW)),25)
  async def test_stale_hdo_waits_without_global_stop(self):
   self.setmode('house_nt');self.co.s[n.NT]['reported']=self.co.t-181

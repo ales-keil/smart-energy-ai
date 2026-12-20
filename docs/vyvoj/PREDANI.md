@@ -1,5 +1,14 @@
 # Předání vývoje — čti jako první
 
+## REQ-LIVE-20261220 · opravy po 1.4.7
+
+Zdroj je hlášení vlastníka z 20. 12. 2026 a následný export. Napojení, ovládání, historie, SOC a TUV jsou implementované na vývojové větvi. První běh po změně SOC odhalil šest selhání. Dvě očekávání blokace už neplatí, změnila se záloha a formát čísla, více zápisů prodloužilo dvě přechodová okna. Další test odhalil zaokrouhlení kWh v historii. Po úpravě prošlo 643 testů, 36 přeskočeno bez archivů. Následuje opakování po rozdělení potvrzení STOP a fyzické obnovy, kontrola v prohlížeči a HA Core. Fyzicky neověřeno. Bez změny verze.
+
+
+## REQ-ZAPPI-STOP-20261220 · oprava po 1.4.7
+
+Export 1.4.6 doložil ukončení přípravy souběhu při odběru baterie přes 3,5 kW a následně samostatnou chybu při zaokrouhlení obou časů Deye na pět minut dolů. Poslední záznam 1.4.7 sám o sobě nedokládá původ ručních změn. Bez vydání.
+
 ## REQ-PANEL-20261220 · vydáno 20. 12. 2026
 
 [Smart Energy AI 1.4.7](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.7) je standardní Latest. [Publikace a kontrola Latest](https://github.com/ales-keil/smart-energy-ai/actions/runs/50645857619) prošly. Stažený tag odpovídá [main 6dc4bf3](https://github.com/ales-keil/smart-energy-ai/commit/6dc4bf36a5c23d534939aea30364f8eb188a8a9b) a ověřenému stromu 9913e13.

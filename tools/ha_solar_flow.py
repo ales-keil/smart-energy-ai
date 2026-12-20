@@ -119,6 +119,29 @@ async def main(folder):
         assert own.options['entities']['carrange']=='sensor.ci_range_electric'
         assert own.options['module_count']==15 and co.live.data['mode']=='LIVE'
         assert co.live.persist.await_count==1 and co.async_refresh.await_count==1
+        # Drive the actual full wizard into an ownership conflict, keep the form, then retry it.
+        own.runtime_data=co
+        co.live.data['action']={'owners':['auto_nt']}
+        hass.states.async_set('sensor.ci_car_soc','52',{'unit_of_measurement':'%'})
+        hass.states.async_set('sensor.ci_house_battery','60',{'unit_of_measurement':'%'})
+        manager=hass.config_entries.options
+        r=await manager.async_init(ENTRY)
+        r=await manager.async_configure(r['flow_id'],dict(next_step_id='full'))
+        pages=dict(init=dict(vehicle=True,modules=True,module_count=15,summer=False,wallbox=False,minutes=5),
+                   sources=dict(hdo_source='entity'),core=dict(soc='sensor.ci_house_battery'),
+                   vehicle=dict(carsoc='sensor.ci_car_soc'))
+        for _ in range(16):
+            if r.get('step_id')=='connection_retry':break
+            assert r['type'] is FlowResultType.FORM and not r.get('errors'),r
+            r=await manager.async_configure(r['flow_id'],pages.get(r['step_id'],{}))
+        assert r['step_id']=='connection_retry' and 'Auto NT' in r['description_placeholders']['reason'],r
+        assert own.options['entities']['carsoc']=='sensor.ci_state_of_charge'
+        co.live.data.pop('action')
+        r=await manager.async_configure(r['flow_id'],{})
+        assert r['type'] is FlowResultType.CREATE_ENTRY,r
+        assert own.options['entities']['carsoc']=='sensor.ci_car_soc' and co.live.data['mode']=='LIVE'
+        assert own.options['entities']['carrange']=='sensor.ci_range_electric'
+        print('PASS: live options wizard retries after local conflict without losing inputs',flush=True)
         print('PASS: live connection editor with real HA entity registry and option persistence',flush=True)
         print('PASS: real HA options + native Forecast.Solar flow, exact plane units, home/fixed locations, native service, selection/off, no external network',flush=True)
     finally:

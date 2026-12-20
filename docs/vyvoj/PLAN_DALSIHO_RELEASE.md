@@ -1,4 +1,9 @@
 # Smart Energy AI — konsolidovaný plán dalšího vydání
+
+## REQ-LIVE-20261220 a REQ-ZAPPI-STOP-20261220
+
+Na vývojové větvi. [Zadání](ZAVAZNE_POZADAVKY.md) a [ověření](PREDANI.md). Vlastník zatím na měniči neověřil přechody 99 %, obnovu při zastavení auta ani ruční dohřev. Bez nového pokynu nevydávat.
+
 Datum: 2026-12-10. Pracovní označení 1.4.2 (návrh, nikoli schválené číslo ani vydání).
 Výchozí release v1.4.1, main/tag 492c4adccc97507c75f5daba2e94b7d9c6927740; vývojová větev stabilization-1.3.x, základ před dokumentačním zápisem 09b5f6b886cc19af975e58f480ccd3feea7ce384, manifest 1.4.1.
 Stav: 01–03 technicky uzavřeny s výhradou akceptace vlastníka; 04 backend, UI a cílené testy zapsány, full CI prošla; runtime akceptace samostatného zítřka otevřená; 05 aktivace a zamčení vlastního plánu implementovány na výslovný pokyn, full 538/502/36/0, fyzická akceptace otevřená, 06 očekávaný nákup z DP a ochranný horní odhad odděleny, první full 532/496/36/0; cílené testy v poslední revizi, stav v záznamu FIX_141_BLOK_06_EKONOMIKA.md; replay vlastníka otevřený; 07 nativní Forecast.Solar, volitelný Open-Meteo, konfigurace lokality, kalibrace a fallback implementovány na výslovný pokyn, full 546/510/36/0 před posledním okrajovým doplněním; viz REQ_141_BLOK_07_POCASI_FVE.md. Vlastník postupně schválil implementaci bloků 01–07, nikoli vydání. Čeká se na diagnostiku očekávanou 2026-12-11 a následný pokyn. Číslování 01–07 je organizační návrh; pořadí samotné implementace určit podle diagnostiky a závislostí, pouze na pokyn.

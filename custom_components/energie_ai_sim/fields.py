@@ -39,14 +39,14 @@ _LIMIT_LABELS={
 PARAMS={k:(*_LIMITS[k],*labels) for k,labels in _LIMIT_LABELS.items()}
 
 FIELDS['wallbox']=[FIELDS['meters'].pop(),('plug','sensor.myenergi_zappi_24038085_plug_status','Připojení kabelu','Volitelné. Textový stav Zappi, například Charging. U jiných wallboxů rozhoduje hlavně měřený příkon.'),('wallstatus','sensor.myenergi_zappi_24038085_status','Stav wallboxu','Volitelné. Pro deník, například čekání nebo nabíjení.')]
-FIELDS['vehicle']=[('carsoc','sensor.el999hb_state_of_charge','Nabití vozidla (%)','Povinné pro zapnuté vozidlo. Skutečné nabití trakční baterie.'),('cartarget','input_number.auto_cilove_soc','Cíl nabití auta (%)','Volitelné. Pomocník nebo číselný senzor s požadovaným SOC vozidla.')]
+FIELDS['vehicle']=[('carsoc','sensor.el999hb_state_of_charge','SOC','Povinné · sensor.…_state_of_charge (%)'),('cartarget','input_number.auto_cilove_soc','Cíl nabití auta (%)','Volitelné. Pomocník nebo číselný senzor s požadovaným SOC vozidla.')]
 FIELDS['vehicle'] += [
-    ('caractive', 'binary_sensor.smart_energy_ai_internal_charging_active', 'Nabíjení aktivní', 'Volitelné měření z auta. Nenahrazuje údaje wallboxu.'),
-    ('carstatus', 'sensor.smart_energy_ai_internal_charging_status', 'Stav nabíjení', 'Volitelné měření z auta. Nenahrazuje údaje wallboxu.'),
-    ('carpower', 'sensor.smart_energy_ai_internal_charging_power', 'Nabíjecí výkon vozidla', 'Volitelné měření z auta. Nenahrazuje údaje wallboxu.'),
-    ('carrange', 'sensor.smart_energy_ai_internal_range_electric', 'Dojezd', 'Volitelné měření z auta. Nenahrazuje údaje wallboxu.'),
-    ('carend', 'sensor.smart_energy_ai_internal_end_of_charge', 'Konec nabíjení', 'Volitelné měření z auta. Nenahrazuje údaje wallboxu.'),
-    ('carprogram', 'sensor.smart_energy_ai_internal_selected_charge_program', 'Nabíjecí program', 'Volitelné měření z auta. Nenahrazuje údaje wallboxu.'),
+    ('caractive', 'binary_sensor.smart_energy_ai_internal_charging_active', 'Nabíjení aktivní', 'Volitelné · binary_sensor.…_charging_active'),
+    ('carstatus', 'sensor.smart_energy_ai_internal_charging_status', 'Stav nabíjení', 'Volitelné · sensor.…_charging_status'),
+    ('carpower', 'sensor.smart_energy_ai_internal_charging_power', 'Nabíjecí výkon', 'Volitelné · sensor.…_charging_power'),
+    ('carrange', 'sensor.smart_energy_ai_internal_range_electric', 'Dojezd', 'Volitelné · sensor.…_range_electric'),
+    ('carend', 'sensor.smart_energy_ai_internal_end_of_charge', 'Konec nabíjení', 'Volitelné · sensor.…_end_of_charge'),
+    ('carprogram', 'sensor.smart_energy_ai_internal_selected_charge_program', 'Nabíjecí program', 'Volitelné · sensor.…_selected_charge_program'),
 ]
 FIELDS['summer']=[('water','sensor.smart_energy_ai_internal_water','Teplota bojleru 1','Čidlo B1 v °C. Hlídá cíl a chrání B1 před vychladnutím.'),('heater','sensor.smart_energy_ai_internal_heater_power','Příkon B1','Volitelný měřič W nebo kW. Ne denní spotřeba v kWh.')]
 FIELDS['summer'] += [

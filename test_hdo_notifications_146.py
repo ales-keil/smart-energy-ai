@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import AsyncMock, patch
 import test_native_120 as fixture
-from energie_ai_sim.live import Live, n, ZAPPI, PLUG
+from energie_ai_sim.live import Live, n, ZAPPI, PLUG, WALL
 
 class HdoNotifications(unittest.IsolatedAsyncioTestCase):
     asyncSetUp=fixture.Native.asyncSetUp
@@ -76,12 +76,22 @@ class HdoNotifications(unittest.IsolatedAsyncioTestCase):
         self.co.s[PLUG]['state']='EV Connected'
         await self.arm();await self.until('run')
         self.l.notify_phone=AsyncMock(return_value=True)
+        # Keep recovery genuinely pending while the wallbox still draws power.
+        self.co.s[WALL]['state']='3200'
         for _ in range(6):
             self.co.s[n.DUR]['state']='unavailable'
             await self.tick()
         self.l.notify_phone.assert_awaited_once()
         self.assertEqual(self.l.data['mode'],'LIVE')
         self.assertEqual(self.l.data['phase'],'restore')
+        self.co.s[WALL]['state']='0'
+        for _ in range(4):
+            self.co.s[n.DUR]['state']='unavailable'
+            await self.tick()
+        self.l.notify_phone.assert_awaited_once()
+        self.assertEqual(self.l.data['phase'],'idle')
+        self.assertFalse(self.l.data['snapshot'])
+        self.assertEqual(sum(e==ZAPPI and v=='Stopped' for e,v,t in self.co.hass.services.calls),1)
 
     async def test_monitor_error_does_not_change_live_mode(self):
         self.setmode('house_nt');await self.arm()

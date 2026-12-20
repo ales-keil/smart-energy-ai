@@ -89,12 +89,15 @@ def validate(o, *, complete=None):
     if not complete:return out
     ent=o.get('entities',{})
     if not isinstance(ent,dict) or any(not isinstance(ent.get(k),str) or not ent[k] for k in REQUIRED_MAP):
-        raise ValueError('Chybí mapování TUV nebo výkonových měření')
+        labels=dict(water='teplota B1 (°C)',water2='teplota B2 (°C)',heater_switch='spirála B1 (switch)',
+                    pump_switch='spirála B2 (switch)' if element else 'čerpadlo B2 (switch)',
+                    pv='výroba FVE',house='spotřeba domu',battery='výkon baterie',grid='výkon sítě')
+        raise ValueError('Chybí mapování TUV – '+', '.join(labels[k] for k in REQUIRED_MAP if not isinstance(ent,dict) or not isinstance(ent.get(k),str) or not ent[k]))
     roles=(*REQUIRED_MAP,*(k for k in ('heater','pump_power','car') if ent.get(k)))
     if len({ent[k] for k in roles})!=len(roles):
         raise ValueError('Duplicitní zdroj TUV')
     if any(not ent[k].startswith('switch.') for k in ('heater_switch','pump_switch')):
-        raise ValueError('B1 a čerpadlo vyžadují oddělené switch entity')
+        raise ValueError('B1 a B2 vyžadují dva různé spínače (switch)')
     from .device_profile import aliases
     if {ent['heater_switch'],ent['pump_switch']} & set(aliases(o).values()):
         raise ValueError('TUV relé nesmí být ovládací registr Deye/Zappi')

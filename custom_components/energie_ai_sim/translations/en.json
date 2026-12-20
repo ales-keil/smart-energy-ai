@@ -221,18 +221,18 @@
           "clear_carprogram": "Odpojit · Nabíjecí program"
         },
         "data_description": {
-          "carsoc": "Povinné pro zapnuté vozidlo.",
-          "caractive": "Volitelný údaj vozidla.",
+          "carsoc": "Required · sensor.…_state_of_charge",
+          "caractive": "Optional · binary_sensor.…_charging_active",
           "clear_caractive": "Vymaže uloženou vazbu.",
-          "carstatus": "Volitelný údaj vozidla.",
+          "carstatus": "Optional · sensor.…_charging_status",
           "clear_carstatus": "Vymaže uloženou vazbu.",
-          "carpower": "Volitelný údaj vozidla.",
+          "carpower": "Optional · sensor.…_charging_power",
           "clear_carpower": "Vymaže uloženou vazbu.",
-          "carrange": "Volitelný údaj vozidla.",
+          "carrange": "Optional · sensor.…_range_electric",
           "clear_carrange": "Vymaže uloženou vazbu.",
-          "carend": "Volitelný údaj vozidla.",
+          "carend": "Optional · sensor.…_end_of_charge",
           "clear_carend": "Vymaže uloženou vazbu.",
-          "carprogram": "Volitelný údaj vozidla.",
+          "carprogram": "Optional · sensor.…_selected_charge_program",
           "clear_carprogram": "Vymaže uloženou vazbu."
         }
       },
@@ -613,18 +613,18 @@
           "clear_carprogram": "Odpojit · Nabíjecí program"
         },
         "data_description": {
-          "carsoc": "Povinné pro zapnuté vozidlo.",
-          "caractive": "Volitelný údaj vozidla.",
+          "carsoc": "Required · sensor.…_state_of_charge",
+          "caractive": "Optional · binary_sensor.…_charging_active",
           "clear_caractive": "Vymaže uloženou vazbu.",
-          "carstatus": "Volitelný údaj vozidla.",
+          "carstatus": "Optional · sensor.…_charging_status",
           "clear_carstatus": "Vymaže uloženou vazbu.",
-          "carpower": "Volitelný údaj vozidla.",
+          "carpower": "Optional · sensor.…_charging_power",
           "clear_carpower": "Vymaže uloženou vazbu.",
-          "carrange": "Volitelný údaj vozidla.",
+          "carrange": "Optional · sensor.…_range_electric",
           "clear_carrange": "Vymaže uloženou vazbu.",
-          "carend": "Volitelný údaj vozidla.",
+          "carend": "Optional · sensor.…_end_of_charge",
           "clear_carend": "Vymaže uloženou vazbu.",
-          "carprogram": "Volitelný údaj vozidla.",
+          "carprogram": "Optional · sensor.…_selected_charge_program",
           "clear_carprogram": "Vymaže uloženou vazbu."
         }
       },
@@ -843,6 +843,13 @@
           "candidate": "Matched location",
           "confirm": "Confirm location and creation of Forecast.Solar",
           "open_meteo": "Also add Open-Meteo if a matching zone exists"
+        }
+      },
+      "connection_retry": {
+        "title": "Connections not saved yet",
+        "description": "{reason}\n\nYour choices are retained. Resolve the conflict and retry.",
+        "data": {
+          "edit": "Edit selected entities"
         }
       }
     },

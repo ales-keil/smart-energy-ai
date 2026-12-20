@@ -1,5 +1,13 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-LIVE-20261220
+
+Za provozu měnit nastavení, konflikt omezit na dotčené řízení, při odmítnutí zachovat průvodce. Přesné názvy údajů auta a důvod chyb B1/B2. Jednorázové ovládání ohřevu. U Deye zobrazit jednotlivé skutečné a požadované hodnoty, nabídnout bezpečnou opravu v panelu. Pro nabíjení baterie Low SOC a šest programových SOC 99 %, pro Auto NT Low SOC 99 %. Zůstává softwarový cíl a obnova. Při Stopped neopakovat STOP kvůli měření. Požadovanou hranici 5 kW oddělit od ověření fyzického odběru. V historii vynechat prodej pod 100 W, u detailu SOC přidat NT a kurzor.
+
+## REQ-ZAPPI-STOP-20261220
+
+Incident z 1.4.6, stejná logika obnovy v 1.4.7. Při prokazatelně zastaveném Zappi nevyžadovat druhé čekání 180 s ani znovu neposílat STOP. Ověřit příkon, kabel, opožděné Fast, opakování při skutečně nepotvrzeném režimu, restart a návrat k platnému nabíjení baterie. Nezasahovat do plánu ani do nezávislých ochran. Bez vydání.
+
 ## REQ-PANEL-20261220 · vydání 1.4.7
 
 Vlastník výslovně schválil standardní vydání 1.4.7 jako Latest v rozsahu [napojení, panelu a bojlerů](NASTAVENI_20261220.md). Ověřit přímý přechod z 1.4.6, kontroly na přesném main a po publikaci shodu tagu i Latest. Fyzické ověření zůstává otevřené.

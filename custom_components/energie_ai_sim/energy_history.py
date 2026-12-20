@@ -115,6 +115,7 @@ def evidence(rows,key):
     for row in rows:
         t=row['t'];x=row['values'].get(key)
         if x is None:prev=None;continue
+        if key=='grid' and -.1<x['v']<0:x=dict(x,v=0.)
         points.append((t,x['v'],x['reported']))
         if prev is not None:
             a,y=prev;gap=t-a

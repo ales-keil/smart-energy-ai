@@ -40,6 +40,26 @@ class Overlap(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state(self.co.s,ZAPPI),'Stopped')
         await self.until('run');fast=[t for e,v,t in self.co.hass.services.calls if e==ZAPPI and v=='Fast'];self.assertGreaterEqual(fast[0]-safe,30)
         await self.stop();self.assertEqual(float(state(self.co.s,LOW)),25);self.assertEqual(state(self.co.s,ZAPPI),'Stopped');self.assertTrue(all(state(self.co.s,k)=='Disabled' for k in CHARGING));self.assertTrue(all(float(state(self.co.s,k))==12000 for k in POWERS))
+    async def test_timeout_without_fast_does_not_command_a_foreign_charger(self):
+        await self.prepare()
+        self.co.s[n.BP]['state']='-3540'
+        await self.until('restore')
+        self.assertFalse(self.l.data['action']['fast_issued'])
+        self.co.s[ZAPPI]['state']='Fast'
+        await self.tick(10)
+        self.assertTrue(all(state(self.co.s,k)=='Disabled' for k in CHARGING))
+        self.assertEqual(self.l.data['phase'],'restore')
+        self.assertTrue(self.l.data['snapshot'])
+        self.assertFalse(any(k==ZAPPI for k,v,t in self.co.hass.services.calls))
+        self.co.s[ZAPPI]['state']='Stopped'
+        self.co.s[n.BP]['state']='0'
+        await self.until('idle',limit=30)
+        self.assertEqual(float(state(self.co.s,LOW)),25)
+        self.assertFalse(any(k==ZAPPI for k,v,t in self.co.hass.services.calls))
+        await self.until('run',limit=20)
+        self.assertEqual(self.l.data['action']['kind'],'car')
+        self.assertTrue(all(state(self.co.s,k)=='Disabled' for k in CHARGING))
+
     async def test_limit_exceeded_blocks_fast(self):
         await self.prepare();self.co.s[n.BP]['state']='-3800'
         await self.tick(25);self.assertFalse(any(e==ZAPPI and v=='Fast' for e,v,t in self.co.hass.services.calls));self.assertEqual(self.l.data['phase'],'restore')
@@ -144,7 +164,7 @@ class Handoffs(unittest.IsolatedAsyncioTestCase):
         await self.l.command({'command':'set_mode_enabled','key':'auto_grid','value':True})
         await self.wait_kind('charge_car')
         self.assertTrue(all(float(state(self.co.s,k))<=3000 for k in POWERS))
-        self.assertEqual(self.l.data['snapshot'][LOW],'25')
+        self.assertEqual(float(self.l.data['snapshot'][LOW]),25)
         self.assertEqual(state(self.co.s,ZAPPI),'Fast')
 
     async def test_car_first_then_battery(self):
@@ -165,7 +185,7 @@ class Handoffs(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(float(state(self.co.s,LOW)),99)
         await self.l.command({'command':'set_mode_enabled','key':'auto_grid','value':True})
         await self.wait_kind('car')
-        self.assertEqual(self.l.data['snapshot'][LOW],'25')
+        self.assertEqual(float(self.l.data['snapshot'][LOW]),25)
         await self.l.command({'command':'stop_car_modes'})
         await self.wait_kind('house')
         self.assertEqual(self.l.data['snapshot'],{LOW:'25'})

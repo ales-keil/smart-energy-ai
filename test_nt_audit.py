@@ -7,7 +7,7 @@ import test_native_120 as base
 from energie_ai_sim import native_runtime as runtime
 from energie_ai_sim.engine import energy_plan_policy as policy
 from energie_ai_sim.live import (
-    CHARGING, GRID, POWERS, PRICE, SOCS, TIMES, TOU, Live, equal, n, state,
+    CHARGING, GRID, LOW, POWERS, PRICE, SOCS, TIMES, TOU, Live, equal, n, state,
 )
 
 
@@ -149,7 +149,7 @@ class NtAudit(unittest.IsolatedAsyncioTestCase):
         raw[n.SOC]['attributes'].update({'BMS Charging Current': 51, 'BMS Voltage': 52.1})
         plan = self.charge()
         plan['windows'][0]['power'] = 4
-        keys = set(POWERS + SOCS + TIMES + CHARGING + [TOU, GRID])
+        keys = set(POWERS + SOCS + TIMES + CHARGING + [TOU, GRID, LOW])
         original = {key: state(raw, key) for key in keys}
         await self.arm(plan)
         await self.until('enable')
@@ -162,7 +162,7 @@ class NtAudit(unittest.IsolatedAsyncioTestCase):
         enabled = [key for key in CHARGING if state(raw, key) == 'Grid']
         self.assertTrue(enabled)
         for key, soc in zip(CHARGING, SOCS):
-            self.assertTrue(equal(state(raw, soc), 65 if key in enabled else original[soc]))
+            self.assertTrue(equal(state(raw, soc), 99))
         calls = self.co.hass.services.calls
         self.assertEqual([k for k, v, _ in calls if k in CHARGING and v == 'Grid'], enabled)
         first_restore = len(calls)
