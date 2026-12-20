@@ -1,19 +1,19 @@
 """STOP regression: deterministic gate/transport races, no physical device."""
 import asyncio, tempfile, unittest
 from unittest.mock import patch
-from test_live_110 import FakeCo, epoch
+from test_live_110 import FakeCo, epoch, native_fixture
 from energie_ai_sim.live import Live, LOW, stop_aware_executor
 
 class StopTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.tmp=tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.co=FakeCo(self.tmp.name,epoch(2))
+        self.co=native_fixture(FakeCo(self.tmp.name,epoch(2)))
         self.live=Live(self.co,self.co.journal.folder)
 
     async def test_stop_abandons_calculation_and_blocks_transport(self):
         live=self.live
-        live.data['mode']='LIVE'
+        live.data.update(mode='LIVE',native=True)
         started=asyncio.Event()
         async def executor(fn,*args):
             if fn is slow:
@@ -39,7 +39,7 @@ class StopTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cancelled_http_does_not_cancel_stop(self):
         live=self.live
-        live.data['mode']='LIVE'
+        live.data.update(mode='LIVE',native=True)
         async with live.gate:
             requested=asyncio.create_task(live.command({'command':'stop'}))
             await asyncio.sleep(0)
@@ -58,7 +58,7 @@ class StopTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_inflight_write_finishes_before_stop_and_restore_allowed(self):
         live=self.live
-        live.data['mode']='LIVE'
+        live.data.update(mode='LIVE',native=True)
         entered=asyncio.Event();release=asyncio.Event();calls=[]
         async def transport(*args,**kwargs):
             calls.append(args[2]['value'])

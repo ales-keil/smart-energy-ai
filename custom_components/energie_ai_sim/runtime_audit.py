@@ -276,8 +276,8 @@ def runtime_checks(co,now,plain):
     guarded('Parametry a mapování',settings,True)
     def lifecycle():
         active=live.task is not None and not live.task.done() and not live.closing
-        failed=live.corrupt or bool(live.error) or not active
-        add('Řadič a obnovovací žurnál','ERROR' if failed else 'OK',live.error or ('Úloha řadiče neběží' if not active else 'Úloha běží; režim '+str(live.data.get('mode'))),'Při chybě zkontroluj log a dokonči případnou bezpečnou obnovu.',True)
+        failed=live.corrupt or live.maintenance_fault or not active
+        add('Řadič a obnovovací žurnál','ERROR' if failed else 'WARNING' if live.error else 'OK',live.error or ('Úloha řadiče neběží' if not active else 'Úloha běží; režim '+str(live.data.get('mode'))),'Při chybě zkontroluj log a dokonči případnou bezpečnou obnovu.',failed)
         pending=bool(live.data.get('snapshot') or live.data.get('tuv_owned') or live.pending)
         add('Nedokončená transakce','ČEKÁ' if pending and live.data.get('mode')!='LIVE' else 'OK','Obnova nebo potvrzení povelu čeká' if pending else 'Bez nedokončené transakce','Nevynucuj start před obnovou.')
         for name in ('API a statické soubory','Frontend','Platformy entit'):
@@ -300,7 +300,7 @@ def runtime_checks(co,now,plain):
     def tuv_module():
         from .tuv_config import active
         from .tuv_control import control_config,settings,recovery,ACK
-        from .tuv_simulation import observe
+        from .tuv_forecast import observe
         recovery(live.data)
         if not active(opts):
             add('Modul: TUV','NEPOUŽITO','Dvoubojlerový modul není povolen; žádné nové povinné mapování');return

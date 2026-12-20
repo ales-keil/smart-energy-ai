@@ -1,4 +1,4 @@
-"""Pure reference decision engine 2.6.4; no device I/O, no CLI or shell.
+"""Pure battery decision engine; no device I/O, no CLI or shell.
 Imported for migration and parity tests; not an active controller in this branch.
 """
 import datetime as dt, json, math

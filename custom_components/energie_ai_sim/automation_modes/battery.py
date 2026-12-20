@@ -1,4 +1,4 @@
-"""Reference 2.6.4 battery decision path, on an isolated state and journal."""
+"""Battery decision path, on an isolated state and journal."""
 import copy, datetime as dt
 from ..engine import energy_charge as charge
 from ..compare import n
@@ -13,7 +13,7 @@ def evaluate(s,t,h,cfg,mem,plan,model,blocked):
     if manual and (not within(value(s,ref.SOC,t,300),0,100) or value(s,ref.SOC,t,300)>=p['charge_target']):
         return Decision(mode,False,'Cíl dosažen nebo nedostupné SOC'),{}
     # Reference calculates the actual register intent, not just economic windows.
-    # Do not mutate physical state or reuse its live recovery journal in SIM.
+    # Do not mutate physical state or reuse its live recovery journal during calculation.
     db=copy.deepcopy(mem.get('battery_ref',{}))
     result=ref.plan({'states':s,'now':t,'command':'tick','ai':plan or None,'charge_model':model},db)
     mem['battery_ref']=db

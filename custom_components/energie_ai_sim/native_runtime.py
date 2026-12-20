@@ -1,5 +1,5 @@
-"""Experimental standalone native runtime for the known Deye/Zappi installation.
-One owner, one durable gateway. Existing 2.6.3 bridge is not changed by this module.
+"""Native runtime for Deye/Zappi.
+One owner, one durable gateway.
 Compatible charging and car modes share a durable snapshot with a measured 3 kW gate.
 """
 import copy, datetime as dt, math, time
@@ -82,7 +82,7 @@ def errors(raw,t,opts,cfg,arming=False,*,plan=None,existing=None):
     from .device_profile import validate_mapped_units
     e=validate_mapped_units(raw,opts);selected=opts.get('entities',{})
     if not ownership(raw,opts):e.append('Konflikt řízení – ověř výhradní správu Deye a Zappi')
-    if opts.get('paused') or opts.get('hdo_source')=='manual':e.append('Pozastaveno nebo neověřený ruční HDO pro LIVE')
+    if opts.get('hdo_source')=='manual':e.append('Neověřený ruční HDO pro LIVE')
     expected={'soc':n.SOC,'nt':n.NT,'duration':n.DUR,'schedule':n.HDO_SCHEDULE,'expiry':n.HDO_VALID,'battery':n.BP,'grid':POWER['grid'],'house':POWER['house']}
     if any(not selected.get(k) for k in expected) or opts.get('invert_grid') or opts.get('invert_battery'):e.append('LIVE vyžaduje úplné mapování Deye/HDO, výkony ve W a ověřenou polaritu')
     if any(measured(raw,k,t) is None for k in (n.SOC,n.BP,POWER['grid'],POWER['house'])) or not within(measured(raw,n.SOC,t),0,100) or raw.get(n.SOC,{}).get('attributes',{}).get('unit_of_measurement')!='%':e.append('Chybí živé měření Deye')
@@ -622,7 +622,7 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
     if e:live.status='; '.join(e);return
     if any(not control_ok(raw,k,v,t) for k,v in action['values'].items()):live.status='Rozsah / volby zařízení nepodporují plán';return
     if any(not control_ok(raw,k,state(raw,k),t) for k in action['values']):live.status='Chybí platná původní hodnota';return
-    # Reference 2.6.4 decides whether an AI battery start is appropriate, then the native gateway applies stricter controls.
+    # The battery decision engine decides whether an AI battery start is appropriate, then the native gateway applies stricter controls.
     if 'battery_ai' in action.get('owners',[]):
         from .live import own_states
         reference_raw=raw
@@ -638,7 +638,7 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
         from .own_plan import runtime_view
         reference_plan=runtime_view(d.get('plan',{}),t)
         if own_action_now(d.get('plan',{}),t,action):
-            # Reference 2.6.4 must see the same live target/power as the
+            # The battery decision engine must see the same live target/power as the
             # native gateway, never the projected SOC/power as an extra cap.
             reference_plan=dict(reference_plan,windows=[dict(w,end_soc=action['target'],power=action['kw']) if w['start']<=t<w['end'] and w['mode']=='charge' else dict(w,power=action['kw']) if w['start']<=t<w['end'] and w['mode']=='sell' else w for w in reference_plan['windows']])
         completed,reference=await stop_aware_executor(live,ref.plan,{'states':copy.deepcopy(reference_states),'now':t,'ai':copy.deepcopy(reference_plan), 'charge_model':copy.deepcopy(model[0])},{})

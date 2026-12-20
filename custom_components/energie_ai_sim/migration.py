@@ -35,6 +35,9 @@ def standalone_options(data, options):
     result=migrate_options(data, options)
     result['paired']=False
     result['read_model']=False
+    # The central STOP is the only operational pause. Startup is always STOP.
+    result.pop('paused',None)
+    result.pop('alerts',None)
     for key in ('stop','ref','owner','controller','auto','home','cartarget'):
         result['entities'].pop(key,None)
     return result

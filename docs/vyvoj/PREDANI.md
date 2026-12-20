@@ -1,5 +1,12 @@
 # Předání vývoje — čti jako první
 
+## 20. 12. 2026 – REQ-NT-20261219, blok 04
+
+[Blok 04](PLAN_STABILIZACE_NT_20261219.md): pouze Zapnout/STOP a nativní fyzické řízení, bez simulace, párového běhu a srovnávacích senzorů. Zachovány vlastní plány, nastavení, historická data a obnova. Po restartu STOP, jedním kliknutím znovu zapnout po platné kontrole. Historický neprodukční plán se nepřevádí na aktivní. Následuje blok 05 (úplný 24h export, sanitizace, manifest). Neprovádět release. CI a fyzické ověření jsou samostatné kroky.
+
+
+Lokální kompletní sada mimo prohlížeč: 626 testů, 590 úspěšných, 36 historických testů přeskočeno bez soukromých ZIPů; 37 prohlížečových scénářů vyžaduje CI (lokální Chromium nefunguje). Python compileall, Node syntax, kontrolní součty a diff bez chyb. Samostatný historický replay: 7/36 úspěšných, 11 selhání, 18 chyb, viz plán. Fyzický Deye/Zappi nepřístupný.
+
 ## 20. 12. 2026 – REQ-NT-20261219, blok 03
 
 [Blok 03](PLAN_STABILIZACE_NT_20261219.md) opravuje souběh baterie s ochranou domácnosti, autem a ručním prodejem. Domácnost NT nadále drží Low SOC 99 %; nabíjení ověřuje původní uloženou rezervu a schválený cíl. Souběh auta má stávající limit 3 kW a potvrzení všech šesti programů. Po dosažení cíle se obnoví nabíjecí registry a domácnost může dále držet svou rezervu. Ruční prodej má přednost pouze při skutečném požadavku. Další krok je blok 04 (odstranění SIM, restart a STOP), poté úplná diagnostika 24 h. Bez automatického vydání a bez zkoušky na skutečném Deye/Zappi.

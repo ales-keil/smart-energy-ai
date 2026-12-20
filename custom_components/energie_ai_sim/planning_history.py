@@ -179,8 +179,8 @@ def replay(record):
         return calculate(s,t,r['model'],h,trusted_prices(s,t))
     if r.get('trigger')=='activation_preview':
         return initial_plan(r['inputs'],r['now'],r['options'],r['mode_config'],r['settings'],r['model'])
-    if r.get('trigger')=='tuv_simulation':
-        from .tuv_simulation import joint
+    if r.get('trigger') in ('tuv_simulation','tuv_forecast'):
+        from .tuv_forecast import joint
         return joint(r['states'],r['now'],r['options'],r['mode_config'],r['model'],r['hdo'],r['prices'],r['previous_plan'],r['observation'],r['stable_seconds'],r.get('tuv_control'),r.get('tuv_learning'))
     if r.get('trigger')=='variant_generation':
         from .preference_runtime import attach

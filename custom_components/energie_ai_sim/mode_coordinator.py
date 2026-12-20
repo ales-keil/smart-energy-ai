@@ -1,5 +1,5 @@
 """Shared pure coordinator: preferences, priority, conflict resolution and audit.
-No device transport in this module. Reference commands are explicitly hypothetical.
+No device transport in this module. Calculated commands are intents only.
 """
 import copy, datetime as dt, json, math
 from .automation_modes.common import *

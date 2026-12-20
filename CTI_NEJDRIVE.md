@@ -1,3 +1,11 @@
+# Aktuální instalační postup – vývoj po 1.4.4
+
+Používejte nativní Marketplace Home Assistant a [aktuální README](README.md). Před aktualizací proveďte STOP a ověřte dokončení případné obnovy. Konfiguraci ani data integrace nemažte. Po restartu je řízení STOP; tlačítko **Zapnout** přímo zapne samostatnou integraci po kontrole aktuálních vstupů. STOP ukončí řízení a obnoví uložené původní hodnoty. Náhled plánu nepíše do zařízení. Žádné jiné automatizace ani pomocníky není třeba instalovat. Jiný aktivní řadič stejných zařízení musí být vypnutý. Větev je před vydáním, fyzická zkouška dosud chybí.
+
+## Archiv starších instalačních návodů – nepoužívat pro současnou verzi
+
+Následující postupy jsou zachované pouze jako historie. Neplatí pro aktuální ovládání, konfiguraci ani instalaci.
+
 > **1.3.0:** Kandidát, zatím nevydán. Postup a brány v [AUDIT.md](AUDIT.md). Po schváleném testovacím prerelease použij výhradně vestavěný HA Marketplace od 2026.11, povol prerelease u repozitáře. Aktualizaci lze provést přímo; vlastní schémata se validují/aktualizují bez meziverzí. Neimportovat nic z 2.6.4. Začni SIM a exportuj diagnostiku. LIVE pouze po fyzické akceptaci a výhradním řízení.
 
 > **1.2.2 (blok 03):** Konfigurovat → doplnit chybějící údaje lze postupně. Prázdné pole zachovává dosavadní vazbu; volitelné měření odstraní výslovný přepínač. Provozní parametry po instalaci upravuj v panelu Smart Energy AI. Automatické návrhy jsou konzervativní, obecně pojmenovaná měření lze vybrat ručně. Výhradně SIM do skutečné akceptace.

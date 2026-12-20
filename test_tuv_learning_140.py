@@ -5,7 +5,7 @@ import tempfile
 from unittest.mock import patch
 from energie_ai_sim.tuv_learning import sample,load,effective,configure,KEY,summary
 from energie_ai_sim.tuv_config import validate,circulation_thresholds
-from energie_ai_sim.tuv_simulation import observe
+from energie_ai_sim.tuv_forecast import observe
 from energie_ai_sim.journal import Journal
 from energie_ai_sim.live import DEFAULT
 from energie_ai_sim.mode_coordinator import DEFAULT as MODES

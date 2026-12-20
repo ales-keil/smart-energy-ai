@@ -3,7 +3,7 @@ import unittest
 from energie_ai_sim.tuv_control import decide,settings,recovery
 from energie_ai_sim.tuv_config import validate
 from test_tuv_simulation_140 import frame
-from energie_ai_sim.tuv_simulation import observe
+from energie_ai_sim.tuv_forecast import observe
 class TuvControl(unittest.TestCase):
     def setup(self):
         s,t,o,cfg,p=frame(62,35)

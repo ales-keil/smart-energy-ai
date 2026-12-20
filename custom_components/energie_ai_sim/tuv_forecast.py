@@ -271,7 +271,7 @@ def refresh(j,db,s,now,o,cfg,model,h,prices,baseline):
     """Use existing journal transaction and bounded planning cadence.
     A cached future forecast is never presented as current actuator permission.
     """
-    if not active(o) or j.runtime_mode!='LIVE' or o.get('paused'):
+    if not active(o) or j.runtime_mode!='LIVE':
         j.tuv_cache=None;j.tuv_stability=None
         return dict(enabled=active(o),available=False,reason='Plánování TUV je vypnuté')
     ob=observe(s,now,o,cfg)
@@ -307,7 +307,7 @@ def refresh(j,db,s,now,o,cfg,model,h,prices,baseline):
             from .planning_history import write_run,new_id
             from .runtime_audit import redact
             ident=new_id()
-            write_run(db,redact(dict(calculation_id=ident,trigger='tuv_simulation',now=now,mode='LIVE',
+            write_run(db,redact(dict(calculation_id=ident,trigger='tuv_forecast',now=now,mode='LIVE',
                       config_revision=j.config_revision,states=s,options=o,mode_config=cfg,model=model,
                       previous_plan=baseline,observation=ob,stable_seconds=stable,tuv_control=control,tuv_learning=evidence,hdo=h,prices=prices,
                       result=result,status='candidate' if result.get('joint_complete') else 'rejected',reason=result['reason'])))

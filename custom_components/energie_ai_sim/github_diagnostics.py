@@ -36,7 +36,7 @@ extended_at last_attempt last_extend_attempt last_inputs_attempt last_conditiona
 last_manual_attempt last_success last_sale_end extension_pending_day next_at
 start_soc end_soc min_soc target target_soc soc soc_reported soc_expected expected_soc
 actual_soc predicted_soc observed actual battery battery_kw grid grid_kw grid_w pv pv_kw
-house house_kw load_kw car car_kw water water2 heater_kw surplus_kw sim sim_kw
+house house_kw load_kw car car_kw water water2 heater_kw surplus_kw candidate_action candidate_kw sim sim_kw
 power kw power_kw bms_kw bms_a voltage temperature capacity capacity_kwh
 energy energy_kwh kwh charge_kwh sell_kwh buy_kwh net gross cost revenue avg price
 buy_price sell_price min_price max_price nakup_cena cena_vt min_cena nabijeni_kw
@@ -59,7 +59,7 @@ automation_sim plan_cache cache ai_cache input_baseline last_check timer_window 
 charge_test_replan seen_charge_test attempted price_reported hdo_reported
 allow_during allow_after allow_inputs conditional own manual
 live_phase live_status live_target live_kw live_action live_recovery_pending live_measured_kw live_delta_kw
-sim_created soc_age bms vehicle_soc live_run_id
+candidate_created sim_created soc_age bms vehicle_soc live_run_id
 last_soc_review manual_request manual_result pending_after
 economics gross net cycles charge sell avg buy sell_floor sale_floor
 '''.split())

@@ -18,7 +18,7 @@ from .setup_sources import candidates,weekly_schedule,selection_candidates,sourc
 from .device_profile import keys as register_keys,aliases
 from .config_check import missing_settings, LABELS as CONFIG_LABELS
 
-FLAGS={'alerts':True,'paused':False,'wallbox':False,'vehicle':False,'modules':False,'summer':False}
+FLAGS={'wallbox':False,'vehicle':False,'modules':False,'summer':False}
 class Wizard:
     def external_states(self):
         registry=er.async_get(self.hass)

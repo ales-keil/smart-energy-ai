@@ -87,11 +87,11 @@ class ExportLimit140(unittest.TestCase):
 class ExportTransport140(unittest.IsolatedAsyncioTestCase):
     async def test_unexpected_overlimit_stops_but_allows_restore(self):
         from unittest.mock import patch
-        from test_live_110 import FakeCo
+        from test_live_110 import FakeCo, native_fixture
         from energie_ai_sim.live import Live
         with tempfile.TemporaryDirectory() as folder:
-            co=FakeCo(folder,epoch(2));live=Live(co,co.journal.folder)
-            live.data.update(mode='LIVE',phase='prepare',snapshot={EXPORT:'20'},action={'mode':'sell'})
+            co=native_fixture(FakeCo(folder,epoch(2)));live=Live(co,co.journal.folder)
+            live.data.update(mode='LIVE',native=True,phase='prepare',snapshot={EXPORT:'20'},action={'mode':'native','kind':'sell','owners':['manual_sale'],'values':{EXPORT:4601}})
             with patch('energie_ai_sim.live.time.time',return_value=co.t):
                 with self.assertRaisesRegex(ValueError,'4600'):
                     await live.send(live.raw(),EXPORT,4601)

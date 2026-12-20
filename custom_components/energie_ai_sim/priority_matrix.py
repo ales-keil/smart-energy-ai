@@ -1,7 +1,7 @@
 """Single, deterministic arbitration matrix for Smart Energy AI 1.3.3.
 
 This module decides priority, NOT actuator safety or permission to write.
-The same result can be consumed in SIM and LIVE. All compatibility candidates
+The result is a pure intent, not a physical write. All compatibility candidates
 still require the native runtime's physical checks and durable snapshot.
 """
 

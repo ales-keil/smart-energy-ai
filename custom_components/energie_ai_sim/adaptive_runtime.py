@@ -1,5 +1,5 @@
 """Opt-in LIVE plan maintenance. Existing physical timer and snapshot are immutable.
-Reference 2.6.4 adaptive and extension policies are reused, with additional validation.
+Adaptive and extension policies with validation.
 No device transport in this module.
 """
 import copy, datetime as dt, time

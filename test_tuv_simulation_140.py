@@ -3,7 +3,7 @@ import copy
 import datetime as dt
 import unittest
 from unittest.mock import patch
-from energie_ai_sim.tuv_simulation import observe,thermal,joint,HEAT_CAPACITY
+from energie_ai_sim.tuv_forecast import observe,thermal,joint,HEAT_CAPACITY
 from energie_ai_sim.tuv_config import validate
 from energie_ai_sim.fields import MAPPED
 from energie_ai_sim.compare import POWER,n
@@ -39,7 +39,7 @@ class TuvSimulation(unittest.TestCase):
     def run_thermal(self,s,t,o,cfg,p,**kwargs):
         ob=observe(s,t,o,cfg)
         self.assertTrue(ob['available'],ob)
-        with patch('energie_ai_sim.tuv_simulation.energy_forecast.predict',side_effect=predict):
+        with patch('energie_ai_sim.tuv_forecast.energy_forecast.predict',side_effect=predict):
             return thermal(validate(o),s,t,{},p,ob,**kwargs)
     def test_energy_conservation_and_single_source(self):
         s,t,o,cfg,p=frame()
@@ -68,7 +68,7 @@ class TuvSimulation(unittest.TestCase):
         for t1,t2,need in ((45,10,False),(40,60,True)):
             s,t,o,cfg,p=frame(t1,t2,pv=0,grid=1)
             ob=observe(s,t,o,cfg)
-            with patch('energie_ai_sim.tuv_simulation.energy_forecast.predict',return_value=dict(pv_kw=0.,house_kw=1.,house_samples=3)):
+            with patch('energie_ai_sim.tuv_forecast.energy_forecast.predict',return_value=dict(pv_kw=0.,house_kw=1.,house_samples=3)):
                 r=thermal(validate(o),s,t,{},p,ob)
             self.assertEqual(r['nt_approval_needed'],need)
             self.assertFalse(r['nt_approved'])
@@ -109,7 +109,7 @@ class TuvSimulation(unittest.TestCase):
             self.assertIn('__tuv_forecast__',data)
             self.assertTrue(data['__tuv_blocked_trade__'])
             return copy.deepcopy(p)
-        with patch('energie_ai_sim.tuv_simulation.energy_forecast.predict',side_effect=predict),patch('energie_ai_sim.compare.calculate',side_effect=solver):
+        with patch('energie_ai_sim.tuv_forecast.energy_forecast.predict',side_effect=predict),patch('energie_ai_sim.compare.calculate',side_effect=solver):
             r=joint(s,t,o,cfg,{}, {},{},p,ob)
         self.assertTrue(r['joint_complete'],r['reason'])
         self.assertFalse(valid_plan(r['battery_plan'],t))
@@ -133,7 +133,7 @@ class TuvSimulation(unittest.TestCase):
         from energie_ai_sim.planning_runtime import candidate
         from energie_ai_sim.storage_runtime import activate
         from energie_ai_sim.planning_history import read_runs,replay
-        from energie_ai_sim.tuv_simulation import refresh
+        from energie_ai_sim.tuv_forecast import refresh
         raw,t,opts,cfg=setup_frame('battery_ai')
         _,_,extra,_,_=frame(t1=40,t2=35)
         opts.update({k:v for k,v in extra.items() if k!='entities'})
@@ -156,7 +156,7 @@ class TuvSimulation(unittest.TestCase):
                 self.assertGreater(r['heater_kwh'],0)
                 self.assertFalse(valid_plan(r['battery_plan'],t))
                 row=next(read_runs(db,r['run_id']))
-                self.assertEqual(row['trigger'],'tuv_simulation')
+                self.assertEqual(row['trigger'],'tuv_forecast')
                 self.assertEqual(row['stored_result']['fve_kwh'],r['fve_kwh'])
             again=replay(row)
             self.assertTrue(again['joint_complete'],again['reason'])
@@ -170,7 +170,7 @@ class TuvSimulation(unittest.TestCase):
 
     def test_pump_requires_simultaneous_heater_and_temperature_threshold(self):
         s,t,o,cfg,p=frame(61,35,pv=1.5,house=1,grid=-.5)
-        with patch('energie_ai_sim.tuv_simulation.energy_forecast.predict',return_value=dict(pv_kw=1.5,house_kw=1.,house_samples=3)):
+        with patch('energie_ai_sim.tuv_forecast.energy_forecast.predict',return_value=dict(pv_kw=1.5,house_kw=1.,house_samples=3)):
             ob=observe(s,t,o,cfg)
             r=thermal(validate(o),s,t,{},p,ob)
         self.assertEqual(r['heater_kwh'],0)

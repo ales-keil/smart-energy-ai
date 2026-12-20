@@ -15,7 +15,7 @@ FIELDS={
 ('battery',POWER['battery'],'Výkon baterie (W nebo kW)','Kladný při vybíjení, záporný při nabíjení. Bez něj nelze ověřit skutečné chování baterie.'),
 ('grid',POWER['grid'],'Výkon sítě (W nebo kW)','Celkový tok na přípojce. Kladný odběr, záporná dodávka. Bez něj se nevyhodnotí přetok.'),
 ('pv',POWER['pv'],'Výroba FVE (W nebo kW)','Celkový okamžitý výkon panelů. Nevybírej denní energii v kWh.'),
-('house',POWER['house'],'Spotřeba domu (W nebo kW)','Deye Load / UPS, stejná měřicí hranice jako ve. Pro odhad spotřeby.'),
+('house',POWER['house'],'Spotřeba domu (W nebo kW)','Deye Load / UPS. Pro odhad spotřeby domu.'),
 ('car',POWER['car'],'Nabíjení auta (W nebo kW)','Aktuální příkon wallboxu. Pomáhá určit prioritu auta. Bez elektromobilu nech prázdné.')],
 'tariffs':[
 ('nt',n.NT,'Aktuální nízký tarif','Zapnuto = NT. Bez vybrané entity se tarif odvodí z rozvrhu. Rozpor s měřením zastaví plánování.'),
@@ -23,10 +23,10 @@ FIELDS={
 ('duration',n.DUR,'Zbývající čas NT','Odpočet do konce právě probíhajícího NT. Bez entity se odvodí z rozvrhu.'),
 ('tomorrow','sensor.tomorrow_sell_electricity_15min_order','Zítřejší ceny','Pro plán na další den. Stejné jednotky jako dnes. Podporuje číslo i dvojici pořadí a cena. Bez dat se horizont zkrátí.')],
 'legacy':[
-('stop',STOP,'CENTRÁLNÍ STOP','Povinné v profilu. Slouží k porovnání a bezpečnému předání řízení; vlastní SIM pokračuje i při STOP.'),
-('ref',REF,'Uložený plán','Nutné jen pro výpočet shody. Vyber senzor s atributem ai.windows. Náhled se ignoruje.'),
-('owner','sensor.energie_vlastnik_deye','Kdo řídí Deye','Text vlastníka zařízení pro porovnání.'),
-('controller','sensor.energie_stav_baterie','Stav baterie','Slovní stav původního řadiče.'),
+('stop',STOP,'CENTRÁLNÍ STOP','Historický zdroj pro dokončení již zahájené obnovy.'),
+('ref',REF,'Uložený plán','Historický plán, nepoužívá se k řízení.'),
+('owner','sensor.energie_vlastnik_deye','Kdo řídí Deye','Historický vlastník zařízení.'),
+('controller','sensor.energie_stav_baterie','Stav baterie','Historický stav zařízení.'),
 ('auto','sensor.energie_stav_auto','Stav auta','Slovní stav nabíjení auta.'),
 ('home','sensor.energie_stav_domacnost_nt','Stav domácnosti NT','Slovní stav ochrany baterie domácnosti.')],
 'modules':[

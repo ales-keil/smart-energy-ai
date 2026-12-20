@@ -142,3 +142,14 @@ Základ c188c94. Porovnána funkční předloha ZIP (7), stejný SHA-256 jako ZI
 | [Katalog](https://github.com/ales-keil/smart-energy-ai/actions/runs/50587073009) | Hassfest prošel. HACS hlásí stejné dva nedostatky: chybí licence a platná témata repozitáře. |
 
 Blok 03 implementován a technicky ověřen. Fyzické ověření Deye/Zappi a vydání zůstávají otevřené. Pokračovat blokem 04. Následující commit mění jen dokumentaci a její kontrolní součty.
+
+## Blok 04 – pouze produkční řadič a STOP (20. 12. 2026)
+
+- Provozní API, konfigurace, panel a nové diagnostické vzorky nepoužívají režim SIM ani párový řadič. Odstraněny srovnávací entity, staré porovnávací notifikace a duplicitní volba pozastavení. Výpočty kandidátů, plánování, TUV předpověď, měření, historie a vlastní plány zůstávají. TUV výpočet přejmenován na forecast, starý trigger lze přehrát.
+- Zapnout jedním kliknutím; stará již vyřešená chyba je varování, nikoli doživotní blokace. Při každém zapnutí se znovu ověří aktuální vstupy, úložiště, vlastnictví a nedokončené zápisy; bez nových potvrzovacích kroků. Fyzické alarmy a obnovovací mechanismus zachovány.
+- Restart z LIVE přejde do STOP a dokončí potřebnou obnovu. Historický neprodukční stav bez zápisů se archivuje lokálně a jeho plán se neschválí. Rozporný historický žurnál se zachová beze změny a neprovádí slepé zápisy. Případná existující fyzická transakce starého řadiče má výhradně cestu obnovy; žádné nové akce, do nové konfigurace až po obnově a znovunačtení integrace.
+- Existující interní doména, identifikátory zachovaných entit, historická data a schéma SQLite zůstávají kvůli aktualizaci. Staré pomocné identifikátory pouze pro detekci konfliktu a obnovu. Historické instalační návody výslovně označeny jako archiv, ne jako aktuální pokyn.
+- Nové regrese: archivace starého neprodukčního plánu, chybná kombinace s fyzickým snapshotem, přímé zapnutí po vyřešení chyby, obnova historických fyzických registrů bez nové akce, měření bez referenčního srovnání, odstranění pouze odpovídajících senzorů v registru. Předchozí scénáře STOP, nabíjení, prodeje, vlastního plánu a koordinace převedeny nebo ponechány v nativním provozu.
+- Zvlášť spuštěných 36 historických testů se soukromými ZIPy: 7 úspěšných, 11 selhání a 18 chyb, převážně očekávání odstraněných polí/režimu, původního modelu nebo referenčního srovnávání. Bez změny kritéria úspěchu a bez obnovení SIM. V bloku 06 znovu oddělit skutečné přehrání měření a platné regrese od historických kontraktů. Žádná soukromá data se do GitHubu nepřidávají.
+
+Stav: implementováno; lokální kontrola a CI viz předání. Bez vydání. Následuje blok 05 – úplná diagnostika 24 hodin.

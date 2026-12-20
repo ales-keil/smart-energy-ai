@@ -22,7 +22,7 @@ Vlastník požaduje důkladné zopakování prvního bloku [plánu NT](PLAN_STAB
 
 ## REQ-PROD-20261218 — další vydání pouze pro produkci
 
-Požadavek vlastníka ze dne 18. 12. 2026 po přesunu původního balíčku a restartu HA. Stav **evidováno pro příští vydání**. Tímto zápisem se nemění kód ani vydaná verze.
+Požadavek vlastníka ze dne 18. 12. 2026 po přesunu původního balíčku a restartu HA. Stav **implementováno ve vývojovém bloku NT 04**, vydaná verze nezměněna. Výsledky ověření v [plánu NT](PLAN_STABILIZACE_NT_20261219.md) a předání.
 
 - Odstranit celý provozní režim simulace, jeho řadič, přepínače, API příkazy, entity, simulované výsledky v grafech a související texty. Výpočet náhledu produkčního plánu musí zůstat bez zápisů do zařízení.
 - Odstranit z dodávané integrace veškeré zmínky o 2.x.x, párový režim a srovnávání s původním řadičem. Projít i konfiguraci, překlady, nápovědu, diagnostiku, exporty, API a aktuální dokumentaci.

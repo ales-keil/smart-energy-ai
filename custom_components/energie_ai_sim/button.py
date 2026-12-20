@@ -14,7 +14,7 @@ class Local(CoordinatorEntity,ButtonEntity):
         super().__init__(co)
         self.export=export
         self._attr_unique_id=DOMAIN+('_export' if export else '_refresh')
-        self._attr_name='Export porovnání do ZIP' if export else 'Obnovit výpočet'
+        self._attr_name='Export diagnostiky do ZIP' if export else 'Obnovit výpočet'
         self._attr_icon='mdi:archive-arrow-down' if export else 'mdi:calculator'
     async def async_press(self):
         co=self.coordinator

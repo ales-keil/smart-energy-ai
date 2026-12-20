@@ -24,6 +24,13 @@ def mod(name,**values):
         parent,key=name.rsplit('.',1);setattr(sys.modules[parent],key,m)
     return m
 mod('homeassistant');mod('homeassistant.components');mod('homeassistant.helpers')
+# The real registry only removes retired sensors belonging to this integration/entry.
+removed_entities=[]
+entries=[types.SimpleNamespace(platform='energie_ai_sim',domain='sensor',unique_id='energie_ai_sim_sim',entity_id='sensor.old_sim'),
+         types.SimpleNamespace(platform='energie_ai_sim',domain='sensor',unique_id='energie_ai_sim_sim_kw',entity_id='sensor.proposal'),
+         types.SimpleNamespace(platform='other',domain='sensor',unique_id='energie_ai_sim_sim',entity_id='sensor.other')]
+registry=types.SimpleNamespace(async_remove=lambda key:removed_entities.append(key))
+mod('homeassistant.helpers.entity_registry',async_get=lambda hass:registry,async_entries_for_config_entry=lambda reg,entry_id:entries if entry_id=='test' else [])
 mod('homeassistant.helpers.config_validation',config_entry_only_config_schema=lambda domain:lambda cfg:cfg)
 for name in ('frontend','panel_custom','persistent_notification'):mod('homeassistant.components.'+name)
 mod('homeassistant.components.http',HomeAssistantView=type('View',(),{}),StaticPathConfig=lambda *a:a)
@@ -105,6 +112,7 @@ async def lifecycle():
         for _ in range(2):
             available.clear()
             assert await pkg.async_setup_entry(hass,entry)
+            assert removed_entities and set(removed_entities)=={'sensor.old_sim'},removed_entities
             assert entry.runtime_data.last_update_success,repr(entry.runtime_data.last_exception)
             assert entry.runtime_data.live.data['mode']=='STOP'
             assert entry.options['paired'] is False

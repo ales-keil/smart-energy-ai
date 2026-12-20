@@ -6,7 +6,7 @@ import unittest
 import zipfile
 from contextlib import closing
 from test_live_110 import (Controller, fixtures, epoch, make_plan, Live, DEFAULT, n,
-    CHARGING, POWERS, PRICE, EXPORT, LOCK, action_for, own_states, state, Journal,
+    CHARGING, POWERS, PRICE, EXPORT, LOCK, STOP, action_for, own_states, state, Journal,
     tempfile, pathlib, copy, json)
 from energie_ai_sim.journal import pack, unpack
 from energie_ai_sim.const import VERSION
@@ -44,11 +44,11 @@ class StabilityController(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.l.data['phase'],'restore')
         self.assertTrue(self.l.data['snapshot'])
 
-    async def test_hdo_gap_during_run(self):
+    async def test_hdo_conflict_during_run(self):
         self.arm_direct();await self.run_until('run')
         original=copy.deepcopy(self.l.data['plan'])
         schedule=self.co.s[n.HDO_SCHEDULE]['attributes']['schedule']
-        self.co.s[n.HDO_SCHEDULE]['attributes']['schedule']=[x for x in schedule if x['tariff']!='NT']
+        self.co.s[n.HDO_SCHEDULE]['attributes']['schedule']=[dict(x,tariff='VT') for x in schedule]
         await self.l.tick()
         self.assertEqual(self.l.data['phase'],'restore')
         self.assertEqual(self.l.data['plan'],original)
@@ -98,7 +98,7 @@ class StabilityController(unittest.IsolatedAsyncioTestCase):
 
     async def test_loss_of_lock_logs_and_preserves_snapshot(self):
         self.arm_direct();await self.run_until('run')
-        self.co.s[LOCK]['state']='off';await self.l.tick();await self.l.publish_transition()
+        self.co.s[STOP]={'state':'off','reported':self.co.t};await self.l.tick();await self.l.publish_transition()
         self.assertTrue(self.l.data['snapshot'])
         self.assertIn('ztracen',self.co.journal.live_context['status'])
 

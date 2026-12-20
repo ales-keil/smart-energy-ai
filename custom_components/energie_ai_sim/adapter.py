@@ -106,7 +106,7 @@ def summer(s,t,o,r):
     available=None if None in (grid,battery,pv) else max(0,min(pv,-grid-max(0,battery))-o['margin_kw'])
     if r['status']!='Připraveno':reason='Pozastaveno'
     elif available is None or soc is None:reason='Chybí aktuální síť, výkon baterie, FVE nebo SOC'
-    elif r['sim']=='Prodej' or r['legacy']=='Prodej' or state(s,'input_boolean.fve_prodej_zapnuto')=='on':reason='Přednost má prodej'
+    elif r.get('candidate_action')=='Prodej' or r.get('live_action')=='sell':reason='Přednost má prodej'
     elif water is None or not 0<=water<=100:reason='Pouze přebytek, chybí platná teplota vody'
     elif water>=o['water_target']:reason='Voda dosáhla cíle'
     elif kw is not None and kw>0.05:reason='Ohřev již odebírá výkon'

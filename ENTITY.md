@@ -1,3 +1,9 @@
+# Aktuální entity – samostatný provoz
+
+Zdrojová měření a registry se mapují v konfiguraci integrace. Povinné jsou zdroje potřebné pro povolené režimy; Zappi, auto a bojlery jsou volitelné. Živý NT, jeho odpočet a platnost umožňují již schválené NT okno i při nedostupném budoucím rozvrhu; nový plán vyžaduje platné plánovací vstupy. Vlastní entity a panel vytvoří integrace automaticky. Vystavuje stav řízení, skutečný výkon, SOC, BMS, stav režimů a návrh výkonu. Staré srovnávací senzory jsou při aktualizaci odstraněny výhradně z registru této integrace; identifikátor zachovaného senzoru návrhu a ostatní vlastní entity zůstávají. Ovládání: Zapnout / STOP. Konkrétní pole viz konfigurace a [zdrojový seznam](custom_components/energie_ai_sim/fields.py).
+
+## Historický popis vydaných verzí – neřídí se jím současný provoz
+
 > **1.2.8:** Přidán vlastní `button` s unique_id `energie_ai_sim_live_recalculate`, dostupný pro samostatný LIVE s povolenou AI; `prepocet_vstupy` a `notify_sale_end` jsou nové booleovské parametry. API `live_recalculate` vrací `replan_pending`, `replan_result`, `adaptive_status` – potvrzení přijetí žádosti není potvrzením výpočtu. Existující unique_id beze změny. SIM tlačítko a náhled zůstávají oddělené.
 
 > **1.2.7:** Beze změny ID entit. Souběh používá potvrzené registry Deye program 1–6 Power a Charging, skutečný výkon baterie ve W, Low SOC, Zappi mode, plug status a wallbox power. Cenový limit ručního prodeje používá čerstvý report aktuální čtvrthodiny v Kč/MWh. Chybějící údaje nesmějí být nahrazeny odhadem fyzického výkonu.

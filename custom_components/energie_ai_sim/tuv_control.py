@@ -6,7 +6,7 @@ import time
 from .compare import n,POWER,state,digest
 from .fields import MAPPED
 from .tuv_config import active,validate,circulation_thresholds
-from .tuv_simulation import observe,allowed
+from .tuv_forecast import observe,allowed
 from .engine.learning_quality import number
 from .engine.energy_coordination import planning_priority
 

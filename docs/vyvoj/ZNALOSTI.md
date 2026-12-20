@@ -1,5 +1,10 @@
 # Technické poznatky a otevřené výhrady
 
+## NT – produkční řadič, 20. 12. 2026
+
+Starý textový režim v žurnálu či schématu SQLite není oprávnění k fyzickému zápisu. Jediný nový provoz je nativní LIVE; STOP umožňuje dokončit pouze existující obnovu. Starý neprodukční plán bez zápisů se archivuje; rozpor se snapshotem se neinterpretuje jako fyzická transakce. Běžná dřívější chyba nemá vyžadovat ruční potvrzení, pokud nový start splní aktuální podmínky. Aktuální požadavky nahrazují níže uvedené historické návrhy SIM.
+
+
 ## NT – souběh vlastníků 20. 12. 2026
 
 Low SOC 99 % není cíl nabíjení ani uživatelova původní rezerva. Při souběhu domu, auta a baterie používat pro kontrolu nabití původní hodnotu ze snapshotu; chránit ji až do ukončení posledního vlastníka. Nezaměňovat zapnutý režim ručního prodeje s aktivním požadavkem v jeho okně. Po zapnutí Grid a FAST stále vyžadovat skutečné nové měření. Deye musí mít fyzický časový program omezený i dřívějším koncem společného okna. [Blok 03](PLAN_STABILIZACE_NT_20261219.md).

@@ -47,7 +47,7 @@ def make_journal(base,opts):
     if opts.get('paired',True) and state_path.exists():
         try:
             saved=json.loads(state_path.read_text(encoding='utf-8'))
-            recovery=not isinstance(saved,dict) or (not saved.get('native') and bool(saved.get('snapshot') or saved.get('pending') or saved.get('mode')=='LIVE'))
+            recovery=not isinstance(saved,dict) or (not saved.get('native') and bool(saved.get('snapshot') or saved.get('pending')))
         except (OSError,ValueError,TypeError):recovery=True
     if not recovery:journal.options=standalone_options({},opts)
     return journal
@@ -102,7 +102,7 @@ class Monitor(DataUpdateCoordinator):
 
     @callback
     def listen(self):
-        watched={self.mapping[k]:k for k in (n.NT,n.DUR,n.HDO_SCHEDULE,n.HDO_VALID,REF,STOP,n.ENABLE,'sensor.energie_vlastnik_deye') if k in self.mapping}
+        watched={self.mapping[k]:k for k in (n.NT,n.DUR,n.HDO_SCHEDULE,n.HDO_VALID) if k in self.mapping}
         # Source integrations may finish setup after our first refresh. Watch
         # configured sources for availability transitions, not every power change.
         sources=set(self.mapping.values())
@@ -131,13 +131,7 @@ class Monitor(DataUpdateCoordinator):
                 if st is None:return {}
                 result={'state':st.state}
                 a=st.attributes
-                if key==REF:
-                    result['phase']=a.get('faze')
-                    result['reason']=plain(a.get('odchylka'))
-                    plan=plain(a.get('ai'))
-                    if st.state not in ('unknown','unavailable') and not a.get('nahled') and isinstance(plan,dict) and isinstance(plan.get('windows'),list):
-                        result['plan']=compact(plan)
-                elif key==n.HDO_SCHEDULE:
+                if key==n.HDO_SCHEDULE:
                     result['schedule']=plain(a.get('schedule'))
                 return result
             before=describe(event.data.get('old_state'))
@@ -145,8 +139,7 @@ class Monitor(DataUpdateCoordinator):
             if before==after:
                 if recovered:self.hass.async_create_task(self.async_request_refresh())
                 return
-            stop=self.hass.states.get(self.mapping.get(STOP,STOP))
-            self.events.append(dict(ts=event.time_fired.timestamp(),key=key,entity=event.data['entity_id'],before=before,after=after,stopped=stop is None or stop.state!='off'))
+            self.events.append(dict(ts=event.time_fired.timestamp(),key=key,entity=event.data['entity_id'],before=before,after=after,stopped=self.live.data['mode']!='LIVE'))
             self.hass.async_create_task(self.async_request_refresh())
         return async_track_state_change_event(self.hass,sorted(sources | set(watched) | register_ids),changed)
 
@@ -166,7 +159,7 @@ class Monitor(DataUpdateCoordinator):
             st=self.hass.states.get(entity)
             if st is None:continue
             attrs=dict(st.attributes)
-            if key=='sensor.nt_baterie_plan':attrs={k:attrs[k] for k in ('ai','nahled','spolecny_plan','faze','odchylka','vlastni_prodej') if k in attrs}
+            if key=='sensor.nt_baterie_plan':attrs={}
             states[key]=dict(state=st.state,attributes=plain(attrs),reported=getattr(st,'last_reported',st.last_updated).timestamp(),changed=st.last_changed.timestamp())
         from .solar_forecast import KEY
         if self.solar.row is not None:states[KEY]=plain(self.solar.row)
@@ -290,7 +283,7 @@ class Monitor(DataUpdateCoordinator):
         await self.audit.record(self.hass,'measurement_cycle','DEBUG',elapsed_s=round(time.monotonic()-start,3),
             status=r.get('status'),guard=r.get('guard'),soc=r.get('soc'),bms=r.get('bms'),tariff=r.get('tariff'),price=r.get('price'),
             battery=r.get('battery'),grid=r.get('grid'),house=r.get('house'),pv=r.get('pv'),car=r.get('car'),
-            mode=self.live.data['mode'],phase=self.live.data['phase'],sim=r.get('sim'),reason=r.get('reason'),notes=r.get('notes'),plan_id=r.get('plan_id'),live_plan_id=r.get('live_plan_id'),missing=result.get('missing'),automation_sim=r.get('automation_sim'))
+            mode=self.live.data['mode'],phase=self.live.data['phase'],candidate_action=r.get('candidate_action'),reason=r.get('reason'),notes=r.get('notes'),plan_id=r.get('plan_id'),live_plan_id=r.get('live_plan_id'),missing=result.get('missing'))
         return result
 
     async def publish_export_limit(self,states,t):
@@ -345,7 +338,7 @@ class Monitor(DataUpdateCoordinator):
             if pending and not self.closed:
                 try:
                     for ident,stamp,message in pending:
-                        persistent_notification.async_create(self.hass,clock(stamp)+' · '+message,title='Energie AI · SIMULACE',notification_id='energie_ai_sim_'+ident)
+                        persistent_notification.async_create(self.hass,clock(stamp)+' · '+message,title='Smart Energy AI',notification_id='energie_ai_sim_'+ident)
                     await self.hass.async_add_executor_job(self.journal.delivered,[x[0] for x in pending])
                 except Exception:
                     LOG.exception('Nepodařilo se uložit místní upozornění')

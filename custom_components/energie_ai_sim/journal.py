@@ -227,7 +227,7 @@ class Journal:
                 planning_model=attach(model,safe_evidence(c,self.local_settings,self.options,self.mode_config,t))
                 from .charge_preference import snapshot as interval_snapshot,attach as attach_interval
                 planning_model=attach_interval(planning_model,interval_snapshot(c,self.options,self.mode_config,t))
-            if self.runtime_mode!='STOP' and not self.options.get('paused') and 'bez přepsání' not in source:
+            if self.runtime_mode=='LIVE' and 'bez přepsání' not in source:
                 try:
                     from .recorder_learning import update_history
                     update_history(self.base,model,t,self.options)
@@ -253,10 +253,8 @@ class Journal:
                     else:atomic(self.model_path,model)
                 except (OSError,ValueError,TypeError,KeyError):LOG.exception('Samostatné učení selhalo; původní beze změny')
             errors.extend(validity(s,t,h,prices))
-            record_events(c,events,self.options.get('paired',True) and not self.options.get('paused'))
-            if self.options.get('paired',True) and state(s,n.ENABLE)!='on':notes.append('Automatika baterie není potvrzena jako zapnutá. Porovnání se týká pouze plánů.')
-            if self.options.get('paused') or self.runtime_mode=='STOP':errors.insert(0,'STOP')
-            ref=reference(s,t)
+            record_events(c,events)
+            if self.runtime_mode!='LIVE':errors.insert(0,'STOP')
             period=60*self.options.get('minutes',5)
             from .solar_forecast import signature as solar_signature
             key=digest([int(t//period),int(t//900),state(s,n.NT),prices,solar_signature(planning,t),[(max(int(t//900)*900,w['start']) if w['start']>t else 0,w['end']) for w in h.get('windows',[])],round(b['bms_kw'] or 0,2),bool(b['bms_kw']),b['soc'],car.planning_priority({},s,t),
@@ -301,12 +299,9 @@ class Journal:
             self.last_tick=t
             p=self.plan
             if not p and not errors:errors.append('Čekám na výpočet')
-            rid=digest(ref) if ref else None
-            if rid:c.execute('INSERT OR IGNORE INTO snapshots VALUES(?,?,?)',(rid,t,pack(dict(legacy=ref))))
-            r=row(s,t,b,h,spot,p,ref,' · '.join(errors),self.source)
-            if not self.options.get('paired',True):r['stop']='samostatný profil'
+            r=row(s,t,b,h,spot,p,' · '.join(errors),self.source)
             r.update(learning_history=model.get('history_status'),notes=notes,vehicle_soc=measured(s,MAPPED['carsoc'],t),wallbox=state(s,MAPPED['wallstatus']),plug=state(s,MAPPED['plug']),water=None,heater_kw=None,surplus_kw=None)
-            r.update(plan_id=getattr(self,'sid',None) if p else None,legacy_id=rid,
+            r.update(plan_id=getattr(self,'sid',None) if p else None,
                      reason=p.get('reason'),guard=policy.runtime_block(p,planning,prices,t) if p else '',
                      soc_reported=s.get(n.SOC,{}).get('reported'))
             r['profile_id']=digest([self.options,self.local_settings,self.mode_config])
@@ -315,7 +310,7 @@ class Journal:
             approved=self.live_plan
             if approved and approved['id']==live.get('plan_id'):
                 c.execute('INSERT OR IGNORE INTO snapshots VALUES(?,?,?)',(approved['id'],t,pack(dict(approved_live=approved))))
-                if self.runtime_mode=='LIVE' and live.get('mode')=='LIVE' and not self.options.get('paused') and 'bez přepsání' not in source:
+                if self.runtime_mode=='LIVE' and live.get('mode')=='LIVE' and 'bez přepsání' not in source:
                     from .engine.energy_adaptive import soc_observe
                     from .engine.adaptive_policy import evidence_context
                     if soc_observe(model,planning,approved.get('plan',{}),t,evidence_key=evidence_context(self.options,self.local_settings)) is not None:
@@ -333,12 +328,12 @@ class Journal:
                      live_recovery_pending=live.get('recovery_pending'),
                      price_reported=raw.get(PRICE,{}).get('reported'),
                      hdo_reported=raw.get(n.HDO_SCHEDULE,{}).get('reported'))
-            r['live_owner']=state(raw,'sensor.energie_vlastnik_deye')
+            r['live_owner']=', '.join(live.get('owners') or []) or None
             if live.get('phase')=='run' and live.get('mode')=='LIVE' and live.get('kw') is not None:
                 actual_kw=(-r['battery'] if r['battery'] is not None else None) if live.get('action') in ('charge','charge_car') else (-r['grid'] if r['grid'] is not None else None)
                 r['live_measured_kw']=actual_kw
                 r['live_delta_kw']=round(actual_kw-live['kw'],4) if actual_kw is not None else None
-            # Actual site meter accounting is independent of the controller's hypothetical plan.
+            # Actual site meter accounting is independent of the controller's unapproved candidate.
             def info(e):return s.get(e,{})
             site=get(c,'site_ledger',{})
             energy=get(c,'live_ledger',{})
@@ -362,7 +357,7 @@ class Journal:
                 previous_eff=copy.deepcopy(energy.get('physical_efficiency',{}))
                 scope=meter_scope(observed)
                 energy_accounts.update(energy,planning,t,mode,cap=observed['house_capacity_kwh'],scope=scope,mapping_valid=scope is not None and scope[-1] is not None);put(c,'live_ledger',energy)
-                if mode in ('charge','sell') and self.runtime_mode=='LIVE' and not self.options.get('paused') and 'bez přepsání' not in source:
+                if mode in ('charge','sell') and self.runtime_mode=='LIVE' and 'bez přepsání' not in source:
                     from .engine.learning_quality import efficiency_update
                     if efficiency_update(model,previous_eff,energy.get('physical_efficiency',{}),t):
                         if self.storage is not None:
@@ -377,10 +372,10 @@ class Journal:
             # cumulative statistics in every compressed physical sample.
             energy_summary=energy_statistics(site,r['trade_stats'],t,observed)
             r['soc_at_plan']=self.soc_at_plan if p else None
-            enabled=evaluate(c,s,t,r,p,ref,self.options,errors)
+            evaluate(s,t,r,p,live,errors)
             from .tuv_config import active as tuv_active
             if tuv_active(self.options):
-                from .tuv_simulation import refresh as tuv_refresh
+                from .tuv_forecast import refresh as tuv_refresh
                 from .tuv_learning import sample as tuv_sample
                 try:
                     self.tuv_learning_cache=tuv_sample(c,raw,t,self.options,self.mode_config,self.runtime_mode,getattr(self,'tuv_control_context',{}) or {})
@@ -402,8 +397,7 @@ class Journal:
                 put(c,'surplus_last',t)
                 if t-start<180:r['summer']='Čekám na 3 minuty stabilního přebytku'
             else:put(c,'surplus_start',None)
-            if self.options.get('paused') or self.runtime_mode=='STOP':r['sim']=None
-            if r['sim']=='Nabíjení' and (r['sim_kw'] or 0)>(b['bms_kw'] or 0)+0.001:
+            if r['candidate_action']=='Nabíjení' and (r['candidate_kw'] or 0)>(b['bms_kw'] or 0)+0.001:
                 notes.append('Plánovaný výkon překračuje aktuální BMS. Jde pouze o návrh plánovače.')
             if p and t-p.get('created',t)>0 and not policy.active(p,t):
                 self.force=True
@@ -414,18 +408,20 @@ class Journal:
             # Operational evidence is independent of verbosity; only optional trace differs.
             from .diagnostic_policy import sample_record,DEFAULT_LEVEL
             stored=sample_record(r,raw,physical,(self.local_settings or {}).get('logovani',DEFAULT_LEVEL))
-            c.execute('INSERT INTO samples(ts,data,matched) VALUES(?,?,?)',(t,pack(redact(stored)),r['match']))
+            c.execute('INSERT INTO samples(ts,data,matched) VALUES(?,?,NULL)',(t,pack(redact(stored))))
             recent=[unpack(x[0]) for x in c.execute('SELECT data FROM samples WHERE ts>=? ORDER BY ts DESC LIMIT 60',(t-86400,))]
             f=c.execute('SELECT created,until,soc,observed,actual FROM forecasts WHERE observed IS NOT NULL AND observed>=? ORDER BY observed DESC,created DESC LIMIT 1',(t-86400,)).fetchone()
-            count,paired,agreement=c.execute('SELECT count(*),count(matched),round(avg(matched)*100,1) FROM samples WHERE ts>=?',(t-86400,)).fetchone()
-            r.update(count=count,paired=paired,agreement=agreement,
+            count=c.execute('SELECT count(*) FROM samples WHERE ts>=?',(t-86400,)).fetchone()[0]
+            r.update(count=count,
                      forecast=f,error=round(f[4]-f[2],2) if f else None,export=self.last_export,
                      next_action=next((LABEL.get(w['mode'],w['mode'])+' '+dt.datetime.fromtimestamp(w['start'],n.TZ).strftime('%d.%m. %H:%M') for w in p.get('windows',[]) if w['end']>t and w['mode'] in ('charge','sell')),None))
             earliest=c.execute('SELECT created,until,soc,observed,actual FROM forecasts WHERE until=? AND observed IS NOT NULL ORDER BY created LIMIT 1',(f[1],)).fetchone() if f else None
-            r['first_sim_error']=round(earliest[4]-earliest[2],2) if earliest else None
+            r['first_forecast_error']=round(earliest[4]-earliest[2],2) if earliest else None
             incidents=[dict(id=i,ts=ts,kind=k,message=m) for i,ts,k,m in c.execute('SELECT id,ts,kind,message FROM incidents ORDER BY ts DESC LIMIT 30')]
-            pending=list(c.execute('SELECT id,ts,message FROM incidents WHERE delivered=0 AND ts>=? ORDER BY ts',(t-900,))) if enabled and self.options.get('alerts',True) else []
-            r['last_alert']=incidents[0]['message'] if incidents else None
+            # Prior comparison incidents are retained in the private database and
+            # forensic exports, but never re-issued as current notifications.
+            pending=[]
+            r['last_alert']=live.get('error') or None
             # Read-only health details collected in the executor, not the HA event loop.
             try:
                 files=[x for x in self.folder.rglob('*') if x.is_file() and not x.is_symlink()]
@@ -481,9 +477,9 @@ class Journal:
                 # Remove pending clicks only after durable commit.
                 c.commit()
                 self.candidate_requests=[x for x in getattr(self,'candidate_requests',[]) if x not in requests]
-            return dict(tuv_forecast=tuv,tuv_learning=getattr(self,'tuv_learning_cache',None) if tuv_active(self.options) else None,weekly95=p.get('weekly95'),battery_saving=p.get('battery_saving'),night_readiness=p.get('night_readiness'),economic_projection=p.get('economic_projection'),peak_summary=p.get('peak_summary'),sale_comparison=p.get('sale_comparison'),sale_comparison_complete=p.get('sale_comparison_complete'),sale_duration_comparison=p.get('sale_duration_comparison'),calendar_days=calendar,plan_history=history,financial=finance,energy_statistics=energy_summary,dashboard=dashboard,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=incidents,changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),legacy=ref.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
-                        timeline=own_timeline(self.mode_config,h,timeline_plan,t,active) if not self.options.get('paired',True) else timeline.build(s,h,p,t) if p else [],prices=prices,nt=h.get('windows',[]),
-                        recent=[{k:x.get(k) for k in ('ts','soc','battery','grid','sim','legacy','match','status','execution','phase')} for x in recent[:60]],
+            return dict(tuv_forecast=tuv,tuv_learning=getattr(self,'tuv_learning_cache',None) if tuv_active(self.options) else None,weekly95=p.get('weekly95'),battery_saving=p.get('battery_saving'),night_readiness=p.get('night_readiness'),economic_projection=p.get('economic_projection'),peak_summary=p.get('peak_summary'),sale_comparison=p.get('sale_comparison'),sale_comparison_complete=p.get('sale_comparison_complete'),sale_duration_comparison=p.get('sale_duration_comparison'),calendar_days=calendar,plan_history=history,financial=finance,energy_statistics=energy_summary,dashboard=dashboard,previous_candidate=copy.deepcopy(getattr(self,'last_candidate',{})) if not p else {},candidate_stale=not bool(p),presentation=presentation,incidents=[],changes=changes,pending=pending,row=r,days=h.get('days',[]),windows=p.get('windows',[]),economics=p.get('economics',{}).get('groups',[]),
+                        timeline=own_timeline(self.mode_config,h,timeline_plan,t,active),prices=prices,nt=h.get('windows',[]),
+                        recent=[{k:x.get(k) for k in ('ts','soc','battery','grid','candidate_action','candidate_kw','status','execution','phase')} for x in recent[:60]],
                         series=[[x['ts'],x['soc']] for x in reversed(recent[::6])])
     def delivered(self,ids):
         with self.lock,closing(self.connect()) as c,c:

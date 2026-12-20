@@ -132,3 +132,94 @@ class Start(unittest.IsolatedAsyncioTestCase):
         attrs['BMS Charging Current']=30
         await self.tick()
         self.assertEqual(self.l.data['phase'],'restore')
+
+    async def test_old_nonphysical_plan_private_archive(self):
+        self.setmode('house_nt')
+        await self.l.persist()
+        historical=dict(self.l.data,mode='SIM',plan={'historical':True},plan_id='old',run_id='old')
+        self.l.path.write_text(json.dumps(historical))
+        new=Live(self.co,self.l.folder)
+        self.assertFalse(new.corrupt)
+        self.assertEqual(new.data['mode'],'STOP')
+        self.assertEqual(new.data['plan'],{})
+        self.assertIsNone(new.data['plan_id'])
+        copies=list((new.folder/'backup').glob('controller_before_production_*.json'))
+        self.assertEqual(len(copies),1)
+        self.assertEqual(json.loads(copies[0].read_text()),historical)
+        await new.tick()
+        self.assertFalse(self.co.hass.services.calls)
+        await new.command({'command':'start'})
+        self.assertEqual(new.data['mode'],'LIVE')
+
+    async def test_old_nonphysical_journal_with_recovery_is_not_applied(self):
+        from energie_ai_sim.live import LOW
+        await self.l.persist()
+        original=json.dumps(dict(self.l.data,mode='SIM',snapshot={LOW:'25'}))
+        self.l.path.write_text(original)
+        new=Live(self.co,self.l.folder)
+        self.assertTrue(new.corrupt)
+        self.assertEqual(new.data['mode'],'STOP')
+        await new.tick()
+        with self.assertRaises(ValueError):await new.command({'command':'start'})
+        self.assertEqual(new.path.read_text(),original)
+        self.assertFalse(self.co.hass.services.calls)
+
+    async def test_one_click_after_transient_error(self):
+        from types import SimpleNamespace
+        from energie_ai_sim.live import ALARMS
+        from energie_ai_sim.runtime_audit import runtime_checks,summarize_checks
+        self.setmode('house_nt')
+        self.co.live=self.l
+        self.l.task=SimpleNamespace(done=lambda:False)
+        self.l.error='Dřívější chyba potvrzení'
+        def controller_check():
+            rows=runtime_checks(self.co,self.co.t,lambda value:value)
+            return next(row for row in rows if row['name']=='Řadič a obnovovací žurnál')
+        row=controller_check()
+        self.assertEqual(row['status'],'WARNING')
+        self.assertFalse(summarize_checks([row])['blockers'])
+        self.co.production_blockers=lambda:summarize_checks([controller_check()])['blockers']
+        self.co.s[ALARMS[0]]['state']='on'
+        with self.assertRaises(ValueError):await self.l.command({'command':'start'})
+        self.assertFalse(self.co.hass.services.calls)
+        self.co.s[ALARMS[0]]['state']='off'
+        await self.l.command({'command':'start'})
+        self.assertEqual(self.l.data['mode'],'LIVE')
+        self.assertEqual(self.l.error,'')
+        self.assertFalse(self.co.hass.services.calls)
+
+    async def test_old_physical_snapshot_restores_but_cannot_start(self):
+        import tempfile
+        from test_live_110 import FakeCo, epoch
+        from energie_ai_sim.live import CHARGING,TIMES,POWERS,SOCS,TOU,GRID,state,equal
+        with tempfile.TemporaryDirectory() as folder:
+            co=FakeCo(folder,epoch(2));self.co=co
+            old=Live(co,co.journal.folder)
+            snap={k:state(co.s,k) for k in CHARGING+TIMES+POWERS+SOCS+[TOU,GRID]}
+            co.s[CHARGING[0]]['state']='Grid'
+            historical=dict(old.data,mode='LIVE',native=False,phase='run',snapshot=snap,action={'mode':'charge'})
+            old.path.parent.mkdir(parents=True,exist_ok=True)
+            old.path.write_text(json.dumps(historical))
+            new=Live(co,co.journal.folder)
+            self.assertEqual(new.data['mode'],'STOP')
+            with self.assertRaises(ValueError):await new.command({'command':'start'})
+            for _ in range(120):
+                await new.tick();co.advance()
+                if not new.data['snapshot']:break
+            self.assertFalse(new.data['snapshot'])
+            self.assertTrue(all(equal(state(co.s,k),v) for k,v in snap.items()))
+            self.assertTrue(co.hass.services.calls)
+            self.assertFalse(any(value=='Grid' for _,value,_ in co.hass.services.calls))
+            with self.assertRaises(ValueError):await new.command({'command':'start'})
+
+    async def test_production_samples_do_not_compare_old_controller(self):
+        import copy
+        from contextlib import closing
+        from energie_ai_sim.compare import REF
+        self.co.s[REF]={'state':'ok','reported':self.co.t,'attributes':{'ai':{'windows':[]}}}
+        row=self.co.journal.tick(copy.deepcopy(self.co.s),self.co.t)['row']
+        self.assertIn('candidate_action',row)
+        self.assertIsNone(row['candidate_action'])
+        self.assertTrue({'sim','legacy','match','execution_code'}.isdisjoint(row))
+        with closing(self.co.journal.connect()) as db:
+            self.assertEqual(db.execute('SELECT matched FROM samples').fetchall(),[(None,)])

@@ -2,6 +2,12 @@
 
 ## Připravené změny (nevydáno)
 
+**20. 12. 2026 – [produkční řízení, NT blok 04](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md)**
+
+- Pouze Zapnout / STOP, bez potvrzení již vyřešené chyby a bez starého simulovaného či párového řadiče.
+- Po restartu STOP; zachování vlastních plánů, nastavení, historie a obnovy. Nové diagnostické záznamy již neporovnávají staré řízení.
+- Odstranění neaktuálních srovnávacích entit a popisů z aktuální konfigurace.
+
 **20. 12. 2026 – [souběh režimů, NT blok 03](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md)**
 
 - Domácnost NT drží Low SOC 99 % a může současně provádět schválené nabíjení. Pro kontrolu cíle se používá původní rezerva, která se obnoví po skončení posledního vlastníka.
