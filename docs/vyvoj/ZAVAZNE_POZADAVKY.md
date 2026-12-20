@@ -1,5 +1,9 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-PANEL-20261220
+
+[Zadání vlastníka, rozsah a akceptace](NASTAVENI_20261220.md). Bez změny verze a vydání.
+
 ## REQ-HDO-146-20261220
 
 Hlásit výpadek HDO přes nastavenou mobilní službu i mimo aktivní úkon. Zprávu neopakovat při každém cyklu ani při restartu. Po návratu dat ohlásit případný další výpadek. Rozlišit nedostupný rozvrh při známém tarifu a následnou ztrátu tarifu. Výpadek HDO ani chyba služby telefonu samy nepřepínají integraci do STOP. Vydání 1.4.6 schváleno.
