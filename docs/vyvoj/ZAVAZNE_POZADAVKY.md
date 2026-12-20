@@ -1,5 +1,9 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-NT-06-RELEASE-20261220
+
+Dokončit všech šest bloků, odstranit aktivní pozůstatky starého řadiče i simulace a vydat běžný Latest 1.4.5. Bez dalších pomocníků či uživatelských podmínek. Historie a fyzické ochrany zůstávají.
+
 ## REQ-NT-05-20261220 – kompletní veřejný report 24h
 
 Vlastník požaduje odstranit zbytečné ořezávání logů. V ručním uploadu na diagnostics musí být všechny dostupné záznamy za posledních 24 hodin z databáze i log souborů, bezpečně filtrované pro veřejné zveřejnění. Nezavádět nový režim, pomocníka, omezení objemu ani potvrzení spouštění. Zachovat stávající veřejné potvrzení odeslání a soukromý ZIP. Manifest musí uvést skutečný rozsah, počet, integritu a případnou neúplnost; report nesmí tvrdit, že obnovil chybějící historii. Akceptace: [blok 05](PLAN_STABILIZACE_NT_20261219.md), [testy](../../test_github_diagnostics.py). Implementováno a technicky ověřeno v [CI](https://github.com/ales-keil/smart-energy-ai/actions/runs/50610428816) pro 9bcc71d; skutečný upload z HA neověřen.

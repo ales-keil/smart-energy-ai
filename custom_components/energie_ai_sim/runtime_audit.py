@@ -288,7 +288,8 @@ def runtime_checks(co,now,plain):
         add('API serializace','OK','Stav řadiče lze serializovat; bez síťového testu')
     guarded('Lifecycle a API',lifecycle,True)
     def modules():
-        handlers={'auto_nt':car.evaluate,'auto_fve':car.evaluate,'auto_grid':car.evaluate,'house_nt':house.evaluate,'manual_sale':sale.evaluate,'manual_charge':battery.evaluate,'battery_ai':battery.evaluate}
+        from .live import action_for
+        handlers={'auto_nt':car.evaluate,'auto_fve':car.evaluate,'auto_grid':car.evaluate,'house_nt':house.evaluate,'manual_sale':sale.evaluate,'manual_charge':battery.manual_charge,'battery_ai':action_for}
         cfg=live.mode_config()
         for key in MODES:
             ok=callable(handlers.get(key))
@@ -322,7 +323,7 @@ def runtime_checks(co,now,plain):
     def production():
         raw=live.raw()
         owned=native.ownership(raw,opts)
-        add('Výhradní řízení','OK' if owned else 'WARNING','Známý původní řadič nezjištěn; nejde o důkaz výhradního vlastnictví' if owned else 'Zjištěn starý profil nebo známé konfliktní entity','Před LIVE ověř, že Deye a Zappi neřídí jiná automatizace.')
+        add('Výhradní řízení','OK' if owned else 'WARNING','Samostatný řadič; fyzické registry se ověřují při každé transakci.' if owned else 'Čeká dokončení historické obnovy.','Před LIVE ověř, že Deye a Zappi neřídí jiná automatizace.')
         cfg=live.mode_config()
         if live.native_profile() and any(cfg['enabled'].values()):
             running=live.data.get('mode')=='LIVE'

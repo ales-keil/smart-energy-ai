@@ -13,6 +13,30 @@ from energie_ai_sim import native_runtime as native
 from energie_ai_sim.device_profile import aliases
 from energie_ai_sim.automation_modes.common import MODES
 
+
+from tools import historical_battery_decision as historical_ref
+from energie_ai_sim.automation_modes.common import Decision, LOW, EXPORT, ZAPPI, within, value
+
+def historical_battery_evaluate(s,t,h,cfg,mem,plan,model,blocked):
+    p=cfg['parameters']; manual=cfg['enabled']['manual_charge'] and p['charge_from']<=t<p['charge_to'];mode='manual_charge' if manual else 'battery_ai'
+    if not manual and not cfg['enabled']['battery_ai']:
+        return Decision(mode,False,'Vypnuto'),{}
+    if blocked:
+        return Decision(mode,False,blocked),{}
+    if manual and (not within(value(s,historical_ref.SOC,t,300),0,100) or value(s,historical_ref.SOC,t,300)>=p['charge_target']):
+        return Decision(mode,False,'Cíl dosažen nebo nedostupné SOC'),{}
+    # Reference calculates the actual register intent, not just economic windows.
+    # Do not mutate physical state or reuse its live recovery journal during calculation.
+    db=copy.deepcopy(mem.get('battery_ref',{}))
+    result=historical_ref.plan({'states':s,'now':t,'command':'tick','ai':plan or None,'charge_model':model},db)
+    mem['battery_ref']=db
+    actions={a['entity']:a['value'] for a in result.get('actions',[]) if a['entity'] in historical_ref.CONTROLS+historical_ref.TIMES or a['entity']==EXPORT}
+    if result.get('command')=='sale_start' and db.get('sale'):
+        owned=db['sale'];actions.update({LOW:owned['min'],EXPORT:owned['power'],ZAPPI:'Stopped'})
+    requested=bool(actions or result.get('phase') not in ('idle',None) or result.get('sale_owned'))
+    return Decision(mode,requested,result.get('status','Bez požadavku'),('deye',) if requested else (),actions),result
+
+
 class ReadExecutor:
     __slots__=('async_add_executor_job',)
     def __init__(self,parent):
@@ -97,7 +121,7 @@ from energie_ai_sim.mode_coordinator import *
 class Coordinator:
     def __init__(self):self.memory={};self.last=None
     def evaluate(self,s,t,cfg,plan,model,mode,raw=None,opts=None,settings=None):
-        cfg=clean(cfg);s=inject(s,t,cfg,mode=='STOP');h=ref.hdo_info(s,t)
+        cfg=clean(cfg);s=inject(s,t,cfg,mode=='STOP');h=historical_ref.hdo_info(s,t)
         if mode!='SIM':
             restore=self.memory.get('hypothetical_baseline',{});self.memory={}
             return {'restore_intent':restore if mode=='STOP' else {},'mode':mode,'owner':None,'decisions':[Decision(k,False,'STOP' if mode=='STOP' else 'SIM neaktivní v LIVE').public() for k in MODES],'commands':[],'reference':{},'blocked':[]}
@@ -131,7 +155,7 @@ class Coordinator:
         auto_pending=any(dec[k].requested for k in ('auto_nt','auto_fve','auto_grid'))
         # Inject a reservation so the reference battery controller can limit its own intent.
         blocked_battery='Přednost ručního prodeje' if 'manual_sale' in chosen else 'Auto – čekám na bezpečné předání výkonu' if auto_pending else 'Přednost ochrany domácnosti NT' if 'house_nt' in chosen else ''
-        bd,reference=battery.evaluate(s,t,h,cfg,m,plan,model,blocked_battery)
+        bd,reference=historical_battery_evaluate(s,t,h,cfg,m,plan,model,blocked_battery)
         dec[bd.mode]=bd
         for k in ('manual_charge','battery_ai'):
             dec.setdefault(k,Decision(k,False,'Čekám na časové okno' if cfg['enabled'][k] else 'Vypnuto'))

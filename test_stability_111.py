@@ -6,7 +6,7 @@ import unittest
 import zipfile
 from contextlib import closing
 from test_live_110 import (Controller, fixtures, epoch, make_plan, Live, DEFAULT, n,
-    CHARGING, POWERS, PRICE, EXPORT, LOCK, STOP, action_for, own_states, state, Journal,
+    CHARGING, POWERS, PRICE, EXPORT, STOP, action_for, own_states, state, Journal,
     tempfile, pathlib, copy, json)
 from energie_ai_sim.journal import pack, unpack
 from energie_ai_sim.const import VERSION
@@ -96,9 +96,11 @@ class StabilityController(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(commands);self.assertEqual(commands,confirmations)
         self.assertTrue(all('previous' in r for r in records if r['event']=='command'))
 
-    async def test_loss_of_lock_logs_and_preserves_snapshot(self):
+    async def test_changed_register_mapping_logs_and_preserves_snapshot(self):
         self.arm_direct();await self.run_until('run')
-        self.co.s[STOP]={'state':'off','reported':self.co.t};await self.l.tick();await self.l.publish_transition()
+        from energie_ai_sim.live import GRID
+        self.co.journal.options['device_registers']={GRID:'switch.changed_grid'}
+        await self.l.tick();await self.l.publish_transition()
         self.assertTrue(self.l.data['snapshot'])
         self.assertIn('ztracen',self.co.journal.live_context['status'])
 

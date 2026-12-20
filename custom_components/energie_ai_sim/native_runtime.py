@@ -5,7 +5,7 @@ Compatible charging and car modes share a durable snapshot with a measured 3 kW 
 import copy, datetime as dt, math, time
 from .automation_modes import sale, battery, car
 from .automation_modes.common import CAR, LOW, EXPORT, ZAPPI, PLUG, Decision, nt_ok, value, within, make
-from .engine import energy_charge as charge, controller264 as ref, energy_plan_policy as policy
+from .engine import energy_charge as charge, nt_baterie as ref, energy_plan_policy as policy
 from .mode_coordinator import inject, intents
 from . import priority_matrix
 from .compare import POWER, state, measured, inputs, n, digest
@@ -16,14 +16,12 @@ OVERLAP_RETRY_S=900
 
 
 def ownership(raw,opts):
-    """Absence of the known legacy controller is mandatory, not a universal lock."""
-    from .live import STOP, OWNER, SCRIPT_KEYS, FLAGS
-    legacy={STOP,OWNER,'sensor.nt_baterie_plan','input_text.auto_rizeni_zurnal','input_text.fve_prodej_zurnal','input_text.nt_baterie_prodej'}
-    legacy.update('script.'+k for k in SCRIPT_KEYS);legacy.update('input_boolean.'+k for k in FLAGS)
-    # A dormant standalone toggle cannot issue a device command.
-    key='input_boolean.nabijeni_auta_nizky_tarif'
-    if state(raw,key)=='off':legacy.discard(key)
-    return not opts.get('paired',True) and not any(k in raw for k in legacy)
+    """Only our standalone profile, independent of unrelated HA helpers.
+    Actual conflicts are detected by the register baseline, mapping and
+    confirmation of each physical write, not by guessing from entity names.
+    """
+    return not opts.get('paired', False)
+
 
 def current_tariff(raw,t):
     """Return full schedule availability and the independently confirmed live NT interval.
@@ -32,7 +30,7 @@ def current_tariff(raw,t):
     current rows even then, so a live conflict cannot be hidden by that row.
     Never manufacture a forecast from a live countdown.
     """
-    h=ref.hdo_info(raw,t)
+    h=ref.live_hdo_info(raw,t)
     if h['conflict'] or not h['live_fresh'] or state(raw,n.NT) not in ('on','off'):
         return False,None
     rows=raw.get(n.HDO_SCHEDULE,{}).get('attributes',{}).get('schedule')
@@ -81,7 +79,7 @@ def errors(raw,t,opts,cfg,arming=False,*,plan=None,existing=None):
     from .live import ALARMS, CONTROLS, fresh, control_ok, baseline, export_ready, WALL
     from .device_profile import validate_mapped_units
     e=validate_mapped_units(raw,opts);selected=opts.get('entities',{})
-    if not ownership(raw,opts):e.append('Konflikt řízení – ověř výhradní správu Deye a Zappi')
+    if not ownership(raw,opts):e.append('Historická konfigurace vyžaduje dokončení obnovy')
     if opts.get('hdo_source')=='manual':e.append('Neověřený ruční HDO pro LIVE')
     expected={'soc':n.SOC,'nt':n.NT,'duration':n.DUR,'schedule':n.HDO_SCHEDULE,'expiry':n.HDO_VALID,'battery':n.BP,'grid':POWER['grid'],'house':POWER['house']}
     if any(not selected.get(k) for k in expected) or opts.get('invert_grid') or opts.get('invert_battery'):e.append('LIVE vyžaduje úplné mapování Deye/HDO, výkony ve W a ověřenou polaritu')
@@ -229,7 +227,7 @@ def house_action(h,t):
 
 def live_hdo(raw,t):
     """Add the independently confirmed current interval for execution only."""
-    h=ref.hdo_info(raw,t)
+    h=ref.live_hdo_info(raw,t)
     _,interval=current_tariff(raw,t)
     if interval:
         _,end=interval
@@ -622,33 +620,8 @@ async def start_action(live,raw,t,opts,cfg,mem,action,retain=None):
     if e:live.status='; '.join(e);return
     if any(not control_ok(raw,k,v,t) for k,v in action['values'].items()):live.status='Rozsah / volby zařízení nepodporují plán';return
     if any(not control_ok(raw,k,state(raw,k),t) for k in action['values']):live.status='Chybí platná původní hodnota';return
-    # The battery decision engine decides whether an AI battery start is appropriate, then the native gateway applies stricter controls.
-    if 'battery_ai' in action.get('owners',[]):
-        from .live import own_states
-        reference_raw=raw
-        if retain:
-            reference_raw=dict(raw);reference_raw[LOW]=dict(raw[LOW],state=retain[LOW])
-        reference_cfg=copy.deepcopy(cfg)
-        # Priority already checked the actual sale request. A future or
-        # completed sale is not an active sale owner.
-        if action['kind'] in ('charge','charge_car'):reference_cfg['enabled']['manual_sale']=False
-        reference_states=inject(own_states(reference_raw,t,opts,live.settings(),reference_cfg),t,reference_cfg)
-        model=await live.hass.async_add_executor_job(live.co.journal.model)
-        from .live import stop_aware_executor
-        from .own_plan import runtime_view
-        reference_plan=runtime_view(d.get('plan',{}),t)
-        if own_action_now(d.get('plan',{}),t,action):
-            # The battery decision engine must see the same live target/power as the
-            # native gateway, never the projected SOC/power as an extra cap.
-            reference_plan=dict(reference_plan,windows=[dict(w,end_soc=action['target'],power=action['kw']) if w['start']<=t<w['end'] and w['mode']=='charge' else dict(w,power=action['kw']) if w['start']<=t<w['end'] and w['mode']=='sell' else w for w in reference_plan['windows']])
-        completed,reference=await stop_aware_executor(live,ref.plan,{'states':copy.deepcopy(reference_states),'now':t,'ai':copy.deepcopy(reference_plan), 'charge_model':copy.deepcopy(model[0])},{})
-        if not completed:return
-        if action['kind'] in ('charge','charge_car') and reference.get('phase') not in ('prepare','adjust','charge'):
-            live.status='Kontrola baterie – '+reference.get('status','Bez požadavku');return
-        if action['kind']=='sell' and reference.get('command')!='sale_start':
-            live.status='Kontrola baterie – '+reference.get('status','Bez požadavku');return
-        if not await live.event('reference_decision',reference=reference):
-            await stop_fault(live,'audit referenčního rozhodnutí nedostupný');return
+    # The native decision frame is authoritative. Revalidate it immediately
+    # before persisting intent; do not ask a second, retired decision engine.
     # Executor/IO may take time. Revalidate without replacing the originally
     # approved intent or taking a snapshot from changed register values.
     weekly_plan=await live.weekly_plan(live.raw(),time.time())

@@ -10,17 +10,12 @@ from .compare import STOP, PRICE, POWER, state, measured, digest, normalize, n, 
 from .adapter import prepare
 from .monitoring import validity
 from .engine import energy_charge as charge, energy_plan_policy as policy, ai_engine, energy_forecast, energy_preferences as pref
-from .profile import KEYS
 from . import native_runtime as native
 from .settings_presentation import presentation_schema
 from .export_guard import LIMIT_W, cap_kw, number as export_number, configuration as export_configuration
 from .engine.adaptive_policy import PROFILES, NEW_DEFAULTS
 from .mode_coordinator import DEFAULT as MODE_DEFAULT, clean as clean_modes, change as change_mode, NUM as MODE_NUM, BOOL as MODE_BOOL, LABELS as MODE_LABELS, NAMES as MODE_NAMES, battery_mode, change_battery_mode, battery_settings, battery_policy_status
 
-LOCK='input_boolean.smart_energy_ai_legacy_lock'
-MARK='sensor.smart_energy_ai_legacy_interlock'
-OWNER='sensor.energie_vlastnik_deye'
-SCRIPT_KEYS=['auto_rizeni_jadro','auto_rizeni_puvodni','auto_zappi_poslat','energie_zapis','auto_rizeni_krok','energie_centralni_stop','energie_centralni_povolit']
 FLAGS=['nt_baterie_zapnuto','nt_baterie_plan_zapnuto','fve_prodej_zapnuto','fve_prodej_plan','domacnost_nizky_tarif','nabijeni_auta_nizky_tarif']
 P='deye_stridac_'
 LOW='number.'+P+'battery_low_soc'; EXPORT='number.'+P+'export_surplus_power'; SOLAR='switch.'+P+'export_surplus'
@@ -32,8 +27,8 @@ TIMES=[prog(i,'time') for i in range(1,7)]
 POWERS=[prog(i,'power') for i in range(1,7)]
 SOCS=[prog(i,'soc') for i in range(1,7)]
 CONTROLS=CHARGING+TIMES+POWERS+SOCS+[TOU,GRID,LOW,EXPORT]
-ALARMS=sorted(k for k in KEYS if k.startswith('binary_sensor.') and 'battery' in k and k.endswith(('_alarm','_fault')))
-EXTRA=set(CONTROLS+['sensor.el999hb_state_of_charge']+[SOLAR,LOCK,MARK,STOP,OWNER,WALL,ZAPPI,PLUG,n.NT,n.DUR,n.HDO_VALID,n.HDO_SCHEDULE,n.SOC,n.BP,'sensor.nt_baterie_plan','input_text.auto_rizeni_zurnal','input_text.fve_prodej_zurnal','input_text.nt_baterie_prodej','binary_sensor.energie_centralni_stop_aktivni','sensor.energie_rizeni_posledni_ok']+['script.'+k for k in SCRIPT_KEYS]+['input_boolean.'+k for k in FLAGS]+ALARMS)
+ALARMS=['binary_sensor.deye_stridac_battery_1_alarm', 'binary_sensor.deye_stridac_battery_1_fault', 'binary_sensor.deye_stridac_battery_2_alarm', 'binary_sensor.deye_stridac_battery_2_fault', 'binary_sensor.deye_stridac_battery_3_alarm', 'binary_sensor.deye_stridac_battery_3_fault', 'binary_sensor.deye_stridac_battery_4_alarm', 'binary_sensor.deye_stridac_battery_4_fault', 'binary_sensor.deye_stridac_battery_alarm', 'binary_sensor.deye_stridac_battery_fault', 'binary_sensor.fve_deye_stridac_battery_10_alarm', 'binary_sensor.fve_deye_stridac_battery_10_fault', 'binary_sensor.fve_deye_stridac_battery_5_alarm', 'binary_sensor.fve_deye_stridac_battery_5_fault', 'binary_sensor.fve_deye_stridac_battery_6_alarm', 'binary_sensor.fve_deye_stridac_battery_6_fault', 'binary_sensor.fve_deye_stridac_battery_7_alarm', 'binary_sensor.fve_deye_stridac_battery_7_fault', 'binary_sensor.fve_deye_stridac_battery_8_alarm', 'binary_sensor.fve_deye_stridac_battery_8_fault', 'binary_sensor.fve_deye_stridac_battery_9_alarm', 'binary_sensor.fve_deye_stridac_battery_9_fault']
+EXTRA=set(CONTROLS+[SOLAR,WALL,ZAPPI,PLUG,n.NT,n.DUR,n.HDO_VALID,n.HDO_SCHEDULE,n.SOC,n.BP,'sensor.el999hb_state_of_charge']+ALARMS)
 # Only whitelisted local settings are imported, never old enables/journals or secrets.
 from .setting_limits import NUM
 SELECT={'ekonomika':list(policy.MODES),'vykon_rezim':['Dosavadní nastavení','Nastavený výkon','Aktuální BMS','Adaptivní BMS a historie'],'strategie_nabijeni':['Dosavadní nastavení','Pouze pro plánovaný prodej','Maximální využití NT','Adaptivní podle cen a domu','Maximalizace následného prodeje'],'strategie_prodeje':['Dosavadní nastavení','Souvislý prodej','Cenové špičky','Kombinace podle cen','AI preference'],'rezerva_rezim':['Dosavadní nastavení','Pevná rezerva','Dynamická podle spotřeby','Pevná + dynamická'],'spotreba_rezim':['Dosavadní nastavení','Pevná spotřeba','Historie','Historie + aktuální trend'],'odchylka_rezim':[pref.NOTIFY,pref.REPLAN,pref.MAJOR],'logovani':['LOW','MED','HIGH','DEBUG'],'export_obdobi':['1 hodina','2 hodiny','24 hodin','7 dní','30 dní','Vše'],'ai_autonomy':list(PROFILES),'sale_duration':list(pref.SALE_DURATIONS),'battery_saving':['LOW','MED','HIGH','EXTRA HIGH'],'weekly_policy':['Dosavadní 95 %','Noční NT – libovolné skutečné dosažení','Noční NT – dosažení v nočním NT']}
@@ -106,21 +101,6 @@ def equal(a,b):
 
 def fresh(s,k,t,age=180):return 0<=t-n.number(s.get(k,{}).get('reported'),-1e20)<=age
 
-def interlock(s):return state(s,LOCK)=='on' and state(s,MARK)=='2.6.3-interlock-1'
-
-def legacy_errors(s,t,arming=False):
- errors=[]
- if not interlock(s):errors.append('Chybí potvrzený zámek pro obnovu')
- if state(s,STOP)!='on':errors.append('CENTRÁLNÍ STOP není aktivní')
- if any(state(s,'input_boolean.'+k)!='off' for k in FLAGS):errors.append('Některý původní režim není vypnutý')
- a=n.journal(state(s,'input_text.auto_rizeni_zurnal'));b=n.journal(state(s,'input_text.fve_prodej_zurnal'))
- if a.get('m')!='none' or a.get('p')!='idle' or a.get('n')!='none' or a.get('h') or b.get('p')!='idle' or state(s,'input_text.nt_baterie_prodej')!='{}':errors.append('Původní žurnály nejsou bezpečně ukončeny')
- r=s.get('sensor.nt_baterie_plan',{}).get('attributes',{})
- if r.get('faze')!='idle' or r.get('vlastni_prodej') or state(s,OWNER)!='Volno':errors.append('Původní řadič nepotvrdil obnovu / Volno')
- if arming:
-  if any(state(s,'script.'+k)!='off' or n.number(s.get('script.'+k,{}).get('attributes',{}).get('current'),0)!=0 for k in SCRIPT_KEYS):errors.append('Čekám na dokončení skriptů')
- return errors
-
 def control_ok(s,e,v,t):
  if e not in CONTROLS or not fresh(s,e,t,CONTROL_MAX_AGE) or state(s,e) in (None,'unknown','unavailable'):return False
  a=s[e].get('attributes',{})
@@ -131,24 +111,6 @@ def control_ok(s,e,v,t):
  if e.startswith('switch.'):return v in ('on','off')
  try:dt.time.fromisoformat(v);return True
  except (ValueError,TypeError):return False
-
-def safety(s,t,opts):
- e=legacy_errors(s,t)
- if opts.get('hdo_source')=='manual':e.append('Ruční rozvrh HDO není potvrzený LIVE profil')
- # This release deliberately supports only the existing low-voltage Deye profile.
- sel=opts.get('entities',{})
- if not opts.get('paired',True) or sel.get('soc')!=n.SOC or sel.get('nt')!=n.NT or sel.get('duration')!=n.DUR or sel.get('schedule')!=n.HDO_SCHEDULE or sel.get('expiry')!=n.HDO_VALID or sel.get('battery')!=n.BP or sel.get('grid')!=POWER['grid'] or opts.get('invert_grid') or opts.get('invert_battery'):e.append('LIVE vyžaduje ověřený původní profil Deye a živé HDO/odpočet/platnost, baterii a síť')
- if measured(s,POWER['house'],t) is None or s.get(POWER['house'],{}).get('attributes',{}).get('unit_of_measurement')!='W':e.append('Chybí živá spotřeba domu ve W')
- if not fresh(s,n.NT,t,180) or state(s,n.NT) not in ('on','off') or not fresh(s,n.DUR,t,180):e.append('Neaktuální živé HDO')
- if any(measured(s,k,t) is None for k in (n.SOC,n.BP,POWER['grid'])):e.append('Chybí živé měření SOC / baterie / sítě')
- for k in (n.BP,POWER['grid']):
-  if s.get(k,{}).get('attributes',{}).get('unit_of_measurement')!='W':e.append('LIVE vyžaduje W: '+k)
- # Preserve priority of the car; no Zappi writes in this release.
- if not fresh(s,WALL,t) or not fresh(s,ZAPPI,t) or not fresh(s,PLUG,t) or not 0<=n.number(state(s,WALL),-1)<=100 or state(s,ZAPPI)!='Stopped' or state(s,PLUG)!='EV Disconnected':e.append('Auto není prokazatelně odpojeno a zastaveno')
- # LIVE is limited to this verified 10-module profile; disappearing sensors fail closed.
- if any(k not in s for k in ALARMS):e.append('Chybí některý z 22 alarmů/poruch Deye (10 modulů + sestava)')
- if any(state(s,k)!='off' or not fresh(s,k,t,300) for k in ALARMS):e.append('Alarm / porucha / neaktuální stav modulu')
- return e
 
 def export_ready(s,t,*,charging=False):
  # Battery charging never writes either export control. An explicitly
@@ -390,9 +352,13 @@ class Live:
  def mode_config(self):return clean_modes(self.data.get('mode_config',MODE_DEFAULT))
  def native_profile(self):return not self.co.journal.options.get('paired',True)
  def owns_device(self,raw):
-  if not self.data.get('native'):return interlock(raw)
   from .device_profile import aliases
   actual=aliases(self.co.journal.options)
+  if not self.data.get('native'):
+   # Only a persisted physical recovery from an earlier integration can
+   # use canonical registers. No former automation or helper is required.
+   return (self.data['mode']=='STOP' and self.data.get('phase')=='restore' and
+           bool(self.data.get('snapshot')) and all(k==v for k,v in actual.items()))
   saved=self.data.get('device_registers')
   # Old recovery journals used only the canonical IDs. Never restore through
   # a changed mapping after a restart or an external edit to HA options.
@@ -829,7 +795,7 @@ class Live:
   await self.deliver(e,v,restoring)
   return False
  async def deliver(self,e,v,restoring=False):
-  # The physical transport cannot be called by the hypothetical adapter.
+  # The physical transport cannot be called by offline test adapters.
   if getattr(self,'hypothetical',False):raise RuntimeError('Fyzický transport mimo řadič zakázán')
   if not restoring and (self.data['mode']!='LIVE' or not self.data.get('native') or not self.native_profile()):raise ValueError('Fyzický zápis pouze v aktivním samostatném řadiči')
   domain=e.split('.')[0];service,field={'number':('set_value','value'),'select':('select_option','option'),'time':('set_value','time'),'switch':('turn_on' if v=='on' else 'turn_off',None)}[domain]
@@ -878,6 +844,10 @@ class Live:
  async def restore(self,raw):
   snap=self.data.get('snapshot',{});kind=self.data.get('action',{}).get('mode')
   if not snap:return
+  if not self.data.get('native'):
+   expected=set(CHARGING+TIMES+POWERS+SOCS+[TOU,GRID]) if kind=='charge' else {LOW,EXPORT} if kind=='sell' else set()
+   if set(snap)!=expected or kind=='charge' and any(snap.get(e)!='Disabled' for e in CHARGING):
+    self.status='KRITICKÉ: neplatná záloha registrů, nelze potvrdit obnovu';return
   if not self.owns_device(raw):self.status='KRITICKÉ: vlastnictví ztraceno, ruční obnova nutná';return
   # Serialize all pending writes, including a write from a later restoration stage.
   # A missed readback is not a reason to block other available programs indefinitely.

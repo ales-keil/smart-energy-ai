@@ -186,3 +186,10 @@ Testy: restart bez fyzické transakce, běžné ukončení HA, explicitní STOP,
 | [Marketplace](https://github.com/ales-keil/smart-energy-ai/actions/runs/50610428836) | Hassfest prošel. Dříve známé dvě výhrady HACS: licence, témata. |
 
 Blok 05 technicky ověřen. Uživatelský HA upload na skutečný GitHub nebyl proveden; fyzická zařízení nedostupná. Další krok blok 06. Bez vydání.
+
+
+## Blok 06 – závěrečný audit a release 1.4.5, 20. 12. 2026
+
+Vlastník výslovně žádá dokončení a publikaci. V aktivním kódu odstraněny detekce dřívějších helperů a dvojí rozhodnutí o baterii, automatický sběr starého profilu, historický formulář a nepoužívaná publikační cesta. Historická rozhodovací implementace zůstává pouze v offline nástrojích. Zachována kontrola skutečného zařízení, fyzických limitů, potvrzení registrů, STOP a obnovy. Režimy v panelu pouze Zapnout a STOP; restart zachovává volbu. Historické datové formáty, doména a uložené identifikátory jsou kvůli přímé aktualizaci zachovány. Pro aktuální návod platí dokumentace 1.4.5. Předchozí srovnávací zápisy tohoto plánu jsou historické důkazy, nikoli návod nebo aktivní podmínka.
+
+Fyzický Deye/Zappi a plný původní incident nelze ověřit z izolované HA instalace ani z částečného logu. Nezaměňovat syntetické replay/regresní testy s přehráním skutečného incidentu. Stav vydání potvrdit podle přesného GitHub release.

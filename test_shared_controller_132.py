@@ -1,8 +1,9 @@
+from test_live_110 import OWNER, SCRIPT_KEYS, LOCK, MARK
 """Parity foundation: explicit inputs, no I/O, no mutation of measured state."""
 import copy
 import unittest
 from test_live_110 import fixtures,epoch,make_plan
-from energie_ai_sim.live import DEFAULT,STOP,OWNER,LOCK,MARK,SCRIPT_KEYS,FLAGS,ALARMS,ZAPPI,PLUG,WALL,n
+from energie_ai_sim.live import DEFAULT,STOP,FLAGS,ALARMS,ZAPPI,PLUG,WALL,n
 from energie_ai_sim.automation_modes.common import CAR
 from energie_ai_sim.mode_coordinator import DEFAULT as MODES,clean
 from energie_ai_sim.native_runtime import decision_frame
@@ -33,7 +34,7 @@ class DecisionFrameTests(unittest.TestCase):
         self.assertEqual(sim['action']['kind'],'house')
         self.assertEqual(sim['action']['owners'],['house_nt'])
 
-    def test_stale_alarm_and_competing_controller_same_block(self):
+    def test_alarm_blocks_but_retired_helper_does_not(self):
         raw,t,opts,cfg=setup_frame()
         raw[ALARMS[0]]['state']='on'
         r=decision_frame(raw,t,opts,cfg,DEFAULT,{}, {})
@@ -42,8 +43,8 @@ class DecisionFrameTests(unittest.TestCase):
         raw[ALARMS[0]]['state']='off'
         raw[STOP]={'state':'on','reported':t}
         r=decision_frame(raw,t,opts,cfg,DEFAULT,{}, {})
-        self.assertIsNone(r['action'])
-        self.assertTrue(r['blockers'])
+        self.assertEqual(r['action']['kind'],'house')
+        self.assertFalse(r['blockers'])
 
     def test_car_guard_has_explicit_memory(self):
         raw,t,opts,cfg=setup_frame('auto_nt')
@@ -127,8 +128,8 @@ class SharedEffectTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.parent.data['snapshot'])
         self.assertFalse(self.co.hass.services.calls)
 
-    async def test_sim_blocks_competing_controller_and_alarm(self):
-        self.co.s[STOP]={'state':'on','reported':self.co.t}
+    async def test_stop_and_live_alarm_gate(self):
+        self.co.s[ALARMS[0]]['state']='on'
         await self.parent.tick()
         self.assertFalse(hasattr(self.parent,'simulator'))
         with self.assertRaises(ValueError):await self.parent.command({'command':'start'})

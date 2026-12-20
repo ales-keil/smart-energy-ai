@@ -1,5 +1,9 @@
 # Technické poznatky a otevřené výhrady
 
+## NT 06 – archiv a provoz
+
+Historická rozhodnutí mají pouze offline regresní využití mimo vlastní integraci. Historické aliasy ve starých záznamech a původní doména zůstávají pro čtení historie a upgrade, nikoliv pro sběr nevyžádaných údajů či řízení. Konfigurace zařízení je explicitní; skutečný konflikt se posuzuje podle registrů, jejich potvrzení a platných vstupů.
+
 ## Veřejná diagnostika NT 05 – 20. 12. 2026
 
 Předchozí report obsahoval jen 5 h 30 min logů kvůli 2 MB na proud; 10k sken a další limity mohly způsobit další ořez. Export už nepoužívá budget interaktivního hledání. Report v2 má skutečné časové hranice, počty a SHA-256; krátká dostupná historie sama o sobě neznamená chybu čtení. Soukromá data uživatelů se nezveřejňují. Rozdělení reportu je pouze transportní. Deye, BMS, HDO, Zappi, průběh obnovy a plán lze spojit podle bezpečně promítnutých technických rolí/ID. Verbosity určuje, co bylo skutečně zapsáno; export ji nemění. [Blok 05](PLAN_STABILIZACE_NT_20261219.md).

@@ -172,7 +172,10 @@ def replay(record):
     from .live import trusted_prices
     from .planning_runtime import initial_plan,candidate
     from .adaptive_runtime import propose
+    from .fields import archived_inputs
     r=copy.deepcopy(record)
+    for key in ("inputs","states"):
+        if isinstance(r.get(key),dict):archived_inputs(r[key])
     if r.get('trigger') in ('candidate_tick','manual_candidate'):
         if r.get('attempted') is False:raise ValueError('Výpočet nebyl proveden: '+str(r.get('reason','')))
         s=r['states'];t=r['now'];h=inputs(s,t)[1]

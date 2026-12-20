@@ -2,7 +2,8 @@ import sys,types,pathlib,os,zipfile,json,io,copy,unittest,tempfile,sqlite3,ast
 base=pathlib.Path(__file__).resolve().parent/'custom_components'/'energie_ai_sim'
 mod=types.ModuleType('energie_ai_sim');mod.__path__=[str(base)];sys.modules[mod.__name__]=mod
 from energie_ai_sim.journal import Journal
-from energie_ai_sim.adapter import mapping,prepare,summer,MAPPED
+from energie_ai_sim.adapter import prepare,summer
+from tools.historical_profile import mapping,MAPPED
 from energie_ai_sim.compare import *
 archive=zipfile.ZipFile(os.environ['ENERGIE_HANDOFF']) if os.getenv('ENERGIE_HANDOFF') else None
 def sample(i):

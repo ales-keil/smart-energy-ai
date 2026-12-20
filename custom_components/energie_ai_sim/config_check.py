@@ -15,8 +15,6 @@ def missing_settings(options, get_state):
     required = ['soc', 'price']
     if options.get('hdo_source') != 'manual':
         required.append('schedule')
-    if options.get('paired', True):
-        required.append('stop')
     missing = [key for key in required if not entities.get(key)]
     if options.get('hdo_source') == 'manual':
         try:

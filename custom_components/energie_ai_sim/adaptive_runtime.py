@@ -3,7 +3,7 @@ Adaptive and extension policies with validation.
 No device transport in this module.
 """
 import copy, datetime as dt, time
-from .engine import energy_adaptive as adapt, energy_plan_policy as policy, energy_preferences as pref, controller264 as ref
+from .engine import energy_adaptive as adapt, energy_plan_policy as policy, energy_preferences as pref, nt_baterie as ref
 from . import daily_plan
 from .compare import inputs, n, digest, state, measured, POWER
 from .monitoring import validity
@@ -40,7 +40,7 @@ def propose(raw,t,opts,cfg,settings,old,ctx,model,active_action,phase,trace=None
     s=inject(own_states(raw,t,opts,settings,cfg),t,cfg)
     if trace is not None:s['__trace__']=trace
     from .own_plan import locked,free_days
-    h=ref.hdo_info(s,t);prices=trusted_prices(s,t)
+    h=ref.live_hdo_info(s,t);prices=trusted_prices(s,t)
     if ctx.get('daily_due'):
         cutoff=daily_plan.target(ctx['daily_due'])
         prices={k:v for k,v in prices.items() if dt.datetime.fromisoformat(k).timestamp()<cutoff}

@@ -261,11 +261,11 @@ def blocked_now(live,raw,q,ob,mem,t):
     if enabled['manual_charge'] and p['charge_from']<=t<p['charge_to']:return True
     from .mode_coordinator import inject,intents
     from .live import own_states
-    from .engine import controller264 as ref
+    from .engine import nt_baterie as ref
     controller=live
     native_memory=copy.deepcopy((controller.data if controller is not None else {}).get('native_memory',{}))
     normalized=inject(own_states(raw,t,live.co.journal.options,live.settings()),t,cfg)
-    requested=intents(normalized,t,ref.hdo_info(normalized,t),cfg,native_memory)
+    requested=intents(normalized,t,ref.live_hdo_info(normalized,t),cfg,native_memory)
     if requested['manual_sale'].requested:return True
     # Reserve existing approved trade before normal TUV. Explicit priority
     # may claim idle resources, never interrupt a transaction already running.

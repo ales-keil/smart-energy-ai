@@ -390,15 +390,15 @@ def direct_140_upgrade(config,source):
     assert first!=second and before==verify()
     print('PASS: actual release v1.4.0 -> candidate; 76 existing settings preserved (NORMAL to MED), manual battery policy, layout, sample, immutable config/model/plan/variant/history, pending cancelled, idempotent restart',before,flush=True)
 
-def direct_142_upgrade(config,source):
+def direct_142_upgrade(config,source,source_version="1.4.2"):
     """Boot exact v1.4.2, replace its code, retain own data, restart twice.
     The development manifest is intentionally still 1.4.2; count boots of
     the same version and prove the candidate tree was actually copied.
     """
-    assert read(source/'manifest.json')['version']=='1.4.2'
+    assert read(source/'manifest.json')['version']==source_version
     storage=seed(config,source,{'paired':False,'entities':{'soc':'sensor.ci_missing_soc'},'summer':True,'min_soc':33})
-    boot(config);old_boot=wait_ready(config,0,'1.4.2');stop()
-    folder=config/'energie_ai_sim_data';db=folder/'comparison.sqlite';mark='ci_142_direct_upgrade'
+    boot(config);old_boot=wait_ready(config,0,source_version);stop()
+    folder=config/'energie_ai_sim_data';db=folder/'comparison.sqlite';mark='ci_'+source_version.replace('.','')+'_direct_upgrade'
     entry_before=read(storage)['data']['entries'][0]
     with closing(sqlite3.connect(db)) as c,c:
         old_rev,old_hash=c.execute('SELECT r.id,r.payload_hash FROM config_revisions r JOIN config_current cur ON r.id=cur.revision_id').fetchone()
@@ -429,14 +429,14 @@ def direct_142_upgrade(config,source):
             c.execute('INSERT INTO plan_runs(id,request_id,created,mode,trigger,revision_id,model_id,result_hash,status,completed,reason) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(ident,ident,1,'SIM','ci_upgrade',old_rev,model_id,plan_hash,status,1 if status=='completed' else None,mark))
         c.execute('INSERT INTO plan_variants(run_id,ordinal,label,status,reason,payload_hash) VALUES(?,?,?,?,?,?)',(mark+'_done',0,'CI','candidate',mark,plan_hash))
         c.execute('INSERT INTO monitor VALUES(?,?)',(mark,json.dumps({'preserve':True})))
-        event_hash=put_payload(c,dict(ts=1,event=mark,level='INFO',version='1.4.2'))
+        event_hash=put_payload(c,dict(ts=1,event=mark,level='INFO',version=source_version))
         c.execute('INSERT INTO runtime_events(ts,stream,level,event,payload_hash) VALUES(?,?,?,?,?)',(1,'runtime.jsonl','INFO',mark,event_hash))
         migration_before=list(c.execute('SELECT name,manifest_hash FROM migration_state ORDER BY name'))
     target=config/'custom_components'/DOMAIN
     old_js=hashlib.sha256((target/'frontend/panel.js').read_bytes()).hexdigest()
     shutil.rmtree(target);shutil.copytree(ROOT/'custom_components'/DOMAIN,target)
     assert hashlib.sha256((target/'frontend/panel.js').read_bytes()).hexdigest()!=old_js
-    boot(config);first=wait_ready(config,1 if VERSION=='1.4.2' else 0);stop()
+    boot(config);first=wait_ready(config,1 if VERSION==source_version else 0);stop()
     assert first!=old_boot
     def verify():
         with closing(sqlite3.connect(db)) as c:
@@ -474,9 +474,9 @@ def direct_142_upgrade(config,source):
         assert live['mode']=='STOP' and not live.get('snapshot') and not live.get('pending') and not live.get('tuv_owned')
         return rev,new_hash
     before=verify()
-    boot(config);second=wait_ready(config,2 if VERSION=='1.4.2' else 1);stop()
+    boot(config);second=wait_ready(config,2 if VERSION==source_version else 1);stop()
     assert first!=second and before==verify()
-    print('PASS: actual release v1.4.2 -> candidate; 77 settings unchanged, nondefault logging, reordered columns, mapping, sample, immutable config/model/plan/variant/history, pending cancelled, idempotent restart',before,flush=True)
+    print('PASS: actual release v'+source_version+' -> candidate; 77 settings unchanged, nondefault logging, reordered columns, mapping, sample, immutable config/model/plan/variant/history, pending cancelled, idempotent restart',before,flush=True)
 
 if __name__=='__main__':
     source=Path(sys.argv[2]).resolve()
@@ -487,6 +487,7 @@ if __name__=='__main__':
             if len(sys.argv)>3:direct_1310_upgrade(Path(tmp)/'release1310',Path(sys.argv[3]).resolve())
             if len(sys.argv)>4:direct_140_upgrade(Path(tmp)/'release140',Path(sys.argv[4]).resolve())
             if len(sys.argv)>5:direct_142_upgrade(Path(tmp)/'release142',Path(sys.argv[5]).resolve())
+            if len(sys.argv)>6:direct_142_upgrade(Path(tmp)/'release144',Path(sys.argv[6]).resolve(),'1.4.4')
         except BaseException:
             subprocess.run(['docker','logs',NAME],check=False)
             raise

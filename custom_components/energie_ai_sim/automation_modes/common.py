@@ -1,6 +1,6 @@
 from dataclasses import dataclass, asdict, field
 import math
-from ..engine import controller264 as ref
+from ..engine import nt_baterie as ref
 from ..compare import state
 
 MODES=('auto_nt','auto_fve','auto_grid','house_nt','manual_charge','manual_sale','battery_ai')

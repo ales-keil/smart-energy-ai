@@ -9,6 +9,45 @@ from energie_ai_sim.adapter import MAPPED
 from energie_ai_sim.compare import REF
 from energie_ai_sim.journal import Journal
 
+LOCK='input_boolean.smart_energy_ai_legacy_lock'
+MARK='sensor.smart_energy_ai_legacy_interlock'
+OWNER='sensor.energie_vlastnik_deye'
+SCRIPT_KEYS=['auto_rizeni_jadro','auto_rizeni_puvodni','auto_zappi_poslat','energie_zapis','auto_rizeni_krok','energie_centralni_stop','energie_centralni_povolit']
+
+def interlock(s):return state(s,LOCK)=='on' and state(s,MARK)=='2.6.3-interlock-1'
+
+def legacy_errors(s,t,arming=False):
+ errors=[]
+ if not interlock(s):errors.append('Chybí potvrzený zámek pro obnovu')
+ if state(s,STOP)!='on':errors.append('CENTRÁLNÍ STOP není aktivní')
+ if any(state(s,'input_boolean.'+k)!='off' for k in FLAGS):errors.append('Některý původní režim není vypnutý')
+ a=n.journal(state(s,'input_text.auto_rizeni_zurnal'));b=n.journal(state(s,'input_text.fve_prodej_zurnal'))
+ if a.get('m')!='none' or a.get('p')!='idle' or a.get('n')!='none' or a.get('h') or b.get('p')!='idle' or state(s,'input_text.nt_baterie_prodej')!='{}':errors.append('Původní žurnály nejsou bezpečně ukončeny')
+ r=s.get('sensor.nt_baterie_plan',{}).get('attributes',{})
+ if r.get('faze')!='idle' or r.get('vlastni_prodej') or state(s,OWNER)!='Volno':errors.append('Původní řadič nepotvrdil obnovu / Volno')
+ if arming:
+  if any(state(s,'script.'+k)!='off' or n.number(s.get('script.'+k,{}).get('attributes',{}).get('current'),0)!=0 for k in SCRIPT_KEYS):errors.append('Čekám na dokončení skriptů')
+ return errors
+
+def safety(s,t,opts):
+ e=legacy_errors(s,t)
+ if opts.get('hdo_source')=='manual':e.append('Ruční rozvrh HDO není potvrzený LIVE profil')
+ # This release deliberately supports only the existing low-voltage Deye profile.
+ sel=opts.get('entities',{})
+ if not opts.get('paired',True) or sel.get('soc')!=n.SOC or sel.get('nt')!=n.NT or sel.get('duration')!=n.DUR or sel.get('schedule')!=n.HDO_SCHEDULE or sel.get('expiry')!=n.HDO_VALID or sel.get('battery')!=n.BP or sel.get('grid')!=POWER['grid'] or opts.get('invert_grid') or opts.get('invert_battery'):e.append('LIVE vyžaduje ověřený původní profil Deye a živé HDO/odpočet/platnost, baterii a síť')
+ if measured(s,POWER['house'],t) is None or s.get(POWER['house'],{}).get('attributes',{}).get('unit_of_measurement')!='W':e.append('Chybí živá spotřeba domu ve W')
+ if not fresh(s,n.NT,t,180) or state(s,n.NT) not in ('on','off') or not fresh(s,n.DUR,t,180):e.append('Neaktuální živé HDO')
+ if any(measured(s,k,t) is None for k in (n.SOC,n.BP,POWER['grid'])):e.append('Chybí živé měření SOC / baterie / sítě')
+ for k in (n.BP,POWER['grid']):
+  if s.get(k,{}).get('attributes',{}).get('unit_of_measurement')!='W':e.append('LIVE vyžaduje W: '+k)
+ # Preserve priority of the car; no Zappi writes in this release.
+ if not fresh(s,WALL,t) or not fresh(s,ZAPPI,t) or not fresh(s,PLUG,t) or not 0<=n.number(state(s,WALL),-1)<=100 or state(s,ZAPPI)!='Stopped' or state(s,PLUG)!='EV Disconnected':e.append('Auto není prokazatelně odpojeno a zastaveno')
+ # LIVE is limited to this verified 10-module profile; disappearing sensors fail closed.
+ if any(k not in s for k in ALARMS):e.append('Chybí některý z 22 alarmů/poruch Deye (10 modulů + sestava)')
+ if any(state(s,k)!='off' or not fresh(s,k,t,300) for k in ALARMS):e.append('Alarm / porucha / neaktuální stav modulu')
+ return e
+
+
 def epoch(h,m=0,s=0):return dt.datetime(2026,12,7,h,m,s,tzinfo=n.TZ).timestamp()
 def fixtures(now):
  s={}
@@ -142,8 +181,8 @@ class Controller(unittest.IsolatedAsyncioTestCase):
   snap=copy.deepcopy(self.l.data['snapshot']);await self.l.command({'command':'stop'});await self.run_until('idle');self.assertFalse(self.l.data['snapshot']);self.assertEqual(self.l.data['mode'],'STOP');self.assertTrue(all(equal(state(self.co.s,e),v) for e,v in snap.items()))
  async def test_restart_recovery(self):
   self.arm_direct();await self.run_until('run');snap=copy.deepcopy(self.l.data['snapshot']);self.l=Live(self.co,self.l.folder);self.assertEqual(self.l.data['mode'],'STOP');await self.run_until('idle');self.assertTrue(all(equal(state(self.co.s,e),v) for e,v in snap.items()))
- async def test_lock_loss_no_further_writes(self):
-  self.arm_direct();await self.run_until('run');before=len(self.co.hass.services.calls);self.co.s[STOP]={'state':'off','reported':self.co.t};await self.tick(3);self.assertEqual(len(self.co.hass.services.calls),before);self.assertEqual(self.l.data['mode'],'STOP');self.assertTrue(self.l.data['snapshot'])
+ async def test_mapping_loss_no_further_writes(self):
+  self.arm_direct();await self.run_until('run');before=len(self.co.hass.services.calls);self.co.journal.options['device_registers']={GRID:'switch.changed_grid'};await self.tick(3);self.assertEqual(len(self.co.hass.services.calls),before);self.assertEqual(self.l.data['mode'],'STOP');self.assertTrue(self.l.data['snapshot'])
  async def test_alarm_triggers_restore(self):
   self.arm_direct();await self.run_until('run');self.co.s[ALARMS[0]]['state']='on';await self.run_until('idle');self.assertEqual(self.l.data['mode'],'STOP');self.assertFalse(self.l.data['snapshot'])
  async def test_sale_and_restore(self):

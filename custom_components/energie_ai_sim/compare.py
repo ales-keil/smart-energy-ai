@@ -38,7 +38,6 @@ def inputs(s,t):
     prices=n.price_data(s)
     spot=prices.get(dt.datetime.fromtimestamp(int(t//900)*900,n.TZ).isoformat())
     errors=[]
-    if state(s,STOP)!='off':errors.append('CENTRÁLNÍ STOP aktivní nebo neznámý')
     if not b['fresh'] or s.get(n.SOC,{}).get('attributes',{}).get('unit_of_measurement')!='%':errors.append('Chybí platné aktuální SOC v %')
     if b['bms_kw'] is None:errors.append('Chybí limit BMS nebo napětí')
     if not h['valid'] or h['conflict'] or state(s,n.NT) not in ('on','off'):errors.append('Neplatný nebo rozporný HDO')

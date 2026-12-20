@@ -1,5 +1,9 @@
 # Předání vývoje — čti jako první
 
+## NT 06 – 1.4.5, 20. 12. 2026
+
+Dokončení šestého bloku podle [plánu NT](PLAN_STABILIZACE_NT_20261219.md). Nativní koordinátor bez sekundárního historického rozhodování a bez kontrol starých pomocníků. Nepřidávat režimy; instalované identifikátory, diagnostická historie a fyzická obnova zůstávají. Vlastník schválil standardní vydání 1.4.5; výsledek publikace ověřit na GitHub Releases.
+
 ## 20. 12. 2026 – NT 05, kompletní diagnostika 24h
 
 Implementováno podle [bloku 05](PLAN_STABILIZACE_NT_20261219.md): odstraněna celková omezení 2 MB/12k/sken/čas, doplněn manifest v2 a technická sanitizace povelů/registrů/variant, přenos po dávkách s jedním commitem a stavový počet logů, vzorků a přepočtů. Soukromý ZIP, sběr a řízení beze změn. Cílené testy 10/10; závěrečná místní regrese 598 úspěšných, 36 archivních testů přeskočených, Konečné [CI pro 9bcc71d](https://github.com/ales-keil/smart-energy-ai/actions/runs/50610428816): 635 úspěšných včetně prohlížeče, 36 archivních testů přeskočeno. [Core 2026.11.0/12.0/12.2 a Forecast.Solar](https://github.com/ales-keil/smart-energy-ai/actions/runs/50610428787), [úložiště 134/134](https://github.com/ales-keil/smart-energy-ai/actions/runs/50610428790) a [zátěž](https://github.com/ales-keil/smart-energy-ai/actions/runs/50610428850) prošly. [Katalog](https://github.com/ales-keil/smart-energy-ai/actions/runs/50610428836): Hassfest OK, HACS má stejné výhrady licence a témat. Fyzický HA upload dosud neproveden. Další krok je blok 06 (regresní audit, replay a příprava vydání pouze po potvrzení vlastníka).

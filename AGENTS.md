@@ -1,5 +1,9 @@
 # Smart Energy AI — závazný vstup pro každý nový chat a vývojáře
 
+## REQ-NT-06-RELEASE-20261220 – aktuální pokyn vlastníka
+
+Vlastník výslovně schválil dokončení šestého bloku a standardní Latest 1.4.5. Platí [aktuální plán NT](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md). Žádný starý řídicí balík, jeho pomocník, rozhodovací veto ani režim simulace v aktivním provozu. Zachovat skutečná fyzická omezení, trvalou zálohu, historii a instalované identifikátory. Historické pokyny níže neplatí pro aktuální řízení. Publikaci ověřit na přesném main SHA, bez dalších podmínek mimo stávající technické kontroly.
+
 ## REQ-PROD-RESTART-20261220 – aktuální rozhodnutí vlastníka
 
 Restart HA zachovává poslední zvolený režim Zapnuto/STOP. Zapnuté řízení naváže automaticky po potřebné obnově a dostupnosti vstupů; bez ručního potvrzení. Explicitní STOP a zastavení následkem skutečné chyby se nesmějí samovolně aktivovat. Tento požadavek má přednost před dřívějšími zmínkami o povinném STOP po restartu. Žádné vydání bez pokynu.

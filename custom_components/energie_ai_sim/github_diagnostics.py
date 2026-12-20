@@ -15,7 +15,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 from .const import VERSION
-from .fields import MAPPED
+from .fields import MAPPED,HISTORICAL_INPUTS
 from .storage import Storage
 
 REPOSITORY = 'ales-keil/smart-energy-ai'
@@ -188,7 +188,7 @@ def public_inputs(raw):
     for role, entity in (*MAPPED.items(), *((role, entity) for entity, role in register_roles().items())):
         if role in ('ref', 'owner', 'controller', 'auto', 'home'):
             continue
-        item = raw.get(entity)
+        item = raw.get(entity,raw.get(HISTORICAL_INPUTS.get(role)))
         if not isinstance(item, dict):
             continue
         entry = project({k: item[k] for k in ('state', 'reported', 'changed') if k in item})

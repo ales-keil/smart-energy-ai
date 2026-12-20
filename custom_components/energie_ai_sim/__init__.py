@@ -13,9 +13,9 @@ from .adapter import mapping,MAPPED
 from .const import VERSION, CONFIG_SCHEMA_VERSION
 from .config_check import missing_settings, LABELS as CONFIG_LABELS
 from .runtime_audit import RuntimeAudit, storage_checks, source_checks, runtime_checks, summarize_checks, emergency_export, clear_diagnostics
-from .compare import REF,STOP,n
+from .compare import n
 from .monitoring import compact,clock
-from .live import Live,EXTRA,OWNER
+from .live import Live,EXTRA
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP, EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_state_change_event
@@ -24,8 +24,8 @@ from homeassistant.components import persistent_notification
 DOMAIN='energie_ai_sim'
 CONFIG_SCHEMA=cv.config_entry_only_config_schema(DOMAIN)
 PANEL='energie-ai-sim'
-URL='/energie_ai_sim_assets_v1404'
-COMPONENT='energie-ai-sim-panel-v1404'
+URL='/energie_ai_sim_assets_v1405'
+COMPONENT='smart-energy-ai-panel-v1405'
 LOG=logging.getLogger(__name__)
 PLATFORMS=['sensor','button','number','select','switch','datetime']
 SELF_CHECK_INTERVAL=300  # independent full check every five minutes
@@ -151,17 +151,15 @@ class Monitor(DataUpdateCoordinator):
         if extra:
             from .device_profile import aliases
             sources.update({k:k for k in EXTRA if k not in sources})
-            # Standalone mapping only; legacy ownership probes must use the actual IDs.
+            # Read only actual configured device registers and sources.
             if not self.journal.options.get('paired',True):
                 sources.update(aliases(self.journal.options))
                 for key in MAPPED.values():
                     if key not in self.mapping:sources.pop(key,None)
-                sources.update({k:k for k in (STOP,REF,OWNER)})
         for key,entity in sources.items():
             st=self.hass.states.get(entity)
             if st is None:continue
             attrs=dict(st.attributes)
-            if key=='sensor.nt_baterie_plan':attrs={}
             states[key]=dict(state=st.state,attributes=plain(attrs),reported=getattr(st,'last_reported',st.last_updated).timestamp(),changed=st.last_changed.timestamp())
         from .solar_forecast import KEY
         if self.solar.row is not None:states[KEY]=plain(self.solar.row)

@@ -1,6 +1,12 @@
 # Historie verzí – Smart Energy AI
 
-## Připravené změny (nevydáno)
+## 1.4.5 – 20. 12. 2026
+
+**NT blok 06 – samostatné dokončení a regrese**
+
+- Odstraněna překážka zapnutí způsobená starými pomocníky a druhé rozhodnutí historického řadiče. Aktivní rozhodnutí provádí pouze vlastní koordinátor. Zachováno ověření měření, BMS, registrů a obnovy.
+- Odstraněny starý konfigurační profil, formulář, publikační workflow a názvy režimu simulace v aktuálním panelu. Historické formáty se pouze načtou; stabilní identita integrace a data zůstávají.
+- Přímý upgrade z 1.4.4 zahrnut do HA CI. Standardní verze 1.4.5, bez meziverze.
 
 **20. 12. 2026 – [NT blok 05, úplná veřejná diagnostika](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md)**
 

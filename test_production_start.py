@@ -104,8 +104,9 @@ class Start(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.co.hass.services.calls)
 
     async def test_conflict(self):
+        from energie_ai_sim.live import CHARGING
         self.setmode('house_nt')
-        self.co.s[STOP]={'state':'off'}
+        self.co.s[CHARGING[0]]['state']='Grid'
         with self.assertRaises(ValueError):await self.l.command({'command':'start'})
         self.assertEqual(self.l.data['mode'],'STOP')
         self.assertFalse(self.co.hass.services.calls)
@@ -296,3 +297,20 @@ class Start(unittest.IsolatedAsyncioTestCase):
         await self.l.command({'command':'start'})
         await base.Native.until(self,'run')
         self.assertEqual(self.l.data['mode'],'LIVE')
+
+class RetiredSources(unittest.TestCase):
+    def test_old_automation_roles_are_never_collected(self):
+        from energie_ai_sim.adapter import mapping
+        from energie_ai_sim.fields import FIELDS,MAPPED
+        old={key:'sensor.retired_'+key for key in ('stop','ref','owner','controller','auto','home')}
+        for paired in (False,True):
+            self.assertEqual(mapping(dict(paired=paired,entities=dict(old,soc='sensor.real_soc'))),
+                             {MAPPED['soc']:'sensor.real_soc'})
+        self.assertNotIn('legacy',FIELDS)
+
+    def test_historical_aliases_read_only(self):
+        from energie_ai_sim.fields import archived_inputs,MAPPED,HISTORICAL_INPUTS
+        from energie_ai_sim.adapter import mapping
+        old=HISTORICAL_INPUTS['amps'];data={'state':'42'}
+        self.assertEqual(archived_inputs({old:data})[MAPPED['amps']],data)
+        self.assertNotIn(old,mapping(dict(paired=False,entities={'soc':'sensor.actual_soc'})))

@@ -1,15 +1,15 @@
 """Field id, internal planner key, Czech label and contextual help."""
 from .engine import nt_baterie as n
-from .compare import POWER,PRICE,REF,STOP
+from .compare import POWER,PRICE
 FIELDS={
 'core':[
 ('soc',n.SOC,'SOC baterie (%)','Skutečné nabití celé baterie z Deye, 0–100 %. Nepoužívej cílové SOC ani SOC auta. Měření musí být mladší než 5 minut.'),
 ('schedule',n.HDO_SCHEDULE,'Rozvrh HDO','Senzor s atributem schedule. Každý úsek má start, end s časovou zónou a tariff NT nebo VT. Samotný přepínač tarifu nestačí.'),
 ('price',PRICE,'Dnešní výkupní ceny','Čtvrthodinové ceny v Kč/MWh nebo Kč/kWh. Atributy mají čas začátku intervalu a číselnou cenu. Samotná aktuální cena nestačí.')],
 'bms':[
-('amps','sensor.sim_charge_a','Povolený nabíjecí proud BMS (A)','Potřebný, pokud SOC nemá atribut BMS Charging Current. Vyber povolený limit, nikoli právě tekoucí proud. Nula znamená zákaz nabíjení.'),
-('volts','sensor.sim_voltage_v','Napětí baterie (V)','Potřebné, pokud SOC nemá BMS Voltage. Celé nízkonapěťové úložiště Deye, podporováno 30–70 V. Bez údajů BMS zůstane pouze měření.'),
-('maxamps','sensor.sim_max_a','Horní limit nabíjení BMS (A)','Další omezení proudu. Použije se nižší dostupný limit.'),
+('amps','sensor.smart_energy_ai_internal_charge_limit','Povolený nabíjecí proud BMS (A)','Potřebný, pokud SOC nemá atribut BMS Charging Current. Vyber povolený limit, nikoli právě tekoucí proud. Nula znamená zákaz nabíjení.'),
+('volts','sensor.smart_energy_ai_internal_battery_voltage','Napětí baterie (V)','Potřebné, pokud SOC nemá BMS Voltage. Celé nízkonapěťové úložiště Deye, podporováno 30–70 V. Bez údajů BMS zůstane pouze měření.'),
+('maxamps','sensor.smart_energy_ai_internal_max_charge_limit','Horní limit nabíjení BMS (A)','Další omezení proudu. Použije se nižší dostupný limit.'),
 ('temp','sensor.deye_stridac_battery_temperature','Teplota baterie (°C)','Pro odhad nabíjecího výkonu za chladu. Bez ní je odhad méně přesný.')],
 'meters':[
 ('battery',POWER['battery'],'Výkon baterie (W nebo kW)','Kladný při vybíjení, záporný při nabíjení. Bez něj nelze ověřit skutečné chování baterie.'),
@@ -22,13 +22,6 @@ FIELDS={
 ('expiry',n.HDO_VALID,'Platnost rozvrhu do','Datum a čas konce platnosti. Bez entity se použije konec posledního intervalu.'),
 ('duration',n.DUR,'Zbývající čas NT','Odpočet do konce právě probíhajícího NT. Bez entity se odvodí z rozvrhu.'),
 ('tomorrow','sensor.tomorrow_sell_electricity_15min_order','Zítřejší ceny','Pro plán na další den. Stejné jednotky jako dnes. Podporuje číslo i dvojici pořadí a cena. Bez dat se horizont zkrátí.')],
-'legacy':[
-('stop',STOP,'CENTRÁLNÍ STOP','Historický zdroj pro dokončení již zahájené obnovy.'),
-('ref',REF,'Uložený plán','Historický plán, nepoužívá se k řízení.'),
-('owner','sensor.energie_vlastnik_deye','Kdo řídí Deye','Historický vlastník zařízení.'),
-('controller','sensor.energie_stav_baterie','Stav baterie','Historický stav zařízení.'),
-('auto','sensor.energie_stav_auto','Stav auta','Slovní stav nabíjení auta.'),
-('home','sensor.energie_stav_domacnost_nt','Stav domácnosti NT','Slovní stav ochrany baterie domácnosti.')],
 'modules':[
  ('cell'+str(i),('sensor.fve_deye_battery4_battery_5' if i==5 else 'sensor.deye_stridac_battery_'+str(i))+'_min_cell_temperature','Modul '+str(i)+' • nejnižší teplota článku (°C)','Pro přesnější odhad v chladu. Vyber minimum článků tohoto modulu. Neosazené moduly nech prázdné.') for i in range(1,11)]
 }
@@ -47,11 +40,20 @@ PARAMS={k:(*_LIMITS[k],*labels) for k,labels in _LIMIT_LABELS.items()}
 
 FIELDS['wallbox']=[FIELDS['meters'].pop(),('plug','sensor.myenergi_zappi_24038085_plug_status','Připojení kabelu','Volitelné. Textový stav Zappi, například Charging. U jiných wallboxů rozhoduje hlavně měřený příkon.'),('wallstatus','sensor.myenergi_zappi_24038085_status','Stav wallboxu','Volitelné. Pro deník, například čekání nebo nabíjení.')]
 FIELDS['vehicle']=[('carsoc','sensor.el999hb_state_of_charge','Nabití vozidla (%)','Volitelné. SOC trakční baterie auta. Bez něj se dosažení cíle auta neodhaduje.'),('cartarget','input_number.auto_cilove_soc','Cíl nabití auta (%)','Volitelné. Pomocník nebo číselný senzor s požadovaným SOC vozidla.')]
-FIELDS['summer']=[('water','sensor.sim_water','Teplota vody (°C)','Volitelné. Bez aktuální teploty se ukáže jen dostupný přebytek, bez doporučení topit.'),('heater','sensor.sim_heater','Skutečný příkon bojleru (W nebo kW)','Volitelné. Umožní rozpoznat již běžící ohřev. Bez měření je návrh jen orientační.')]
+FIELDS['summer']=[('water','sensor.smart_energy_ai_internal_water','Teplota vody (°C)','Volitelné. Bez aktuální teploty se ukáže jen dostupný přebytek, bez doporučení topit.'),('heater','sensor.smart_energy_ai_internal_heater_power','Skutečný příkon bojleru (W nebo kW)','Volitelné. Umožní rozpoznat již běžící ohřev. Bez měření je návrh jen orientační.')]
 FIELDS['summer'] += [
-    ('water2','sensor.sim_water2','Teplota B2 (°C)','Výslovně vyber správnou entitu; bez potvrzené konfigurace nevznikne plán.'),
-    ('heater_switch','switch.sim_tuv_b1','Relé / stykač B1','Výslovně vyber správnou entitu; bez potvrzené konfigurace nevznikne plán.'),
-    ('pump_switch','switch.sim_tuv_pump','Sonoff čerpadlo B1 → B2','Výslovně vyber správnou entitu; bez potvrzené konfigurace nevznikne plán.'),
-    ('pump_power','sensor.sim_tuv_pump_power','Měřený příkon čerpadla (W/kW)','Výslovně vyber správnou entitu; bez potvrzené konfigurace nevznikne plán.'),
+    ('water2','sensor.smart_energy_ai_internal_water2','Teplota B2 (°C)','Výslovně vyber správnou entitu; bez potvrzené konfigurace nevznikne plán.'),
+    ('heater_switch','switch.smart_energy_ai_internal_heater_switch','Relé / stykač B1','Výslovně vyber správnou entitu; bez potvrzené konfigurace nevznikne plán.'),
+    ('pump_switch','switch.smart_energy_ai_internal_transfer_switch','Sonoff čerpadlo B1 → B2','Výslovně vyber správnou entitu; bez potvrzené konfigurace nevznikne plán.'),
+    ('pump_power','sensor.smart_energy_ai_internal_transfer_power','Měřený příkon čerpadla (W/kW)','Výslovně vyber správnou entitu; bez potvrzené konfigurace nevznikne plán.'),
 ]
 MAPPED={k:e for items in FIELDS.values() for k,e,_,_ in items}
+
+# Historical diagnostic input keys, read-only compatibility; never mapped to HA.
+HISTORICAL_INPUTS={'amps': 'sensor.sim_charge_a', 'volts': 'sensor.sim_voltage_v', 'maxamps': 'sensor.sim_max_a', 'water': 'sensor.sim_water', 'heater': 'sensor.sim_heater', 'water2': 'sensor.sim_water2', 'heater_switch': 'switch.sim_tuv_b1', 'pump_switch': 'switch.sim_tuv_pump', 'pump_power': 'sensor.sim_tuv_pump_power'}
+
+def archived_inputs(raw):
+    for role,old in HISTORICAL_INPUTS.items():
+        if old in raw and MAPPED[role] not in raw:
+            raw[MAPPED[role]]=raw[old]
+    return raw

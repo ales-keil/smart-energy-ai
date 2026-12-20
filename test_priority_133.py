@@ -139,13 +139,14 @@ class NativePriorityTests(unittest.TestCase):
         self.assertEqual(result["action"]["owners"], ["manual_sale"])
         self.assertEqual(set(result["action"]["values"]),{LOW,EXPORT})
 
-    def test_known_competing_controller_blocks_all_priorities(self):
+    def test_retired_helper_does_not_block_current_priorities(self):
         raw, t, opts, cfg = setup_frame("house_nt")
         from energie_ai_sim.live import STOP
+        expected = decision_frame(raw, t, opts, cfg, DEFAULT, {}, {})
+        self.assertIsNotNone(expected["action"])
         raw[STOP] = {"state": "on", "reported": t}
         result = decision_frame(raw, t, opts, cfg, DEFAULT, {}, {})
-        self.assertIsNone(result["action"])
-        self.assertTrue(result["blockers"])
+        self.assertEqual(result, expected)
 
 
 if __name__ == "__main__":
