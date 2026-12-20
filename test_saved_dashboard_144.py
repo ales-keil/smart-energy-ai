@@ -49,10 +49,10 @@ class SavedBrowser(unittest.TestCase):
             browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
             for width in (390,1600):
                 page=browser.new_page(viewport={'width':width,'height':920})
-                page.set_content('<smart-energy-ai-panel-v1405></smart-energy-ai-panel-v1405>')
+                page.set_content('<smart-energy-ai-panel-v1407></smart-energy-ai-panel-v1407>')
                 page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
                 page.evaluate("""()=>{
-                  const e=window.e=document.querySelector('smart-energy-ai-panel-v1405'),t=Date.now()/1000;
+                  const e=window.e=document.querySelector('smart-energy-ai-panel-v1407'),t=Date.now()/1000;
                   clearInterval(e.timer);
                   const plan=window.plan={created:t,horizon_end:t+900,windows:[{start:t,end:t+900,mode:'charge',power:3,end_soc:68}]};
                   const day={start:t-900,end:t+900,date:'2026-12-18',slots:[{start:t-900,end:t,price:null},{start:t,end:t+900,price:null}]};
@@ -97,10 +97,10 @@ class SavedBrowser(unittest.TestCase):
             browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
             for width in (390,1500):
                 page=browser.new_page(viewport={'width':width,'height':920})
-                page.set_content('<smart-energy-ai-panel-v1405></smart-energy-ai-panel-v1405>')
+                page.set_content('<smart-energy-ai-panel-v1407></smart-energy-ai-panel-v1407>')
                 page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
                 page.evaluate("""()=>{
-                  const e=window.e=document.querySelector('smart-energy-ai-panel-v1405'),t=1796640600;
+                  const e=window.e=document.querySelector('smart-energy-ai-panel-v1407'),t=1796640600;
                   clearInterval(e.timer);e.page=2;window.calls=[];
                   e.live={mode:'LIVE',daily_status:{mode:'LIVE',enabled:true,pending:true,next_at:t+300,
                     detail:'Čekám na HDO <img>',plan_id:'a'.repeat(64),plan_mode:'LIVE',start:t,end:t+900,

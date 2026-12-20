@@ -1,5 +1,9 @@
 # Předání vývoje — čti jako první
 
+## REQ-PANEL-20261220 · vydání 1.4.7
+
+Vlastník výslovně schválil standardní vydání 1.4.7 jako Latest v rozsahu [napojení, panelu a bojlerů](NASTAVENI_20261220.md). Ověřit přímý přechod z 1.4.6, kontroly na přesném main a po publikaci shodu tagu i Latest. Fyzické ověření zůstává otevřené.
+
 ## REQ-PANEL-20261220 · vývoj po 1.4.6
 
 Implementováno v 4695107 a c5270c8 na stabilization-1.3.x. Nové napojení za provozu a volba druhé spirály nahrazují starší omezení. [Zadání a výsledky](NASTAVENI_20261220.md) a [návod](NAVOD_NAPOJENI.md) popisují změny i omezení. Beze změny verze a bez vydání.

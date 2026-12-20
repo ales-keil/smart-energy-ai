@@ -1,4 +1,4 @@
-# Smart Energy AI · nastavení a přehled ve vývojové větvi
+# Smart Energy AI · nastavení a přehled ve verzi 1.4.7
 
 Tyto změny navazují na 1.4.6. V samotné vydané 1.4.6 je mapa senzorů v panelu pouze pro čtení.
 

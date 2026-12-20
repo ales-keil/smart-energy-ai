@@ -1,5 +1,9 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-PANEL-20261220 · vydání 1.4.7
+
+Vlastník výslovně schválil standardní vydání 1.4.7 jako Latest v rozsahu [napojení, panelu a bojlerů](NASTAVENI_20261220.md). Ověřit přímý přechod z 1.4.6, kontroly na přesném main a po publikaci shodu tagu i Latest. Fyzické ověření zůstává otevřené.
+
 ## REQ-PANEL-20261220
 
 [Zadání vlastníka, rozsah a akceptace](NASTAVENI_20261220.md). Bez změny verze a vydání.
