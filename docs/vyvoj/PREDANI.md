@@ -1,5 +1,11 @@
 # Předání vývoje — čti jako první
 
+## REQ-PANEL-20261220 · vývoj po 1.4.6
+
+Implementováno v 4695107 a c5270c8 na stabilization-1.3.x. Nové napojení za provozu a volba druhé spirály nahrazují starší omezení. [Zadání a výsledky](NASTAVENI_20261220.md) a [návod](NAVOD_NAPOJENI.md) popisují změny i omezení. Beze změny verze a bez vydání.
+
+Další krok je ověření na místě po nasazení schválené verze. Za běhu ověřit doplnění dojezdu, zapnutí a vypnutí Auto NT v grafu, zachování vlastního plánu a skutečné reakce Deye a Zappi. U bojlerů nejdřív zkontrolovat příkony, měření, čidla a ochrany, potom ověřit chování zvoleného zapojení B2 podle ZNALOSTI. Fyzická akceptace zůstává otevřená.
+
 ## REQ-HDO-146-20261220 – vydáno 20. 12. 2026
 
 [Smart Energy AI 1.4.6](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.6) je standardní Latest. [Publikace a ověření Latest](https://github.com/ales-keil/smart-energy-ai/actions/runs/50641791935) i lokální kontrola tagu potvrdily shodu s [main 0584f40](https://github.com/ales-keil/smart-energy-ai/commit/0584f4069aa3b10bf25a31d8a59f43671a2487c6).
