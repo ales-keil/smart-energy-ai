@@ -1,5 +1,9 @@
 # Smart Energy AI — závazný vstup pro každý nový chat a vývojáře
 
+## REQ-148-RELEASE-20261221 · vydání 1.4.8
+
+Vlastník výslovně schválil standardní vydání 1.4.8 jako Latest v rozsahu dokončených REQ-LIVE-20261220, REQ-ZAPPI-STOP-20261220 a kontroly REQ-NOC-20261221. Bez změny logiky mimo připravené opravy. Ověřit přímý přechod z 1.4.7 a technické brány přesného main, následně shodu tagu a Latest. Fyzická akceptace zůstává otevřená.
+
 ## REQ-PANEL-20261220 · vydání 1.4.7
 
 Vlastník výslovně schválil standardní vydání 1.4.7 jako Latest v rozsahu [napojení, panelu a bojlerů](docs/vyvoj/NASTAVENI_20261220.md). Ověřit přímý přechod z 1.4.6, kontroly na přesném main a po publikaci shodu tagu i Latest. Fyzické ověření zůstává otevřené.

@@ -1,4 +1,4 @@
-# Aktuální architektura provozu – 1.4.7
+# Aktuální architektura provozu – 1.4.8
 
 Ve verzi 1.4.7 je k dispozici [návod k napojení senzorů, předpovědi, grafům a bojlerům](docs/vyvoj/NAVOD_NAPOJENI.md).
 

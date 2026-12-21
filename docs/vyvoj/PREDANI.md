@@ -1,5 +1,9 @@
 # Předání vývoje — čti jako první
 
+## REQ-148-RELEASE-20261221 · vydání 1.4.8
+
+Vlastník výslovně schválil standardní vydání 1.4.8 jako Latest v rozsahu dokončených REQ-LIVE-20261220, REQ-ZAPPI-STOP-20261220 a kontroly REQ-NOC-20261221. Bez změny logiky mimo připravené opravy. Ověřit přímý přechod z 1.4.7 a technické brány přesného main, následně shodu tagu a Latest. Fyzická akceptace zůstává otevřená.
+
 ## REQ-NOC-20261221 · srovnání v1.4.7 a de4a547
 
 Dne 21. 12. ověřeno offline nad nočním exportem z verze 1.4.7. Rekonstrukce použila poslední výchozí registry před samostatným nabíjením, schválený cíl a výkon, oba skutečně změněné časy a testovací rozhraní HA. První příprava testu vyžadovala sjednotit SOC náhledu s měřením a použít poslední vzorek po obnově Low SOC. Nejde o přehrání všech stavů domu ani o test hardwaru.

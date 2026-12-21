@@ -1,5 +1,9 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-148-RELEASE-20261221 · vydání 1.4.8
+
+Vlastník výslovně schválil standardní vydání 1.4.8 jako Latest v rozsahu dokončených REQ-LIVE-20261220, REQ-ZAPPI-STOP-20261220 a kontroly REQ-NOC-20261221. Bez změny logiky mimo připravené opravy. Ověřit přímý přechod z 1.4.7 a technické brány přesného main, následně shodu tagu a Latest. Fyzická akceptace zůstává otevřená.
+
 ## REQ-NOC-20261221 · kontrola podle nového exportu
 
 Na žádost vlastníka ověřit, zda opravený řadič zvládne noční změnu hodin, která ukončila nabíjení na 1.4.7. Zvlášť zkontrolovat souběh s autem. [Výsledek a omezení](PREDANI.md). Bez změny chování nebo vydání.
