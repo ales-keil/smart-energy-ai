@@ -1,5 +1,9 @@
 # Předání vývoje — čti jako první
 
+## REQ-149-NT-20261221 · implementace 1.4.9
+
+Základ v1.4.8, zadání [6e4b97c](https://github.com/ales-keil/smart-energy-ai/commit/6e4b97c80b785c9bf838830513bdb9b47f44e7b0). [Řadič](../../custom_components/energie_ai_sim/native_runtime.py), [zápis a obnova](../../custom_components/energie_ai_sim/live.py) a [regrese](../../test_grid_current_149.py). Ověřit i nové odečty A před Grid a Fast, šest W, původní A po ukončení, nové platné okno a čerstvý příkon nad 100 W do 300 s. Události charge_registers, grid_current_restored, battery_flow_confirmed a charge_register_fault nesou snapshot, values a register_actual. Při absenci registru A není souběh povolen. Starší záloha bez A tento registr nevlastní. Noční export z 1.4.7 neobsahoval skutečný odečet registru proudu. Fyzické ověření po aktualizaci zůstává otevřené.
+
 ## REQ-148-RELEASE-20261221 · vydáno 21. 12. 2026
 
 [Smart Energy AI 1.4.8](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.8) je standardní Latest (09:02:01 Europe/Prague). Ověřeno přes GitHub Releases/latest, tag a manifest: přesný main `c48dd452a6761aeef9b72d7e7e144919de58440d`, verze 1.4.8, žádný prerelease ani draft. [Publikace](https://github.com/ales-keil/smart-energy-ai/actions/runs/50755249170) success.

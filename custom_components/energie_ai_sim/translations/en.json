@@ -376,7 +376,8 @@
           "reg_47": "fve Deye: battery 8 alarm",
           "reg_48": "fve Deye: battery 8 fault",
           "reg_49": "fve Deye: battery 9 alarm",
-          "reg_50": "fve Deye: battery 9 fault"
+          "reg_50": "fve Deye: battery 9 fault",
+          "reg_51": "Deye – grid charging current during EV overlap (A)"
         }
       }
     },
@@ -768,7 +769,8 @@
           "reg_47": "fve Deye: battery 8 alarm",
           "reg_48": "fve Deye: battery 8 fault",
           "reg_49": "fve Deye: battery 9 alarm",
-          "reg_50": "fve Deye: battery 9 fault"
+          "reg_50": "fve Deye: battery 9 fault",
+          "reg_51": "Deye – grid charging current during EV overlap (A)"
         }
       },
       "init_missing": {

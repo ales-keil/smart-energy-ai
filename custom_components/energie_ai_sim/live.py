@@ -26,9 +26,11 @@ CHARGING=[prog(i,'charging') for i in range(1,7)]
 TIMES=[prog(i,'time') for i in range(1,7)]
 POWERS=[prog(i,'power') for i in range(1,7)]
 SOCS=[prog(i,'soc') for i in range(1,7)]
+GRID_AMPS='number.'+P+'battery_grid_charging_current'
+OVERLAP_LIMITS=POWERS+[GRID_AMPS]
 CONTROLS=CHARGING+TIMES+POWERS+SOCS+[TOU,GRID,LOW,EXPORT]
 ALARMS=['binary_sensor.deye_stridac_battery_1_alarm', 'binary_sensor.deye_stridac_battery_1_fault', 'binary_sensor.deye_stridac_battery_2_alarm', 'binary_sensor.deye_stridac_battery_2_fault', 'binary_sensor.deye_stridac_battery_3_alarm', 'binary_sensor.deye_stridac_battery_3_fault', 'binary_sensor.deye_stridac_battery_4_alarm', 'binary_sensor.deye_stridac_battery_4_fault', 'binary_sensor.deye_stridac_battery_alarm', 'binary_sensor.deye_stridac_battery_fault', 'binary_sensor.fve_deye_stridac_battery_10_alarm', 'binary_sensor.fve_deye_stridac_battery_10_fault', 'binary_sensor.fve_deye_stridac_battery_5_alarm', 'binary_sensor.fve_deye_stridac_battery_5_fault', 'binary_sensor.fve_deye_stridac_battery_6_alarm', 'binary_sensor.fve_deye_stridac_battery_6_fault', 'binary_sensor.fve_deye_stridac_battery_7_alarm', 'binary_sensor.fve_deye_stridac_battery_7_fault', 'binary_sensor.fve_deye_stridac_battery_8_alarm', 'binary_sensor.fve_deye_stridac_battery_8_fault', 'binary_sensor.fve_deye_stridac_battery_9_alarm', 'binary_sensor.fve_deye_stridac_battery_9_fault']
-EXTRA=set(CONTROLS+[SOLAR,WALL,ZAPPI,PLUG,n.NT,n.DUR,n.HDO_VALID,n.HDO_SCHEDULE,n.SOC,n.BP,'sensor.el999hb_state_of_charge']+ALARMS)
+EXTRA=set(CONTROLS+[GRID_AMPS,SOLAR,WALL,ZAPPI,PLUG,n.NT,n.DUR,n.HDO_VALID,n.HDO_SCHEDULE,n.SOC,n.BP,'sensor.el999hb_state_of_charge']+ALARMS)
 # Only whitelisted local settings are imported, never old enables/journals or secrets.
 from .setting_limits import NUM
 SELECT={'ekonomika':list(policy.MODES),'vykon_rezim':['Dosavadní nastavení','Nastavený výkon','Aktuální BMS','Adaptivní BMS a historie'],'strategie_nabijeni':['Dosavadní nastavení','Pouze pro plánovaný prodej','Maximální využití NT','Adaptivní podle cen a domu','Maximalizace následného prodeje'],'strategie_prodeje':['Dosavadní nastavení','Souvislý prodej','Cenové špičky','Kombinace podle cen','AI preference'],'rezerva_rezim':['Dosavadní nastavení','Pevná rezerva','Dynamická podle spotřeby','Pevná + dynamická'],'spotreba_rezim':['Dosavadní nastavení','Pevná spotřeba','Historie','Historie + aktuální trend'],'odchylka_rezim':[pref.NOTIFY,pref.REPLAN,pref.MAJOR],'logovani':['LOW','MED','HIGH','DEBUG'],'export_obdobi':['1 hodina','2 hodiny','24 hodin','7 dní','30 dní','Vše'],'ai_autonomy':list(PROFILES),'sale_duration':list(pref.SALE_DURATIONS),'battery_saving':['LOW','MED','HIGH','EXTRA HIGH'],'weekly_policy':['Dosavadní 95 %','Noční NT – libovolné skutečné dosažení','Noční NT – dosažení v nočním NT']}
@@ -102,9 +104,11 @@ def equal(a,b):
 def fresh(s,k,t,age=180):return 0<=t-n.number(s.get(k,{}).get('reported'),-1e20)<=age
 
 def control_ok(s,e,v,t):
- if e not in CONTROLS or not fresh(s,e,t,CONTROL_MAX_AGE) or state(s,e) in (None,'unknown','unavailable'):return False
+ if (e not in CONTROLS and e!=GRID_AMPS) or not fresh(s,e,t,CONTROL_MAX_AGE) or state(s,e) in (None,'unknown','unavailable'):return False
  a=s[e].get('attributes',{})
  if e.startswith('number.'):
+  if e==GRID_AMPS and (a.get('unit_of_measurement')!='A' or n.number(a.get('step'),0)<=0
+                       or n.number(a.get('min'),-1)<0 or n.number(state(s,e)) is None):return False
   x=n.number(v);lo=n.number(a.get('min'));hi=n.number(a.get('max'));step=n.number(a.get('step'),1)
   return None not in (x,lo,hi) and lo<=x<=hi and step>0 and abs((x-lo)/step-round((x-lo)/step))<.001
  if e.startswith('select.'):return v in a.get('options',[])
@@ -246,6 +250,9 @@ class Live:
    try:
     old=json.loads(self.path.read_text());
     if not isinstance(old,dict) or old.get('mode') not in ('SIM','STOP','LIVE') or not isinstance(old.get('snapshot'),dict):raise ValueError('invalid journal')
+    # Earlier snapshots never owned grid current. Extend only their canonical mapping.
+    if isinstance(old.get('device_registers'),dict) and GRID_AMPS not in old['snapshot']:
+     old['device_registers'].setdefault(GRID_AMPS,GRID_AMPS)
     former_mode=old['mode']
     saved_modes=old.get('mode_config',MODE_DEFAULT)
     clean_modes(saved_modes)
@@ -805,7 +812,7 @@ class Live:
           or any(state(check,k) not in ('Disabled',values[k]) for k in CHARGING)
           or (all(state(check,k)=='Disabled' for k in CHARGING) and not native.charge_start_ready(check,now,self.data['action']['kind']))):
        raise ValueError('Před povolením Grid se změnilo nastavení Deye')
-     if self.data['action'].get('kind')=='charge_car' and (not native.overlap_registers(check,now,self.data['action']) or not native.overlap_readback(check,now,POWERS,self.data.get('native_memory',{}).get('overlap_prepared_at'))):raise ValueError('Grid bez nově potvrzených limitů 3 kW je zakázán')
+     if self.data['action'].get('kind')=='charge_car' and (not native.overlap_registers(check,now,self.data['action']) or not native.overlap_readback(check,now,OVERLAP_LIMITS,self.data.get('native_memory',{}).get('overlap_prepared_at'))):raise ValueError('Grid bez nově potvrzených limitů 3 kW je zakázán')
     if e==ZAPPI and v=='Fast' and self.data['action'].get('kind')=='charge_car':
      if (not native.overlap_start_safe(check,now,self.data['action'],self.data.get('native_memory',{}))
          or any(not equal(state(check,k),value) for k,value in self.data['action']['values'].items() if k!=ZAPPI)):
@@ -931,6 +938,8 @@ class Live:
   if kind=='native':
    restored=await native.restore_values(self,raw,snap)
    if not restored:return
+   if GRID_AMPS in snap:
+    await native.register_report(self,self.raw(),'grid_current_restored',restore=True,house=isinstance(restored,dict))
    if isinstance(restored,dict):
     previous=copy.deepcopy(self.data)
     self.data.update(snapshot={LOW:snap[LOW]},action=restored,phase='run',started=time.time())
@@ -955,7 +964,7 @@ class Live:
   if (self.data.get('action') or {}).get('kind')=='sell' and 'manual_sale' in (self.data.get('action') or {}).get('owners',[]):self.data['last_sale_end']={'at':time.time(),'reason':self.status}
   self.data['snapshot']={};self.data['phase']='idle';self.data.pop('action',None);self.data.pop('native_stop_since',None);self.data.pop('native_stop_report',None);self.data.pop('native_disable_since',None);self.data.pop('native_cancelled_writes',None)
   native.reset_car_guard(self.data.setdefault('native_memory',{}))
-  for key in ('car_flow_since','car_flow_deadline','car_flow_confirmed','battery_flow_since'):self.data.pop(key,None)
+  for key in ('car_flow_since','car_flow_deadline','car_flow_confirmed','battery_flow_since','battery_flow_confirmed'):self.data.pop(key,None)
   try:await self.persist()
   except OSError:
    self.data=previous

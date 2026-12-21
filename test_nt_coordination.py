@@ -5,7 +5,7 @@ import unittest
 
 import test_native_120 as base
 from energie_ai_sim import native_runtime as rt
-from energie_ai_sim.live import CHARGING, GRID, LOW, EXPORT, POWERS, SOCS, TIMES, TOU, PRICE, ZAPPI, PLUG, WALL, Live, equal, n, state
+from energie_ai_sim.live import CHARGING, GRID, GRID_AMPS, LOW, EXPORT, POWERS, SOCS, TIMES, TOU, PRICE, ZAPPI, PLUG, WALL, Live, equal, n, state
 from energie_ai_sim.compare import POWER
 
 
@@ -176,6 +176,7 @@ class Coordination(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(projected['action'])
 
     async def test_same_charge_after_car_stops_has_no_deye_writes(self):
+        self.co.s[GRID_AMPS]["state"]="45"  # Lower than 2500 W / 52.1 V, no A change to undo.
         self.setmode('battery_ai','auto_nt','house_nt')
         self.co.s[PLUG]['state']='EV Connected'
         original=self.snapshot()
