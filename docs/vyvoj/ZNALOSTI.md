@@ -1,5 +1,27 @@
 # Technické poznatky a otevřené výhrady
 
+## Kontrola změn REQ-LIVE-20261220
+
+Na 66971b5 prošly přímo v HA Core 2026.12.2 registr entit, uložení za provozu i skutečný průvodce po odmítnutí kvůli probíhajícímu Auto NT. Po uvolnění Auto NT druhé odeslání zachovalo ostatní výběry. Lokálně prošlo 645 testů, 36 přeskočeno. Test hranice STOP rozlišuje 100, 101, 5 000 a 5 001 W. Původní test prohlížeče vynucoval zámek posuvníku a času při každém Zapnuto. Nahrazen ověřením úpravy a odeslání za provozu a zámku pouze při výměně konfigurace. Další test ověřuje nesouvisející změnu v průběhu potvrzování STOP Zappi beze změny rozpracovaného povelu. Diagnostika uvádí důvod a čas posledního přerušení souběhu včetně rozdílu měřeného výkonu a limitu.
+
+## REQ-LIVE-20261220 · rozdíl mezi povelem a skutečností
+
+Export ukázal dvě různé příčiny. Při přípravě souběhu bylo po nastavení 3 000 W naměřeno nabíjení baterie přes 3 500 W. Po 90 s proto nebyl povolen Fast. Později Deye vrátil 16:35 a 19:00 po zápisu 16:36 a 19:04. Reprodukce ověřila přesné zkrácení na pětiminutovou mřížku. První pokus zaokrouhlovat vždy rozbil sedm testů. Nová detekce vyžaduje doložené hlášení a zachování pořadí časů. Při jiném rozporu panel ukazuje hodnoty jednotlivě. Obnova používá existující zálohu. Opakování po obnově znovu vyhodnotí právě platný plán. Zakázání vybraného cizího Grid programu je výslovný jednotlivý příkaz v Zapnuto, jen bez probíhající akce. Identifikátor opravy závisí na skutečném stavu. Klient neurčuje zapisovanou hodnotu.
+
+Potvrzení povelu STOP přijímá čerstvé Stopped do 5 000 W. Při odběru nad 100 W nebo nejasné zásuvce zůstane ochrana Deye. Samotné potvrzené Stopped se neopakuje kvůli měřiči. Při přípravě bez odeslaného Fast řadič nezastavuje cizí nabíjení.
+
+Cíl baterie ukončuje řadič podle měření. Hardwarové SOC při nabíjení jsou 99 %. Při výpadku HA před obnovou může měnič pokračovat nad nižší softwarový cíl. Ruční dohřev je jednorázový a může využít síť. Respektuje teploty, vypínání, pauzy, maximální běh, blokaci vybíjení baterie a souběhy. Cirkulace potřebuje potvrzený ohřev B1. Po restartu se požadavky samy nevracejí.
+
+
+## REQ-ZAPPI-STOP-20261220 · ukončení souběhu auta a baterie
+
+Předloha 2.6.4 v automatizace_fve.yaml kolem řádků 264 a 678 počítala 180 s od povelu. Verze 1.4.6 a 1.4.7 začínaly další časovač po fyzickém potvrzení, vyžadovaly novější hlášení i od zásuvky a po mezeře přes 30 s začínaly znovu. Rozpor mezi režimem a telemetrií navíc mohl vyvolat nové STOP. Při testu se třemi pokusy už režim hlásil Stopped.
+
+- Po skutečném povelu musí přijít nové hlášení režimu i příkonu. Bez povelu stačí čerstvé Stopped, odběr 0 až 100 W a čerstvá známá zásuvka bez nabíjení. Chybějící vstup při obnově není souhlas. Další kontrola probíhá před zápisem do Deye.
+- Nezodpovězený STOP má dál nejvýše tři pokusy v 0/180/360 s. Po 540 s zůstává obnova pozastavená do potvrzení. Při rušení nevyřízeného Fast se i při starém Stopped odešle kompenzační STOP kvůli možné pozdní aktivaci.
+- Při shodných registrech Deye, vlastnících mimo EV, cíli, výkonu a konci okna se uvolní pouze prokazatelně zastavené auto. Zůstává původní záloha měniče. Odlišný výkon vyžaduje obvyklé vypnutí Grid, ověření a nové posouzení platného plánu.
+- Regrese test_stage3_128 a test_nt_coordination nejprve reprodukovaly čekání, duplicitní zápisy, přijetí starého výkonu a zbytečnou obnovu měniče. Druhý scénář změny výkonu musel dostat vyšší limit BMS, aby skutečně změnil požadovaný výkon. Test upozornění HDO nově drží obnovu naměřeným odběrem a po poklesu kontroluje její dokončení i jediný STOP. Dříve spoléhal na pevnou prodlevu.
+
 ## REQ-PANEL-20261220 · napojení za běhu
 
 Panel a nativní průvodce používají při změně za provozu společné zámky, kontrolu revize a zálohu. Chybu při změně sdíleného registru ověř podle seznamu režimů a rozpracované obnovy. Pro test dojezdu stačí doplnit volitelný senzor auta. Připojení kabelu se čte ze zásuvky. Odběr vozidla vykazuje wallbox pouze jednou.

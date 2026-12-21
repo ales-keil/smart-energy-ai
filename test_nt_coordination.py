@@ -125,6 +125,94 @@ class Coordination(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.l.data['action']['target'], 80)
         await self.stopped(original)
 
+    async def test_deye_timer_granularity_and_real_register_drift(self):
+        self.setmode('battery_ai')
+        self.co.advance(base.epoch(2,36,45)-self.co.t)
+        plan=self.plan(base.epoch(5,4)-self.co.t)
+        plan['windows'][0]['start']=base.epoch(2,36)
+        await self.arm(plan)
+        await self.wait('charge')
+        self.assertEqual(self.l.data['action']['end'],base.epoch(5,4))
+        clocks=[state(self.co.s,k) for k in TIMES]
+        self.assertIn('02:36:00',clocks)
+        self.assertIn('05:04:00',clocks)
+        self.assertEqual(len(set(clocks)),6)
+        for k in TIMES:
+            h,m,_=state(self.co.s,k).split(':')
+            self.co.s[k]['state']=f'{h}:{int(m)//5*5:02d}:00'
+        await self.tick(8)
+        self.assertEqual(self.l.data['action']['end'],base.epoch(5))
+        self.assertTrue(self.l.data['native_memory']['deye_five_minutes'])
+        self.assertEqual(self.l.data['phase'],'run')
+        self.assertEqual(self.l.data['plan']['windows'],plan['windows'])
+        self.co.s[TIMES[0]]['state']='00:05:00'
+        await self.tick()
+        self.assertEqual(self.l.data['phase'],'restore')
+        self.assertIn('battery_ai',self.l.data['native_memory']['faulted_modes'])
+        await self.wait(None,'idle')
+        self.l.data['native_memory']['faulted_modes']['auto_nt']='other'
+        await self.l.command({'command':'set_battery_mode','value':'off'})
+        self.assertIn('battery_ai',self.l.data['native_memory']['faulted_modes'])
+        await self.l.command({'command':'set_battery_mode','value':'ai'})
+        self.assertEqual(self.l.data['native_memory']['faulted_modes'],{'auto_nt':'other'})
+
+    async def test_five_minute_device_cannot_extend_or_repeat_the_tail(self):
+        self.setmode('battery_ai')
+        self.co.advance(base.epoch(2,36)-self.co.t)
+        plan=self.plan(base.epoch(5,4)-self.co.t)
+        plan['windows'][0]['start']=self.co.t
+        await self.arm(plan)
+        self.l.data.setdefault('native_memory',{})['deye_five_minutes']=True
+        await self.wait('charge')
+        self.assertEqual(self.l.data['action']['end'],base.epoch(5))
+        self.assertTrue(all(int(state(self.co.s,k)[3:5])%5==0 for k in TIMES))
+        self.co.s[TIMES[2]]['state']='05:05:00'
+        await self.tick()
+        self.assertEqual(self.l.data['phase'],'restore')
+        raw=self.co.s
+        self.co.advance(base.epoch(5)-self.co.t)
+        projected=rt.decision_frame(raw,self.co.t,self.co.journal.options,self.l.mode_config(),
+                                    self.l.settings(),plan,{'deye_five_minutes':True})
+        self.assertIsNone(projected['action'])
+
+    async def test_same_charge_after_car_stops_has_no_deye_writes(self):
+        self.setmode('battery_ai','auto_nt','house_nt')
+        self.co.s[PLUG]['state']='EV Connected'
+        original=self.snapshot()
+        plan=self.plan(3600)
+        plan['windows'][0]['power']=2.5
+        await self.arm(plan)
+        await self.wait('charge_car')
+        self.co.s[ZAPPI]['state']='Stopped'
+        self.co.s[PLUG]['state']='Charge complete'
+        self.co.s[rt.CAR]['state']='80'
+        count=len(self.co.hass.services.calls)
+        await self.wait('charge',limit=1)
+        await self.tick(4)
+        self.assertEqual(self.l.data['phase'],'run')
+        self.assertEqual(self.l.data['action']['owners'],['battery_ai','house_nt'])
+        self.assertNotIn(ZAPPI,self.l.data['snapshot'])
+        self.assertEqual(self.l.data['snapshot'][LOW],original[LOW])
+        self.assertEqual(self.co.hass.services.calls[count:],[])
+        await self.stopped(original)
+
+    async def test_already_stopped_ev_releases_battery_plan(self):
+        self.setmode('battery_ai','auto_nt','house_nt')
+        self.co.s[PLUG]['state']='EV Connected'
+        self.co.s[n.SOC]['attributes'].update({'BMS Charging Current':100,'BMS Max Charging Current':100})
+        plan=self.plan(3600)
+        await self.arm(plan)
+        await self.wait('charge_car')
+        self.co.s[ZAPPI]['state']='Stopped'
+        await self.l.command({'command':'stop_car_modes'})
+        count=len(self.co.hass.services.calls)
+        await self.wait('charge',limit=52)
+        self.assertIn('battery_ai',self.l.data['action']['owners'])
+        self.assertEqual(self.l.data['plan']['windows'],plan['windows'])
+        self.assertTrue(any(state(self.co.s,k)=='Grid' for k in CHARGING))
+        self.assertFalse(any(e==ZAPPI for e,v,t in self.co.hass.services.calls[count:]))
+        self.assertTrue(any(e in CHARGING and v=='Disabled' for e,v,t in self.co.hass.services.calls[count:]))
+
     async def test_combined_keeps_running_in_final_minutes(self):
         self.setmode('battery_ai','auto_nt','house_nt')
         self.co.s[PLUG]['state'] = 'EV Connected'

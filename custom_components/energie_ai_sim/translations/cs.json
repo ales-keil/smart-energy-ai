@@ -206,12 +206,12 @@
         "title": "Elektromobil",
         "description": "Vyber SOC vozidla. Ostatní senzory jsou volitelné.",
         "data": {
-          "carsoc": "SOC vozidla (%)",
+          "carsoc": "SOC",
           "caractive": "Nabíjení aktivní",
           "clear_caractive": "Odpojit · Nabíjení aktivní",
           "carstatus": "Stav nabíjení",
           "clear_carstatus": "Odpojit · Stav nabíjení",
-          "carpower": "Nabíjecí výkon vozidla",
+          "carpower": "Nabíjecí výkon",
           "clear_carpower": "Odpojit · Nabíjecí výkon vozidla",
           "carrange": "Dojezd",
           "clear_carrange": "Odpojit · Dojezd",
@@ -221,18 +221,18 @@
           "clear_carprogram": "Odpojit · Nabíjecí program"
         },
         "data_description": {
-          "carsoc": "Povinné pro zapnuté vozidlo.",
-          "caractive": "Volitelný údaj vozidla.",
+          "carsoc": "Povinné · sensor.…_state_of_charge",
+          "caractive": "Volitelné · binary_sensor.…_charging_active",
           "clear_caractive": "Vymaže uloženou vazbu.",
-          "carstatus": "Volitelný údaj vozidla.",
+          "carstatus": "Volitelné · sensor.…_charging_status",
           "clear_carstatus": "Vymaže uloženou vazbu.",
-          "carpower": "Volitelný údaj vozidla.",
+          "carpower": "Volitelné · sensor.…_charging_power",
           "clear_carpower": "Vymaže uloženou vazbu.",
-          "carrange": "Volitelný údaj vozidla.",
+          "carrange": "Volitelné · sensor.…_range_electric",
           "clear_carrange": "Vymaže uloženou vazbu.",
-          "carend": "Volitelný údaj vozidla.",
+          "carend": "Volitelné · sensor.…_end_of_charge",
           "clear_carend": "Vymaže uloženou vazbu.",
-          "carprogram": "Volitelný údaj vozidla.",
+          "carprogram": "Volitelné · sensor.…_selected_charge_program",
           "clear_carprogram": "Vymaže uloženou vazbu."
         }
       },
@@ -598,12 +598,12 @@
         "title": "Elektromobil",
         "description": "Vyber SOC vozidla. Ostatní senzory jsou volitelné.",
         "data": {
-          "carsoc": "SOC vozidla (%)",
+          "carsoc": "SOC",
           "caractive": "Nabíjení aktivní",
           "clear_caractive": "Odpojit · Nabíjení aktivní",
           "carstatus": "Stav nabíjení",
           "clear_carstatus": "Odpojit · Stav nabíjení",
-          "carpower": "Nabíjecí výkon vozidla",
+          "carpower": "Nabíjecí výkon",
           "clear_carpower": "Odpojit · Nabíjecí výkon vozidla",
           "carrange": "Dojezd",
           "clear_carrange": "Odpojit · Dojezd",
@@ -613,18 +613,18 @@
           "clear_carprogram": "Odpojit · Nabíjecí program"
         },
         "data_description": {
-          "carsoc": "Povinné pro zapnuté vozidlo.",
-          "caractive": "Volitelný údaj vozidla.",
+          "carsoc": "Povinné · sensor.…_state_of_charge",
+          "caractive": "Volitelné · binary_sensor.…_charging_active",
           "clear_caractive": "Vymaže uloženou vazbu.",
-          "carstatus": "Volitelný údaj vozidla.",
+          "carstatus": "Volitelné · sensor.…_charging_status",
           "clear_carstatus": "Vymaže uloženou vazbu.",
-          "carpower": "Volitelný údaj vozidla.",
+          "carpower": "Volitelné · sensor.…_charging_power",
           "clear_carpower": "Vymaže uloženou vazbu.",
-          "carrange": "Volitelný údaj vozidla.",
+          "carrange": "Volitelné · sensor.…_range_electric",
           "clear_carrange": "Vymaže uloženou vazbu.",
-          "carend": "Volitelný údaj vozidla.",
+          "carend": "Volitelné · sensor.…_end_of_charge",
           "clear_carend": "Vymaže uloženou vazbu.",
-          "carprogram": "Volitelný údaj vozidla.",
+          "carprogram": "Volitelné · sensor.…_selected_charge_program",
           "clear_carprogram": "Vymaže uloženou vazbu."
         }
       },
@@ -843,6 +843,13 @@
           "candidate": "Nalezená poloha",
           "confirm": "Potvrzuji polohu a vytvoření Forecast.Solar",
           "open_meteo": "Přidat také Open-Meteo, pokud existuje odpovídající zóna"
+        }
+      },
+      "connection_retry": {
+        "title": "Napojení zatím neuloženo",
+        "description": "{reason}\n\nVýběr zůstává vyplněný. Po odstranění příčiny odešli znovu.",
+        "data": {
+          "edit": "Upravit vybrané entity"
         }
       }
     },

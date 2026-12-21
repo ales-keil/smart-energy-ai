@@ -128,6 +128,26 @@ class TuvTransport(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(calls[-2:],[(MAPPED['pump_switch'],'turn_off'),(MAPPED['heater_switch'],'turn_off')])
                 self.assertFalse(live.data.get('tuv_owned'))
 
+    async def test_quick_request_while_water_mode_off(self):
+        import tempfile
+        from unittest.mock import patch
+        from test_live_110 import FakeCo
+        from energie_ai_sim.live import Live
+        from energie_ai_sim.tuv_control import command
+        raw,t,o,cfg,_=frame(60,35)
+        o.update(paired=False,tuv_simple=True,tuv_live_confirmed=True)
+        with tempfile.TemporaryDirectory() as d:
+            co=FakeCo(d,t);co.s=raw;co.journal.options=o
+            live=Live(co,co.journal.folder)
+            live.data.update(mode_config=cfg,mode='LIVE',native=True,tuv_b1_enabled=False)
+            with patch('energie_ai_sim.tuv_control.time.time',return_value=t):
+                for key in ('quick_b1','quick_b2'):
+                    result=await command(live,dict(action=key,value=True))
+                    self.assertGreater(result[key],t)
+                    self.assertFalse(result['control']['b1_enabled'])
+                    self.assertFalse((await command(live,dict(action=key,value=False)))[key])
+                self.assertEqual(co.hass.services.calls,[])
+
     async def test_learning_no_write_in_sim_is_covered(self):
         # The previous transport test verifies actual service spy.
         from energie_ai_sim.tuv_control import MODES

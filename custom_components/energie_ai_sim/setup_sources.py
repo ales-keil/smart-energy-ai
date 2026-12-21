@@ -61,7 +61,8 @@ def compatible(key,entity_id,attrs,state=None):
     if key=='caractive':return domain=='binary_sensor'
     if key=='carpower':return domain=='sensor' and unit in ('W','kW')
     if key=='carrange':return domain=='sensor' and unit in ('km','mi')
-    if key in ('carprogram','carstatus','carend','plug','wallstatus'):return domain=='sensor' and not unit
+    if key=='carend':return domain=='sensor' and unit in (None,'','min','s','h')
+    if key in ('carprogram','carstatus','plug','wallstatus'):return domain=='sensor' and not unit
     if key=='pump_power':return domain=='sensor' and unit in ('W','kW')
     if key in ('nt','stop'):return domain in ('binary_sensor','input_boolean')
     if key in ('price','tomorrow'):

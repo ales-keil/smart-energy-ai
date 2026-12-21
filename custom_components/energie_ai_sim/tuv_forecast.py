@@ -50,7 +50,10 @@ def observe(s,now,o,cfg):
     car=power(s,POWER['car'],now) if o.get('wallbox') else (0.,now)
     rows=[t1,t2,b1,pump,hp,pp,pv,house,grid,bat,car]
     if any(v is None for v in rows) or not coherent(*[pv,house,grid,bat,hp,pp,car]):
-        return dict(available=False,reason='Chybí soudržné teploty, stavy relé nebo aktuální výkonová měření')
+        roles=('water','water2','heater_switch','pump_switch','heater','pump_power','pv','house','grid','battery','car')
+        missing=[o.get('entities',{}).get(k) or k for k,v in zip(roles,rows) if v is None]
+        detail=('Ověř stav, jednotku a čas hlášení – '+', '.join(missing)) if missing else 'Časy měření výkonů se příliš liší'
+        return dict(available=False,reason=detail)
     if hp[0]+pp[0]+car[0]>house[0]+EPS:
         return dict(available=False,reason='Neslučitelná měřicí hranice domu, TUV a auta')
     if t1[0]>q['tuv_b1_max'] or t2[0]>q['tuv_b2_max']:

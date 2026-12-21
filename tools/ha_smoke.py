@@ -492,6 +492,7 @@ if __name__=='__main__':
             if len(sys.argv)>6:direct_142_upgrade(Path(tmp)/'release144',Path(sys.argv[6]).resolve(),'1.4.4')
             if len(sys.argv)>7:direct_142_upgrade(Path(tmp)/'release145',Path(sys.argv[7]).resolve(),'1.4.5')
             if len(sys.argv)>8:direct_142_upgrade(Path(tmp)/'release146',Path(sys.argv[8]).resolve(),'1.4.6')
+            if len(sys.argv)>9:direct_142_upgrade(Path(tmp)/'release147',Path(sys.argv[9]).resolve(),'1.4.7')
         except BaseException:
             subprocess.run(['docker','logs',NAME],check=False)
             raise

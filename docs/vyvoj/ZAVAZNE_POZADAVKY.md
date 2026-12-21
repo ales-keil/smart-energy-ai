@@ -1,5 +1,22 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-148-RELEASE-20261221 · vydání 1.4.8
+
+Vlastník výslovně schválil standardní vydání 1.4.8 jako Latest v rozsahu dokončených REQ-LIVE-20261220, REQ-ZAPPI-STOP-20261220 a kontroly REQ-NOC-20261221. Bez změny logiky mimo připravené opravy. Ověřit přímý přechod z 1.4.7 a technické brány přesného main, následně shodu tagu a Latest. Fyzická akceptace zůstává otevřená.
+
+## REQ-NOC-20261221 · kontrola podle nového exportu
+
+Na žádost vlastníka ověřit, zda opravený řadič zvládne noční změnu hodin, která ukončila nabíjení na 1.4.7. Zvlášť zkontrolovat souběh s autem. [Výsledek a omezení](PREDANI.md). Bez změny chování nebo vydání.
+
+
+## REQ-LIVE-20261220
+
+Za provozu měnit nastavení, konflikt omezit na dotčené řízení, při odmítnutí zachovat průvodce. Přesné názvy údajů auta a důvod chyb B1/B2. Jednorázové ovládání ohřevu. U Deye zobrazit jednotlivé skutečné a požadované hodnoty, nabídnout bezpečnou opravu v panelu. Pro nabíjení baterie Low SOC a šest programových SOC 99 %, pro Auto NT Low SOC 99 %. Zůstává softwarový cíl a obnova. Při Stopped neopakovat STOP kvůli měření. Požadovanou hranici 5 kW oddělit od ověření fyzického odběru. V historii vynechat prodej pod 100 W, u detailu SOC přidat NT a kurzor.
+
+## REQ-ZAPPI-STOP-20261220
+
+Incident z 1.4.6, stejná logika obnovy v 1.4.7. Při prokazatelně zastaveném Zappi nevyžadovat druhé čekání 180 s ani znovu neposílat STOP. Ověřit příkon, kabel, opožděné Fast, opakování při skutečně nepotvrzeném režimu, restart a návrat k platnému nabíjení baterie. Nezasahovat do plánu ani do nezávislých ochran. Bez vydání.
+
 ## REQ-PANEL-20261220 · vydání 1.4.7
 
 Vlastník výslovně schválil standardní vydání 1.4.7 jako Latest v rozsahu [napojení, panelu a bojlerů](NASTAVENI_20261220.md). Ověřit přímý přechod z 1.4.6, kontroly na přesném main a po publikaci shodu tagu i Latest. Fyzické ověření zůstává otevřené.

@@ -46,10 +46,14 @@ jobs:
           test "$(git rev-parse 'v1.4.6^{commit}')" = 0584f4069aa3b10bf25a31d8a59f43671a2487c6
           mkdir -p "$RUNNER_TEMP/sea-146"
           git archive v1.4.6 custom_components/energie_ai_sim | tar -x -C "$RUNNER_TEMP/sea-146"
+          git fetch --depth=1 origin tag v1.4.7
+          test "$(git rev-parse 'v1.4.7^{commit}')" = 6dc4bf36a5c23d534939aea30364f8eb188a8a9b
+          mkdir -p "$RUNNER_TEMP/sea-147"
+          git archive v1.4.7 custom_components/energie_ai_sim | tar -x -C "$RUNNER_TEMP/sea-147"
       - name: Pull actual Core image
         run: docker pull ghcr.io/home-assistant/home-assistant:${{ matrix.core }}
-      - name: Isolated clean setup, schema upgrade and actual 1.3.0 / 1.3.10 / 1.4.0 / 1.4.2 / 1.4.4 / 1.4.5 / 1.4.6 direct upgrades
-        run: sudo python3 tools/ha_smoke.py "${{ matrix.core }}" "$RUNNER_TEMP/sea-130/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-1310/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-140/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-142/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-144/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-145/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-146/custom_components/energie_ai_sim"
+      - name: Isolated clean setup, schema upgrade and actual 1.3.0 / 1.3.10 / 1.4.0 / 1.4.2 / 1.4.4 / 1.4.5 / 1.4.6 / 1.4.7 direct upgrades
+        run: sudo python3 tools/ha_smoke.py "${{ matrix.core }}" "$RUNNER_TEMP/sea-130/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-1310/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-140/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-142/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-144/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-145/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-146/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-147/custom_components/energie_ai_sim"
 
   solar-flow:
     runs-on: ubuntu-24.04

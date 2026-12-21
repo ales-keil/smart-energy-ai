@@ -77,6 +77,9 @@ class NativePriorityTests(unittest.TestCase):
         from energie_ai_sim.live import LOW
         self.assertEqual(result["action"]["values"][LOW], 99)
         raw[LOW]["state"] = "99"
+        ready = decision_frame(raw, t, opts, cfg, DEFAULT, {}, {})
+        self.assertEqual(ready["action"]["kind"], "charge")
+        raw[LOW]["state"] = "90"
         blocked = decision_frame(raw, t, opts, cfg, DEFAULT, {}, {})
         self.assertEqual(blocked["action"]["kind"], "house")
         self.assertEqual(blocked["action"]["owners"], ["house_nt"])

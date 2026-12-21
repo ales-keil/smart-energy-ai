@@ -32,7 +32,8 @@ class Connections(unittest.TestCase):
             restart_pending=False,co=SimpleNamespace(configuration_pending=False),pending=None,
             mode_config=lambda:dict(enabled={'auto_nt':True,'house_nt':True}))
         guard(live,{'carrange','solar'})
-        guard(live,{'summer'})
+        guard(live,{'summer','plug'})
+        live.data['action']={'owners':['auto_nt']}
         with self.assertRaisesRegex(ValueError,'Auto NT') as e:guard(live,{'plug'})
         self.assertNotIn('Domácnost',str(e.exception))
         live.data['tuv_owned']={'b1':{}}
@@ -51,6 +52,32 @@ class Connections(unittest.TestCase):
         cols=('spot','nt','car')
         self.assertEqual(chart({k:evidence(rows,k) for k in cols},0,180,cols)[0][1:4],[-.25,1,None])
         self.assertEqual(chart({k:evidence(rows,k) for k in cols},0,180,cols)[2][1:4],[None]*3)
+
+    def test_small_exports_are_not_sales(self):
+        from energie_ai_sim.energy_history import metric
+        for watts in (0,1,99,100,101):
+            rows=[dict(t=t,values={'grid':dict(scope='a',v=-watts/1000,reported=t)}) for t in (0,60)]
+            points,segs=evidence(rows,'grid')
+            self.assertEqual(points[0][1],0 if watts<100 else -watts/1000)
+            self.assertAlmostEqual(metric(points,segs,0,60,True)['negative_kwh'],0 if watts<100 else watts/60000,places=6)
+
+    def test_quick_water_independent_of_automation(self):
+        s,t,o,cfg,_=frame(62,38)
+        o.update(tuv_simple=True)
+        q=validate(o);ob=observe(s,t,o,cfg)
+        ctl=dict(b1_enabled=False,b2_mode='Vypnuto')
+        def check(a,b,req='quick_b2',**changes):
+            x=decide(q,dict(ob,**changes),ctl,{req:t+60},t)
+            self.assertEqual((x['b1'],x['pump']),(a,b))
+        check(True,False,'quick_b1',grid_kw=1)
+        check(True,False)
+        check(True,True,heater_on=True)
+        check(False,False,heater_on=True,t2=q['tuv_b2_target'])
+        check(False,False,available=False)
+        check(False,False,battery_kw=1)
+        q['tuv_b2_type']='element'
+        check(False,True)
+        self.assertFalse(decide(q,ob,ctl,{'quick_b2':t},t)['pump'])
 
     def test_element_sequence(self):
         s,t,o,cfg,_=frame(52,42)
@@ -108,10 +135,10 @@ class ConnectionBrowser(unittest.TestCase):
             browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
             page=browser.new_page(viewport={'width':1400,'height':1000})
             errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-            page.set_content('<smart-energy-ai-panel-v1407></smart-energy-ai-panel-v1407>')
+            page.set_content('<smart-energy-ai-panel-v1408></smart-energy-ai-panel-v1408>')
             page.add_script_tag(path='custom_components/energie_ai_sim/frontend/panel.js')
             page.evaluate("""q=>{
-            const e=window.e=document.querySelector('smart-energy-ai-panel-v1407');
+            const e=window.e=document.querySelector('smart-energy-ai-panel-v1408');
             const fields=Array.from({length:15},(_,i)=>({key:'cell'+(i+1),group:'modules',choices:[],chosen:'',suggested:[]}));
             fields.push({key:'pump_switch',group:'summer',chosen:'',choices:[],suggested:[]},
                         {key:'carrange',group:'vehicle',chosen:'',choices:['sensor.test_range'],suggested:['sensor.test_range']});
@@ -145,5 +172,28 @@ class ConnectionBrowser(unittest.TestCase):
             self.assertNotEqual(node.get_attribute('transform'),xy)
             self.assertNotEqual(edge.get_attribute('d'),d)
             self.assertNotIn('NaN',edge.get_attribute('d'))
+            page.evaluate("""()=>{
+             const start=1700000000,at=start+43200;
+             e.d={calendar_days:[{date:'D',start,end:start+86400,tariff_segments:[{start,end:at+600,tariff:'NT'}]}],
+             plan_history:[{date:'D',observations:[{at,soc:42}]}]};
+             e.q('#body').innerHTML=e.socDetail({plan:{windows:[{end:at,end_soc:55}]}});e.bindSoc()
+            }""")
+            graph=page.locator('[data-soc-chart]')
+            box=graph.bounding_box()
+            page.mouse.move(box['x']+box['width']*292/565,box['y']+box['height']/2)
+            for label in ('NT','42','55'):self.assertIn(label,page.locator('[data-soc-readout]').text_content())
+            self.assertTrue(page.locator('[data-cursor]').get_attribute('d'))
+            page.evaluate("""()=>{
+             window.calls=[];
+             e.live={mode:'LIVE',register_issues:[{entity:'number.test',was:33,at:1,expected:99,actual:25,operation:'retry',token:'abc'}],
+             tuv:{enabled:true,hardware_confirmed:true,config:{tuv_b2_type:'pump'}}};
+             e.q('#body').innerHTML=e.registerWarnings()+e.quickWater(e.live);
+             e.tuvAction=e.control=(cmd,args)=>calls.push([cmd,args]);
+             e.bindModeToggles();e.bindRepairs()
+            }""")
+            page.locator('[data-quick-water=quick_b1]').click()
+            page.locator('[data-quick-water=quick_b2]').click()
+            page.locator('[data-repair]').click()
+            self.assertEqual(page.evaluate('window.calls'),[['quick_b1',{'value':True}],['quick_b2',{'value':True}],['repair_register',{'token':'abc'}]])
             self.assertFalse(errors,errors)
             browser.close()

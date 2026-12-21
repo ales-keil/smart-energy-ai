@@ -12,7 +12,7 @@ def manual_charge(s,raw,t,cfg,*,continuing=False):
     if target<=b['soc']:return None,'Cíl nabíjení dosažen'
     if b['bms_kw']<.1:return None,'BMS nepovoluje výkon alespoň 100 W'
     if power<.1:return None,'Nastavený nabíjecí výkon je menší než 100 W'
-    if target<ref.number(state(raw,LOW),100):return None,'Cíl je pod Low SOC'
+    if target<ref.number(state(raw,LOW),100)!=99:return None,'Cíl je pod Low SOC'
     layout=charge.time_layout(p['charge_from'],p['charge_to'],t)
     if layout is None:return None,'Nelze vytvořit bezpečné časové okno'
     here=dt.datetime.fromtimestamp(t,n.TZ);mid=dt.datetime.combine(here.date(),dt.time(),n.TZ).timestamp();end=min(p['charge_to'],mid+1439*60)

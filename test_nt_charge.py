@@ -28,7 +28,7 @@ class NtCharge(unittest.IsolatedAsyncioTestCase):
         )
 
     def registers(self):
-        return {k: state(self.co.s, k) for k in CHARGING + TIMES + SOCS + POWERS + [GRID, TOU]}
+        return {k: state(self.co.s, k) for k in CHARGING + TIMES + SOCS + POWERS + [GRID, TOU, LOW]}
 
     async def restored(self, original):
         await self.until('idle')
@@ -211,6 +211,7 @@ class NtCharge(unittest.IsolatedAsyncioTestCase):
         await self.arm(self.plan())
         await self.until('enable')
         self.assertEqual(self.l.data['snapshot'], original)
+        self.assertTrue(all(equal(state(raw,k),99) for k in [LOW,*SOCS]))
         self.assertEqual(state(raw, TOU), 'Week')
         self.assertEqual(state(raw, GRID), 'on')
         self.assertTrue(all(state(raw, k) == 'Disabled' for k in CHARGING))
@@ -231,6 +232,8 @@ class NtCharge(unittest.IsolatedAsyncioTestCase):
         self.assertIn('BMS', self.decision(p)['reason'])
         self.co.s[n.SOC]['attributes']['BMS Charging Current'] = 40
         self.co.s[LOW]['state'] = '99'
+        self.assertEqual(self.decision(p)['action']['values'][LOW],99)
+        self.co.s[LOW]['state'] = '90'
         self.assertIn('Low SOC', self.decision(p)['reason'])
         self.co.s[LOW]['state'] = '25'
         self.co.s[n.SOC]['state'] = '65'
@@ -255,6 +258,35 @@ class NtCharge(unittest.IsolatedAsyncioTestCase):
         raw[base.POWER['pv']]['state'] = '2300'
         await self.until('run')
         self.assertTrue(any(state(raw, k) == 'Grid' for k in CHARGING))
+
+    async def test_register_fault_restore_and_retry(self):
+        self.setmode('battery_ai')
+        await self.arm(self.plan(1800))
+        await self.until('run')
+        self.co.s[SOCS[2]]['state']='48'
+        await self.tick()
+        self.assertEqual(self.l.data['phase'],'restore')
+        issues=self.l.public()['register_issues']
+        before=next(r for r in issues if r['at'] and r['entity']==SOCS[2])
+        self.assertEqual((before['was'],before['expected']),('48',99))
+        await self.until('idle')
+        row=next(r for r in self.l.public()['register_issues'] if r.get('operation')=='retry')
+        self.assertIn('battery_ai',self.l.data['native_memory']['faulted_modes'])
+        await self.l.command(dict(command='repair_register',token=row['token']))
+        self.assertNotIn('battery_ai',self.l.data['native_memory']['faulted_modes'])
+        with self.assertRaises(ValueError):await self.l.command(dict(command='repair_register',token=row['token']))
+        await self.until('run')
+
+    async def test_disable_only_selected_program(self):
+        self.setmode('battery_ai')
+        await self.arm(self.plan(1200))
+        for k in CHARGING[:2]:self.co.s[k]['state']='Grid'
+        row=next(r for r in self.l.public()['register_issues'] if r['entity']==CHARGING[1])
+        with self.assertRaises(ValueError):await self.l.command(dict(command='repair_register',token='bad'))
+        await self.l.command(dict(command='repair_register',token=row['token'],value='Grid',entity=CHARGING[0]))
+        self.assertEqual(self.co.hass.services.calls[-1][:2],(CHARGING[1],'Disabled'))
+        await self.until('idle')
+        self.assertEqual(state(self.co.s,CHARGING[0]),'Grid')
 
     async def test_changed_prepared_register_between_audit_and_grid(self):
         self.setmode('battery_ai')
@@ -316,13 +348,26 @@ class NtCharge(unittest.IsolatedAsyncioTestCase):
         self.assertIn('battery_ai',self.l.data['native_memory']['faulted_modes'])
         await self.restored(original)
 
+    async def test_short_window_after_restart_does_not_arm_grid(self):
+        self.setmode('battery_ai')
+        plan=self.plan()
+        await self.arm(plan)
+        await self.until('enable')
+        self.l=Live(self.co,self.co.journal.folder)
+        await self.until('idle')
+        self.co.advance(plan['windows'][0]['end']-self.co.t-120)
+        await self.tick(3)
+        self.assertFalse(any(v=='Grid' for _,v,_ in self.co.hass.services.calls))
+        self.assertEqual(self.l.data['phase'],'idle')
+
     async def test_restart_after_unconfirmed_grid_compensates_before_registers(self):
         self.setmode('battery_ai')
         raw = self.co.s
         raw[TOU]['state'] = 'Disabled'
         raw[GRID]['state'] = 'off'
         original = self.registers()
-        await self.arm(self.plan())
+        # Seven more writes + readbacks must leave a full 180 s for the restart.
+        await self.arm(self.plan(600))
         await self.until('enable')
         services = self.co.hass.services
         services.confirm = False

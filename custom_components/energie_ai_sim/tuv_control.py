@@ -72,6 +72,25 @@ def offer(q,ob,raw,t,o,revision,buy):
                 max_with_pump_kwh=(q['heater_kw']+q['tuv_pump_w']/1000)*cap/3600,
                 buy_kc=buy)
 
+def quick_heat(q,ob,mem,t):
+    # Explicit, temporary heat. A circulation request includes B1 until B2 reaches its target.
+    def ready(role,on):
+        clock=mem.get('timers',{}).get(role,{})
+        if on:return t-clock.get('on',t)<q['tuv_'+role+'_max_run_s']
+        return t-clock.get('off',-1e20)>=q['tuv_'+role+'_pause_s']
+    first=mem.get('quick_b1',0)>t
+    second=mem.get('quick_b2',0)>t and ob['t2']<q['tuv_b2_target']
+    pump=q['tuv_b2_type']=='pump'
+    b1=(first or second and pump) and ob['t1']<q['tuv_b1_max'] and ready('b1',ob['heater_on'])
+    b2=second and ready('pump',ob['pump_on'])
+    if pump:
+        start,floor=circulation_thresholds(q)
+        delta=q['tuv_delta_off'] if ob['pump_on'] else q['tuv_delta_on']
+        hot=ob['t1']>floor if ob['pump_on'] else ob['t1']>=start
+        b2=b2 and b1 and ob['heater_on'] and hot and ob['t1']-ob['t2']>delta
+    return dict(b1=b1,pump=b2,source='Manuál' if b1 or b2 else None,
+                reason='Ruční dohřev · předehřev B1' if pump and second and b1 and not b2 else 'Ruční dohřev' if b1 or b2 else 'Ruční dohřev – dosažen cíl nebo ochranná pauza')
+
 def decide(q,ob,control,memory,t,nt_end=None,blocked=False):
     """Common pure decision for production, no service call or fake sensor.
     OFF is immediate; minimum runtime is subordinate to all safety limits.
@@ -79,7 +98,8 @@ def decide(q,ob,control,memory,t,nt_end=None,blocked=False):
     result=dict(b1=False,pump=False,source=None,reason='Čekám na podmínky')
     def stop(why):return dict(result,reason=why)
     if blocked or not ob.get('available'):return stop(ob.get('reason') if not ob.get('available') else 'STOP / souběh jiného řadiče')
-    if not control['b1_enabled']:return stop('B1 vypnut')
+    quick=bool(memory.get('quick_b1') or memory.get('quick_b2'))
+    if not quick and not control['b1_enabled']:return stop('B1 vypnut')
     if ob.get('interlock_ok') is False:return stop('Cirkulace bez B1')
     t1,t2=ob['t1'],ob['t2'];start,floor=circulation_thresholds(q)
     if t1>q['tuv_b1_max'] or t1==q['tuv_b1_max'] and q.get('tuv_b2_type')!='element' or t2>q['tuv_b2_max']:return stop('Teplotní ochrana')
@@ -90,6 +110,7 @@ def decide(q,ob,control,memory,t,nt_end=None,blocked=False):
             and t1<q['tuv_nt_target'])
     # Never use battery discharge to heat; physical confirmed NT required.
     if ob['battery_kw']>1e-8:return stop('Vybíjení baterie')
+    if quick:return quick_heat(q,ob,memory,t)
     if nt:
         source='NT';target=q['tuv_nt_target'];budget=float('inf')
     else:
@@ -140,7 +161,7 @@ def memory(live):
 def status(live):
     o=live.co.journal.options;d=live.data
     out=copy.deepcopy(getattr(live,'_tuv_status',{}))
-    out.update(enabled=active(o),mode=d['mode'],control=settings(o,d),
+    out.update(enabled=active(o),mode=d['mode'],control=settings(o,d),quick_b1=memory(live).get('quick_b1'),quick_b2=memory(live).get('quick_b2'),
                hardware_confirmed=o.get(ACK) is True,recovery_pending=bool(d.get('tuv_owned')),
                learning=copy.deepcopy(getattr(live.co.journal,'tuv_learning_cache',{})),
                revision=getattr(live.co.journal,'config_revision',None))
@@ -280,7 +301,7 @@ def blocked_now(live,raw,q,ob,mem,t):
     comfort=ob.get('t1',100)<q['water_target'] and ob.get('t2',100)<q['water_target']
     explicit=bool(mem.get('manual_b1') or mem.get('manual_pump') or mem.get('approval'))
     priority=q['tuv_priority'] and (critical or comfort)
-    if q.get('tuv_simple') or d.get('water_mode_selected'):
+    if mem.get('quick_b1') or mem.get('quick_b2') or q.get('tuv_simple') or d.get('water_mode_selected'):
         if settings(live.co.journal.options,d)['b2_mode']=='AI' and not mem.get('approval'):
             soc=n.number(state(raw,n.SOC))
             reserve=protected_soc(live.settings(),q,d.get('plan') if enabled['battery_ai'] else None,t)
@@ -345,6 +366,15 @@ async def cycle(live):
     for role,row in rows.items():mem.setdefault('timers',{}).setdefault(role,{})['on']=row['started']
     configured=q
     q=effective(live,q,ctl)
+    for key in ('quick_b1','quick_b2'):
+        if key not in mem:continue
+        done=blocked or not ob.get('available') or t>=mem[key] or ob.get('battery_kw',0)>1e-8
+        if not done:
+            done=(key=='quick_b2' and ob['t2']>=q['tuv_b2_target'] or
+                  (key=='quick_b1' or q['tuv_b2_type']=='pump') and ob['t1']>=q['tuv_b1_max'])
+        if done:
+            mem.pop(key)
+            ctl=dict(ctl,b1_enabled=False)
     desired=decide(q,ob,ctl,mem,t,nt_end,blocked)
     live._tuv_status=dict(enabled=True,available=ob.get('available'),mode=mode,control=settings(o,d),observation=ob,
                            desired=desired,reason=desired['reason'],offer=mem.get('offer'),approval=mem.get('approval'),
@@ -360,7 +390,7 @@ async def cycle(live):
             rb=readback(live,role,row,t)
             if row['want']=='on' and rb and rb[0]=='on' and rb[1]>=row['sent']:
                 confirmed[role]=digest([row['entity'],row['started']])
-    live.co.journal.tuv_control_context=dict(at=t,mode=mode,control=settings(o,d),confirmed=confirmed,source=desired['source'],manual=bool(mem.get('manual_b1') or mem.get('manual_pump')))
+    live.co.journal.tuv_control_context=dict(at=t,mode=mode,control=settings(o,d),confirmed=confirmed,source=desired['source'],manual=bool(mem.get('manual_b1') or mem.get('manual_pump') or mem.get('quick_b1') or mem.get('quick_b2')))
     if mode!='LIVE':return False
     if rows and (not desired['b1'] and not desired['pump'] or rows.get('b1',{}).get('want')=='off' and not desired['pump']):
         return await stop_owned(live,t)
@@ -400,12 +430,33 @@ async def command(live,body):
         q=None if disabling else control_config(o,d,body.get('value') if cmd=='b2_mode' else None)
         if o.get('tuv_simple') and cmd in ('manual_b1','manual_pump','b1_enabled','b2_mode'):
             raise ValueError('Použij režim bojlerů')
-        if cmd in ('learning_enabled','learning_reset'):
+        if cmd in ('quick_b1','quick_b2'):
+            if type(body.get('value')) is not bool:raise ValueError('Vyber zapnutí nebo vypnutí dohřevu.')
+            if not body['value']:
+                mem.pop(cmd,None)
+                mem['hold_b1']=True
+                if recovery(d) and not (mem.get('quick_b1') or mem.get('quick_b2')):await stop_owned(live,t)
+            elif cmd not in mem:
+                if d['mode']!='LIVE' or not d.get('native') or live.error or live.stop_requested or not o.get(ACK):
+                    raise ValueError('Zapni řízení a ověř zapojení bojlerů.')
+                if mem.get('approval') or mem.get('manual_b1') or mem.get('manual_pump'):raise ValueError('Probíhá jiný ruční dohřev.')
+                if cmd=='quick_b2':q=control_config(o,d,'Teploty')
+                raw=live.raw();ob=observe(raw,t,o,live.mode_config())
+                if not ob.get('available'):raise ValueError(ob['reason'])
+                if blocked_now(live,raw,q,ob,dict(mem,**{cmd:t+1}),t):raise ValueError('Dohřev blokuje souběh řízení nebo rezerva baterie.')
+                if ob['battery_kw']>1e-8 or not allowed(q,t):raise ValueError('Baterie se vybíjí nebo je mimo povolené okno.')
+                if cmd=='quick_b2' and ob['t2']>=q['tuv_b2_target'] or (cmd=='quick_b1' or q['tuv_b2_type']=='pump') and ob['t1']>=q['tuv_b1_max']:
+                    raise ValueError('Cílová teplota je už dosažena.')
+                limits=[q['tuv_manual_max_min']*60,q['tuv_b1_max_run_s'] if cmd=='quick_b1' else q['tuv_pump_max_run_s']]
+                if cmd=='quick_b2' and q['tuv_b2_type']=='pump':limits.append(q['tuv_b1_max_run_s'])
+                mem[cmd]=t+min(limits)
+            await live.event('tuv_manual_request',role=cmd,value=body['value'])
+        elif cmd in ('learning_enabled','learning_reset'):
             from .tuv_learning import configure
             learned=await live.hass.async_add_executor_job(configure,live.co.journal,body,t,d['mode'])
             live.co.journal.tuv_learning_cache=learned;live.generation+=1;live.preview=None
             return dict(status(live),learning=learned,control=settings(o,d))
-        if cmd=='water_mode':
+        elif cmd=='water_mode':
             if body.get('value')!='Vypnuto':control_config(o,d,'Teploty')
             value=body.get('value')
             if value not in ('Vypnuto','Manuál','AI') or value!='Vypnuto' and (d['mode']!='LIVE' or live.error or not o.get(ACK)):

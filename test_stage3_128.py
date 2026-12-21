@@ -114,18 +114,109 @@ class CarRuntime(unittest.IsolatedAsyncioTestCase):
   self.assertTrue(self.l.data.get('car_flow_confirmed'))
   self.co.s[CAR]['state']='80';await self.until('restore')
   await self.tick(5);self.assertEqual(state(self.co.s,ZAPPI),'Stopped');self.assertEqual(float(state(self.co.s,LOW)),99)
+  self.assertIsNone(self.l.pending)
+  self.assertIn('3000 W',self.l.status)
   self.co.s[WALL]['state']='0';self.co.s[PLUG]['state']='unknown';await self.tick(40)
   self.assertEqual(float(state(self.co.s,LOW)),99);self.assertTrue(self.l.data['snapshot'])
   self.co.s[PLUG]['state']='EV Connected';await self.until('idle')
   self.assertEqual(float(state(self.co.s,LOW)),25);self.assertFalse(self.l.data['snapshot'])
 
- async def test_stop_timer_does_not_count_observation_gap(self):
+ async def test_stop_gap_needs_fresh_observations_not_another_timer(self):
   self.setmode('auto_grid');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run')
-  await self.l.command({'command':'stop'});await self.tick(4)
-  first=self.l.data.get('native_stop_since');self.assertIsNotNone(first)
-  self.co.advance(200);await self.tick()
-  self.assertGreater(self.l.data['native_stop_since'],first);self.assertEqual(float(state(self.co.s,LOW)),99)
-  await self.until('idle');self.assertEqual(float(state(self.co.s,LOW)),25)
+  await self.l.command({'command':'stop'});await self.tick()
+  self.assertEqual(state(self.co.s,ZAPPI),'Stopped')
+  first=self.co.t
+  self.co.advance(200)
+  for key in (WALL,PLUG,ZAPPI):self.co.s[key]['reported']=first
+  await self.tick()
+  self.assertEqual(float(state(self.co.s,LOW)),99)
+  await self.until('idle',limit=4)
+  self.assertEqual(float(state(self.co.s,LOW)),25)
+  self.assertEqual(len([v for e,v,t in self.co.hass.services.calls if e==ZAPPI and v=='Stopped']),1)
+
+ async def test_restart_with_legacy_stop_wait_resumes_without_another_command(self):
+  self.setmode('auto_grid');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run')
+  await self.l.command({'command':'stop'})
+  self.co.s[ZAPPI]['state']='Stopped'
+  self.l.data.update(native_stop_since=self.co.t-45,native_stop_report=self.co.t)
+  await self.l.persist()
+  self.l=Live(self.co,self.co.journal.folder)
+  await self.until('idle',limit=4)
+  self.assertFalse(any(e==ZAPPI and v=='Stopped' for e,v,t in self.co.hass.services.calls))
+  self.assertEqual(float(state(self.co.s,LOW)),25)
+  self.assertFalse(self.l.data['snapshot'])
+
+ async def test_stopped_with_unknown_plug_does_not_issue_stop(self):
+  self.setmode('auto_grid');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run')
+  await self.l.command({'command':'stop'})
+  self.co.s[ZAPPI]['state']='Stopped';self.co.s[PLUG]['state']='unknown'
+  await self.tick(42)
+  self.assertIn('zásuvka',self.l.status)
+  self.assertFalse(any(e==ZAPPI and v=='Stopped' for e,v,t in self.co.hass.services.calls))
+  self.assertEqual(float(state(self.co.s,LOW)),99)
+  self.co.s[PLUG]['state']='EV Disconnected'
+  await self.until('idle',limit=4)
+
+ async def test_already_stopped_no_command_or_second_timeout(self):
+  self.setmode('auto_nt');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run')
+  self.co.s[ZAPPI]['state']='Stopped';self.co.s[WALL]['state']='0'
+  self.co.s[CAR]['state']='80'
+  await self.until('restore')
+  await self.until('idle',limit=4)
+  self.assertFalse(any(e==ZAPPI and v=='Stopped' for e,v,t in self.co.hass.services.calls))
+  self.assertEqual(float(state(self.co.s,LOW)),25)
+
+ async def test_stopped_with_uncertain_telemetry_holds_low_without_duplicate_stop(self):
+  self.setmode('auto_grid');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run')
+  await self.l.command({'command':'stop'})
+  self.co.s[WALL]['state']='3500';self.co.s[PLUG]['state']='Charging'
+  await self.tick(42)
+  self.assertIsNone(self.l.pending)
+  self.assertIn('3500 W',self.l.status)
+  self.co.s[WALL]['state']='0';self.co.s[PLUG]['state']='unknown'
+  await self.tick(42)
+  self.assertEqual(float(state(self.co.s,LOW)),99)
+  self.assertEqual(len([v for e,v,t in self.co.hass.services.calls if e==ZAPPI and v=='Stopped']),1)
+  self.co.s[PLUG]['state']='EV Connected'
+  await self.until('idle',limit=4)
+  self.assertEqual(float(state(self.co.s,LOW)),25)
+
+ async def test_other_settings_during_zappi_recovery(self):
+  self.setmode('auto_nt');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run')
+  await self.l.command(dict(command='stop_car_modes'))
+  await self.until('restore')
+  await self.tick()
+  pending=dict(self.l.pending)
+  await self.l.command(dict(command='mode_settings',parameters={'charge_target':86}))
+  await self.l.command(dict(command='set_parameter',key='nabijeni_kw',value=5))
+  self.assertEqual(self.l.mode_config()['parameters']['charge_target'],86)
+  self.assertEqual(self.l.settings()['nabijeni_kw'],5)
+  with self.assertRaisesRegex(ValueError,'Auto NT'):
+   await self.l.command(dict(command='mode_settings',parameters={'auto_nt_target':88}))
+  self.assertEqual(self.l.pending,pending)
+  await self.until('idle',limit=5)
+  self.assertEqual(self.l.data['mode'],'LIVE')
+
+ async def test_stopped_ack_at_five_kw_is_not_a_physical_release(self):
+  from energie_ai_sim.native_runtime import stop_acknowledged,stopped
+  self.co.s[ZAPPI]['state']='Stopped'
+  for watts,ack,release in [(0,True,True),(100,True,True),(101,True,False),(5000,True,False),(5001,False,False)]:
+   self.co.s[WALL]['state']=str(watts)
+   self.assertEqual(stop_acknowledged(self.co.s,self.co.t,self.co.t-1),ack)
+   self.assertEqual(stopped(self.co.s,self.co.t),release)
+
+ async def test_stop_requires_new_power_but_not_new_plug_event(self):
+  self.setmode('auto_nt');self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run')
+  await self.l.command({'command':'stop'})
+  at=self.co.t;await self.tick()
+  self.co.s[WALL]['reported']=at-1
+  await self.tick()
+  self.assertEqual(float(state(self.co.s,LOW)),99)
+  self.assertTrue(self.l.pending)
+  self.co.s[PLUG]['reported']=at-1
+  await self.tick()
+  self.assertEqual(float(state(self.co.s,LOW)),25)
+  await self.until('idle',limit=2)
 
 class Safety09(unittest.IsolatedAsyncioTestCase):
  asyncSetUp=fixture.Native.asyncSetUp

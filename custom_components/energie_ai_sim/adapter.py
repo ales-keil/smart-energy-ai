@@ -89,6 +89,8 @@ def prepare(s,t,o):
 
 def summer(s,t,o,r):
     if not o.get('summer'):return {'summer':'Vypnuto'}
+    from .tuv_config import BASE_NUM
+    o={**{key:limits[0] for key,limits in BASE_NUM.items()},**o}
     water=measured(s,MAPPED['water'],t)
     heating=measured(s,MAPPED['heater'],t)
     unit=s.get(MAPPED['heater'],{}).get('attributes',{}).get('unit_of_measurement')

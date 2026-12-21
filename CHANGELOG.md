@@ -1,5 +1,15 @@
 # Historie verzí – Smart Energy AI
 
+## 1.4.8 — 21. 12. 2026
+
+- Zapnuto umožňuje změny parametrů a napojení mimo dotčenou akci. Průvodce při konfliktu zachová výběr. Upřesněny popisky auta a diagnostika bojlerů.
+- Deye při nabíjení dostává Low SOC a všech šest programových SOC 99 %. Cíl a čas zůstávají v plánu. Panel ukáže rozdíl po registrech, bezpečné možnosti opravy a respektuje doložené zaokrouhlování časů.
+- Společné ovládání přidává jednorázový ohřev B1 a B2 nebo cirkulaci. Historie vynechá prodej pod 100 W. Graf SOC zobrazuje nízký tarif a hodnoty pod kurzorem.
+
+Ukončení nabíjení auta už nečeká další tři minuty po potvrzeném STOP. Chybějící údaje o příkonu nebo zásuvce blokují závislou obnovu bez opakování potvrzeného povelu. Pokud při ukončení souběhu zůstává stejné zadání i nastavení Deye, nabíjení baterie může pokračovat bez zápisů.
+
+Při souběhu zůstává limit 3 kW a kontrola skutečného příkonu. Rekonstrukce nočního incidentu 1.4.7 potvrdila, že bezpečné zaokrouhlení časů již samo o sobě nezastaví nabíjení. Fyzické ověření zůstává otevřené.
+
 ## 1.4.7 — 20. 12. 2026
 
 Přímá editace napojení, až 15 modulů, přehled auta, stavová tlačítka a přetahování uzlů. Historie ukazuje spot a měřené činnosti. Oddělené SOC v detailu. Tři režimy bojlerů a volba druhé spirály.
