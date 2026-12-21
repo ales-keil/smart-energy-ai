@@ -1,5 +1,9 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-1410-NT-20261221 · návrat časových registrů Deye
+
+21. 12. 2026, vlastník po diagnostice verze 1.4.9 výslovně schválil opravu a přímé stabilní vydání 1.4.10 Latest. Při nabíjení Baterií AI v NT ověřit nové odečty šesti časů a jejich trvání. Při doloženém návratu časů na původní hodnoty obnovit zařízení bezpečnou posloupností, omezeně zopakovat konfiguraci dle aktuálního plánu a ověřit příkon. Při opakovaném selhání upozornit na telefon s názvy registrů. Zachovat ochrany, STOP a odlišit jiné změny registrů. Akceptace zahrnuje původní časy programů 1, 3, 5 a 6 z incidentu, vyčerpání pokusů, konec NT a restart. Stav evidováno, výsledky viz [předání](PREDANI.md).
+
 ## REQ-149-NT-20261221 · proud při souběhu a návrat k plánu
 
 21. 12. 2026, výslovný souhlas vlastníka s opravou pěti bodů a přímým vydáním standardní 1.4.9 Latest. Navazuje na REQ-NOC-20261221. Při souběhu zachovat šest limitů do 3000 W a doplnit omezení Battery Grid Charging Current podle napětí a nižších limitů. Před změnou uložit původní A. Ověřit A i W před spuštěním. Po ukončení auta ověřit zastavení, obnovit původní proud, použít aktuální schválený plán a ověřit čerstvý měřený tok. Logovat původní, žádané a skutečné hodnoty všech dotčených registrů. Bez platného registru nepovolit souběh. Otestovat i restart, nedostupný registr, nižší limit, chybějící tok a konec NT. Implementováno a technicky ověřeno, vydáno jako stabilní 1.4.9 Latest dne 21. 12. 2026. Fyzické potvrzení otevřené. Výsledky viz [předání](PREDANI.md).
