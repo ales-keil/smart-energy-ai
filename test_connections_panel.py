@@ -135,10 +135,10 @@ class ConnectionBrowser(unittest.TestCase):
             browser=pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
             page=browser.new_page(viewport={'width':1400,'height':1000})
             errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-            page.set_content('<smart-energy-ai-panel-v1408></smart-energy-ai-panel-v1408>')
+            page.set_content('<smart-energy-ai-panel-v1409></smart-energy-ai-panel-v1409>')
             page.add_script_tag(path='custom_components/energie_ai_sim/frontend/panel.js')
             page.evaluate("""q=>{
-            const e=window.e=document.querySelector('smart-energy-ai-panel-v1408');
+            const e=window.e=document.querySelector('smart-energy-ai-panel-v1409');
             const fields=Array.from({length:15},(_,i)=>({key:'cell'+(i+1),group:'modules',choices:[],chosen:'',suggested:[]}));
             fields.push({key:'pump_switch',group:'summer',chosen:'',choices:[],suggested:[]},
                         {key:'carrange',group:'vehicle',chosen:'',choices:['sensor.test_range'],suggested:['sensor.test_range']});

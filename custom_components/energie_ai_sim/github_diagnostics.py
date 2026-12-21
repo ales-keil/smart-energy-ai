@@ -65,7 +65,7 @@ last_soc_review manual_request manual_result pending_after
 economics gross net cycles charge sell avg buy sell_floor sale_floor
 version selected_mode restart_pending restart_resume native owners live_owners
 command_id entity previous value restore requested limit_w battery_w kind_action
-physical values snapshot low_before retained_house pending started parameters error
+physical values snapshot register_actual low_before retained_house pending started parameters error
 auto_nt auto_fve auto_grid house_nt manual_charge manual_sale battery_ai battery_ai_policy
 auto_nt_target auto_nt_hysteresis auto_nt_stop auto_nt_restart auto_fve_target
 auto_fve_min auto_fve_hysteresis auto_grid_target sale_low_soc sale_power sale_after
@@ -132,7 +132,7 @@ legacy_unparsed backup_error car_flow_confirmed config_migration_complete
 config_migration_error config_migration_start control_read_error data_restore_committing
 diagnostics_clear_error diagnostics_cleared emergency_export_requested export_complete
 export_error logs_export_complete measurement_readiness measurement_recovered overlap_limit
-overlap_prepare_timeout native_register_mismatch native_register_repair deye_timer_readback phone_notification phone_notification_error plan_preview_complete
+grid_current_restored battery_flow_confirmed charge_registers charge_register_fault overlap_prepare_timeout native_register_mismatch native_register_repair deye_timer_readback phone_notification phone_notification_error plan_preview_complete
 preview reference_decision reload_requested revision_label revision_mapping_restore_requested
 revision_restored safety_sale_after_upgrade soc_deviation soc_return standalone_config_normalized
 startup_stage status_read_error tuv_command_intent tuv_command_sent tuv_nt_offer
@@ -165,8 +165,8 @@ def date_key(key):
 @lru_cache(maxsize=1)
 def register_roles():
     """Only predefined internal register aliases, never user's HA mapping."""
-    from .live import CHARGING, TIMES, POWERS, SOCS, TOU, GRID, LOW, EXPORT, SOLAR, ZAPPI
-    roles = {TOU:'time_of_use', GRID:'grid_charging', LOW:'low_soc',
+    from .live import CHARGING, TIMES, POWERS, SOCS, TOU, GRID, GRID_AMPS, LOW, EXPORT, SOLAR, ZAPPI
+    roles = {GRID_AMPS:'grid_charging_current_a', TOU:'time_of_use', GRID:'grid_charging', LOW:'low_soc',
              EXPORT:'export_power', SOLAR:'export_surplus', ZAPPI:'wallbox_mode'}
     for keys, label in ((CHARGING,'charging'), (TIMES,'time'), (POWERS,'power'), (SOCS,'soc')):
         roles.update({entity:f'program_{i}_{label}' for i, entity in enumerate(keys, 1)})
@@ -237,7 +237,7 @@ def project(value, key='', depth=0):
         value = {**value, 'command_id':value.get('id')}
     if key == 'entity':
         return register_roles().get(value) if isinstance(value, str) else None
-    if key in ('snapshot', 'values') and isinstance(value, dict):
+    if key in ('snapshot', 'values', 'register_actual') and isinstance(value, dict):
         return register_values(value)
     if key == 'version':
         return value if isinstance(value, str) and re.fullmatch(r'[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}', value) else None

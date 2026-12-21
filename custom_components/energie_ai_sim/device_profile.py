@@ -4,8 +4,8 @@ No service invocation or inferred fallback for explicitly configured registers.
 import re
 
 def keys():
-    from .live import CONTROLS, ALARMS, SOLAR, ZAPPI
-    return [*CONTROLS,SOLAR,*ALARMS,ZAPPI]
+    from .live import CONTROLS, ALARMS, SOLAR, GRID_AMPS, ZAPPI
+    return [*CONTROLS,SOLAR,*ALARMS,GRID_AMPS,ZAPPI]
 
 def aliases(opts):
     raw=opts.get('device_registers',{})

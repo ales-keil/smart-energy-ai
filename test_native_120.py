@@ -2,7 +2,7 @@ from test_live_110 import OWNER, SCRIPT_KEYS, LOCK, MARK
 import contextlib,copy,json,tempfile,unittest,sqlite3,pathlib,zipfile,asyncio
 from unittest.mock import patch
 from test_live_110 import FakeCo, FakeServices, epoch, fixtures, make_plan
-from energie_ai_sim.live import Live, DEFAULT, STOP, FLAGS, ZAPPI, PLUG, WALL, CONTROLS, LOW, EXPORT, CHARGING, n, state
+from energie_ai_sim.live import Live, DEFAULT, STOP, FLAGS, ZAPPI, PLUG, WALL, CONTROLS, GRID_AMPS, LOW, EXPORT, CHARGING, n, state
 from energie_ai_sim.mode_coordinator import DEFAULT as MODES,change,clean
 from offline_shadow import Coordinator
 from energie_ai_sim.native_runtime import ownership,errors
@@ -14,7 +14,7 @@ from energie_ai_sim.automation_modes.common import CAR
 class Service(FakeServices):
  async def async_call(self,domain,service,data,blocking):
   e=data['entity_id'];v=data.get('value',data.get('option',data.get('time','on' if service=='turn_on' else 'off')))
-  assert e in CONTROLS or e==ZAPPI
+  assert e in CONTROLS or e in (GRID_AMPS,ZAPPI)
   persisted=json.loads((self.co.journal.folder/'live_state.json').read_text())
   assert e in persisted['snapshot'] and persisted['pending']['entity']==e
   self.calls.append((e,v,self.co.t))

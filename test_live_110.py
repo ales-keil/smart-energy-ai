@@ -61,6 +61,7 @@ def fixtures(now):
  for k in ALARMS:put(k,'off')
  for e in CHARGING:put(e,'Disabled',{'options':['Disabled','Grid','Generator','Both']})
  for i,e in enumerate(TIMES):put(e,f'{1+i*4:02d}:00:00')
+ put(GRID_AMPS,120,{'min':0,'max':280,'step':1,'unit_of_measurement':'A'})
  for e in POWERS:put(e,12000,{'min':0,'max':32000,'step':1})
  for e in SOCS:put(e,20,{'min':0,'max':100,'step':1})
  put(TOU,'Week',{'options':['Week','Disabled']});put(GRID,'on');put(SOLAR,'on');put(LOW,25,{'min':0,'max':100,'step':1});put(EXPORT,20,{'min':0,'max':24000,'step':1})

@@ -41,7 +41,7 @@ class EnergyPanel extends HTMLElement{
  .conn-field{min-width:0}.conn-field input,.conn-field select,.proposal{width:100%;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;white-space:normal}
  #edit-links details{padding:10px;border-bottom:1px solid var(--divider-color)}#edit-links summary{font-weight:bold;cursor:pointer}
  .flow-node{cursor:grab;touch-action:none;user-select:none}.flow-node:active{cursor:grabbing}
- </style><main><header><button aria-label="Menu">☰</button><h1>Smart Energy AI</h1><b>— · 1.4.8</b></header><div id="livebar"></div><nav></nav><div id="layout-tools"></div><div id="msg"></div><div id="body">Načítám měření…</div><dialog id="variants" aria-labelledby="variants-title"></dialog><dialog id="github-diagnostics-dialog" aria-labelledby="github-diagnostics-title"></dialog></main>`;
+ </style><main><header><button aria-label="Menu">☰</button><h1>Smart Energy AI</h1><b>— · 1.4.9</b></header><div id="livebar"></div><nav></nav><div id="layout-tools"></div><div id="msg"></div><div id="body">Načítám měření…</div><dialog id="variants" aria-labelledby="variants-title"></dialog><dialog id="github-diagnostics-dialog" aria-labelledby="github-diagnostics-title"></dialog></main>`;
  this.q=s=>this.shadowRoot.querySelector(s);this.q('header button').onclick=()=>this.dispatchEvent(new CustomEvent('hass-toggle-menu',{bubbles:true,composed:true}));
  ['Automatizace','Přehled a plán','Diagnostika','Nastavení automatizací','Konfigurace napojení'].forEach((name,i)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{this.page=i;this.draw()};this.q('nav').append(b)});
  this.drawUnavailableControl('Načítám stav řadiče…');
@@ -640,7 +640,7 @@ class EnergyPanel extends HTMLElement{
  if(d.incidents.length)html+=block('Poslední upozornění',table(['Kdy','Co se změnilo'],d.incidents.slice(0,5).map(x=>[date(x.ts),x.message])));
  const summary=x=>[x.state,x.phase,x.plan?x.plan.windows.filter(w=>['charge','sell'].includes(w.mode)).length+' obchodních oken':null].filter(Boolean).join(' · ');
  detail+=block('Změny vstupů v pořadí od nejnovější',table(['Čas v Praze','Entita','Před','Po'],d.changes.map(x=>[date(x.ts).split(' ')[0]+' '+precise(x.ts),x.entity,summary(x.before),summary(x.after)])));
- detail+=block('Vstupy a výpočet',table(['Údaj','Hodnota'],[['Plánovač','integrace '+(this.live?.version||'1.4.8')],['Učení',r.model],['Stáří NT',fmt(r.nt_age,'s')],['Odpočet NT',r.duration],['Stáří SOC',fmt(r.soc_age,'s')],['Teplota',fmt(r.temperature,'°C')],['Priorita auta',r.car_priority?'ano':'ne'],['Poslední export v relaci',r.export||'—']]));
+ detail+=block('Vstupy a výpočet',table(['Údaj','Hodnota'],[['Plánovač','integrace '+(this.live?.version||'1.4.9')],['Učení',r.model],['Stáří NT',fmt(r.nt_age,'s')],['Odpočet NT',r.duration],['Stáří SOC',fmt(r.soc_age,'s')],['Teplota',fmt(r.temperature,'°C')],['Priorita auta',r.car_priority?'ano':'ne'],['Poslední export v relaci',r.export||'—']]));
  const stats=r.diagnostic_stats||{};detail+=block('Databáze a učení',table(['Údaj','Hodnota'],[['Velikost dat a archivů',fmt(stats.size_mb,'MB')],['Volné místo',fmt(stats.free_mb,'MB')],['Velikost modelu',fmt(stats.model_kb,'kB')],['Vzorky nabíjení',fmt(stats.charge_samples)],['Vzorky spotřeby',fmt(stats.load_samples)],['Vzorky chyby předpovědi',fmt(stats.forecast_samples)],['Uložená měření',fmt(stats.stored_samples)]]));
 
  detail+=block('Nenalezené entity profilu ('+d.missing.length+')','<p>Některé jsou volitelné. Úplná kontrola v záložce Konfigurace napojení.</p>'+this.diagGroup('missing-detail','Seznam entit','<p>'+d.missing.map(esc).join('<br>')+'</p>'));
@@ -1341,6 +1341,6 @@ class EnergyPanel extends HTMLElement{
  }
 
 }
-if(!customElements.get('smart-energy-ai-panel-v1408'))customElements.define('smart-energy-ai-panel-v1408',EnergyPanel);
+if(!customElements.get('smart-energy-ai-panel-v1409'))customElements.define('smart-energy-ai-panel-v1409',EnergyPanel);
 // Compatibility for standalone tests/older registries; HA loads the versioned name.
 if(!customElements.get('smart-energy-ai-panel'))customElements.define('smart-energy-ai-panel',class extends EnergyPanel{});

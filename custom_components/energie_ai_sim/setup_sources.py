@@ -190,8 +190,8 @@ def hdo_from_form(data):
 def register_candidates(key,states):
     """Domain and physical unit screening, not proof of correct actuator semantics."""
     domain=key.split('.')[0]
-    from .live import POWERS,SOCS,LOW,EXPORT
-    unit='W' if key in POWERS+[EXPORT] else '%' if key in SOCS+[LOW] else None
+    from .live import POWERS,SOCS,LOW,EXPORT,GRID_AMPS
+    unit='A' if key==GRID_AMPS else 'W' if key in POWERS+[EXPORT] else '%' if key in SOCS+[LOW] else None
     result=[]
     for s in states:
         if s.entity_id.split('.')[0]!=domain:continue

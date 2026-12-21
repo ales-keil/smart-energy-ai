@@ -1,5 +1,11 @@
 # Historie verzí – Smart Energy AI
 
+## 1.4.9 — 21. 12. 2026
+
+- Při souběhu s autem se vedle šesti programů do 3 000 W omezuje i nabíjecí proud ze sítě podle napětí, BMS a kroku registru. Nižší původní limit zůstává.
+- Po dobití auta se ověří STOP, obnoví uložený proud a znovu vyhodnotí právě platný plán. Bez platného registru A má přednost samotné auto.
+- Diagnostika zaznamenává původní, požadované a odečtené hodnoty i potvrzení příkonu baterie čerstvým měřením.
+
 ## 1.4.8 — 21. 12. 2026
 
 - Zapnuto umožňuje změny parametrů a napojení mimo dotčenou akci. Průvodce při konfliktu zachová výběr. Upřesněny popisky auta a diagnostika bojlerů.

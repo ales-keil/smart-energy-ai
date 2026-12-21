@@ -21,7 +21,7 @@ def _finite(value):
     except (ValueError,TypeError,OverflowError):return False
 
 def mapping_status(opts,get_state,now,has_service=None,mode_config=None):
-    from .live import CONTROLS,ALARMS,ZAPPI,control_ok,fresh,POWERS,SOCS,LOW,EXPORT
+    from .live import CONTROLS,GRID_AMPS,ALARMS,ZAPPI,control_ok,fresh,POWERS,SOCS,LOW,EXPORT
     from .device_profile import aliases
     from .runtime_audit import source_checks
     selected=opts.get('entities',{})
@@ -97,12 +97,12 @@ def mapping_status(opts,get_state,now,has_service=None,mode_config=None):
             if key==ZAPPI and not (opts.get('wallbox') or wants_car):status,detail='NEPOUŽITO','Wallbox je vypnutý.'
             elif value in (None,'unknown','unavailable'):status,detail='ČEKÁ','Registr není dostupný.'
             else:
-                valid=control_ok(raw,key,value,now) if key in CONTROLS else fresh(raw,key,now,180 if key==ZAPPI else 300) and (value in ('Stopped','Fast') if key==ZAPPI else value=='off' if key in ALARMS else value in ('on','off'))
+                valid=control_ok(raw,key,value,now) if key in CONTROLS or key==GRID_AMPS else fresh(raw,key,now,180 if key==ZAPPI else 300) and (value in ('Stopped','Fast') if key==ZAPPI else value=='off' if key in ALARMS else value in ('on','off'))
                 if entity!=key and key in POWERS+[EXPORT]:valid=valid and unit=='W'
                 if entity!=key and key in SOCS+[LOW]:valid=valid and unit=='%'
                 if key==ZAPPI:valid=valid and {'Stopped','Fast'}<=set(attrs.get('options',[]))
                 status,detail=('OK','Pouze potvrzené čtení.') if valid else ('WARNING','Ověř stav, jednotku, rozsah nebo stáří registru.')
-            rows.append(dict(key=key,label=key,entity=entity,value=value,unit=unit,age=round(age,1) if age is not None else None,status=status,assignment='disabled' if status=='NEPOUŽITO' else 'assigned',required=key!=ZAPPI or bool(opts.get('wallbox') or wants_car),detail=detail,help='Fyzický registr. Před změnou zastav dotčený režim a počkej na obnovu.'))
+            rows.append(dict(key=key,label=key,entity=entity,value=value,unit=unit,age=round(age,1) if age is not None else None,status=status,assignment='disabled' if status=='NEPOUŽITO' else 'assigned',required=key!=GRID_AMPS and (key!=ZAPPI or bool(opts.get('wallbox') or wants_car)),detail=detail,help='Fyzický registr. Před změnou zastav dotčený režim a počkej na obnovu.'))
     except (TypeError,ValueError,KeyError) as exc:rows.append(dict(key='registers',label='Mapování registrů',status='ERROR',assignment='assigned',required=True,detail=str(exc),help='Oprav konfiguraci registrů.'))
     groups.append(dict(key='registers',label='Ovládací registry Deye a Zappi',rows=rows))
     notify=opts.get('notify_service')

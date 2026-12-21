@@ -432,12 +432,12 @@ class Journal:
             # These are presentation-only fields derived from the same observation.
             presentation={}
             try:
-                from .live import POWERS,LOW,EXPORT
+                from .live import POWERS,LOW,EXPORT,GRID_AMPS
                 from .device_profile import aliases
                 readings={**(physical or {}),**raw}
                 mapped=aliases(self.options) if not self.options.get('paired',True) else {}
                 registers=[]
-                for label,key in [('Výkon programu 1',POWERS[0]),('Nabíjecí proud ze sítě','number.deye_stridac_battery_grid_charging_current'),('Low SOC',LOW),('Exportní výkon',EXPORT)]:
+                for label,key in [('Výkon programu 1',POWERS[0]),('Nabíjecí proud ze sítě',GRID_AMPS),('Low SOC',LOW),('Exportní výkon',EXPORT)]:
                     st=readings.get(key,{})
                     registers.append({'label':label,'entity':mapped.get(key,key) if st else None,'value':st.get('state'),'unit':st.get('attributes',{}).get('unit_of_measurement'),'reported':st.get('reported')})
                 limits=energy_charge.estimate(planning,model,t,n.number(state(planning,'input_number.nt_baterie_nabijeni_kw'),0),hdo=h if self.options.get('hdo_source')!='manual' else None)
