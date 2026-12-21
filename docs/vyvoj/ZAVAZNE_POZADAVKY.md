@@ -2,7 +2,7 @@
 
 ## REQ-149-NT-20261221 · proud při souběhu a návrat k plánu
 
-21. 12. 2026, výslovný souhlas vlastníka s opravou pěti bodů a přímým vydáním standardní 1.4.9 Latest. Navazuje na REQ-NOC-20261221. Při souběhu zachovat šest limitů do 3000 W a doplnit omezení Battery Grid Charging Current podle napětí a nižších limitů. Před změnou uložit původní A. Ověřit A i W před spuštěním. Po ukončení auta ověřit zastavení, obnovit původní proud, použít aktuální schválený plán a ověřit čerstvý měřený tok. Logovat původní, žádané a skutečné hodnoty všech dotčených registrů. Bez platného registru nepovolit souběh. Otestovat i restart, nedostupný registr, nižší limit, chybějící tok a konec NT. Stav při zadání evidováno, fyzické potvrzení otevřené. Výsledky viz [předání](PREDANI.md).
+21. 12. 2026, výslovný souhlas vlastníka s opravou pěti bodů a přímým vydáním standardní 1.4.9 Latest. Navazuje na REQ-NOC-20261221. Při souběhu zachovat šest limitů do 3000 W a doplnit omezení Battery Grid Charging Current podle napětí a nižších limitů. Před změnou uložit původní A. Ověřit A i W před spuštěním. Po ukončení auta ověřit zastavení, obnovit původní proud, použít aktuální schválený plán a ověřit čerstvý měřený tok. Logovat původní, žádané a skutečné hodnoty všech dotčených registrů. Bez platného registru nepovolit souběh. Otestovat i restart, nedostupný registr, nižší limit, chybějící tok a konec NT. Implementováno a technicky ověřeno, vydáno jako stabilní 1.4.9 Latest dne 21. 12. 2026. Fyzické potvrzení otevřené. Výsledky viz [předání](PREDANI.md).
 
 ## REQ-148-RELEASE-20261221 · vydání 1.4.8
 
