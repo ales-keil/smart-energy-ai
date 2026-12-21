@@ -2,7 +2,7 @@
 
 ## REQ-1410-NT-20261221 · návrat časových registrů Deye
 
-21. 12. 2026, vlastník po diagnostice verze 1.4.9 výslovně schválil opravu a přímé stabilní vydání 1.4.10 Latest. Při nabíjení Baterií AI v NT ověřit nové odečty šesti časů a jejich trvání. Při doloženém návratu časů na původní hodnoty obnovit zařízení bezpečnou posloupností, omezeně zopakovat konfiguraci dle aktuálního plánu a ověřit příkon. Při opakovaném selhání upozornit na telefon s názvy registrů. Zachovat ochrany, STOP a odlišit jiné změny registrů. Akceptace zahrnuje původní časy programů 1, 3, 5 a 6 z incidentu, vyčerpání pokusů, konec NT a restart. Stav evidováno, výsledky viz [předání](PREDANI.md).
+21. 12. 2026, vlastník po diagnostice verze 1.4.9 výslovně schválil opravu a přímé stabilní vydání 1.4.10 Latest. Při nabíjení Baterií AI v NT ověřit nové odečty šesti časů a jejich trvání. Při doloženém návratu časů na původní hodnoty obnovit zařízení bezpečnou posloupností, omezeně zopakovat konfiguraci dle aktuálního plánu a ověřit příkon. Při opakovaném selhání upozornit na telefon s názvy registrů. Zachovat ochrany, STOP a odlišit jiné změny registrů. Akceptace zahrnuje původní časy programů 1, 3, 5 a 6 z incidentu, vyčerpání pokusů, konec NT a restart. Implementováno a technicky ověřeno, vydáno 21. 12. jako stabilní 1.4.10 Latest. Fyzické ověření otevřené, výsledky viz [předání](PREDANI.md).
 
 ## REQ-149-NT-20261221 · proud při souběhu a návrat k plánu
 

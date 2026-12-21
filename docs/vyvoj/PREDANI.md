@@ -1,5 +1,13 @@
 # Předání vývoje — čti jako první
 
+## REQ-1410-NT-20261221 · vydáno 21. 12. 2026
+
+[Smart Energy AI 1.4.10](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.10) je standardní Latest. [Publikace](https://github.com/ales-keil/smart-energy-ai/actions/runs/50853578923) potvrdila Latest, draft=false a prerelease=false v 18:15:10 Europe/Prague. Tag a manifest odpovídají [main](https://github.com/ales-keil/smart-energy-ai/commit/396b6bc29b94b7180416f83e7cf0859d02ad0c7e). [Implementace](https://github.com/ales-keil/smart-energy-ai/commit/40085cbb6a6e80788c27d99ade2c407e32eea355).
+
+- Lokálně prošlo 73 cílených testů. [Regrese](https://github.com/ales-keil/smart-energy-ai/actions/runs/50853511380) 738 testů včetně panelu, 702 úspěšných a 36 přeskočených archivních. [Zátěž](https://github.com/ales-keil/smart-energy-ai/actions/runs/50853511355) a [Hassfest](https://github.com/ales-keil/smart-energy-ai/actions/runs/50853511368) prošly. Kontrola katalogu HACS stále postrádá licenci a topics.
+- [Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/50853511350) 2026.11.0, 2026.12.0, 2026.12.2 a solar-flow prošly. Přímá aktualizace z 1.4.9 zachovala 77 nastavení, mapování i historii a zvládla restart.
+- Syntetický test zopakoval návrat programů 1, 3, 5 a 6 na výchozí časy, bezpečnou obnovu a zahájení nabíjení s novým výkonem. Ověřen také STOP, restart, neaktuální čas, limit pokusů a hlášení konkrétních registrů. Další krok je fyzicky ověřit časy a měření po 75 s a případnou obnovu v NT podle událostí uvedených níže. Příčina přepisu samotného zůstává neprokázaná.
+
 ## REQ-1410-NT-20261221 · implementace 1.4.10
 
 Na základě [zadání](https://github.com/ales-keil/smart-energy-ai/commit/3423ee5a3f345d48df87a6c0386805ba16205fb4) po incidentu 1.4.9. Návrat čtyř již potvrzených časů na hodnoty zálohy byl zjištěn přibližně po minutě. Původ změny není doložen. [Řadič](../../custom_components/energie_ai_sim/native_runtime.py), [zápis](../../custom_components/energie_ai_sim/live.py), [regrese](../../test_timer_recovery_1410.py).
