@@ -1,5 +1,11 @@
 # Předání vývoje — čti jako první
 
+## REQ-1410-NT-20261221 · implementace 1.4.10
+
+Na základě [zadání](https://github.com/ales-keil/smart-energy-ai/commit/3423ee5a3f345d48df87a6c0386805ba16205fb4) po incidentu 1.4.9. Návrat čtyř již potvrzených časů na hodnoty zálohy byl zjištěn přibližně po minutě. Původ změny není doložen. [Řadič](../../custom_components/energie_ai_sim/native_runtime.py), [zápis](../../custom_components/energie_ai_sim/live.py), [regrese](../../test_timer_recovery_1410.py).
+
+Při výhradním návratu časů zálohy Baterie AI v NT ponechá řízení aktivní. Použije stávající vypnutí, obnovu a vyhodnocení platného plánu. Dvě opakování za NT, počítadlo zůstává i po restartu. Odstup zápisů časů při opakování alespoň 3 s. Po 75 s od přípravy ověřit nový odečet všech šesti časů před opětovným povolením Grid. Další kontrola po spuštění a nezávislý požadavek na měřený příkon. Při vyčerpání pokusů upozornit na konkrétní časy. Ověřit události deye_timer_retry, deye_timer_verified a battery_flow_confirmed. Změny mimo zálohu ponechat jako chybu. Historickou blokaci z předchozí verze ani cizí ruční nastavení automaticky nepřebírat.
+
 ## REQ-149-NT-20261221 · stav vydání 21. 12. 2026
 
 [Smart Energy AI 1.4.9](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.9) je stabilní Latest od 09:31:25 Europe/Prague. [Publikace](https://github.com/ales-keil/smart-energy-ai/actions/runs/50759398576) potvrdila Latest, draft=false a prerelease=false. Tag, manifest a [main](https://github.com/ales-keil/smart-energy-ai/commit/56bf670d8b0194d0c60d01d7a4e4ba157a0a3124) odpovídají 1.4.9. [Implementace](https://github.com/ales-keil/smart-energy-ai/commit/145f90dba5eaa03d7b76d09df1e8968fc78a0f7b).

@@ -1,5 +1,11 @@
 # Historie verzí – Smart Energy AI
 
+## 1.4.10 — 21. 12. 2026
+
+- Baterie AI před spuštěním Grid vyžaduje nový odečet všech šesti časů Deye. Po spuštění znovu ověří, že časy zůstaly nastavené.
+- Při potvrzeném návratu časů na původní hodnoty v NT proběhne bezpečné vypnutí a obnova. Opakování použije aktuální plán, oddělené zápisy a kontrolu po 75 sekundách.
+- Nejvýše dvě opakování během NT, poté upozornění s názvy registrů. Kontrola příkonu, limity souběhu a ochrany při jiné změně zůstávají.
+
 ## 1.4.9 — 21. 12. 2026
 
 - Při souběhu s autem se vedle šesti programů do 3 000 W omezuje i nabíjecí proud ze sítě podle napětí, BMS a kroku registru. Nižší původní limit zůstává.

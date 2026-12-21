@@ -1,4 +1,4 @@
-# Aktuální entity – samostatný provoz 1.4.9
+# Aktuální entity – samostatný provoz 1.4.10
 
 Registr `number.deye_stridac_battery_grid_charging_current` je vyžadován jen pro souběh. Ověřte jednotku A, minimum, maximum a krok. Při jiném názvu přiřaďte výhradně Battery Grid Charging Current. Celkový maximální proud baterie a limity BMS integrace nemění.
 
