@@ -54,10 +54,14 @@ jobs:
           test "$(git rev-parse 'v1.4.8^{commit}')" = c48dd452a6761aeef9b72d7e7e144919de58440d
           mkdir -p "$RUNNER_TEMP/sea-148"
           git archive v1.4.8 custom_components/energie_ai_sim | tar -x -C "$RUNNER_TEMP/sea-148"
+          git fetch --depth=1 origin tag v1.4.9
+          test "$(git rev-parse 'v1.4.9^{commit}')" = 56bf670d8b0194d0c60d01d7a4e4ba157a0a3124
+          mkdir -p "$RUNNER_TEMP/sea-149"
+          git archive v1.4.9 custom_components/energie_ai_sim | tar -x -C "$RUNNER_TEMP/sea-149"
       - name: Pull actual Core image
         run: docker pull ghcr.io/home-assistant/home-assistant:${{ matrix.core }}
-      - name: Isolated clean setup, schema upgrade and actual 1.3.0 / 1.3.10 / 1.4.0 / 1.4.2 / 1.4.4 / 1.4.5 / 1.4.6 / 1.4.7 / 1.4.8 direct upgrades
-        run: sudo python3 tools/ha_smoke.py "${{ matrix.core }}" "$RUNNER_TEMP/sea-130/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-1310/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-140/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-142/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-144/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-145/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-146/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-147/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-148/custom_components/energie_ai_sim"
+      - name: Isolated clean setup, schema upgrade and actual 1.3.0 / 1.3.10 / 1.4.0 / 1.4.2 / 1.4.4 / 1.4.5 / 1.4.6 / 1.4.7 / 1.4.8 / 1.4.9 direct upgrades
+        run: sudo python3 tools/ha_smoke.py "${{ matrix.core }}" "$RUNNER_TEMP/sea-130/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-1310/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-140/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-142/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-144/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-145/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-146/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-147/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-148/custom_components/energie_ai_sim" "$RUNNER_TEMP/sea-149/custom_components/energie_ai_sim"
 
   solar-flow:
     runs-on: ubuntu-24.04

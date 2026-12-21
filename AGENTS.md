@@ -1,5 +1,9 @@
 # Smart Energy AI — závazný vstup pro každý nový chat a vývojáře
 
+## REQ-1410-NT-20261221 · vydání 1.4.10
+
+Vlastník schválil opravu po návratu časů Deye na původní hodnoty, omezené opakování, potvrzení nabíjení a upozornění. Standardní Latest přímo po technických kontrolách včetně přechodu z 1.4.9. Fyzickou akceptaci ověřit v dalším NT.
+
 ## REQ-149-NT-20261221 · vydání 1.4.9
 
 Vlastník schválil souběh řízený v A i W, návrat původního proudu a výkonu podle právě platného plánu, potvrzení měřením a diagnostiku. Standardní Latest přímo po technických kontrolách včetně přechodu z 1.4.8. Fyzická akceptace vyžaduje nové měření na místě.

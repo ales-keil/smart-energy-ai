@@ -1,4 +1,4 @@
-# Požadavky instalace – Smart Energy AI 1.4.9
+# Požadavky instalace – Smart Energy AI 1.4.10
 
 - Home Assistant s nativním Marketplace; [instalační postup](CTI_NEJDRIVE.md).
 - Skutečné zdroje SOC, BMS a výkonů Deye, HDO a spotových cen; fyzické registry podle povolených automatizací. Správné jednotky a polarita.

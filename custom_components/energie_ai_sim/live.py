@@ -379,6 +379,11 @@ class Live:
    register=self.pending['entity']
    mapped=(self.data.get('device_registers') or {}).get(register,register)
    return f"{label} – čekám na potvrzení {mapped} = {self.pending['value']}"
+  action=self.data['action']
+  if 'timer_prepared_at' in action and not action.get('timer_checked'):
+   attempt=native.timer_retry_count(self.data.get('native_memory',{}),time.time())
+   if attempt:return f'Deye – opakování {attempt}/{native.TIMER_RETRIES}, ověřuji šest časů před Grid ({native.TIMER_SETTLE_S} s)'
+   return 'Deye – čekám na nový odečet šesti časů před Grid'
   return label+' – čekám na ověření střídače'
  @property
  def restart_pending(self):return self.data.get('restart_resume') is True and not self.corrupt and not self.maintenance_fault
@@ -848,6 +853,11 @@ class Live:
   # At most one new register write per tick; subsequent ticks confirm before next.
   if any(not self.valid_control(raw,e,v,time.time()) for e,v in values.items()):raise ValueError('Neaktuální registr při přípravě / obnově')
   if self.pending and self.pending['entity'] in values:
+   # Space retry writes instead of sending six clocks in an immediate burst.
+   if (not restoring and self.pending['entity'] in TIMES and self.preparing_charge()
+       and native.timed_ai_charge(self.data['action'])
+       and native.timer_retry_count(self.data.get('native_memory',{}),time.time())
+       and time.time()-self.pending['at']<3):return False
    if not await self.send(raw,self.pending['entity'],values[self.pending['entity']],restoring):return False
   for e,v in values.items():
    if not equal(state(raw,e),v):return await self.send(raw,e,v,restoring)
@@ -991,7 +1001,7 @@ class Live:
    self.status='Zapnuto – čekám po restartu: '+'; '.join(dict.fromkeys(errors));return
   # Keep the approved plan ID, completed windows, user settings and schedule;
   # reset only observations which must be freshly established after restart.
-  mem=self.data.get('native_memory',{});self.data.update(mode='LIVE',phase='idle',native_memory={k:copy.deepcopy(mem[k]) for k in ('faulted_modes','sale_started','sale_done','notices','deye_five_minutes') if k in mem})
+  mem=self.data.get('native_memory',{});self.data.update(mode='LIVE',phase='idle',native_memory={k:copy.deepcopy(mem[k]) for k in ('faulted_modes','sale_started','sale_done','notices','deye_five_minutes','timer_retry') if k in mem})
   self.data.pop('restart_resume',None)
   self.error=''
   self.status='Zapnuto – řízení obnoveno po restartu'

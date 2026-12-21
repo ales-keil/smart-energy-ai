@@ -1,5 +1,20 @@
 # Předání vývoje — čti jako první
 
+## REQ-1410-NT-20261221 · implementace 1.4.10
+
+Na základě [zadání](https://github.com/ales-keil/smart-energy-ai/commit/3423ee5a3f345d48df87a6c0386805ba16205fb4) po incidentu 1.4.9. Návrat čtyř již potvrzených časů na hodnoty zálohy byl zjištěn přibližně po minutě. Původ změny není doložen. [Řadič](../../custom_components/energie_ai_sim/native_runtime.py), [zápis](../../custom_components/energie_ai_sim/live.py), [regrese](../../test_timer_recovery_1410.py).
+
+Při výhradním návratu časů zálohy Baterie AI v NT ponechá řízení aktivní. Použije stávající vypnutí, obnovu a vyhodnocení platného plánu. Dvě opakování za NT, počítadlo zůstává i po restartu. Odstup zápisů časů při opakování alespoň 3 s. Po 75 s od přípravy ověřit nový odečet všech šesti časů před opětovným povolením Grid. Další kontrola po spuštění a nezávislý požadavek na měřený příkon. Při vyčerpání pokusů upozornit na konkrétní časy. Ověřit události deye_timer_retry, deye_timer_verified a battery_flow_confirmed. Změny mimo zálohu ponechat jako chybu. Historickou blokaci z předchozí verze ani cizí ruční nastavení automaticky nepřebírat.
+
+## REQ-149-NT-20261221 · stav vydání 21. 12. 2026
+
+[Smart Energy AI 1.4.9](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.9) je stabilní Latest od 09:31:25 Europe/Prague. [Publikace](https://github.com/ales-keil/smart-energy-ai/actions/runs/50759398576) potvrdila Latest, draft=false a prerelease=false. Tag, manifest a [main](https://github.com/ales-keil/smart-energy-ai/commit/56bf670d8b0194d0c60d01d7a4e4ba157a0a3124) odpovídají 1.4.9. [Implementace](https://github.com/ales-keil/smart-energy-ai/commit/145f90dba5eaa03d7b76d09df1e8968fc78a0f7b).
+
+- [Regrese](https://github.com/ales-keil/smart-energy-ai/actions/runs/50759333981) 730 testů, 694 úspěšných včetně prohlížeče, 36 přeskočených archivních. Lokálně prošlo 73 cílených testů. Lokální širší běh bez binárky Chromium nebyl úplný.
+- [Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/50759334030) 2026.11.0, 2026.12.0, 2026.12.2 a solar-flow prošly. Přímá aktualizace z 1.4.8 zachovala 77 nastavení, mapování a historii včetně restartu. [Zátěž](https://github.com/ales-keil/smart-energy-ai/actions/runs/50759334002) a [Hassfest](https://github.com/ales-keil/smart-energy-ai/actions/runs/50759334117) v pořádku. Katalog HACS nadále bez licence a topics.
+- Testovaný přechod při 52 V a kroku 1 A ze 120 A na 57 A a zpět na 120 A, změna plánu na 4 200 W, nové měření, výpadek měření, hlášení plného auta pod cílem a restart. Při dalším snížení proudu jiným řízením se obnova pozastaví. Nad pěti vzorky přípravy ze staré diagnostiky 1.4.7 byl ověřen pouze výpočet 57 až 58 A s testovacím registrem 120 A a krokem 1 A. V těchto vzorcích auto mělo 0 W.
+- Fyzické ověření zůstává otevřené. V příštím exportu z 1.4.9 porovnat A i šest W při souběhu, STOP, obnovu a příkon v platném okně po dobití auta.
+
 ## REQ-149-NT-20261221 · implementace 1.4.9
 
 Základ v1.4.8, zadání [6e4b97c](https://github.com/ales-keil/smart-energy-ai/commit/6e4b97c80b785c9bf838830513bdb9b47f44e7b0). [Řadič](../../custom_components/energie_ai_sim/native_runtime.py), [zápis a obnova](../../custom_components/energie_ai_sim/live.py) a [regrese](../../test_grid_current_149.py). Ověřit i nové odečty A před Grid a Fast, šest W, původní A po ukončení, nové platné okno a čerstvý příkon nad 100 W do 300 s. Události charge_registers, grid_current_restored, battery_flow_confirmed a charge_register_fault nesou snapshot, values a register_actual. Při absenci registru A není souběh povolen. Starší záloha bez A tento registr nevlastní. Noční export z 1.4.7 neobsahoval skutečný odečet registru proudu. Fyzické ověření po aktualizaci zůstává otevřené.

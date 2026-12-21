@@ -13,6 +13,9 @@ from .compare import POWER, state, measured, inputs, n, digest
 OVERLAP_W=3000
 OVERLAP_STABLE_S=30
 OVERLAP_RETRY_S=900
+TIMER_RETRIES=2
+# The incident showed a rollback about 68 s after a successful HA readback.
+TIMER_SETTLE_S=75
 
 
 def ownership(raw,opts):
@@ -217,6 +220,28 @@ def differences(raw,values,t):
             (not control_ok(raw,k,v,t) or not equal(state(raw,k),v))}
 
 
+def timed_ai_charge(action):
+    return action['kind'] in ('charge','charge_car') and 'battery_ai' in action['owners']
+
+
+def timer_retry_count(mem,t):
+    retry=mem.get('timer_retry',{})
+    return retry['attempt'] if t<retry.get('until',0) else 0
+
+
+def reverted_timers(live,raw,t,diff):
+    """Only previously confirmed clocks returning to this transaction's baseline."""
+    from .live import CHARGING,TIMES
+    d=live.data
+    action=d['action']
+    if (not timed_ai_charge(action) or 'timer_prepared_at' not in action or d['phase'] not in ('enable','run')
+            or live.pending or not diff or not diff.keys()<=set(TIMES)
+            or not live.owns_device(raw) or live.stop_requested):return False
+    if d['phase']=='enable' and any(state(raw,k)!='Disabled' for k in CHARGING):return False
+    return all(control_ok(raw,k,v,t) and state(raw,k)==d['snapshot'][k]
+               and raw[k]['reported']>action['timer_prepared_at'] for k,v in diff.items())
+
+
 async def mismatch(live,raw,values,t,reason):
     from .github_diagnostics import register_roles
     diff=differences(raw,values,t)
@@ -225,10 +250,28 @@ async def mismatch(live,raw,values,t,reason):
     actual={k:state(raw,k) for k in diff}
     reason+=' – '+', '.join(f'{roles[k]} = {actual[k]} → {v}'+(' (ověř dostupnost a rozsah)' if not control_ok(raw,k,v,t) else '') for k,v in diff.items())
     d=live.data
-    d['last_register_mismatch']=dict(at=t,values=diff,actual=actual,owners=d['action']['owners'],
+    owners=d['action']['owners']
+    retry=False
+    if reverted_timers(live,raw,t,diff):
+        _,interval=current_tariff(raw,t)
+        if interval:
+            # One budget for this NT period, even after a replan or HA restart.
+            # Do not replay old commands. The normal restore path disables Grid
+            # and confirms the snapshot before a new decision can acquire it.
+            mem=d['native_memory']
+            attempt=timer_retry_count(mem,t)
+            retry=attempt<TIMER_RETRIES
+            owners=['battery_ai']
+            if retry:
+                mem['timer_retry']=dict(attempt=attempt+1,until=interval[1])
+                reason=f'Návrat původních časů Deye, opakování {attempt+1}/{TIMER_RETRIES} – '+reason
+            else:
+                reason='Baterie AI zastavena po dvou opakováních – '+reason
+    d['last_register_mismatch']=dict(at=t,values=diff,actual=actual,owners=owners,
                                      reason=reason,run=d.get('run_id'))
-    await action_fault(live,reason)
-    await live.event('native_register_mismatch',snapshot=actual,values=diff,owners=d['action']['owners'])
+    await action_fault(live,reason,owners,latch=not retry,notify=not retry)
+    if retry:await live.event('deye_timer_retry',attempt=attempt+1,snapshot=actual,values=diff,until=interval[1])
+    await live.event('native_register_mismatch',snapshot=actual,values=diff,owners=owners)
 
 
 def register_issues(live):
@@ -919,6 +962,7 @@ async def tick(live):
             from .live import GRID_AMPS
             d['snapshot'].pop(GRID_AMPS,None)
             d['snapshot'].pop(ZAPPI)
+            if timed_ai_charge(action):action['timer_prepared_at']=old.get('timer_prepared_at',t)
             d['action']=action
             # Even without a new Grid command require fresh post-EV power evidence.
             d.pop('battery_flow_confirmed',None)
@@ -975,10 +1019,23 @@ async def tick(live):
         enable={k:v for k,v in old['values'].items() if k in CHARGING or k in (EXPORT,ZAPPI)};prepare={k:v for k,v in old['values'].items() if k not in enable}
         if d['phase']=='prepare':
             if await live.batch(raw,prepare):
+                if timed_ai_charge(old):old['timer_prepared_at']=time.time()
                 if old['kind']=='charge_car':mem['overlap_prepared_at']=t
                 d['phase']='enable';await live.persist()
         elif d['phase']=='enable':
             if differences(raw,prepare,t):await mismatch(live,raw,prepare,t,'Nesoulad přípravy ovládání');return
+            if timed_ai_charge(old) and not old.get('timer_checked'):
+                from .live import TIMES
+                # A command echo cannot prove the timer persisted. On a retry
+                # keep Grid off past the observed delayed rollback as well.
+                after=old.setdefault('timer_prepared_at',t)+(TIMER_SETTLE_S if timer_retry_count(mem,t) else 0)
+                if not overlap_readback(raw,t,TIMES,after):
+                    if t-after>=60:
+                        missing=', '.join(f'program_{i}_time' for i,k in enumerate(TIMES,1)
+                                          if not overlap_readback(raw,t,[k],after))
+                        await action_fault(live,'Deye nepotvrdil časy – '+missing,['battery_ai'])
+                    return
+                old['timer_checked']=True
             if old['kind']=='charge_car':
                 # Enable only the capped battery first. FAST remains impossible until
                 # all limits and 30 seconds of fresh physical power are confirmed.
@@ -1028,6 +1085,13 @@ async def tick(live):
         elif d['phase']=='run':
             if any(not control_ok(raw,k,v,t) or not equal(state(raw,k),v) for k,v in old['values'].items() if k!=ZAPPI):
                 await mismatch(live,raw,old['values'],t,'Nesoulad ovládání Deye');return
+            if timed_ai_charge(old) and not old.get('timer_verified'):
+                from .live import TIMES
+                after=d.get('battery_flow_since',d['started'])+TIMER_SETTLE_S
+                if overlap_readback(raw,t,TIMES,after):
+                    old['timer_verified']=True
+                    await live.event('deye_timer_verified',values={k:old['values'][k] for k in TIMES},
+                                     snapshot={k:state(raw,k) for k in TIMES},attempt=timer_retry_count(mem,t))
             if old['kind']=='charge_car' and not overlap_safe(raw,t,old):
                 mem['pause_combined_until']=t+OVERLAP_RETRY_S;d['phase']='restore'
                 watts=measured(raw,n.BP,t);limit=min(OVERLAP_W,1000*old['kw'])
