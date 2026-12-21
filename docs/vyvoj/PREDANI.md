@@ -1,5 +1,14 @@
 # Předání vývoje — čti jako první
 
+## REQ-148-RELEASE-20261221 · vydáno 21. 12. 2026
+
+[Smart Energy AI 1.4.8](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.8) je standardní Latest (09:02:01 Europe/Prague). Ověřeno přes GitHub Releases/latest, tag a manifest: přesný main `c48dd452a6761aeef9b72d7e7e144919de58440d`, verze 1.4.8, žádný prerelease ani draft. [Publikace](https://github.com/ales-keil/smart-energy-ai/actions/runs/50755249170) success.
+
+- [Kompletní regrese](https://github.com/ales-keil/smart-energy-ai/actions/runs/50755217896) 720 testů, 684 úspěšných / 36 přeskočených archivních, včetně prohlížeče. Lokální cílený běh 86/87; jediná chyba byla nedostupný binární Chromium, tento test prošel v CI.
+- [Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/50755217908) všechny tři verze 2026.11.0 / 2026.12.0 / 2026.12.2 a solar-flow success, přímá aktualizace z 1.4.7 zachovala 77 nastavení, historie, mapování a restart.
+- [Zátěž](https://github.com/ales-keil/smart-energy-ai/actions/runs/50755217909) success; [Hassfest](https://github.com/ales-keil/smart-energy-ai/actions/runs/50755217901) success. Katalog HACS nadále chybějící licence a topics, beze změny způsobu distribuce.
+- Další krok: fyzické ověření nočního nabití, souběhu 3 kW a obnovy Deye/Zappi v domácnosti. Technické testy nenahrazují fyzické ověření.
+
 ## REQ-148-RELEASE-20261221 · vydání 1.4.8
 
 Vlastník výslovně schválil standardní vydání 1.4.8 jako Latest v rozsahu dokončených REQ-LIVE-20261220, REQ-ZAPPI-STOP-20261220 a kontroly REQ-NOC-20261221. Bez změny logiky mimo připravené opravy. Ověřit přímý přechod z 1.4.7 a technické brány přesného main, následně shodu tagu a Latest. Fyzická akceptace zůstává otevřená.
