@@ -1,5 +1,14 @@
 # Předání vývoje — čti jako první
 
+## REQ-NOC-20261221 · srovnání v1.4.7 a de4a547
+
+Dne 21. 12. ověřeno offline nad nočním exportem z verze 1.4.7. Rekonstrukce použila poslední výchozí registry před samostatným nabíjením, schválený cíl a výkon, oba skutečně změněné časy a testovací rozhraní HA. První příprava testu vyžadovala sjednotit SOC náhledu s měřením a použít poslední vzorek po obnově Low SOC. Nejde o přehrání všech stavů domu ani o test hardwaru.
+
+- V okamžiku nesouladu měly dva sousední programy čas zaokrouhlený dolů o čtyři minuty. Změna Grid na Disabled následovala až po chybě. Původní verze v testu chybu reprodukovala, zahájila obnovu a zablokovala Baterii AI. V exportu po chybě nebyl další povel Grid.
+- Při stejných změnách na de4a547 řadič přijal kratší okno, pokračoval bez dalších zápisů a při dosazení cílového SOC zahájil ukončení. Související regresní test je v test_nt_coordination.py. Dosažení cíle na zařízení zůstává neověřené.
+- Dvě předchozí přípravy souběhu měly šest potvrzených registrů 3 kW a příkon baterie přes 4 kW. Čtyři vzorky neprošly ani v opravené kontrole souběhu. Při ještě dřívějším pokusu se vrátil Low SOC z 99 na 20 % bez odpovídajícího povelu v exportu. Příčina změny není doložena. Při dalším fyzickém ověření sledovat skutečný výkon a zpětné čtení Low SOC zvlášť.
+
+
 ## REQ-LIVE-20261220 a REQ-ZAPPI-STOP-20261220 · kontrola 21. 12. 2026
 
 [Opravy 66971b5](https://github.com/ales-keil/smart-energy-ai/commit/66971b5da5fef4c700508caf1d5943e95f493c4b) a [doplnění de4a547](https://github.com/ales-keil/smart-energy-ai/commit/de4a5471007e94ff844c12669d23eb0fc3a2e9b7) jsou na vývojové větvi. Stav kódu je technicky ověřený. Hlavní větev a vydání 1.4.7 zůstaly beze změny.

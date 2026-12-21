@@ -1,5 +1,10 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-NOC-20261221 · kontrola podle nového exportu
+
+Na žádost vlastníka ověřit, zda opravený řadič zvládne noční změnu hodin, která ukončila nabíjení na 1.4.7. Zvlášť zkontrolovat souběh s autem. [Výsledek a omezení](PREDANI.md). Bez změny chování nebo vydání.
+
+
 ## REQ-LIVE-20261220
 
 Za provozu měnit nastavení, konflikt omezit na dotčené řízení, při odmítnutí zachovat průvodce. Přesné názvy údajů auta a důvod chyb B1/B2. Jednorázové ovládání ohřevu. U Deye zobrazit jednotlivé skutečné a požadované hodnoty, nabídnout bezpečnou opravu v panelu. Pro nabíjení baterie Low SOC a šest programových SOC 99 %, pro Auto NT Low SOC 99 %. Zůstává softwarový cíl a obnova. Při Stopped neopakovat STOP kvůli měření. Požadovanou hranici 5 kW oddělit od ověření fyzického odběru. V historii vynechat prodej pod 100 W, u detailu SOC přidat NT a kurzor.
