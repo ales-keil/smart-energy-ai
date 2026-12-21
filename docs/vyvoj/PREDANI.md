@@ -1,9 +1,17 @@
 # Předání vývoje — čti jako první
 
-## REQ-LIVE-20261220 · opravy po 1.4.7
+## REQ-LIVE-20261220 a REQ-ZAPPI-STOP-20261220 · kontrola 21. 12. 2026
 
-Zdroj je hlášení vlastníka z 20. 12. 2026 a následný export. Napojení, ovládání, historie, SOC a TUV jsou implementované na vývojové větvi. První běh po změně SOC odhalil šest selhání. Dvě očekávání blokace už neplatí, změnila se záloha a formát čísla, více zápisů prodloužilo dvě přechodová okna. Další test odhalil zaokrouhlení kWh v historii. Po úpravě prošlo 643 testů, 36 přeskočeno bez archivů. Následuje opakování po rozdělení potvrzení STOP a fyzické obnovy, kontrola v prohlížeči a HA Core. Fyzicky neověřeno. Bez změny verze.
+[Opravy 66971b5](https://github.com/ales-keil/smart-energy-ai/commit/66971b5da5fef4c700508caf1d5943e95f493c4b) a [doplnění de4a547](https://github.com/ales-keil/smart-energy-ai/commit/de4a5471007e94ff844c12669d23eb0fc3a2e9b7) jsou na vývojové větvi. Stav kódu je technicky ověřený. Hlavní větev a vydání 1.4.7 zůstaly beze změny.
 
+- [Regrese a prohlížeč](https://github.com/ales-keil/smart-energy-ai/actions/runs/50675830277) prošly. Ze 720 testů uspělo 684 a 36 bylo přeskočeno bez archivních dat. V předchozím běhu na 66971b5 jediný neúspěšný test vyžadoval starý zámek nastavení. Nyní ověřuje odeslání upraveného času při Zapnuto a zámek během výměny konfigurace.
+- [HA Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/50675830309) prošel na 2026.11.0, 2026.12.0 a 2026.12.2. Test v reálném správci konfigurace 2026.12.2 odmítl změnu SOC auta u běžícího Auto NT. Po uvolnění dotčeného režimu průvodce změnu uložil bez ztráty dojezdu nebo přechodu celé integrace do STOP. Samostatný test při čekání na Zappi uložil parametry baterie a nezměnil čekající povel.
+- [Úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/50675830194), [zátěž](https://github.com/ales-keil/smart-energy-ai/actions/runs/50675830226) a [Hassfest](https://github.com/ales-keil/smart-energy-ai/actions/runs/50675830249/job/156370046067) prošly. [Katalog HACS](https://github.com/ales-keil/smart-energy-ai/actions/runs/50675830249/job/156370045753) hlásí chybějící licenci a témata repozitáře.
+- Lokálně prošlo 646 testů a 36 bylo přeskočeno. Při závěrečné kontrole prošlo znovu 26 cílených testů. Přehrání vstupů exportu potvrdilo reakci na obě změny časů a na tři po sobě jdoucí měření nad limitem souběhu. Jde o přehrání vstupů bez fyzických povelů.
+
+Předchozí neúspěšné lokální běhy zachytily změnu smluveného chování SOC, odlišný formát čísla, rozšířenou zálohu, dobu nutnou na více zápisů, zaokrouhlení kWh a očekávání 3 500 W ve scénáři s 3 000 W. Krátké a delší okno po restartu se ověřují odděleně.
+
+Fyzická akceptace zůstává otevřená. Po případném schváleném vydání ověřit na měniči dosažení nižšího softwarového cíle při registrech 99 %, obnovu původních hodnot a souběh při odběru nejvýše 3 kW. Zvlášť ověřit teploty, napojení a relé B1/B2. Do té doby nelze z výsledků CI usuzovat na stav konkrétní domácnosti.
 
 ## REQ-ZAPPI-STOP-20261220 · oprava po 1.4.7
 
