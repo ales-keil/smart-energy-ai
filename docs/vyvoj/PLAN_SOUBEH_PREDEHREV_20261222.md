@@ -1,11 +1,49 @@
-# REQ-SOUBEH-PREDEHREV-20261222
-22.12.2026 — požadavky vlastníka, 0/4 bloků, pouze plán. Neporovnávat s 2.6.4.
-## 01 Diagnostika
-Načíst nejnovější diagnostiku, ověřit verzi a čas. Analyzovat nežádoucí STOP Zappi při souběhu NT, proudy a všech šest TOU výkonů Deye, konflikty řízení a přepisování registrů. Příčina dosud nepotvrzena.
-## 02 Regulace souběhu
-Dvě nová nastavení ve W: maximální výkon nabíjení domácí baterie při omezeném souběhu a maximální příkon Grid. Hodnoty 3000/15000 W pouze ilustrativní, bezpečné výchozí hodnoty ověřit. Kontrolovat připojení EV, aktuální/cílový SOC EV i domácí baterie, požadované nabíjení, Load UPS (dům + wallbox bez dvojího započtení), FVE, skutečný Grid. Pokud EV odpojeno nebo dosáhlo cíle, speciální limit souběhu nepoužít (výjimka předehřev). Pokud předpokládaný neomezený odběr nepřekračuje Grid limit, neomezovat souběh. Jinak omezit baterii na minimum standardního výkonu, limitu souběhu a dostupné rezervy Grid. Obecný Grid limit platí i bez EV. Respektovat ztráty, BMS, fázové limity a dostupnost měření. Pokud nestačí omezení baterie, bezpečně omezit EV; STOP pouze pokud nezbytné. Hystereze, stabilizace, necyklit FAST/STOP. Nastavit odpovídající proud v A podle napětí baterie, grid charge limit a výkon všech šesti TOU programů; ověřit zpětné čtení, neměnit nesouvisející SOC/časy. Po skončení obnovit hodnoty aktuálního plánu. Zohlednit výkon v plánovači.
-## 03 Předehřev auta
-Jednoduchá karta: Předehřev auta Zapnuto/Vypnuto, stav Zappi, uložená volba Letní/Zimní. Žádný časovač, kalendář, AI plánování ani ovládání klimatizace; vlastník spouští klimatizaci ručně v aplikaci auta. Zapnuto + EV připojeno: FAST bez ohledu na SOC (i 100 %) a nulový okamžitý odběr, nezávisle na NT/VT. Odpojeno: neaktivovat FAST, po připojení znovu vyhodnotit. Letní: FVE → domácí baterie → Grid, respektovat min SOC. Zimní: FVE → Grid, zabránit vybíjení domácí baterie do EV. Oba režimy respektují Grid limit a regulaci souběhu; předehřev je požadavek EV i při plném SOC. Zachovat plánované nabíjení domácí baterie, pokud výkon dovolí. Vypnutí předá řízení aktuálnímu plánu, nikoli bezpodmínečný STOP. Zachovat centrální STOP a ochrany. Výchozí sezóna a stav po restartu neurčeny; neaktivovat novou funkci samovolně.
-## 04 Testy a akceptace
-EV odpojeno, SOC pod/rovno/nad cílem, předehřev při 100 % a nulovém odběru. Souběh pod/nad Grid limitem, FVE, změny Load UPS, žádné dvojí započtení, překročení i bez EV, nedostupná měření a fázová omezení. Ověřit všech šest TOU výkonů, proudy, potvrzení zápisu, obnovu, restart, žádné cyklení Zappi. Letní/zimní zdroj, min SOC, souběh s předehřevem, vypnutí při běžném EV plánu a centrální STOP. Diagnostika důvodu každého STOP, požadovaný/skutečný Zappi, SOC/připojení, Grid rezerva, požadované/skutečné W a A, všech šest programů, konflikty a obnova. Rozliš offline testy, HA Core/CI a fyzickou akceptaci.
-Další krok: blok 01. Bez výslovného pokynu nevydávat. Kód, testy a fyzické důkazy zatím nejsou.
+# REQ-SOUBEH-PREDEHREV-20261222 — schválený plán oprav po 1.4.10
+22.12.2026. Stav 0/8 implementováno. Nahrazuje předchozí čtyřblokový plán. Analýza logů již proběhla; neopakovat ji jako samostatný blok. Neporovnávat s 2.6.4. Pouze nativní integrace, bez simulace a starých helperů.
+
+## 01 — Zappi: řízení přechodových stavů
+- [ ] Jednotný stavový automat požadavek → čekání → potvrzení režimu → případné čekání na odběr → provoz. Rozlišit potvrzení FAST a skutečné nabíjení.
+- [ ] Neposílat FAST/STOP, pokud již platí požadovaný režim; neduplikovat čekající povely. Sjednotit timeouty, návrh 180 s pro potvrzení režimu ověřit při implementaci. Během čekání nepovažovat přechodový stav či nulový odběr za poruchu.
+- [ ] Před vyhodnocením timeoutu znovu načíst stav; potvrzený FAST nesmí bez platného důvodu přejít do STOP. Oddělit timeout režimu a odběru. Bez cyklení FAST/STOP; bezpečnostní STOP má přednost.
+- [ ] Každý STOP musí mít konkrétní důvod a vstupní hodnoty dle bloku 05; základní logování zavést již v tomto bloku.
+
+## 02 — Souběh EV a domácí baterie
+- [ ] Společný arbitr řízení Deye/Zappi, současné požadavky plánu baterie a EV nesmí být vzájemně výlučné. Zachovat ruční schválený plán.
+- [ ] Ukončení jedné akce nesmí zastavit druhou. Zabránit vybíjení domácí baterie do EV v NT (výjimka letní předehřev). Zabránit konfliktům vlastníků registrů, obnovovat pouze hodnoty již nepotřebné jinou akcí.
+- [ ] Kontrolovat připojení EV, aktuální/cílový SOC EV i domácí baterie, skutečný a požadovaný výkon. EV odpojeno nebo SOC >= cíl: bez speciálního limitu souběhu, výjimka aktivní předehřev.
+
+## 03 — Deye: správné nastavení a ověření
+- [ ] Grid Charging, Grid Charging Current A, maximální nabíjecí proud pokud dostupný, Time of Use, Program 1–6 Charging/Power/SOC/čas, Low SOC. Aktivovat Grid v platném TOU programu a nastavit odpovídající cílový SOC; neměnit nesouvisející časy/SOC. Ověřit mapování, jednotky a zpětné čtení.
+- [ ] Výkonový limit souběhu promítnout do všech šesti TOU Power a odpovídajících proudů podle skutečného napětí, zaokrouhlení dolů, BMS a HW limitů. Při skončení omezení obnovit standardní hodnoty podle aktuálního plánu, nikoli slepě starý snapshot.
+- [ ] Logovat původní, požadované a potvrzené hodnoty, chyby zápisu, obnovu a vlastníky.
+
+## 04 — Nastavitelné výkonové limity
+- [ ] Dva posuvníky ve W: maximální nabíjecí výkon domácí baterie při omezeném souběhu a maximální celkový příkon Grid. Náhled 3000 W a 17200 W, nikoli schválené bezpečné výchozí hodnoty; rozsahy a výchozí hodnoty ověřit dle instalace. Zachovat nastavení při aktualizaci.
+- [ ] Load UPS (dům + wallbox bez dvojího započtení), nabíjení baterie, FVE, skutečný Grid, ztráty, rezerva, fázové limity a BMS. Pokud předpokládaný neomezený odběr nepřekročí Grid limit, nepoužít speciální limit souběhu. Jinak při aktivním požadavku připojeného EV omezit baterii na minimum standardního výkonu, limitu souběhu a dostupné Grid rezervy. Obecný Grid limit platí i bez EV.
+- [ ] Pokud nestačí omezení baterie, bezpečně regulovat EV dostupným ovládáním; STOP pouze pokud nezbytné. Hystereze a stabilizace, posuzovat neomezený požadavek, aby regulace sama nezpůsobila cyklení. Bezpečné chování při nedostupných měřeních. Zohlednit výkon v plánovači.
+
+## 05 — Diagnostika a logování (povinné)
+- [ ] Každé rozhodnutí: konkrétní strojově čitelný reason_code, srozumitelný popis, vyhodnocená podmínka a vstupní hodnoty, výsledná akce, čas, verze, run/plan/command ID, vlastník a fáze.
+- [ ] FAST/STOP: požadovaný a skutečný režim, důvod, připojení, SOC a cíl EV, skutečný odběr, uplynulý čas a timeout, potvrzení a latence. Každý STOP včetně obnovy, centrálního STOP a bezpečnostního zásahu musí být vysvětlitelný. Nikdy nezaměnit potvrzení FAST za chybu bez konkrétního důvodu.
+- [ ] Deye: původní/požadované/potvrzené W a A, všech šest TOU programů, SOC, čas, konflikty, obnova. Souběh: Load UPS, EV, baterie, FVE, Grid, výpočet rezervy a uplatněný limit. Samostatný důvod ukončení EV/baterie. Přepočet plánu: změny a dopad na aktivní akce.
+- [ ] Odstranit ztrátu technických důvodů při exportu: žádné nahrazování konkrétních důvodů hodnotou other. Neočekávaná výjimka: typ, bezpečně očištěný popis, místo vzniku a traceback v privátní diagnostice; veřejný export zachová konkrétní bezpečné technické kódy a hodnoty bez tajných či osobních údajů.
+- [ ] Historie všech notifikací v diagnostice: čas, důvod, kompletní text v privátní historii, bezpečný veřejný export. Historie dostupná i po zmizení notifikace v HA. Ověřit logy lokálně i v exportu na GitHub.
+
+## 06 — Předehřev auta
+- [ ] Jednoduchá karta: Zapnuto/Vypnuto, stav Zappi, uložená volba Letní/Zimní. Bez časovače, kalendáře, AI plánování a ovládání klimatizace; vlastník ji spouští ručně v aplikaci Mercedes.
+- [ ] Zapnuto + EV připojeno: FAST nezávisle na NT/VT a cílovém SOC (i 100 %), nezastavovat při nulovém odběru. Odpojeno: neaktivovat FAST, po připojení vyhodnotit znovu.
+- [ ] Letní: FVE → domácí baterie → Grid, respektovat min SOC. Zimní: FVE → Grid, zabránit vybíjení domácí baterie do EV. Oba režimy respektují Grid limit a podmíněný limit souběhu; předehřev je požadavek EV i při plném SOC. Zachovat plánované nabíjení domácí baterie, pokud výkon dovolí.
+- [ ] Vypnutí předá řízení aktuálnímu plánu, nikoli bezpodmínečný STOP. Centrální STOP a ochrany mají přednost. Logovat aktivaci/deaktivaci, sezónu, regulaci a STOP. Výchozí sezóna a stav po restartu neurčeny; neaktivovat funkci samovolně.
+
+## 07 — Povinné regresní testy
+- [ ] Již STOP/FAST bez opakovaného povelu; potvrzení FAST po 35/70/150 s v rámci platného timeoutu, timeout s konkrétním důvodem, pozdní potvrzení, nulový odběr, bezpečnostní STOP, žádné cyklení.
+- [ ] EV odpojeno, SOC pod/rovno/nad cílem; pouze EV, pouze baterie, obě současně; ukončení každé nezávisle; přepočet plánu, konec NT, restart HA.
+- [ ] Souběh pod/nad Grid limitem, dostatek FVE, změny Load UPS, bez dvojího započtení, překročení i bez EV, nedostupná měření, fázové/BMS limity.
+- [ ] Všech šest TOU výkonů, aktivní Grid program, proudy, potvrzení zápisu, obnova, konflikty vlastníků.
+- [ ] Předehřev při 100 %, nulový odběr, odpojení/připojení, letní/zimní zdroj, min SOC, souběh, vypnutí při běžném EV plánu, centrální STOP.
+- [ ] Ověřit konkrétní důvody STOP a chyb v privátním i veřejném exportu a historii notifikací.
+
+## 08 — Závěrečná kontrola a vydání
+- [ ] Regresní testy, HA Core/CI, instalace/aktualizace, zachování ostatních funkcí a dashboardů. Rozlišit offline důkazy a fyzickou akceptaci na zařízení; netvrdit fyzické ověření bez důkazů.
+- [ ] Aktualizovat dokumentaci, předávací protokol a stav bloků na GitHubu. Žádné vydání s nevyřešenou kritickou chybou; release pouze na výslovný pokyn vlastníka.
+Další krok: blok 01. Zatím pouze plán, bez změny kódu či release.
