@@ -7,6 +7,8 @@
 - [ ] Před vyhodnocením timeoutu znovu načíst stav; potvrzený FAST nesmí bez platného důvodu přejít do STOP. Oddělit timeout režimu a odběru. Bez cyklení FAST/STOP; bezpečnostní STOP má přednost.
 - [ ] Každý STOP musí mít konkrétní důvod a vstupní hodnoty dle bloku 05; základní logování zavést již v tomto bloku.
 
+- [ ] Dva nezávislé timeouty: potvrzení FAST (návrh 180 s) a zahájení odběru po potvrzení FAST (návrh dalších 180 s). Druhý časovač začíná až potvrzením FAST. Po jeho uplynutí logovat konkrétní stav, ověřit připojení, SOC a požadavek; samotný nulový odběr není důvod STOP, zejména při předehřevu. Oba timeouty ověřit při implementaci.
+
 ## 02 — Souběh EV a domácí baterie
 - [ ] Společný arbitr řízení Deye/Zappi, současné požadavky plánu baterie a EV nesmí být vzájemně výlučné. Zachovat ruční schválený plán.
 - [ ] Ukončení jedné akce nesmí zastavit druhou. Zabránit vybíjení domácí baterie do EV v NT (výjimka letní předehřev). Zabránit konfliktům vlastníků registrů, obnovovat pouze hodnoty již nepotřebné jinou akcí.
@@ -19,8 +21,8 @@
 
 ## 04 — Nastavitelné výkonové limity
 - [ ] Dva posuvníky ve W: maximální nabíjecí výkon domácí baterie při omezeném souběhu a maximální celkový příkon Grid. Náhled 3000 W a 17200 W, nikoli schválené bezpečné výchozí hodnoty; rozsahy a výchozí hodnoty ověřit dle instalace. Zachovat nastavení při aktualizaci.
-- [ ] Load UPS (dům + wallbox bez dvojího započtení), nabíjení baterie, FVE, skutečný Grid, ztráty, rezerva, fázové limity a BMS. Pokud předpokládaný neomezený odběr nepřekročí Grid limit, nepoužít speciální limit souběhu. Jinak při aktivním požadavku připojeného EV omezit baterii na minimum standardního výkonu, limitu souběhu a dostupné Grid rezervy. Obecný Grid limit platí i bez EV.
-- [ ] Pokud nestačí omezení baterie, bezpečně regulovat EV dostupným ovládáním; STOP pouze pokud nezbytné. Hystereze a stabilizace, posuzovat neomezený požadavek, aby regulace sama nezpůsobila cyklení. Bezpečné chování při nedostupných měřeních. Zohlednit výkon v plánovači.
+- [ ] Load UPS (dům + wallbox bez dvojího započtení), nabíjení baterie, FVE, skutečný Grid, ztráty, rezerva, fázové limity a BMS. Speciální omezení souběhu aktivovat až při skutečně naměřeném překročení Grid limitu, nikoli preventivně podle maximálního či předpokládaného výkonu EV. EV má vyšší prioritu než domácí baterie. Při překročení a aktivním požadavku připojeného EV omezit nejprve baterii na minimum standardního výkonu, limitu souběhu a dostupné Grid rezervy. Používat skutečný odběr EV i při předehřevu nebo vlastním omezení auta. Obecný Grid limit platí i bez EV.
+- [ ] Pokud nestačí omezení baterie, bezpečně regulovat EV dostupným ovládáním; STOP pouze pokud nezbytné. Hystereze a stabilizace, po poklesu skutečného odběru postupně obnovovat výkon podle měřené rezervy; neomezený požadavek využít pouze pro stabilní obnovu, nikoli jako spouštěč omezení. Bezpečné chování při nedostupných měřeních. Zohlednit výkon v plánovači.
 
 ## 05 — Diagnostika a logování (povinné)
 - [ ] Každé rozhodnutí: konkrétní strojově čitelný reason_code, srozumitelný popis, vyhodnocená podmínka a vstupní hodnoty, výsledná akce, čas, verze, run/plan/command ID, vlastník a fáze.
@@ -42,6 +44,8 @@
 - [ ] Všech šest TOU výkonů, aktivní Grid program, proudy, potvrzení zápisu, obnova, konflikty vlastníků.
 - [ ] Předehřev při 100 %, nulový odběr, odpojení/připojení, letní/zimní zdroj, min SOC, souběh, vypnutí při běžném EV plánu, centrální STOP.
 - [ ] Ověřit konkrétní důvody STOP a chyb v privátním i veřejném exportu a historii notifikací.
+
+- [ ] Test skutečného nízkého odběru EV ve FAST (vlastní limit auta, předehřev), žádné preventivní omezení baterie pod Grid limitem, překročení skutečného Grid limitu, priorita EV, postupná obnova výkonu. Test nezávislého časovače odběru po pozdním potvrzení FAST a nulového odběru bez automatického STOP.
 
 ## 08 — Závěrečná kontrola a vydání
 - [ ] Regresní testy, HA Core/CI, instalace/aktualizace, zachování ostatních funkcí a dashboardů. Rozlišit offline důkazy a fyzickou akceptaci na zařízení; netvrdit fyzické ověření bez důkazů.
