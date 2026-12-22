@@ -21,8 +21,8 @@
 
 ## 04 — Nastavitelné výkonové limity
 - [ ] Dva posuvníky ve W: maximální nabíjecí výkon domácí baterie při omezeném souběhu a maximální celkový příkon Grid. Náhled 3000 W a 17200 W, nikoli schválené bezpečné výchozí hodnoty; rozsahy a výchozí hodnoty ověřit dle instalace. Zachovat nastavení při aktualizaci.
-- [ ] Load UPS (dům + wallbox bez dvojího započtení), nabíjení baterie, FVE, skutečný Grid, ztráty, rezerva, fázové limity a BMS. Speciální omezení souběhu aktivovat až při skutečně naměřeném překročení Grid limitu, nikoli preventivně podle maximálního či předpokládaného výkonu EV. EV má vyšší prioritu než domácí baterie. Při překročení a aktivním požadavku připojeného EV omezit nejprve baterii na minimum standardního výkonu, limitu souběhu a dostupné Grid rezervy. Používat skutečný odběr EV i při předehřevu nebo vlastním omezení auta. Obecný Grid limit platí i bez EV.
-- [ ] Pokud nestačí omezení baterie, bezpečně regulovat EV dostupným ovládáním; STOP pouze pokud nezbytné. Hystereze a stabilizace, po poklesu skutečného odběru postupně obnovovat výkon podle měřené rezervy; neomezený požadavek využít pouze pro stabilní obnovu, nikoli jako spouštěč omezení. Bezpečné chování při nedostupných měřeních. Zohlednit výkon v plánovači.
+- [ ] Load UPS (dům + wallbox bez dvojího započtení), nabíjení baterie, FVE, skutečný Grid, ztráty, rezerva, fázové limity a BMS. Speciální omezení souběhu aktivovat až při skutečně naměřeném překročení Grid limitu, nikoli preventivně podle maximálního či předpokládaného výkonu EV. EV má vyšší prioritu než domácí baterie. Při překročení a aktivním požadavku připojeného EV omezit nejprve baterii na minimum standardního výkonu, limitu souběhu a dostupné Grid rezervy. Používat skutečný odběr EV i při předehřevu nebo vlastním omezení auta. Obecný Grid limit platí i bez EV, v rozsahu regulovatelného nabíjení domácí baterie; nejde o garantovaný limit celého odběru.
+- [ ] Grid regulace ovládá výhradně nabíjení domácí baterie, případně až na 0 W. Pokud to nestačí, pouze zaznamenat přetrvávající překročení limitu a upozornit; nikdy kvůli Grid limitu nesnižovat výkon EV ani neposílat STOP. Nezávislé bezpečnostní ochrany a běžné ukončení EV zůstávají zachovány. Hystereze a stabilizace, po poklesu skutečného odběru postupně obnovovat výkon podle měřené rezervy; neomezený požadavek využít pouze pro stabilní obnovu, nikoli jako spouštěč omezení. Bezpečné chování při nedostupných měřeních. Zohlednit výkon v plánovači.
 
 ## 05 — Diagnostika a logování (povinné)
 - [ ] Každé rozhodnutí: konkrétní strojově čitelný reason_code, srozumitelný popis, vyhodnocená podmínka a vstupní hodnoty, výsledná akce, čas, verze, run/plan/command ID, vlastník a fáze.
@@ -45,7 +45,7 @@
 - [ ] Předehřev při 100 %, nulový odběr, odpojení/připojení, letní/zimní zdroj, min SOC, souběh, vypnutí při běžném EV plánu, centrální STOP.
 - [ ] Ověřit konkrétní důvody STOP a chyb v privátním i veřejném exportu a historii notifikací.
 
-- [ ] Test skutečného nízkého odběru EV ve FAST (vlastní limit auta, předehřev), žádné preventivní omezení baterie pod Grid limitem, překročení skutečného Grid limitu, priorita EV, postupná obnova výkonu. Test nezávislého časovače odběru po pozdním potvrzení FAST a nulového odběru bez automatického STOP.
+- [ ] Test skutečného nízkého odběru EV ve FAST (vlastní limit auta, předehřev), žádné preventivní omezení baterie pod Grid limitem, překročení skutečného Grid limitu, priorita EV, postupná obnova výkonu; při překročení i s baterií na 0 W pouze log a upozornění, žádná regulace EV ani STOP kvůli Grid limitu. Test nezávislého časovače odběru po pozdním potvrzení FAST a nulového odběru bez automatického STOP.
 
 ## 08 — Závěrečná kontrola a vydání
 - [ ] Regresní testy, HA Core/CI, instalace/aktualizace, zachování ostatních funkcí a dashboardů. Rozlišit offline důkazy a fyzickou akceptaci na zařízení; netvrdit fyzické ověření bez důkazů.
