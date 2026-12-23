@@ -1,5 +1,5 @@
 # REQ-SOUBEH-PREDEHREV-20261222 — schválený plán oprav po 1.4.10
-22.12.2026. Stav 0/8 implementováno. Nahrazuje předchozí čtyřblokový plán. Analýza logů již proběhla; neopakovat ji jako samostatný blok. Neporovnávat s 2.6.4. Pouze nativní integrace, bez simulace a starých helperů.
+22.12.2026; doplněno 23.12.2026. Stav 0/8 implementováno. Nahrazuje předchozí čtyřblokový plán. Analýza logů již proběhla; neopakovat ji jako samostatný blok. Neporovnávat s 2.6.4. Pouze nativní integrace, bez simulace a starých helperů.
 
 ## 01 — Zappi: řízení přechodových stavů
 - [ ] Jednotný stavový automat požadavek → čekání → potvrzení režimu → případné čekání na odběr → provoz. Rozlišit potvrzení FAST a skutečné nabíjení.
@@ -14,15 +14,22 @@
 - [ ] Ukončení jedné akce nesmí zastavit druhou. Zabránit vybíjení domácí baterie do EV v NT (výjimka letní předehřev). Zabránit konfliktům vlastníků registrů, obnovovat pouze hodnoty již nepotřebné jinou akcí.
 - [ ] Kontrolovat připojení EV, aktuální/cílový SOC EV i domácí baterie, skutečný a požadovaný výkon. EV odpojeno nebo SOC >= cíl: bez speciálního limitu souběhu, výjimka aktivní předehřev.
 
+- [ ] Chyba Deye nesmí automaticky ukončit EV a chyba Zappi nesmí automaticky ukončit nabíjení baterie; nezávislé bezpečnostní ochrany zachovat.
+
 ## 03 — Deye: správné nastavení a ověření
 - [ ] Grid Charging, Grid Charging Current A, maximální nabíjecí proud pokud dostupný, Time of Use, Program 1–6 Charging/Power/SOC/čas, Low SOC. Aktivovat Grid v platném TOU programu a nastavit odpovídající cílový SOC; neměnit nesouvisející časy/SOC. Ověřit mapování, jednotky a zpětné čtení.
 - [ ] Výkonový limit souběhu promítnout do všech šesti TOU Power a odpovídajících proudů podle skutečného napětí, zaokrouhlení dolů, BMS a HW limitů. Při skončení omezení obnovit standardní hodnoty podle aktuálního plánu, nikoli slepě starý snapshot.
 - [ ] Logovat původní, požadované a potvrzené hodnoty, chyby zápisu, obnovu a vlastníky.
 
+- [ ] Před prvním zápisem trvale uložit původní hodnoty všech měněných registrů; záloha přežije restart HA. Rozlišovat původní zálohu, požadované hodnoty aktivní akce a skutečné hodnoty. Během akce porovnávat požadované se skutečnými, nikoli se zálohou. Při nesouladu znovu načíst registry, zjistit příčinu a bezpečně se pokusit o nápravu; neukončovat automaticky celou akci. Po ukončení obnovit původní hodnoty, pokud je nepotřebuje jiná aktivní akce, ověřit obnovu a až potom odstranit zálohu.
+- [ ] Ověřit chronologické pořadí, duplicity a časovou platnost všech šesti TOU programů; nevhodnou konfiguraci dočasně upravit a následně obnovit. U NT nabíjení zajistit správný začátek a konec podle HDO; ruční plán respektovat samostatně.
+
 ## 04 — Nastavitelné výkonové limity
 - [ ] Dva posuvníky ve W: maximální nabíjecí výkon domácí baterie při omezeném souběhu a maximální celkový příkon Grid. Náhled 3000 W a 17200 W, nikoli schválené bezpečné výchozí hodnoty; rozsahy a výchozí hodnoty ověřit dle instalace. Zachovat nastavení při aktualizaci.
 - [ ] Load UPS (dům + wallbox bez dvojího započtení), nabíjení baterie, FVE, skutečný Grid, ztráty, rezerva, fázové limity a BMS. Speciální omezení souběhu aktivovat až při skutečně naměřeném překročení Grid limitu, nikoli preventivně podle maximálního či předpokládaného výkonu EV. EV má vyšší prioritu než domácí baterie. Při překročení a aktivním požadavku připojeného EV omezit nejprve baterii na minimum standardního výkonu, limitu souběhu a dostupné Grid rezervy. Používat skutečný odběr EV i při předehřevu nebo vlastním omezení auta. Obecný Grid limit platí i bez EV, v rozsahu regulovatelného nabíjení domácí baterie; nejde o garantovaný limit celého odběru.
 - [ ] Grid regulace ovládá výhradně nabíjení domácí baterie, případně až na 0 W. Pokud to nestačí, pouze zaznamenat přetrvávající překročení limitu a upozornit; nikdy kvůli Grid limitu nesnižovat výkon EV ani neposílat STOP. Nezávislé bezpečnostní ochrany a běžné ukončení EV zůstávají zachovány. Hystereze a stabilizace, po poklesu skutečného odběru postupně obnovovat výkon podle měřené rezervy; neomezený požadavek využít pouze pro stabilní obnovu, nikoli jako spouštěč omezení. Bezpečné chování při nedostupných měřeních. Zohlednit výkon v plánovači.
+
+- [ ] Proudové limity A (Grid Charging Current a případný Max Charging Current) ponechat beze změny až do skutečně naměřeného překročení nastaveného Grid limitu. Nepřepisovat je preventivně podle okamžitého BMS limitu ani při pouhém souběhu. BMS a nezávislé ochrany respektovat. Pouze při aktivní Grid regulaci dočasně snížit odpovídající A a všech šest TOU Power; po skončení obnovit původní A a standardní výkon dle aktivního plánu. EV nikdy neregulovat.
 
 ## 05 — Diagnostika a logování (povinné)
 - [ ] Každé rozhodnutí: konkrétní strojově čitelný reason_code, srozumitelný popis, vyhodnocená podmínka a vstupní hodnoty, výsledná akce, čas, verze, run/plan/command ID, vlastník a fáze.
@@ -30,6 +37,8 @@
 - [ ] Deye: původní/požadované/potvrzené W a A, všech šest TOU programů, SOC, čas, konflikty, obnova. Souběh: Load UPS, EV, baterie, FVE, Grid, výpočet rezervy a uplatněný limit. Samostatný důvod ukončení EV/baterie. Přepočet plánu: změny a dopad na aktivní akce.
 - [ ] Odstranit ztrátu technických důvodů při exportu: žádné nahrazování konkrétních důvodů hodnotou other. Neočekávaná výjimka: typ, bezpečně očištěný popis, místo vzniku a traceback v privátní diagnostice; veřejný export zachová konkrétní bezpečné technické kódy a hodnoty bez tajných či osobních údajů.
 - [ ] Historie všech notifikací v diagnostice: čas, důvod, kompletní text v privátní historii, bezpečný veřejný export. Historie dostupná i po zmizení notifikace v HA. Ověřit logy lokálně i v exportu na GitHub.
+
+- [ ] Logovat původní zálohu, požadované a skutečné hodnoty, konkrétní rozdíly, pokusy o nápravu, výsledek obnovy a důvod každé změny A včetně skutečného Grid odběru.
 
 ## 06 — Předehřev auta
 - [ ] Jednoduchá karta: Zapnuto/Vypnuto, stav Zappi, uložená volba Letní/Zimní. Bez časovače, kalendáře, AI plánování a ovládání klimatizace; vlastník ji spouští ručně v aplikaci Mercedes.
@@ -46,6 +55,8 @@
 - [ ] Ověřit konkrétní důvody STOP a chyb v privátním i veřejném exportu a historii notifikací.
 
 - [ ] Test skutečného nízkého odběru EV ve FAST (vlastní limit auta, předehřev), žádné preventivní omezení baterie pod Grid limitem, překročení skutečného Grid limitu, priorita EV, postupná obnova výkonu; při překročení i s baterií na 0 W pouze log a upozornění, žádná regulace EV ani STOP kvůli Grid limitu. Test nezávislého časovače odběru po pozdním potvrzení FAST a nulového odběru bez automatického STOP.
+
+- [ ] Regrese nočního selhání 23.12.: vlastní změny TOU nesmí vyvolat falešný nesoulad proti původní záloze; test pořadí a duplicit TOU, hranic NT, restartu během akce/obnovy, nezávislosti EV a baterie, nezměněných A pod Grid limitem a obnovy A po regulaci.
 
 ## 08 — Závěrečná kontrola a vydání
 - [ ] Regresní testy, HA Core/CI, instalace/aktualizace, zachování ostatních funkcí a dashboardů. Rozlišit offline důkazy a fyzickou akceptaci na zařízení; netvrdit fyzické ověření bez důkazů.
