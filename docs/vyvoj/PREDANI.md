@@ -10,6 +10,13 @@ První místní regrese odhalily očekávání pevného limitu 3 kW a rozdíl me
 
 Dalších 25 000 místních kombinací se seedem 27 ověřilo hranici a strop omezení. Samostatný test při 52 V, domě 1 kW a baterii 12 kW zachoval při 18 kW proudy 240 a 270 A. Po navýšení o 1 W omezil všech šest programů na 5 kW a proudy na 96 A. Při 11 kW auta omezení držel. Po poklesu auta na 2,5 kW byl původní časový odhad 210 cyklů krátký (11,5 kW). Při kontrole po 250 cyklech už bylo všech šest výkonů zpět na 12 kW i oba proudy na původních hodnotách. Po celou dobu zůstalo FAST bez dalšího povelu.
 
+Technické ověření po [úpravě testu 5b8308b](https://github.com/ales-keil/smart-energy-ai/commit/5b8308b29e50e331f64c7299760faccb2a6e951a) dne 27. 12. 2026
+
+- [Regrese včetně panelu](https://github.com/ales-keil/smart-energy-ai/actions/runs/52172418562) znovu prošla. Z 805 testů bylo 769 úspěšných, 36 přeskočených a žádný neselhal.
+- [Home Assistant Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/52172418518) prošel na verzích 2026.11.0, 2026.12.0 a 2026.12.2. Na každé proběhla čistá instalace a přímé aktualizace z 1.3.0, 1.3.10, 1.4.0, 1.4.2 a 1.4.4 až 1.4.9 se zkušebními zařízeními. Prošla i kontrola Forecast.Solar.
+- Prošly kontroly [úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/52172418596), [zátěže](https://github.com/ales-keil/smart-energy-ai/actions/runs/52172418595) a [Hassfest](https://github.com/ales-keil/smart-energy-ai/actions/runs/52172418549/job/161330400843).
+- [Katalog HACS](https://github.com/ales-keil/smart-energy-ai/actions/runs/52172418549/job/161330400578) nadále hlásí 2 chyby z 10 kontrol. V repozitáři chybí licence a témata.
+
 Na skutečném zařízení ověřit směry a čerstvost měření, zahrnutí auta v UPS, parametry přípojky a každé fáze, všech šest výkonů, oba proudy a obnovu. Přetrvávající překročení nesmí vyvolat STOP auta. Další je 05/08, diagnostika a logování. Bez vydání či sloučení, verze 1.4.10.
 
 ## REQ-DEYE-03-20261227 · blok 03/08 · 27. 12. 2026
