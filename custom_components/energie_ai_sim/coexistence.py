@@ -181,7 +181,7 @@ async def release_ev(live, raw, t, old, new, reason):
     if (d['phase'] not in ('run', 'enable') or old.get('adjusting')
             or (live.pending and live.pending['entity'] != ZAPPI)
             or not same_program(old, new) or not rt.overlap_safe(raw, t, old)
-            or rt.differences(raw, old['values'], t) or new['kw'] < old['kw']
+            or rt.differences(raw, old['values'], t)
             or set(d['snapshot']) != set(old['values']) or d['snapshot'].get(ZAPPI) != 'Stopped'
             or GRID_AMPS not in d['snapshot'] or t >= old['end']):
         return False
@@ -206,6 +206,18 @@ async def release_ev(live, raw, t, old, new, reason):
         return True
     snap = dict(d['snapshot'])
     snap.pop(ZAPPI)
+    if old.get('grid_original'):
+        # Keep the settled limits until the next metered battery-only decision.
+        # Never restore full current solely because the car has left.
+        from .live import POWERS
+        for k in [*POWERS,*old['grid_original']]:
+            new['values'][k]=old['values'][k]
+        for k in ('grid_original','grid_limited','standard_kw','kw'):
+            new[k]=old[k]
+        d.update(battery_flow_since=t,flow_deadline=t+300)
+        d.pop('battery_flow_confirmed',None)
+        await checkpoint(live,new,snap,'run',t,'release_ev')
+        return True
     if not rt.differences(raw, new['values'], t) and rt._equal(state(raw, GRID_AMPS), snap[GRID_AMPS]):
         snap.pop(GRID_AMPS)
         if rt.timed_ai_charge(new):

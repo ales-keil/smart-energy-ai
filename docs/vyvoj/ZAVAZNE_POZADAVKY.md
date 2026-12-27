@@ -1,5 +1,11 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-GRID-04-20261227 · blok 04/08 · 27. 12. 2026
+
+Vlastník zadal další blok [plánu](PLAN_SOUBEH_PREDEHREV_20261222.md) a potvrdil výchozí hodnoty 18 000 W pro celkový odběr a 5 000 W pro domácí baterii při omezeném souběhu. Nahrazují původní ilustrační hodnoty 17 200 a 3 000 W. [Nastavení](../../custom_components/energie_ai_sim/setting_limits.py) umožní celé W v rozsahu 1 000–30 000 pro Grid a 0–15 000 pro baterii. Stávající volby zachovat. Hodnoty musí odpovídat konkrétní přípojce.
+
+Akceptace při neaktivní regulaci a 18 000 W nevyžaduje žádný zásah do proudů. Při 18 001 W a souběhu lze použít nejvýše 5 000 W podle rezervy, plánu, měniče a BMS. Bez EV se speciální strop nepoužije. Při nulové rezervě pozastavit nabíjení baterie a upozornit na zbývající překročení. Kvůli odběru neomezovat auto ani neposílat STOP. Po stabilizaci obnovit výkon a původní proudy. [Implementace](../../custom_components/energie_ai_sim/grid_control.py) · [panel](../../custom_components/energie_ai_sim/frontend/panel.js) · [testy](../../test_grid_control.py) · [předání a stav ověření](PREDANI.md). Fyzická zkouška dosud neproběhla.
+
 ## REQ-DEYE-03-20261227 · ověření Deye a šesti programů
 
 27. 12. 2026 vlastník zadal blok 03 [schváleného plánu](PLAN_SOUBEH_PREDEHREV_20261222.md). Ověřit napojení Deye, skutečné hodnoty, omezení výkonu a proudu, platnost TOU, správný cíl a čas dle HDO či ručního okna. Zachovat zálohu do potvrzení obnovy a při rozporu rozlišit vlastní zápis, návrat původní hodnoty a cizí změnu. Realizace a rozsah fyzického ověření jsou v [předání](PREDANI.md).

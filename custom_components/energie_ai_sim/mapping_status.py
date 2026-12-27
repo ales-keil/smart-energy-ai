@@ -73,7 +73,7 @@ def mapping_status(opts,get_state,now,has_service=None,mode_config=None):
             elif value in (None,'unknown','unavailable'):status,detail='ČEKÁ','Entita je nedostupná.'
             else:
                 valid=selectable(key,entity,attrs,value)
-                if key in ('battery','grid','pv','house','car','heater','pump_power','water','water2','temp','amps','volts','maxamps','cartarget') or key.startswith('cell'):valid=valid and _finite(value)
+                if key in ('battery','grid','grid_l1','grid_l2','grid_l3','pv','house','car','heater','pump_power','water','water2','temp','amps','volts','maxamps','cartarget') or key.startswith('cell'):valid=valid and _finite(value)
                 if key in ('nt','stop','heater_switch','pump_switch'):valid=valid and value in ('on','off')
                 if key in ('amps','maxamps') and _finite(value):valid=valid and float(value)>=0
                 if key in ('water','water2','temp') and _finite(value):valid=valid and -40<=float(value)<=125

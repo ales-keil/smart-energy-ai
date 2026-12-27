@@ -135,8 +135,8 @@ class OwnRuntime143(unittest.TestCase):
         a=decision_frame(raw,t,opts,cfg,DEFAULT,p,{})['action']
         self.assertIsNotNone(a)
         self.assertEqual(a['kind'],'charge_car')
-        self.assertLessEqual(a['kw'],3)
-        self.assertTrue(all(float(a['values'][k])<=3000 for k in POWERS))
+        self.assertAlmostEqual(a['kw'],10.42)
+        self.assertTrue(all(float(a['values'][k])==10420 for k in POWERS))
 
 class OwnEffect143(unittest.IsolatedAsyncioTestCase):
     async def test_native_reference_restore_rearm_and_restart(self):

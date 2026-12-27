@@ -33,8 +33,9 @@ class Coordination(unittest.IsolatedAsyncioTestCase):
         raw[WALL]['state'] = '3500' if fast else '0'
         if state(raw, PLUG) != 'EV Disconnected':
             raw[PLUG]['state'] = 'Charging' if fast else 'EV Connected'
-        if fast and grid:
-            self.assertLessEqual(max(float(state(raw, k)) for k in POWERS), 3000)
+        if fast and grid and self.l.data['phase']=='run' and not self.l.data['action'].get('grid_change'):
+            ceiling=self.l.data['action']['kw']*1000
+            self.assertLessEqual(max(float(state(raw, k)) for k in POWERS), ceiling+.01)
         raw[POWER['grid']]['state'] = str((3500 if fast else 0) + max(0, 900 + charge - pv))
 
     async def tick(self, count=1):

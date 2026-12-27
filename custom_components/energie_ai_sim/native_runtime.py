@@ -1,13 +1,13 @@
 """Native runtime for Deye/Zappi.
 One owner, one durable gateway.
-Compatible charging and car modes share a durable snapshot with a measured 3 kW gate.
+Compatible charging and car modes share a durable snapshot with measured import control.
 """
 import copy, datetime as dt, math, time
 from .automation_modes import sale, battery, car
 from .automation_modes.common import CAR, LOW, EXPORT, ZAPPI, PLUG, Decision, nt_ok, value, within, make
 from .engine import energy_charge as charge, nt_baterie as ref, energy_plan_policy as policy
 from .mode_coordinator import inject, intents
-from . import deye_program, priority_matrix, coexistence as shared
+from . import grid_control, deye_program, priority_matrix, coexistence as shared
 from .compare import POWER, state, measured, inputs, n, digest
 
 ZAPPI_MODE_S=180
@@ -15,7 +15,6 @@ ZAPPI_ATTEMPTS=3
 ZAPPI_TOTAL_S=ZAPPI_MODE_S*ZAPPI_ATTEMPTS
 ZAPPI_FLOW_S=180
 
-OVERLAP_W=3000
 OVERLAP_STABLE_S=30
 OVERLAP_RETRY_S=900
 TIMER_RETRIES=2
@@ -90,8 +89,13 @@ def errors(raw,t,opts,cfg,arming=False,*,plan=None,existing=None,ev_recovery=Fal
     if not ownership(raw,opts):e.append('Historická konfigurace vyžaduje dokončení obnovy')
     expected={'soc':n.SOC,'battery':n.BP,'grid':POWER['grid'],'house':POWER['house']}
     if any(not selected.get(k) for k in expected) or opts.get('invert_grid') or opts.get('invert_battery'):e.append('LIVE vyžaduje úplné mapování Deye, výkony ve W a ověřenou polaritu')
-    if any(measured(raw,k,t) is None for k in (n.SOC,n.BP,POWER['grid'],POWER['house'])) or not within(measured(raw,n.SOC,t),0,100) or raw.get(n.SOC,{}).get('attributes',{}).get('unit_of_measurement')!='%':e.append('Chybí živé měření Deye')
-    if any(raw.get(k,{}).get('attributes',{}).get('unit_of_measurement')!='W' for k in (n.BP,POWER['grid'],POWER['house'])):e.append('LIVE vyžaduje výkony ve W')
+    # A missing import meter suspends charging the battery. It must not
+    # cancel an independently owned FAST. Alarms and BMS remain mandatory.
+    retained=(not arming and existing and existing.get('fast_issued')
+              and existing.get('kind') in ('car','charge_car') and state(raw,ZAPPI)=='Fast')
+    meters=(n.BP,) if retained else (n.BP,POWER['grid'],POWER['house'])
+    if any(measured(raw,k,t) is None for k in (n.SOC,*meters)) or not within(measured(raw,n.SOC,t),0,100) or raw.get(n.SOC,{}).get('attributes',{}).get('unit_of_measurement')!='%':e.append('Chybí živé měření Deye')
+    if any(raw.get(k,{}).get('attributes',{}).get('unit_of_measurement')!='W' for k in meters):e.append('LIVE vyžaduje výkony ve W')
     if any(not fresh(raw,k,t,300) or state(raw,k)!='off' for k in ALARMS):e.append('Alarm nebo nedostupná ochrana Deye')
     owner=standalone_charge(raw,t,cfg,plan,existing)
     charging=(bool(owner) or (arming and (cfg['enabled']['battery_ai'] or cfg['enabled']['manual_charge']))) and (existing or {}).get('kind')!='sell'
@@ -240,8 +244,8 @@ async def register_report(live,raw,event,*,restore=False,house=False):
 
 
 def differences(raw,values,t):
-    from .live import equal,CONTROLS,GRID_AMPS
-    return {k:v for k,v in values.items() if (k in CONTROLS or k==GRID_AMPS) and
+    from .live import equal,CONTROLS,GRID_AMPS,MAX_AMPS
+    return {k:v for k,v in values.items() if (k in CONTROLS or k in (GRID_AMPS,MAX_AMPS)) and
             (not control_ok(raw,k,v,t) or not equal(state(raw,k),v))}
 
 
@@ -353,7 +357,7 @@ async def mismatch(live,raw,values,t,reason):
 
 def register_issues(live):
     """Render only known controls. A UI token never authorizes a client-supplied value."""
-    from .live import CHARGING,CONTROLS,TOU,GRID_AMPS
+    from .live import CHARGING,CONTROLS,TOU,GRID_AMPS,MAX_AMPS
     from .device_profile import aliases
     d=live.data
     if live.corrupt or not live.native_profile():return []
@@ -373,7 +377,7 @@ def register_issues(live):
     can_retry=(d.get('mode')=='LIVE' and d.get('phase')=='idle' and not d.get('snapshot') and not live.error and
                history.get('run')==d.get('run_id') and any(faults.get(k)==history.get('reason') for k in history.get('owners',[])))
     for k,v in history.get('values',{}).items():
-        if k in CONTROLS or k==GRID_AMPS:
+        if k in CONTROLS or k in (GRID_AMPS,MAX_AMPS):
             row(k,v,'Při přerušení','retry' if can_retry else None,history['at'],history['actual'].get(k))
             rows[-1]['resolved']=not any(faults.get(owner)==history.get('reason') for owner in history.get('owners',[]))
     if d.get('phase')=='restore' and d.get('native'):
@@ -653,7 +657,6 @@ def pv_charge_ready(raw,t,*,car_limit=False):
     bp,pv,house,grid=(row[0] for row in readings)
     if not (bp < -100 and house>=0 and pv>=house-bp):return False
     if car_limit:
-        if bp < -OVERLAP_W:return False
         # While an owned car is charging it may itself account for grid import.
         wall=physical(raw,POWER['car'],t,('W',),0,100000,age=90)
         if grid>0 and (state(raw,ZAPPI)!='Fast' or not coherent(*readings,wall) or grid>wall[0]):return False
@@ -671,7 +674,7 @@ def charge_start_ready(raw,t,kind):
 def overlap_safe(raw,t,action):
     """All six limits and a fresh measured battery flow, never a register-only approval."""
     from .live import CHARGING,POWERS,fresh,equal
-    limit=min(OVERLAP_W,1000*ref.number(action.get('kw'),0))
+    limit=1000*ref.number(action.get('kw'),0)
     return (limit>0 and fresh(raw,n.BP,t,90) and within(measured(raw,n.BP,t),-limit,100000)
             and overlap_registers(raw,t,action)
             and all(fresh(raw,k,t,300) and equal(state(raw,k),action['values'][k]) for k in CHARGING))
@@ -702,10 +705,13 @@ def grid_current(raw,t,watts):
 
 def overlap_registers(raw,t,action):
     from .live import POWERS,GRID_AMPS,fresh,equal
-    limit=min(OVERLAP_W,1000*ref.number(action.get('kw'),0))
+    limit=1000*ref.number(action.get('kw'),0)
     amps=ref.number(action['values'].get(GRID_AMPS))
-    ceiling=grid_current(raw,t,limit)
-    if amps is None or ceiling is None or amps>ceiling or ref.number(state(raw,GRID_AMPS))!=amps:return False
+    if (amps is None or not control_ok(raw,GRID_AMPS,amps,t)
+            or ref.number(state(raw,GRID_AMPS))!=amps):return False
+    if action.get('grid_limited'):
+        ceiling=grid_current(raw,t,limit)
+        if ceiling is None or amps>ceiling:return False
     return limit>0 and all(fresh(raw,k,t,300) and within(value(raw,k,t,300),1,limit)
         and equal(state(raw,k),action['values'][k]) for k in POWERS)
 
@@ -836,14 +842,11 @@ def combined(raw,s,t,cd,hd,cfg,settings,plan,mem,existing):
     p=cfg['parameters']
     a,_=charge_proposal(raw,s,t,cfg,settings,plan,existing)
     if not a or a.get('kind')!='charge':return None
-    from .engine.energy_charge import register_power
-    vals=dict(a['values']);power=min(OVERLAP_W/1000,a['kw'])
-    registers=register_power(raw,POWERS,power,t)
-    if registers is None:return None
-    power_values,power=registers;vals.update(power_values)
-    amps=grid_current(raw,t,1000*power)
-    if amps is None:return None
-    vals={GRID_AMPS:amps,**vals}
+    # Merely starting a wallbox never authorizes lowering either current.
+    amps=state(raw,GRID_AMPS)
+    if not control_ok(raw,GRID_AMPS,amps,t):return None
+    vals={GRID_AMPS:amps,**a['values']}
+    power=a['kw']
     vals.update(cd.commands);owners=[*a['owners'],cd.mode]
     # Device timers belong to the battery plan, never to the EV deadline.
     h=live_hdo(raw,t)
@@ -860,12 +863,6 @@ def combined(raw,s,t,cd,hd,cfg,settings,plan,mem,existing):
     end=a['end']
     if end<=t or (kind!='charge_car' and min(end,ev_end)-t<90):return None
     key='combined:'+a['key']+':'+cd.mode+(':'+hd.mode if hd.requested and cd.mode=='auto_fve' else '')
-    # A resting battery can report lower voltage again after Grid is disabled.
-    # Retain a tighter step for the same window so rearming cannot oscillate.
-    retry=mem.get('overlap_current_retry',{})
-    if retry.get('key')==key and t<retry['until'] and retry['amps']<amps:
-        if not control_ok(raw,GRID_AMPS,retry['amps'],t):return None
-        vals[GRID_AMPS]=retry['amps']
     out=make('charge_car',owners,vals,end,key,a['target'],power)
     out.update(ev_end=ev_end,battery_key=a['key'])
     out['low_before']=state(base,LOW) if LOW in vals else None
@@ -901,7 +898,7 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None,completed=()):
         quiet=True
         if existing.get('release_ev') or t>=existing.get('ev_end',float('inf')):cd=None
     if existing and existing.get('adjusting')=='leave':cd=None
-    # Car gets priority; compatible charge may run at <=3 kW after physical confirmation.
+    # The wallbox keeps priority. Import control only targets the battery.
     def wait_car(reason):
         # Preserve an existing reserve or safely establish it while the car
         # waits. Never take over a foreign/running charger or another snapshot.
@@ -919,7 +916,7 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None,completed=()):
         cd=None
     if cd:
         co=combined(raw,s,t,cd,hd,cfg,settings,plan,mem,existing)
-        if co and co['key'] not in completed and co['battery_key'] not in completed:return co,'Souběh auta a baterie – limit 3 kW'
+        if co and co['key'] not in completed and co['battery_key'] not in completed:return co,'Souběh auta a baterie'
         if existing and existing.get('kind')=='charge_car':return None,'Ukončuji nabíjení baterie, ověřuji požadavek auta'
         if existing and existing['kind']=='charge' and quiet:
             # Missing overlap capability must not interrupt a valid Grid program.
@@ -1050,17 +1047,26 @@ def decision_frame(raw,t,opts,cfg,settings,plan,memory,existing=None,*,completed
         invalidate_observation(mem)
         return dict(action=None,reason='; '.join(errs),blockers=errs,memory=mem)
     action,reason=desired(raw,t,opts,cfg,settings,plan,mem,copy.deepcopy(existing),completed)
+    kind=(action or {}).get('kind')
+    charging=kind in ('charge','charge_car')
+    control=grid_control.observe(raw,t,settings,opts,mem,kind in ('car','charge_car'),
+                                 action['kw']*1000 if charging else None,
+                                 settling=bool((existing or {}).get('grid_change')))
     if action and action['kind'] in ('charge','charge_car'):
         if not deye_program.prepare(action,raw,existing,t):
             return dict(action=None,reason='Deye – neplatný rozvrh programů',blockers=[],memory=mem)
-        if not deye_program.hardware_limit(action,raw,t,opts,mem):
+        if not deye_program.hardware_limit(action,grid_control.original_view(raw,existing),t,opts,mem):
             return dict(action=None,reason='Deye – neověřený maximální nabíjecí proud',blockers=[],memory=mem)
-        if action['kind']=='charge_car':
-            from .live import GRID_AMPS
-            ceiling=grid_current(raw,t,1000*action['kw'])
-            if ceiling is None:
-                return dict(action=None,reason='Deye – nelze ověřit proud ze sítě',blockers=[],memory=mem)
-            action['values'][GRID_AMPS]=min(action['values'][GRID_AMPS],ceiling)
+        if not grid_control.apply(action,raw,t,control,existing):
+            # Zero is enforced by disabling Grid programs, even when the
+            # inverter does not accept a zero-watt or zero-ampere setpoint.
+            cfg['enabled'].update(manual_charge=False,battery_ai=False)
+            action,_=desired(raw,t,opts,cfg,settings,plan,mem,copy.deepcopy(existing),completed)
+            reason=('Grid – čekám na čerstvá měření' if not control['valid'] else
+                    'Grid – nabíjení baterie pozastaveno, auto má vlastní řízení')
+            return dict(action=action,reason=reason,blockers=[],memory=mem)
+        if control['active']:
+            reason=f"Grid – výkon baterie omezen na {action['kw']*1000:.0f} W"
         if existing and existing.get('adjusting')=='leave' and action['kind']=='charge':
             from .live import GRID_AMPS
             action['values'][GRID_AMPS]=existing['values'][GRID_AMPS]
@@ -1160,6 +1166,7 @@ async def tick(live):
     frame=decision_frame(raw,t,opts,cfg,live.settings(),plan,mem,old,completed=d.get('done',()))
     if getattr(live,'stop_requested',False):return
     mem.clear();mem.update(frame['memory']);action=frame['action'];why=frame['reason'];live.status=why
+    await grid_control.report(live,mem)
     if frame['blockers']:
         if old:await action_fault(live,why,latch=False,code='safety_check')
         return
@@ -1181,6 +1188,7 @@ async def tick(live):
         # Atomic handoff: the household keeps its ORIGINAL Low SOC backup, not 99 %.
         if old['kind']=='house' and action and action['kind'] in ('car','charge','charge_car') and action['values'].get(LOW)==99 and d['phase']=='run' and not live.pending and equal(state(raw,LOW),99):
             await start_action(live,raw,t,opts,cfg,mem,action,retain={LOW:d['snapshot'][LOW]});return
+        if await grid_control.adjust(live,raw,t,old,action):return
         stop_reason=None
         if t>=old['end']:stop_reason='window_ended'
         elif not action:stop_reason='no_action'
@@ -1193,11 +1201,6 @@ async def tick(live):
             if old['kind']=='charge_car' and not old.get('release_ev'):
                 old['keep_ev']=True
             if ZAPPI in old['values']:stop_cause(live,raw,t,stop_reason,why)
-            if stop_reason=='limit_reduced' and old['kind']=='charge_car':
-                from .live import GRID_AMPS
-                amps=action['values'][GRID_AMPS]
-                if amps<old['values'].get(GRID_AMPS,amps):
-                    mem['overlap_current_retry']=dict(key=old['key'],until=old['end'],amps=amps)
             if old['kind']=='charge':
                 if stop_reason=='window_ended':live.status='Skončilo časové okno nabíjení'
                 elif stop_reason=='deadline_reduced':live.status='Zkrátil se čas pro nabíjení'
@@ -1273,7 +1276,7 @@ async def tick(live):
                         d['phase']='restore'
                         old['keep_ev']=True
                         watts=measured(raw,n.BP,t)
-                        limit=min(OVERLAP_W,1000*old['kw'])
+                        limit=1000*old['kw']
                         detail=f'Baterie odebírá {-watts:.0f} W při limitu {limit:.0f} W' if watts is not None and watts < -limit else 'Chybí nové potvrzení výkonu baterie nebo šesti programů'
                         live.status=detail+' · po 90 s má přednost auto, vypínám nabíjení baterie'
                         d['last_overlap']=dict(at=t,reason=live.status)
@@ -1314,7 +1317,7 @@ async def tick(live):
                                      snapshot={k:state(raw,k) for k in TIMES},attempt=timer_retry_count(mem,t))
             if old['kind']=='charge_car' and not overlap_safe(raw,t,old):
                 mem['pause_combined_until']=t+OVERLAP_RETRY_S;d['phase']='restore'
-                watts=measured(raw,n.BP,t);limit=min(OVERLAP_W,1000*old['kw'])
+                watts=measured(raw,n.BP,t);limit=1000*old['kw']
                 live.status=f'Souběh přerušen · výkon baterie {watts} W, limit nabíjení {limit:.0f} W' if watts is not None else 'Souběh přerušen · chybí měření výkonu baterie'
                 d['last_overlap']=dict(at=t,reason=live.status)
                 old['keep_ev']=True
@@ -1439,14 +1442,15 @@ def restore_dependencies(raw,t,d,entity):
     from .live import CHARGING, WALL, fresh
     kind=(d.get('action') or {}).get('kind')
     if entity in CHARGING or entity==ZAPPI:return True
-    if kind=='charge_car' or (kind=='charge' and d['action'].get('adjusting')=='leave'):
-        from .live import GRID_AMPS
-        if entity==GRID_AMPS:
+    if kind in ('charge','charge_car'):
+        from .live import GRID_AMPS, MAX_AMPS
+        if entity in (GRID_AMPS,MAX_AMPS):
             # Do not silently override an independently changed, lower current.
             current=ref.number(state(raw,entity))
-            desired=ref.number(d['action'].get('previous_amps') if kind=='charge' else d['action']['values'].get(entity))
+            desired=ref.number(d['action'].get('previous_amps') if d['action'].get('adjusting')=='leave' else d['action']['values'].get(entity))
             original=ref.number(d['snapshot'].get(entity))
-            if None in (current,desired,original) or (current<original and current!=desired):return False
+            previous=ref.number(d['action'].get('grid_change',{}).get('previous',{}).get(entity))
+            if None in (current,desired,original) or (current<original and current not in (desired,previous)):return False
     if kind in ('charge','charge_car'):
         if (not overlap_readback(raw,t,CHARGING,d.get('native_disable_since'))
             or any(state(raw,k)!='Disabled' for k in CHARGING)):return False
@@ -1487,6 +1491,12 @@ async def restore_values(live,raw,snap):
     # A previous release may have a pending snapshot without the A register.
     if kind=='charge_car' and GRID_AMPS in action.get('values',{}):expected.add(GRID_AMPS)
     if kind=='charge' and action.get('adjusting')=='leave':expected.add(GRID_AMPS)
+    if kind in ('charge','charge_car') and action.get('grid_original'):
+        from .live import MAX_AMPS
+        for key,v in action['grid_original'].items():
+            if key not in (GRID_AMPS,MAX_AMPS) or not equal(snap.get(key),v):
+                raise ValueError('Nesouhlasí záloha proudů Grid')
+            expected.add(key)
     if kind=='car':expected={ZAPPI,LOW} if LOW in action.get('values',{}) else {ZAPPI}
     if not expected or set(snap)!=expected or set(action.get('values',{}))!=expected:raise ValueError('Neplatná záloha samostatného režimu')
     if kind in ('charge','charge_car'):

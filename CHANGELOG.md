@@ -2,6 +2,8 @@
 
 ## Připravované změny
 
+- Nastavení obsahuje limit odběru ze sítě (18 000 W) a strop baterie při omezeném souběhu (5 000 W). Regulace se spustí až po překročení naměřeného odběru. Upraví nabíjení baterie, ponechá řízení auta beze změny a po stabilizaci postupně vrátí výkon. Před použitím ověřte limity podle své přípojky.
+
 - Deye zachová použitelné časy a nastaví cílové SOC jen v nabíjecích programech. Ověří všechny programy před povolením Grid a potvrdí obnovu i po restartu. Volitelný maximální proud měniče omezuje výkon podle aktuálního napětí.
 
 - Auto a domácí baterie mají samostatný konec nabíjení. Při dosažení cíle auta pokračuje platný program baterie. Po dokončení baterie může auto zůstat ve FAST. Při předání zůstává zachovaná původní záloha registrů.

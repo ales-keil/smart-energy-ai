@@ -229,7 +229,7 @@ def deviation(db,s,p,result,now,blocked=''):
   actual=max(0,-bp/1000) if bp is not None else None
   if blocked:code='economy';reason=blocked;resume='Ručně přepočítat a uložit plán.'
   elif state(s,'input_boolean.fve_prodej_zapnuto')=='on' and not result.get('sale_owned'):code='manual';reason='Přednost ručního prodeje';resume='Po ukončení ručního režimu, pokud ještě platí okno.'
-  elif guard.get('pause_battery') or guard.get('car_present') and planned>3:code='car';reason=guard.get('reason') or 'Auto má přednost, nabíjení baterie nejvýše 3 kW';resume='Po potvrzeném ukončení auta a pokud stále platí NT a čas okna.'
+  elif guard.get('pause_battery'):code='car';reason=guard.get('reason') or 'Nabíjení baterie pozastaveno při souběhu';resume='Po potvrzeném ukončení auta a pokud stále platí NT a čas okna.'
   elif state(s,'binary_sensor.cez_hdo_lowtariffactive_2850_601d25h2190000000001_1')!='on' or (result.get('hdo',{}).get('remaining') is not None and result['hdo']['remaining']<=num(state(s,'input_number.nt_baterie_pred_koncem_nt'),5)):code='nt';reason='NT není potvrzen nebo zbývá ochranný čas před jeho koncem';resume='Pouze při potvrzeném NT, dostatku času a platném okně.'
   elif soc is not None and soc>=math.ceil(num(w.get('end_soc'),99)):code='target';reason='Cílové SOC dosaženo dříve';resume='Další naplánované okno; bez dalšího nabíjení v tomto okně.'
   elif result.get('charge_owner')!='ai' or phase!='charge' or actual is None or actual<.1:code='charge_wait';reason=result.get('status','Nabíjení nepotvrzeno');resume='Po potvrzení podmínek a nastavení Deye, pouze do konce okna.'

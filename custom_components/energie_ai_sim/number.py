@@ -12,6 +12,9 @@ class Parameter(Setting,NumberEntity):
     _attr_mode=NumberMode.BOX
     def __init__(self,co,key):
         super().__init__(co,key);_,self._attr_native_min_value,self._attr_native_max_value=NUM[key];self._attr_native_step=0.1
+        if key in ('grid_limit_w','grid_overlap_w'):
+            self._attr_native_unit_of_measurement='W'
+            self._attr_native_step=1
     @property
     def native_value(self):return self.value
     async def async_set_native_value(self,value):await self.set_value(value)

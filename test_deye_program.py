@@ -168,7 +168,8 @@ class DeyeProgram(unittest.IsolatedAsyncioTestCase):
         with patch.object(self.l,'event',AsyncMock(return_value=True)) as events:
             await self.arm(self.plan())
             await self.wait('charge_car')
-            self.assertTrue(equal(state(self.co.s,GRID_AMPS),35))
+            self.assertTrue(equal(state(self.co.s,GRID_AMPS),120))
+            self.assertFalse(self.changes([GRID_AMPS]))
             self.assertTrue(all(equal(state(self.co.s,k),1820) for k in POWERS))
             self.assertEqual(self.changes([MAX_AMPS]),[])
             row=next(project(c.kwargs) for c in events.await_args_list if c.args[0]=='charge_registers')

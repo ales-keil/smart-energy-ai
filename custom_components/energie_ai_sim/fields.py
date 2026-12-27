@@ -55,6 +55,10 @@ FIELDS['summer'] += [
     ('pump_switch','switch.smart_energy_ai_internal_transfer_switch','Čerpadlo nebo spirála B2','Výstup B2. V panelu zvol, zda spíná čerpadlo, nebo druhou spirálu.'),
     ('pump_power','sensor.smart_energy_ai_internal_transfer_power','Příkon B2','Volitelný měřič výkonu čerpadla nebo spirály B2 ve W či kW.'),
 ]
+FIELDS['meters'] += [
+    (f'grid_l{i}', f'sensor.deye_stridac_external_power_l{i}', f'Grid L{i} (W nebo kW)',
+     'Volitelné měření odběru fáze. Zapoj všechny tři fáze se stejnou polaritou jako celkový Grid.')
+    for i in range(1,4)]
 MAPPED={k:e for items in FIELDS.values() for k,e,_,_ in items}
 
 # Historical diagnostic input keys, read-only compatibility; never mapped to HA.

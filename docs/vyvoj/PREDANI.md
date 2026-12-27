@@ -1,5 +1,13 @@
 # Předání vývoje — čti jako první
 
+## REQ-GRID-04-20261227 · blok 04/08 · 27. 12. 2026
+
+Na pokyn vlastníka implementován [blok 04](PLAN_SOUBEH_PREDEHREV_20261222.md) ze základu 7e39f79. Výchozí hodnoty podle následného rozhodnutí vlastníka jsou Grid 18 000 W a baterie při omezeném souběhu 5 000 W. [Řízení](../../custom_components/energie_ai_sim/grid_control.py) · [začlenění](../../custom_components/energie_ai_sim/native_runtime.py) · [nastavení](../../custom_components/energie_ai_sim/frontend/panel.js) · [testy](../../test_grid_control.py) · [migrace](../../test_settings_140.py).
+
+První místní regrese odhalily očekávání pevného limitu 3 kW a rozdíl mezi starým časem kontroly toku a ztrátou čerstvého měření. Upravené testy ověřují původní výkon i proudy pod limitem a samostatný chod auta. Nové scénáře odhalily předčasnou obnovu během zápisů. Doplněno čekání na potvrzení, měření dostupné rezervy a podpora druhého proudu ve zkušebním zařízení. Místní Chromium chybí, kontrola prohlížeče je v GitHub Actions. Po volbě výchozích hodnot prošlo 329 místních kontrol včetně 18 scénářů regulace a testu staré revize.
+
+Na skutečném zařízení ověřit směry a čerstvost měření, zahrnutí auta v UPS, parametry přípojky a každé fáze, všech šest výkonů, oba proudy a obnovu. Přetrvávající překročení nesmí vyvolat STOP auta. Další je 05/08, diagnostika a logování. Bez vydání či sloučení, verze 1.4.10.
+
 ## REQ-DEYE-03-20261227 · blok 03/08 · 27. 12. 2026
 
 Na pokyn vlastníka implementován [třetí blok](PLAN_SOUBEH_PREDEHREV_20261222.md) na základě 6392fba. [TOU](../../custom_components/energie_ai_sim/deye_program.py), [řízení a obnova](../../custom_components/energie_ai_sim/native_runtime.py), [zápis](../../custom_components/energie_ai_sim/live.py), [registry](../../ENTITY.md), [16 scénářů](../../test_deye_program.py). Zůstává verze 1.4.10, bez vydání a sloučení.

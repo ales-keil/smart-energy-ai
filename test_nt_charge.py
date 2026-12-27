@@ -342,13 +342,14 @@ class NtCharge(unittest.IsolatedAsyncioTestCase):
         await self.tick()
         self.assertIn('1650 W', self.l.status)
         report = t + 5
-        for elapsed in (100, 200, 300):
-            self.co.advance(report + elapsed - self.co.t)
-            self.co.s[n.BP]['reported'] = report
-            await self.l.tick()
-            self.assertEqual(self.l.data['phase'], 'run' if elapsed < 300 else 'restore')
-        self.assertEqual(self.l.data['mode'], 'LIVE')
-        self.assertIn('battery_ai',self.l.data['native_memory']['faulted_modes'])
+        # A stale battery meter cannot provide Grid headroom, even before
+        # the distinct five-minute no-flow timeout is reached.
+        self.co.advance(report + 100 - self.co.t)
+        self.co.s[n.BP]['reported'] = report
+        await self.l.tick()
+        self.assertEqual(self.l.data['phase'],'restore')
+        self.assertEqual(self.l.data['mode'],'LIVE')
+        self.assertFalse(self.l.data['native_memory']['grid_control']['valid'])
         await self.restored(original)
 
     async def test_short_window_after_restart_does_not_arm_grid(self):

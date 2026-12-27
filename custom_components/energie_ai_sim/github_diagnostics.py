@@ -31,6 +31,7 @@ CLOCK = re.compile(r'(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?\Z')
 
 # Only named engineering metrics, not general-purpose JSON redaction.
 KEYS = frozenset('''
+grid_control grid_limit_w grid_overlap_w reason_code standard_w available_w cap_w limit_w ev_w ups_w battery_w phases_w pv_w over ev_requested grid_limited
 daily_status plan_mode protected_interval success_day daily_due updating
 ts time now at created completed start end until horizon_end available_until first attempt attempts latency_s
 extended_at last_attempt last_extend_attempt last_inputs_attempt last_conditional_attempt
@@ -132,6 +133,7 @@ legacy_unparsed backup_error car_flow_confirmed config_migration_complete
 config_migration_error config_migration_start control_read_error data_restore_committing
 diagnostics_clear_error diagnostics_cleared emergency_export_requested export_complete
 export_error logs_export_complete measurement_readiness measurement_recovered overlap_limit
+grid_control grid_limits_requested grid_limits_confirmed missing_meter grid_excess stabilizing ramping restored within_limit
 grid_current_restored charge_registers_restored deye_write_error battery_flow_confirmed charge_registers charge_register_fault overlap_prepare_timeout native_register_mismatch native_register_repair deye_timer_retry deye_timer_verified deye_timer_readback phone_notification phone_notification_error plan_preview_complete
 preview reference_decision reload_requested revision_label revision_mapping_restore_requested
 revision_restored safety_sale_after_upgrade soc_deviation soc_return standalone_config_normalized

@@ -1,5 +1,11 @@
 # Technické poznatky a otevřené výhrady
 
+## REQ-GRID-04-20261227 · blok 04/08 · 27. 12. 2026
+
+[Regulace](../../custom_components/energie_ai_sim/grid_control.py) pracuje s kladným importem a záporným nabíjením baterie. Load UPS už obsahuje wallbox. Odhad volného výkonu zohledňuje měřený Grid, baterii, účinnost, zatížení, výrobu a rezervu 300 W. Při mapování fází se uplatní také nejzatíženější fáze vůči třetině limitu. Spouštěčem je vždy překročení celkového Grid. Tyto údaje nenahrazují ochranu jističem.
+
+Vzorky Grid, UPS, baterie a zvolených fází mají stáří nejvýše 90 s a musí být časově sladěné. Při výpadku měření se nabíjení baterie pozastaví. Návrat po krocích do 500 W nejdříve po 30 s stabilní rezervy čeká na potvrzené změny. Uvolnění způsobené samotným zásahem nesmí vyvolat cyklování. Původní proudy jsou zálohované před zápisem, externí snížení se nepřepisuje. [Regrese](../../test_grid_control.py) · [předání](PREDANI.md).
+
 ## REQ-DEYE-03-20261227 · 27. 12. 2026
 
 [Plánování TOU](../../custom_components/energie_ai_sim/deye_program.py) uchovává časové a SOC podklady před převzetím. Řadič porovnává čtení s požadovanými hodnotami akce. Původní záloha slouží k obnově a rozpoznání návratu registrů. Pokud hranice schváleného okna odpovídají programům, časy se nepřepisují. Jinak se hledá dvojice hranic s minimem úprav a bez kolize při zaokrouhlení na pět minut. Při duplicitách nebo chybném pořadí platných časů se dočasně použije bezpečný denní rozvrh. Nečitelné hodnoty brání převzetí. AI respektuje potvrzený NT, ruční okno má vlastní začátek a konec. Low SOC 99 % zůstává ochranou, program Grid dostává vlastní cílové SOC.

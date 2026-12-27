@@ -47,6 +47,7 @@ def clean_settings(raw):
  out['logovani']=normalize(out['logovani'])
  for k,(d,lo,hi) in NUM.items():
   x=n.number(out[k]);
+  if k in ('grid_limit_w','grid_overlap_w') and (x is None or type(out[k]) is bool or not x.is_integer()):raise ValueError('Limit ve W musí být celé číslo')
   if x is None or not lo<=x<=hi:raise ValueError('Neplatný rozsah '+k)
   out[k]=x
  for k,v in SELECT.items():
@@ -397,7 +398,7 @@ class Live:
  def enabled_mode(self):return 'LIVE' if self.restart_pending else self.data['mode']
  def public(self):
   from .tuv_control import status as tuv_status
-  return dict(last_overlap=self.data.get('last_overlap'),register_issues=native.register_issues(self),car_configured=bool(self.co.journal.options.get('wallbox') or self.co.journal.options.get('vehicle')),stop_requested=self.stop_requested,tuv=tuv_status(self),tuv_recovery_pending=bool(self.data.get('tuv_owned')),export_limit=dict(configuration=export_configuration(self.settings(),self.mode_config()),measurement=copy.deepcopy(getattr(self.co.journal,'export_alert_state',None))),deviation=self.deviation_status(),layout=copy.deepcopy((getattr(self.co.journal,'config_cache',None) or {}).get('layout',{})),layout_revision=getattr(self.co.journal,'config_revision',None),backup_busy=self.backup_busy,replan_pending=self.data['mode']=='LIVE' and self.data.get('adaptive_runtime',{}).get('manual_request') is not None,replan_result=self.data.get('adaptive_runtime',{}).get('manual_result'),car_flow_confirmed=bool(self.data.get('car_flow_confirmed')),configuration_pending=getattr(self.co,'configuration_pending',False),corrupt=self.corrupt,command_pending=bool(self.pending),adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),battery_ai=battery_policy_status(self.settings(),self.mode_config()),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.enabled_mode,restart_pending=self.restart_pending,phase=self.data['phase'],status=self.charge_stage(),error=self.error,settings=self.settings(),preview=self.preview,plan_id=self.data.get('plan_id'),plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot') or self.data.get('tuv_owned') or self.restart_pending),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL,'presentation':presentation_schema()})
+  return dict(grid_control=self.data.get('native_memory',{}).get('grid_control'),last_overlap=self.data.get('last_overlap'),register_issues=native.register_issues(self),car_configured=bool(self.co.journal.options.get('wallbox') or self.co.journal.options.get('vehicle')),stop_requested=self.stop_requested,tuv=tuv_status(self),tuv_recovery_pending=bool(self.data.get('tuv_owned')),export_limit=dict(configuration=export_configuration(self.settings(),self.mode_config()),measurement=copy.deepcopy(getattr(self.co.journal,'export_alert_state',None))),deviation=self.deviation_status(),layout=copy.deepcopy((getattr(self.co.journal,'config_cache',None) or {}).get('layout',{})),layout_revision=getattr(self.co.journal,'config_revision',None),backup_busy=self.backup_busy,replan_pending=self.data['mode']=='LIVE' and self.data.get('adaptive_runtime',{}).get('manual_request') is not None,replan_result=self.data.get('adaptive_runtime',{}).get('manual_result'),car_flow_confirmed=bool(self.data.get('car_flow_confirmed')),configuration_pending=getattr(self.co,'configuration_pending',False),corrupt=self.corrupt,command_pending=bool(self.pending),adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),battery_ai=battery_policy_status(self.settings(),self.mode_config()),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.enabled_mode,restart_pending=self.restart_pending,phase=self.data['phase'],status=self.charge_stage(),error=self.error,settings=self.settings(),preview=self.preview,plan_id=self.data.get('plan_id'),plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot') or self.data.get('tuv_owned') or self.restart_pending),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL,'presentation':presentation_schema()})
  async def start(self):
   if not self.error:
    try:await self.persist()
@@ -825,10 +826,16 @@ class Live:
     frame=native.decision_frame(check,now,self.co.journal.options,cfg,self.settings(),weekly_plan,self.data.get('native_memory',{}),self.data.get('action'),completed=self.data.get('done',()))
     if frame['blockers']:raise ValueError('Bezpečnostní podmínky se změnily před zápisem')
     a=frame['action']
+    if self.data['action'].get('grid_change'):
+     if (not native.grid_control.safe_change(check,now,self.data['action'])
+         or not a or e not in OVERLAP_LIMITS+[MAX_AMPS] or not equal(a['values'].get(e),v)):
+      raise ValueError('Před zápisem se změnily podmínky regulace Grid')
     if self.data['action'].get('adjusting'):
      if (not native.shared.tuning_safe(check,now,self.data['action'],self.data['snapshot'])
          or not a or e not in OVERLAP_LIMITS or not equal(a['values'].get(e),v)):
       raise ValueError('Mezi kontrolami se změnily podmínky souběhu')
+    if e in (GRID_AMPS,MAX_AMPS) and not (self.data['action'].get('grid_original') or self.data['action'].get('adjusting')=='leave'):
+     raise ValueError('Změna proudu bez regulace Grid není povolena')
     if self.data['action'].get('kind') in ('charge','charge_car') and self.data['phase']=='prepare':
      if any(state(check,k)!='Disabled' for k in CHARGING):raise ValueError('Během přípravy se změnil program nabíjení')
     if e==ZAPPI and v=='Fast' and 'auto_nt' in self.data['action']['owners'] and not (control_ok(check,LOW,99,now) and equal(state(check,LOW),99)):
@@ -851,7 +858,7 @@ class Live:
           or (all(state(check,k)=='Disabled' for k in CHARGING) and not (
               native.car_battery_ready(check,now) if retained else native.charge_start_ready(check,now,self.data['action']['kind'])))):
        raise ValueError('Před povolením Grid se změnilo nastavení Deye')
-     if self.data['action'].get('kind')=='charge_car' and (not native.overlap_registers(check,now,self.data['action']) or not native.overlap_readback(check,now,OVERLAP_LIMITS,self.data.get('native_memory',{}).get('overlap_prepared_at'))):raise ValueError('Grid bez nově potvrzených limitů 3 kW je zakázán')
+     if self.data['action'].get('kind')=='charge_car' and (not native.overlap_registers(check,now,self.data['action']) or not native.overlap_readback(check,now,OVERLAP_LIMITS,self.data.get('native_memory',{}).get('overlap_prepared_at'))):raise ValueError('Grid bez nově potvrzených limitů je zakázán')
     if e==ZAPPI and v=='Fast' and self.data['action'].get('kind')=='charge_car':
      if (not native.overlap_start_safe(check,now,self.data['action'],self.data.get('native_memory',{}))
          or any(not equal(state(check,k),value) for k,value in self.data['action']['values'].items() if k!=ZAPPI)):

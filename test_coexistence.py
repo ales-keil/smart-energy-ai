@@ -160,6 +160,7 @@ class Coexistence(unittest.IsolatedAsyncioTestCase):
 
     async def test_restart_during_power_restore(self):
         await self.start()
+        self.l.data['plan']['windows'][0]['power']=4.8
         self.co.s[CAR]['state'] = '80'
         await self.wait('charge', 'enable')
         await self.tick(2)
