@@ -6,6 +6,14 @@ Na pokyn vlastníka implementován [třetí blok](PLAN_SOUBEH_PREDEHREV_20261222
 
 První místní běh odhalil tři zastaralá očekávání plošného SOC 99 % v test_nt_charge a test_nt_audit. Testy nyní kontrolují cílové SOC v programu Grid a zachování ostatních hodnot. Prošlo 176 cílených regresí. Po doplnění kontroly ztráty volitelného maximálního proudu a kompatibility záloh prošlo 71 kontrol včetně všech 16 nových. Běhy se překrývají. Prošla kompilace Pythonu a kontrola syntaxe panelu.
 
+Výsledky pro [implementaci bd0d721](https://github.com/ales-keil/smart-energy-ai/commit/bd0d721d0b080fc706aacac54a3223cb266da3b0) z 27. 12. 2026
+
+- Při prvním zápisu GitHub odmítl sestavení stromu. Po kontrole nezměněné větve proběhl opakovaný zápis a ověření všech 18 souborů. Další místní kontrola se seedem 27 ověřila hranice a cíle ve 12 000 vygenerovaných rozvrzích včetně duplicit a zpřeházeného pořadí.
+- [Regrese a panel](https://github.com/ales-keil/smart-energy-ai/actions/runs/52127741701) zahrnuly všech 16 nových scénářů. Ze 786 testů prošlo 750, 36 bylo přeskočeno a žádný neselhal.
+- [Home Assistant Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/52127741554) prošel na verzích 2026.11.0, 2026.12.0 a 2026.12.2 při čisté instalaci i aktualizacích se simulovanými zařízeními. Prošla i kontrola Forecast.Solar.
+- Prošly kontroly [úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/52127741528), [zátěže](https://github.com/ales-keil/smart-energy-ai/actions/runs/52127741596) a [Hassfest](https://github.com/ales-keil/smart-energy-ai/actions/runs/52127741533/job/161187124377).
+- [Katalog HACS](https://github.com/ales-keil/smart-energy-ai/actions/runs/52127741533/job/161187124785) má nadále 2 neúspěšné kontroly z 10. Chybí licence a témata repozitáře.
+
 Fyzicky zbývá ověřit výběr aktivního programu, SOC, dobu potvrzování registrů, skutečný odběr i obnovu po NT na Deye a Zappi. Další krok je blok 04. Dosavadní spouštění limitu souběhu 3 kW a proudu Grid při připojení EV je stále aktivní. Nahradit je až na základě skutečného překročení limitu Grid, bez řízení EV. Hodnoty z náhledu nejsou schválené výchozí limity.
 
 ## REQ-SOUBEH-02-20261227 · blok 02/08 · 27. 12. 2026
