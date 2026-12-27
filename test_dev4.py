@@ -163,8 +163,10 @@ class Handoffs(unittest.IsolatedAsyncioTestCase):
     async def test_battery_first_then_car(self):
         self.setmode('manual_charge',**self.battery_setup());await self.arm();await self.wait_kind('charge')
         self.assertGreater(abs(float(state(self.co.s,n.BP))),3000)
+        before=len(self.co.hass.services.calls)
         await self.l.command({'command':'set_mode_enabled','key':'auto_grid','value':True})
         await self.wait_kind('charge_car')
+        self.assertFalse(any(k in CHARGING for k,v,t in self.co.hass.services.calls[before:]))
         self.assertTrue(all(float(state(self.co.s,k))<=3000 for k in POWERS))
         self.assertEqual(float(self.l.data['snapshot'][LOW]),25)
         self.assertEqual(state(self.co.s,ZAPPI),'Fast')
@@ -176,10 +178,11 @@ class Handoffs(unittest.IsolatedAsyncioTestCase):
         before=len(self.co.hass.services.calls)
         await self.wait_kind('charge_car')
         calls=self.co.hass.services.calls[before:]
-        stop_at=next(i for i,(e,v,t) in enumerate(calls) if e==ZAPPI and v=='Stopped')
+        self.assertFalse(any(e==ZAPPI for e,v,t in calls))
+        self.assertEqual(state(self.co.s,ZAPPI),'Fast')
         grid_at=next(i for i,(e,v,t) in enumerate(calls) if e in CHARGING and v=='Grid')
-        fast_at=next(i for i,(e,v,t) in enumerate(calls) if e==ZAPPI and v=='Fast')
-        self.assertLess(stop_at,grid_at);self.assertLess(grid_at,fast_at)
+        for power in POWERS:
+            self.assertTrue(any(e==power and float(v)<=3000 for e,v,t in calls[:grid_at]))
         self.assertEqual(float(self.l.data['snapshot'][LOW]),25.0)
 
     async def test_house_to_car_and_back_keeps_original_snapshot(self):

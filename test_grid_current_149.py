@@ -62,8 +62,9 @@ class GridCurrent(unittest.IsolatedAsyncioTestCase):
             self.assertLess(calls.index((GRID_AMPS,57)),next(i for i,(k,v) in enumerate(calls) if v=='Grid'))
             restored=calls.index((GRID_AMPS,120))
             self.assertLess(calls.index((ZAPPI,'Stopped')),restored)
-            self.assertTrue(any(v=='Disabled' for k,v in calls[:restored] if k in CHARGING))
-            self.assertTrue(any(v=='Grid' for k,v in calls[restored:] if k in CHARGING))
+            # The existing Grid program must not be cycled to release an EV.
+            self.assertEqual([v for k,v in calls if k in CHARGING],['Grid'])
+            self.assertTrue(all((k,4200) in calls[:restored] for k in POWERS))
             self.physical()
             self.co.s[n.BP]['reported']=self.l.data['battery_flow_since']
             await self.l.tick()

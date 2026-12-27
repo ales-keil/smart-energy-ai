@@ -1,5 +1,13 @@
 # Předání vývoje — čti jako první
 
+## REQ-SOUBEH-02-20261227 · blok 02/08 · 27. 12. 2026
+
+Na pokyn vlastníka implementován [druhý blok](PLAN_SOUBEH_PREDEHREV_20261222.md) na základě eeda068. [Předání řízení](../../custom_components/energie_ai_sim/coexistence.py), [rozhodování a zálohy](../../custom_components/energie_ai_sim/native_runtime.py), [společná brána](../../custom_components/energie_ai_sim/live.py), [testy](../../test_coexistence.py) a [podmínky](ZNALOSTI.md). Samostatné časy ukončení, přidání druhého zařízení za běhu a oddělení lokálních chyb. Při shodném platném programu se při konci EV nevypíná Grid. Auto může při obnově baterie zůstat ve FAST. Opravena i ztráta ID povelu, když Zappi změní režim během ukládání.
+
+První kontrola odhalila zbytečné čekání při shodě limitů i pět očekávání předchozího chování. Přímé předání bez zápisu zůstává zachováno. Scénáře v test_dev4, test_grid_current_149, test_nt_coordination a test_native_120 nyní kontrolují nepřerušení nabíjení, oddělené časové hranice a rezervu v NT. Nové testy porovnávají hodnoty A numericky, aby 120 a 120.0 znamenaly stejný proud. Prošlo 158 cílených lokálních kontrol a po upřesnění bilance také všech 19 scénářů souběhu. Lokální Python a syntaxe panelu v pořádku. Úplná regrese včetně panelu a HA Core patří do [Actions](https://github.com/ales-keil/smart-energy-ai/actions?query=branch%3Astabilization-1.3.x).
+
+Fyzické ověření obou směrů předání v NT zůstává otevřené. Další krok je blok 03, nastavení a zpětná kontrola Deye. Limity Grid patří do 04, předehřev do 06. Verze 1.4.10 se nemění, bez vydání a merge.
+
 ## REQ-ZAPPI-01-20261227 · blok 01/08 · 27. 12. 2026
 
 Na pokyn vlastníka implementován [první blok plánu po 1.4.10](PLAN_SOUBEH_PREDEHREV_20261222.md) na základě 6346a13. [Řízení přechodů](../../custom_components/energie_ai_sim/native_runtime.py), [zápis a obnova](../../custom_components/energie_ai_sim/live.py), [13 nových scénářů](../../test_zappi_transitions.py) a [popis chování](ZNALOSTI.md). Současná verze, dashboard, ochrany, limity a vydání zůstávají beze změny.

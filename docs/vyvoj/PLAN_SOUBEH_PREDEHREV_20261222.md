@@ -1,5 +1,5 @@
 # REQ-SOUBEH-PREDEHREV-20261222 — schválený plán oprav po 1.4.10
-22.12.2026; doplněno 23.12.2026. 27. 12. 2026 implementováno 1/8 na vývojové větvi. Fyzické ověření otevřené. Nahrazuje předchozí čtyřblokový plán. Analýza logů již proběhla; neopakovat ji jako samostatný blok. Neporovnávat s 2.6.4. Pouze nativní integrace, bez simulace a starých helperů.
+22.12.2026; doplněno 23.12.2026. 27. 12. 2026 implementováno 2/8 na vývojové větvi. Fyzické ověření otevřené. Nahrazuje předchozí čtyřblokový plán. Analýza logů již proběhla; neopakovat ji jako samostatný blok. Neporovnávat s 2.6.4. Pouze nativní integrace, bez simulace a starých helperů.
 
 ## 01 — Zappi: řízení přechodových stavů
 - [x] Jednotný stavový automat požadavek → čekání → potvrzení režimu → případné čekání na odběr → provoz. Rozlišit potvrzení FAST a skutečné nabíjení.
@@ -14,11 +14,15 @@
 Povel FAST čeká na čerstvé potvrzení režimu. Při nepotvrzeném režimu platí dosavadní nejvýše tři pokusy po 180 s. Dalších 180 s na odběr běží od potvrzení FAST. Po této době zůstává při platném požadavku FAST i při 0 W. Řadič zaznamená čekání jednou a dál sleduje výkon. Bezpečnostní STOP má přednost, včetně zrušení dosud nepotvrzeného FAST. [Testy](../../test_zappi_transitions.py) a [předání](PREDANI.md). Ověření na instalaci zůstává otevřené.
 
 ## 02 — Souběh EV a domácí baterie
-- [ ] Společný arbitr řízení Deye/Zappi, současné požadavky plánu baterie a EV nesmí být vzájemně výlučné. Zachovat ruční schválený plán.
-- [ ] Ukončení jedné akce nesmí zastavit druhou. Zabránit vybíjení domácí baterie do EV v NT (výjimka letní předehřev). Zabránit konfliktům vlastníků registrů, obnovovat pouze hodnoty již nepotřebné jinou akcí.
-- [ ] Kontrolovat připojení EV, aktuální/cílový SOC EV i domácí baterie, skutečný a požadovaný výkon. EV odpojeno nebo SOC >= cíl: bez speciálního limitu souběhu, výjimka aktivní předehřev.
+- [x] Společný arbitr řízení Deye/Zappi, současné požadavky plánu baterie a EV nesmí být vzájemně výlučné. Zachovat ruční schválený plán.
+- [x] Ukončení jedné akce nesmí zastavit druhou. Zabránit vybíjení domácí baterie do EV v NT (výjimka letní předehřev). Zabránit konfliktům vlastníků registrů, obnovovat pouze hodnoty již nepotřebné jinou akcí.
+- [x] Kontrolovat připojení EV, aktuální/cílový SOC EV i domácí baterie, skutečný a požadovaný výkon. EV odpojeno nebo SOC >= cíl: bez speciálního limitu souběhu, výjimka aktivní předehřev.
 
-- [ ] Chyba Deye nesmí automaticky ukončit EV a chyba Zappi nesmí automaticky ukončit nabíjení baterie; nezávislé bezpečnostní ochrany zachovat.
+- [x] Chyba Deye nesmí automaticky ukončit EV a chyba Zappi nesmí automaticky ukončit nabíjení baterie; nezávislé bezpečnostní ochrany zachovat.
+
+### Blok 02 · 27. 12. 2026 · REQ-SOUBEH-02-20261227
+
+Společná transakce uchovává původní hodnoty každého registru. Při ukončení EV zůstane kompatibilní program Grid zapnutý. Po potvrzeném STOP se vrací proud a nastaví výkon z aktuálního plánu. Při skončení baterie zůstává oprávněný FAST a ochrana Low SOC. Platí také pro změny pořadí startu. Nezávislé časové hranice, kontrola obou SOC, dostupnosti a výkonů. Změny plánování registrů v bloku 03 a regulace Grid v bloku 04 zůstávají otevřené. Předehřev včetně letní výjimky je předmětem bloku 06 a dosud není aktivní. [Scénáře](../../test_coexistence.py) · [předání](PREDANI.md).
 
 ## 03 — Deye: správné nastavení a ověření
 - [ ] Grid Charging, Grid Charging Current A, maximální nabíjecí proud pokud dostupný, Time of Use, Program 1–6 Charging/Power/SOC/čas, Low SOC. Aktivovat Grid v platném TOU programu a nastavit odpovídající cílový SOC; neměnit nesouvisející časy/SOC. Ověřit mapování, jednotky a zpětné čtení.
@@ -65,4 +69,4 @@ Povel FAST čeká na čerstvé potvrzení režimu. Při nepotvrzeném režimu pl
 ## 08 — Závěrečná kontrola a vydání
 - [ ] Regresní testy, HA Core/CI, instalace/aktualizace, zachování ostatních funkcí a dashboardů. Rozlišit offline důkazy a fyzickou akceptaci na zařízení; netvrdit fyzické ověření bez důkazů.
 - [ ] Aktualizovat dokumentaci, předávací protokol a stav bloků na GitHubu. Žádné vydání s nevyřešenou kritickou chybou; release pouze na výslovný pokyn vlastníka.
-Další krok je blok 02, souběh EV a domácí baterie. Verze i distribuce zůstávají beze změny.
+Další krok je blok 03, nastavení Deye, kontrola šesti programů a ověření zápisů. Verze i distribuce zůstávají beze změny.

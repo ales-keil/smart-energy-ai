@@ -1,5 +1,11 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-SOUBEH-02-20261227 · předání řízení Deye a Zappi
+
+27. 12. 2026 vlastník zadal druhý blok [plánu po 1.4.10](PLAN_SOUBEH_PREDEHREV_20261222.md). Zachovat schválený vlastní i ruční plán, souběžné požadavky, původní zálohy a ochrany. Připojení EV, vlastní limit vozu, SOC a samostatné cíle a konce obou akcí rozhodují o vlastnictví. Lokální chyba jednoho zařízení nemá zablokovat druhé. Centrální STOP, společná rizika a priorita ručního prodeje zůstávají nadřazené.
+
+Implementace na vývojové větvi nahrazuje staré očekávání cyklu STOP/FAST při přidání baterie a vypnutí Grid při každém odchodu EV. Při shodném platném programu a bezpečných měřeních se mění jen potřebné registry. Kontroly zahrnují oba směry předání a pořadí spuštění, výpadek potvrzení, odpojení, oba cíle, souběh v NT, různé časy konce, alarm a restart. [Testy](../../test_coexistence.py) · [technické podmínky](ZNALOSTI.md) · [výsledky](PREDANI.md).
+
 ## REQ-ZAPPI-01-20261227 · přechody Zappi
 
 27. 12. 2026 vlastník zadal první blok [plánu po 1.4.10](PLAN_SOUBEH_PREDEHREV_20261222.md). Zachovat ochrany Deye a centrální STOP. Potvrzení režimu vyžaduje nový údaj Zappi. Samotné watty nestačí. Při opožděném FAST znovu ověřit aktuální stav před opakováním i před ukončením. Zachovat nejvýše 3 pokusy po 180 s dle REQ-PARITY-MODES. Teprve potvrzením FAST začít nezávislých 180 s na odběr. Při 0 W ověřit požadavek, připojení a SOC, zaznamenat důvod a ponechat FAST, pokud trvají podmínky. Zapsat i důvod STOP.

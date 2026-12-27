@@ -1,5 +1,13 @@
 # Technické poznatky a otevřené výhrady
 
+## REQ-SOUBEH-02-20261227 · 27. 12. 2026
+
+[Společné řízení](../../custom_components/energie_ai_sim/coexistence.py) doplňuje [rozhodování](../../custom_components/energie_ai_sim/native_runtime.py) a využívá stávající [bránu zápisu](../../custom_components/energie_ai_sim/live.py). Převzetí rozšiřuje trvalou zálohu jen o nově ovládané registry. Zappi lze ponechat ve FAST při přidání baterie pouze při vlastním potvrzeném povelu, čerstvých údajích auta, potvrzené rezervě, ověřených limitech a bezpečném stavu Deye. Při přidání EV k běžící baterii se před FAST ověří omezení výkonu i měření.
+
+Při odchodu EV se během čekání na potvrzený STOP nemění ochrana ani výkonové limity. U stejného programu se po fyzickém potvrzení nastaví W podle aktuálního požadavku, pak původní A. Ověří se nové odečty a nový tok baterie. Cizí snížení proudu se nepřepisuje. Při konci baterie se vypnou její Grid programy, ověří šest zpětných odečtů, obnoví nepoužívané registry a zachová původní Low SOC a záloha Zappi. Při ztrátě platného požadavku nebo společné ochrany následuje úplná bezpečná obnova. Po restartu zůstává prioritou dokončení obnovy před dalším spuštěním.
+
+V NT je Low SOC 99 % ochrana i pro Auto FVE. Záložní kontrola porovná časově související měření ve W. Při vybíjení baterie nad 100 W a odběru EV převyšujícím součet FVE a importu o více než 100 W ukončí režim auta s důvodem nt_discharge. Hranice odpovídá stávajícímu rozlišení toku od klidového odběru. Při chybějících měřeních z nich nevyvozuje směr toku. Vlastní předehřev zatím není zaveden. Regulace podle skutečného překročení limitu Grid zůstává v bloku 04, do té doby se uplatní dosavadní omezení souběhu do 3 kW a odpovídající proud.
+
 ## REQ-ZAPPI-01-20261227 · 27. 12. 2026
 
 Původní potvrzování FAST přijímalo i samotný výkon nad 3 kW. Při příchodu FAST během zápisu druhého pokusu mohla kontrola podmínek startu přejít do obnovy. [Řadič](../../custom_components/energie_ai_sim/native_runtime.py) nyní posuzuje potvrzení režimu odděleně od odběru. Stejná cesta platí pro auto i pro společnou akci s baterií. Čas odběru začíná pozorováním potvrzeného FAST. Nové měření nad 100 W se správnou jednotkou a připojeným EV potvrdí odběr i později. Jednorázový záznam zappi_flow_timeout nevyvolá STOP. Při rozporu režimu za provozu stále platí ochranných 180 s, při nedostupných datech auta 90 s.

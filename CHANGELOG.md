@@ -2,6 +2,9 @@
 
 ## Připravované změny
 
+- Auto a domácí baterie mají samostatný konec nabíjení. Při dosažení cíle auta pokračuje platný program baterie. Po dokončení baterie může auto zůstat ve FAST. Při předání zůstává zachovaná původní záloha registrů.
+- V NT se Low SOC 99 % vztahuje i na Auto FVE. Při potvrzeném vybíjení do auta se zastaví požadavek auta. Samotné vybíjení pro dům tento zásah nespustí.
+
 - Zappi rozlišuje potvrzení FAST a skutečný odběr auta. Při trvajícím požadavku zůstává FAST i po 180 sekundách bez odběru. Před opakováním povelu řadič znovu kontroluje režim. Privátní diagnostika zaznamenává důvody STOP a hodnoty ze Zappi.
 
 ## 1.4.10 — 21. 12. 2026

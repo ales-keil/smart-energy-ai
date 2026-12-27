@@ -793,11 +793,12 @@ class Live:
   if e==ZAPPI and not force and state(check,e)==v:
    # The requested mode arrived during persistence. Keep the readback gate,
    # and never claim ownership of a foreign FAST we did not send.
+   skipped_id=self.pending['id']
    if not restoring:
     self.data['action']['fast_issued']=False
     self.pending=None
     await self.persist()
-   await self.event('zappi_write_skipped',command_id=self.pending['id'],value=v,reason_code='mode_already_set')
+   await self.event('zappi_write_skipped',command_id=skipped_id,value=v,reason_code='mode_already_set')
    return False
   if not stop_zappi and not self.valid_control(check,e,v,now):raise ValueError('Registr se změnil před zápisem '+e)
   if restoring and self.data.get('native') and not native.restore_dependencies(check,now,self.data,e):
@@ -818,6 +819,10 @@ class Live:
     frame=native.decision_frame(check,now,self.co.journal.options,cfg,self.settings(),weekly_plan,self.data.get('native_memory',{}),self.data.get('action'),completed=self.data.get('done',()))
     if frame['blockers']:raise ValueError('Bezpečnostní podmínky se změnily před zápisem')
     a=frame['action']
+    if self.data['action'].get('adjusting'):
+     if (not native.shared.tuning_safe(check,now,self.data['action'],self.data['snapshot'])
+         or not a or e not in OVERLAP_LIMITS or not equal(a['values'].get(e),v)):
+      raise ValueError('Mezi kontrolami se změnily podmínky souběhu')
     if self.data['action'].get('kind') in ('charge','charge_car') and self.data['phase']=='prepare':
      if any(state(check,k)!='Disabled' for k in CHARGING):raise ValueError('Během přípravy se změnil program nabíjení')
     if e==ZAPPI and v=='Fast' and 'auto_nt' in self.data['action']['owners'] and not (control_ok(check,LOW,99,now) and equal(state(check,LOW),99)):
@@ -826,12 +831,17 @@ class Live:
      owner=next((k for k in self.data['action']['owners'] if k.startswith('auto_')),None)
      if not native.car_start_safe(check,now,self.data.get('native_memory',{}),owner):raise ValueError('FAST bez aktuálního potvrzení bezpečného startu je zakázán')
     if e in CHARGING and v in ('Grid','Both'):
-     if not native.stopped(check,now):raise ValueError('Nabíjení baterie bez potvrzeného STOP Zappi je zakázáno')
+     retained=self.data['action'].get('retained_fast') and self.data['action']['kind']=='charge_car'
+     if retained:
+      if not native.shared.ev_ready(check,now,self.data['action']) or self.data['snapshot'].get(ZAPPI)!='Stopped':
+       raise ValueError('Nepotvrzené převzetí aktivního FAST')
+     elif not native.stopped(check,now):raise ValueError('Nabíjení baterie bez potvrzeného STOP Zappi je zakázáno')
      if self.data['action'].get('kind') in ('charge','charge_car'):
       values=self.data['action']['values']
       if (any(not control_ok(check,k,value,now) or not equal(state(check,k),value) for k,value in values.items() if k not in CHARGING+[ZAPPI])
           or any(state(check,k) not in ('Disabled',values[k]) for k in CHARGING)
-          or (all(state(check,k)=='Disabled' for k in CHARGING) and not native.charge_start_ready(check,now,self.data['action']['kind']))):
+          or (all(state(check,k)=='Disabled' for k in CHARGING) and not (
+              native.car_battery_ready(check,now) if retained else native.charge_start_ready(check,now,self.data['action']['kind'])))):
        raise ValueError('Před povolením Grid se změnilo nastavení Deye')
      if self.data['action'].get('kind')=='charge_car' and (not native.overlap_registers(check,now,self.data['action']) or not native.overlap_readback(check,now,OVERLAP_LIMITS,self.data.get('native_memory',{}).get('overlap_prepared_at'))):raise ValueError('Grid bez nově potvrzených limitů 3 kW je zakázán')
     if e==ZAPPI and v=='Fast' and self.data['action'].get('kind')=='charge_car':
@@ -915,7 +925,7 @@ class Live:
    self.status='KRITICKÉ: neúplná obnova: '+', '.join(unresolved)
    return False
   return not self.pending
- async def restore(self,raw):
+ async def restore(self,raw,*,ev_only=False):
   snap=self.data.get('snapshot',{});kind=self.data.get('action',{}).get('mode')
   if not snap:return
   if not self.data.get('native'):
@@ -923,8 +933,12 @@ class Live:
    if set(snap)!=expected or kind=='charge' and any(snap.get(e)!='Disabled' for e in CHARGING):
     self.status='KRITICKÉ: neplatná záloha registrů, nelze potvrdit obnovu';return
   if not self.owns_device(raw):self.status='KRITICKÉ: vlastnictví ztraceno, ruční obnova nutná';return
-  if ZAPPI in snap:
-   action=self.data['action']
+  action=self.data.get('action') or {}
+  keep=action.get('keep_ev') and action.get('kind')=='charge_car'
+  if keep and not native.shared.car_successor(self,raw,time.time()):
+   action.pop('keep_ev',None)
+   keep=False
+  if ZAPPI in snap and not keep:
    if 'zappi_stop' not in action:
     action['zappi_stop']=dict(reason_code='safety_stop' if self.data['mode']=='STOP' else 'restore',reason=self.error or self.status)
    cause=action['zappi_stop']
@@ -932,6 +946,15 @@ class Live:
     action['zappi_stop_logged']=await self.event('zappi_stop_requested',requested_mode='Stopped',**cause,
                                                 **native.zappi_inputs(self,raw,time.time()))
     raw=self.raw()
+  # A pending EV-only stop must never block emergency Grid disable.
+  if not ev_only and action.get('release_ev') and self.pending and self.pending['entity']==ZAPPI and self.pending.get('restore'):
+   if any(state(raw,k)!='Disabled' for k in CHARGING):
+    action['deferred_stop']=self.pending
+    self.pending=None
+    await self.persist()
+  if not self.pending and action.get('deferred_stop') and all(state(raw,k)=='Disabled' for k in CHARGING):
+   self.pending=action.pop('deferred_stop')
+   await self.persist()
   # Serialize all pending writes, including a write from a later restoration stage.
   # A missed readback is not a reason to block other available programs indefinitely.
   if self.pending:
@@ -986,6 +1009,12 @@ class Live:
    self.pending=None
    try:await self.persist()
    except OSError:logging.getLogger(__name__).exception('Obnova: žurnál nedostupný, původní záloha zůstává')
+  if ev_only:
+   if not await self.restore_batch(raw,{ZAPPI:'Stopped'}):return False
+   return native.confirmed_car_stop(self,self.raw(),time.time())
+  if action.get('deferred_stop'):
+   await self.restore_batch(raw,{k:'Disabled' for k in CHARGING})
+   return False
   if kind=='native':
    restored=await native.restore_values(self,raw,snap)
    if not restored:return
@@ -993,11 +1022,18 @@ class Live:
     await native.register_report(self,self.raw(),'grid_current_restored',restore=True,house=isinstance(restored,dict))
    if isinstance(restored,dict):
     previous=copy.deepcopy(self.data)
-    self.data.update(snapshot={LOW:snap[LOW]},action=restored,phase='run',started=time.time())
+    self.data.update(snapshot={k:snap[k] for k in restored['values']},action=restored,phase='run',started=time.time())
+    if restored['kind']=='car':
+     self.data['native_memory']['car_active_key']=restored['key']
+     for key in ('battery_flow_since','battery_flow_confirmed','flow_deadline'):self.data.pop(key,None)
     for key in ('native_stop_since','native_stop_report','native_disable_since','native_cancelled_writes'):self.data.pop(key,None)
     try:await self.persist()
     except OSError:
      self.data=previous;self.status='KRITICKÉ: nelze uložit předání ochrany domácnosti';return
+    if restored['kind']=='car':
+     self.status='Baterie obnovena, FAST pokračuje'
+     await self.event('native_owners_changed',owners=restored['owners'],reason_code='release_battery')
+     return
     self.status='Domácnost NT – ochrana zachována';await self.event('native_house_handoff',owners=restored['owners']);return
    vals={}
   elif kind=='charge':

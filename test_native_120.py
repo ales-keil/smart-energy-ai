@@ -48,7 +48,7 @@ class Native(unittest.IsolatedAsyncioTestCase):
   self.setmode('house_nt');await self.arm();await self.until('run');self.assertEqual(float(state(self.co.s,LOW)),99);await self.stop();self.assertEqual(float(state(self.co.s,LOW)),25)
  async def test_car_modes(self):
   for mode in ('auto_nt','auto_grid','auto_fve'):
-   self.setmode(mode,auto_fve_min=25,auto_fve_hysteresis=5);self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run');self.assertEqual(state(self.co.s,ZAPPI),'Fast');self.assertEqual(float(state(self.co.s,LOW)),25 if mode=='auto_fve' else 99);await self.stop();self.assertEqual(state(self.co.s,ZAPPI),'Stopped');self.assertEqual(float(state(self.co.s,LOW)),25)
+   self.setmode(mode,auto_fve_min=25,auto_fve_hysteresis=5);self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run');self.assertEqual(state(self.co.s,ZAPPI),'Fast');self.assertEqual(float(state(self.co.s,LOW)),99);await self.stop();self.assertEqual(state(self.co.s,ZAPPI),'Stopped');self.assertEqual(float(state(self.co.s,LOW)),25)
  async def test_manual_charge(self):
   self.setmode('manual_charge',charge_from=self.co.t-60,charge_to=self.co.t+3600,charge_target=80);await self.arm();await self.until('run');self.assertTrue(any(state(self.co.s,k)=='Grid' for k in CHARGING));self.co.s[n.BP]['state']='-2000';await self.stop();self.assertTrue(all(state(self.co.s,k)=='Disabled' for k in CHARGING))
  async def test_manual_sale(self):
