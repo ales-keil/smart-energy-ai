@@ -1,5 +1,13 @@
 # Předání vývoje — čti jako první
 
+## REQ-DIAG-05-20261227 · blok 05/08 · 27. 12. 2026
+
+Na žádost vlastníka implementován [blok 05](PLAN_SOUBEH_PREDEHREV_20261222.md) ze základu 3c17fa7. [Rozhodnutí](../../custom_components/energie_ai_sim/decision_evidence.py), [řízení](../../custom_components/energie_ai_sim/native_runtime.py), [zápisy](../../custom_components/energie_ai_sim/live.py), [přepočet](../../custom_components/energie_ai_sim/adaptive_runtime.py), [historie a vývoz](../../DIAGNOSTIKA.md), [testy](../../test_decision_evidence.py). Bez vydání a sloučení, 1.4.10. Limity Grid a baterie z bloku 04 se nemění.
+
+Prvních 284 místních regresí řadiče prošlo. Další sada ověřila 112 kontrol diagnostiky a úložiště, prohlížeč místně nešel spustit kvůli chybějícímu souboru Chromium. Kontrolu panelu na šířkách 390 a 1 450 px doplňuje [test v CI](../../test_diagnostic_levels_post140.py). Osm nových scénářů prošlo lokálně včetně simulovaného odeslání reportu, soukromého ZIP, historie po zavření a výměny proudů. V závěrečném kombinovaném běhu prošlo 413 testů, jeden test panelu STOP opět nemohl spustit místní Chromium. Sady se překrývají.
+
+Fyzický Deye, Zappi a doručení do telefonu ověřit při nasazení. Zákaznické logy se při testech na GitHub neposílaly. Následuje 06/08, předehřev auta.
+
 ## REQ-GRID-04-20261227 · blok 04/08 · 27. 12. 2026
 
 Na pokyn vlastníka implementován [blok 04](PLAN_SOUBEH_PREDEHREV_20261222.md) ze základu 7e39f79. Výchozí hodnoty podle následného rozhodnutí vlastníka jsou Grid 18 000 W a baterie při omezeném souběhu 5 000 W. [Řízení](../../custom_components/energie_ai_sim/grid_control.py) · [začlenění](../../custom_components/energie_ai_sim/native_runtime.py) · [nastavení](../../custom_components/energie_ai_sim/frontend/panel.js) · [testy](../../test_grid_control.py) · [migrace](../../test_settings_140.py).

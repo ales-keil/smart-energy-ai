@@ -10,6 +10,7 @@ from homeassistant.components.http import HomeAssistantView,StaticPathConfig
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.helpers import config_validation as cv
 from .adapter import mapping,MAPPED
+from .runtime_audit import persistent
 from .const import VERSION, CONFIG_SCHEMA_VERSION
 from .config_check import missing_settings, LABELS as CONFIG_LABELS
 from .runtime_audit import RuntimeAudit, storage_checks, source_checks, runtime_checks, summarize_checks, emergency_export, clear_diagnostics
@@ -83,7 +84,7 @@ class Monitor(DataUpdateCoordinator):
         self.solar=NativeSolar()
 
     @callback
-    def check_configuration(self):
+    async def check_configuration(self):
         """Report missing configuration once per change, independently of measurement success."""
         missing=missing_settings(self.journal.options,self.hass.states.get)
         if missing!=self._missing_config:
@@ -92,7 +93,7 @@ class Monitor(DataUpdateCoordinator):
             if missing:
                 labels=', '.join(CONFIG_LABELS[k] for k in missing)
                 LOG.warning('Smart Energy AI %s: chybí nastavení pro plánování: %s',VERSION,labels)
-                persistent_notification.async_create(self.hass,
+                await persistent(self.hass,'config_missing',
                     'Chybí nastavení pro plánování: **'+labels+'**. Měření může pokračovat. '
                     '[Otevřít konfiguraci](/config/integrations/integration/energie_ai_sim) → Konfigurovat → Doplnit chybějící nastavení. '
                     'Pokud probíhá LIVE nebo obnova, nejprve bezpečně dokonči STOP.',
@@ -264,14 +265,14 @@ class Monitor(DataUpdateCoordinator):
                 try:
                     ident='energie_ai_sim_disk_'+self.entry_id
                     if disk['status'] in ('WARNING','ERROR'):
-                        persistent_notification.async_create(self.hass,disk['detail']+'; exportuj potřebné logy a podle potřeby ručně smaž diagnostické soubory.',title='Smart Energy AI – volné místo',notification_id=ident)
+                        await persistent(self.hass,'storage_low',disk['detail']+'; exportuj potřebné logy a podle potřeby ručně smaž diagnostické soubory.',title='Smart Energy AI – volné místo',notification_id=ident)
                     else:persistent_notification.async_dismiss(self.hass,ident)
                 except Exception:LOG.exception('Upozornění na volné místo selhalo')
             if self._health_blockers!=previous:
                 try:
                     ident='energie_ai_sim_health_'+self.entry_id
                     if self._health_blockers:
-                        persistent_notification.async_create(self.hass,'Produkční řízení je blokováno: '+ '; '.join(self._health_blockers)+'\\nOtevři Smart Energy AI → Diagnostika.',title='Smart Energy AI – Self-check',notification_id=ident)
+                        await persistent(self.hass,'health_blocked','Produkční řízení je blokováno: '+ '; '.join(self._health_blockers)+'\\nOtevři Smart Energy AI → Diagnostika.',title='Smart Energy AI – Self-check',notification_id=ident)
                     else:persistent_notification.async_dismiss(self.hass,ident)
                 except Exception:LOG.exception('Upozornění Self-check selhalo')
             return self.audit.public()
@@ -333,11 +334,11 @@ class Monitor(DataUpdateCoordinator):
                 value=row['measured_w'] if row['quality']=='fresh' else row['last_export_w']
                 detail=(f'Naměřený export {value:.0f} W překročil smluvní limit ČEZ 4600 W.' if value is not None else 'Poslední měření překročilo limit ČEZ 4600 W.')
                 if row['quality']!='fresh':detail+=' Aktuální měření není platné; návrat pod limit nepotvrzen.'
-                persistent_notification.async_create(self.hass,detail+' Upozornění trvá do potvrzeného návratu. Zahrnuje FVE i baterii.',title='Smart Energy AI – překročení limitu ČEZ',notification_id=ident)
+                await persistent(self.hass,'export_excess',detail+' Upozornění trvá do potvrzeného návratu. Zahrnuje FVE i baterii.',title='Smart Energy AI – překročení limitu ČEZ',notification_id=ident)
             elif row['quality']=='fresh':persistent_notification.async_dismiss(self.hass,ident)
             config_id='energie_ai_export_configuration_'+self.entry_id
             if cfg['above_auto'] or cfg['above_manual']:
-                persistent_notification.async_create(self.hass,f"Uložené požadavky: AI {cfg['requested_auto_kw']} kW, ruční {cfg['requested_manual_w']} W. Smluvní limit ČEZ je 4,6 kW; nový požadavek bude omezen. Uložené hodnoty nebyly přepsány.",title='Smart Energy AI – nadlimitní nastavení exportu',notification_id=config_id)
+                await persistent(self.hass,'export_config',f"Uložené požadavky: AI {cfg['requested_auto_kw']} kW, ruční {cfg['requested_manual_w']} W. Smluvní limit ČEZ je 4,6 kW; nový požadavek bude omezen. Uložené hodnoty nebyly přepsány.",title='Smart Energy AI – nadlimitní nastavení exportu',notification_id=config_id)
             else:persistent_notification.async_dismiss(self.hass,config_id)
             signature=(row['active'],row['quality'],cfg['requested_auto_kw'],cfg['requested_manual_w'])
             if signature!=self._export_signature or row.get('transition'):
@@ -348,7 +349,7 @@ class Monitor(DataUpdateCoordinator):
 
     async def _update_measurements(self):
         async with self.gate:
-            try:self.check_configuration()
+            try:await self.check_configuration()
             except Exception:LOG.exception('Kontrola konfigurace selhala')
             await self.audit_checks()
             await self.solar.refresh(self.hass,self.journal.options.get('solar_entry_id'),time.time())
@@ -366,7 +367,7 @@ class Monitor(DataUpdateCoordinator):
             if pending and not self.closed:
                 try:
                     for ident,stamp,message in pending:
-                        persistent_notification.async_create(self.hass,clock(stamp)+' · '+message,title='Smart Energy AI',notification_id='energie_ai_sim_'+ident)
+                        await persistent(self.hass,'measurement_alert',clock(stamp)+' · '+message,title='Smart Energy AI',notification_id='energie_ai_sim_'+ident)
                     await self.hass.async_add_executor_job(self.journal.delivered,[x[0] for x in pending])
                 except Exception:
                     LOG.exception('Nepodařilo se uložit místní upozornění')
@@ -540,7 +541,7 @@ class ControlView(HomeAssistantView):
             from .diagnostic_logs import search,export_logs
             try:
                 if body['command']=='logs_search':
-                    result=await self.hass.async_add_executor_job(search,audit.folder,body.get('period','24 hodin'),body.get('level',''),body.get('stream',''),body.get('query',''))
+                    result=await self.hass.async_add_executor_job(search,audit.folder,body.get('period','24 hodin'),body.get('level',''),body.get('stream',''),body.get('query',''),None,body.get('notices',False),body.get('offset',0))
                 else:
                     result=await self.hass.async_add_executor_job(export_logs,audit.folder,body.get('period','24 hodin'))
                     await audit.record(self.hass,'logs_export_complete',period=result['period'],partial=result['partial'],records=result['records'])
@@ -838,7 +839,7 @@ async def async_setup_entry(hass,entry):
     # Do a second refresh after Home Assistant has completed startup.
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED,sources_started))
     try:
-        co.check_configuration()
+        await co.check_configuration()
         await co.async_refresh()
         first_ok=bool(co.last_update_success and co.data)
         first_ready=first_ok and co.data.get('row',{}).get('soc') is not None

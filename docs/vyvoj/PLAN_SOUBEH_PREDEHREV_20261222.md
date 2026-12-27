@@ -1,5 +1,5 @@
 # REQ-SOUBEH-PREDEHREV-20261222 — schválený plán oprav po 1.4.10
-22.12.2026; doplněno 23.12.2026. 27. 12. 2026 implementováno 4/8 na vývojové větvi. Fyzické ověření otevřené. Nahrazuje předchozí čtyřblokový plán. Analýza logů již proběhla; neopakovat ji jako samostatný blok. Neporovnávat s 2.6.4. Pouze nativní integrace, bez simulace a starých helperů.
+22.12.2026; doplněno 23.12.2026. 27. 12. 2026 implementováno 5/8 na vývojové větvi. Fyzické ověření otevřené. Nahrazuje předchozí čtyřblokový plán. Analýza logů již proběhla; neopakovat ji jako samostatný blok. Neporovnávat s 2.6.4. Pouze nativní integrace, bez simulace a starých helperů.
 
 ## 01 — Zappi: řízení přechodových stavů
 - [x] Jednotný stavový automat požadavek → čekání → potvrzení režimu → případné čekání na odběr → provoz. Rozlišit potvrzení FAST a skutečné nabíjení.
@@ -48,13 +48,17 @@ Společná transakce uchovává původní hodnoty každého registru. Při ukon�
 [Řízení Grid](../../custom_components/energie_ai_sim/grid_control.py) · [testy](../../test_grid_control.py) · [stav ověření](PREDANI.md). Při rovnosti s limitem se regulace nespustí. Návrat vyžaduje čerstvá měření a potvrzení registrů. Volitelné L1–L3 zpřesňují rezervu po překročení celkového limitu. Fyzické ověření zbývá.
 
 ## 05 — Diagnostika a logování (povinné)
-- [ ] Každé rozhodnutí: konkrétní strojově čitelný reason_code, srozumitelný popis, vyhodnocená podmínka a vstupní hodnoty, výsledná akce, čas, verze, run/plan/command ID, vlastník a fáze.
-- [ ] FAST/STOP: požadovaný a skutečný režim, důvod, připojení, SOC a cíl EV, skutečný odběr, uplynulý čas a timeout, potvrzení a latence. Každý STOP včetně obnovy, centrálního STOP a bezpečnostního zásahu musí být vysvětlitelný. Nikdy nezaměnit potvrzení FAST za chybu bez konkrétního důvodu.
-- [ ] Deye: původní/požadované/potvrzené W a A, všech šest TOU programů, SOC, čas, konflikty, obnova. Souběh: Load UPS, EV, baterie, FVE, Grid, výpočet rezervy a uplatněný limit. Samostatný důvod ukončení EV/baterie. Přepočet plánu: změny a dopad na aktivní akce.
-- [ ] Odstranit ztrátu technických důvodů při exportu: žádné nahrazování konkrétních důvodů hodnotou other. Neočekávaná výjimka: typ, bezpečně očištěný popis, místo vzniku a traceback v privátní diagnostice; veřejný export zachová konkrétní bezpečné technické kódy a hodnoty bez tajných či osobních údajů.
-- [ ] Historie všech notifikací v diagnostice: čas, důvod, kompletní text v privátní historii, bezpečný veřejný export. Historie dostupná i po zmizení notifikace v HA. Ověřit logy lokálně i v exportu na GitHub.
+- [x] Každé rozhodnutí: konkrétní strojově čitelný reason_code, srozumitelný popis, vyhodnocená podmínka a vstupní hodnoty, výsledná akce, čas, verze, run/plan/command ID, vlastník a fáze.
+- [x] FAST/STOP: požadovaný a skutečný režim, důvod, připojení, SOC a cíl EV, skutečný odběr, uplynulý čas a timeout, potvrzení a latence. Každý STOP včetně obnovy, centrálního STOP a bezpečnostního zásahu musí být vysvětlitelný. Nikdy nezaměnit potvrzení FAST za chybu bez konkrétního důvodu.
+- [x] Deye: původní/požadované/potvrzené W a A, všech šest TOU programů, SOC, čas, konflikty, obnova. Souběh: Load UPS, EV, baterie, FVE, Grid, výpočet rezervy a uplatněný limit. Samostatný důvod ukončení EV/baterie. Přepočet plánu: změny a dopad na aktivní akce.
+- [x] Odstranit ztrátu technických důvodů při exportu: žádné nahrazování konkrétních důvodů hodnotou other. Neočekávaná výjimka: typ, bezpečně očištěný popis, místo vzniku a traceback v privátní diagnostice; veřejný export zachová konkrétní bezpečné technické kódy a hodnoty bez tajných či osobních údajů.
+- [x] Historie všech notifikací v diagnostice: čas, důvod, kompletní text v privátní historii, bezpečný veřejný export. Historie dostupná i po zmizení notifikace v HA. Ověřit logy lokálně i v exportu na GitHub.
 
-- [ ] Logovat původní zálohu, požadované a skutečné hodnoty, konkrétní rozdíly, pokusy o nápravu, výsledek obnovy a důvod každé změny A včetně skutečného Grid odběru.
+- [x] Logovat původní zálohu, požadované a skutečné hodnoty, konkrétní rozdíly, pokusy o nápravu, výsledek obnovy a důvod každé změny A včetně skutečného Grid odběru.
+
+### REQ-DIAG-05-20261227 · implementováno na vývojové větvi
+
+[Záznam rozhodnutí](../../custom_components/energie_ai_sim/decision_evidence.py) · [obsluha historie](../../DIAGNOSTIKA.md) · [export](../../custom_components/energie_ai_sim/github_diagnostics.py) · [scénáře](../../test_decision_evidence.py) · [výsledky](PREDANI.md). Veřejný export ověřujeme na zkušebních datech přes testovací rozhraní GitHubu. Provozní data vlastníka nezveřejňujeme. Ověření na fyzických zařízeních zůstává otevřené.
 
 ## 06 — Předehřev auta
 - [ ] Jednoduchá karta: Zapnuto/Vypnuto, stav Zappi, uložená volba Letní/Zimní. Bez časovače, kalendáře, AI plánování a ovládání klimatizace; vlastník ji spouští ručně v aplikaci Mercedes.
@@ -77,4 +81,4 @@ Společná transakce uchovává původní hodnoty každého registru. Při ukon�
 ## 08 — Závěrečná kontrola a vydání
 - [ ] Regresní testy, HA Core/CI, instalace/aktualizace, zachování ostatních funkcí a dashboardů. Rozlišit offline důkazy a fyzickou akceptaci na zařízení; netvrdit fyzické ověření bez důkazů.
 - [ ] Aktualizovat dokumentaci, předávací protokol a stav bloků na GitHubu. Žádné vydání s nevyřešenou kritickou chybou; release pouze na výslovný pokyn vlastníka.
-Další krok je blok 05, diagnostika a logování. Verze i distribuce zůstávají beze změny.
+Další krok je blok 06, předehřev auta. Verze i distribuce zůstávají beze změny.

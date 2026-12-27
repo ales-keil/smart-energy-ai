@@ -1,5 +1,11 @@
 # Technické poznatky a otevřené výhrady
 
+## REQ-DIAG-05-20261227 · blok 05/08 · 27. 12. 2026
+
+V provozním exportu dříve zanikaly názvy událostí Zappi a text důvodu se redukoval na obecné označení. [Export](../../custom_components/energie_ai_sim/github_diagnostics.py) přijímá pouze konkrétní pole, kódy a známé hodnoty. Nové důvody doplnit také do [slovníku](../../custom_components/energie_ai_sim/decision_evidence.py) a ověřit přenesený JSON. U neznámého textu se nic neodhaduje.
+
+[Historie upozornění](../../custom_components/energie_ai_sim/diagnostic_logs.py) čte původní provozní a řídicí logy včetně SQLite. Nevytváří druhé úložiště. Doručení telefonu znamená úspěch volání služby HA. Přijetí na koncovém zařízení ani přečtení nelze odvodit. Při práci s logy rozlišit přijetí povelu, potvrzení režimu a fyzický tok. U přepočtu oddělit návrh a přijatý plán podle calculation_id. Odkazy na důkazy uvádí [předání](PREDANI.md).
+
 ## REQ-GRID-04-20261227 · blok 04/08 · 27. 12. 2026
 
 [Regulace](../../custom_components/energie_ai_sim/grid_control.py) pracuje s kladným importem a záporným nabíjením baterie. Load UPS už obsahuje wallbox. Odhad volného výkonu zohledňuje měřený Grid, baterii, účinnost, zatížení, výrobu a rezervu 300 W. Při mapování fází se uplatní také nejzatíženější fáze vůči třetině limitu. Spouštěčem je vždy překročení celkového Grid. Tyto údaje nenahrazují ochranu jističem.

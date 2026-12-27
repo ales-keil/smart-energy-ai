@@ -3,10 +3,12 @@ One owner, one durable gateway.
 Compatible charging and car modes share a durable snapshot with measured import control.
 """
 import copy, datetime as dt, math, time
+from .runtime_audit import persistent
 from .automation_modes import sale, battery, car
 from .automation_modes.common import CAR, LOW, EXPORT, ZAPPI, PLUG, Decision, nt_ok, value, within, make
 from .engine import energy_charge as charge, nt_baterie as ref, energy_plan_policy as policy
 from .mode_coordinator import inject, intents
+from . import decision_evidence as evidence
 from . import grid_control, deye_program, priority_matrix, coexistence as shared
 from .compare import POWER, state, measured, inputs, n, digest
 
@@ -174,6 +176,7 @@ async def stop_fault(live,reason):
     invalidate_observation(d.setdefault('native_memory',{}))
     live.status='STOP – '+reason
     await live.persist()
+    await live.event('safety_stop',reason_code='safety_stop',reason=reason)
 
 
 async def notify_once(live,key,message):
@@ -184,12 +187,12 @@ async def notify_once(live,key,message):
     if notices.get(key)==message:return
     notices[key]=message
     await live.persist()
-    await live.event('native_notice',scope=key,reason=message)
+    await live.event('native_notice',scope=key,reason=message,reason_code='action_fault' if key.startswith('fault:') else key)
     delivered=await live.notify_phone('Upozornění',message)
     if not delivered:
         try:
             from homeassistant.components import persistent_notification
-            persistent_notification.async_create(live.hass,message,title='Smart Energy AI',notification_id='smart_energy_ai_'+digest(key)[:12])
+            await persistent(live.hass,('action_fault' if key.startswith('fault:') else key),message,title='Smart Energy AI',notification_id='smart_energy_ai_'+digest(key)[:12],live=live)
         except (ImportError,AttributeError):pass
 
 
@@ -225,7 +228,10 @@ async def action_fault(live,reason,owners=None,*,latch=True,notify=True,code="ac
     invalidate_observation(d.setdefault('native_memory',{}))
     live.status=reason
     await live.persist()
-    await live.event('native_action_fault',owners=owners,reason=reason)
+    await live.event('native_action_fault',owners=owners,reason=reason,reason_code=evidence.code(reason,code) if code=='action_fault' else code,
+                     ev_reason_code=code if car_owners(old) and not old.get('keep_ev') else 'ev_continues' if old.get('keep_ev') else None,
+                     battery_reason_code='battery_continues' if release_ev else code if shared.battery_owners(old) else None,
+                     measurements=evidence.readings(live,live.raw(),time.time()))
     if notify:await notify_once(live,'fault:'+','.join(owners),reason)
 
 
@@ -235,6 +241,8 @@ async def register_report(live,raw,event,*,restore=False,house=False):
     original=d['snapshot']
     requested=dict(original if restore else d['action']['values'])
     if house:requested[LOW]=99
+    if restore and d['action'].get('keep_ev') and ZAPPI in requested and d.get('mode')=='LIVE':
+        requested[ZAPPI]='Fast'
     from .live import MAX_AMPS, GRID_AMPS
     actual={k:state(raw,k) for k in requested}
     actual.update({k:state(raw,k) for k in (MAX_AMPS,GRID_AMPS) if k in raw})
@@ -493,6 +501,7 @@ async def fast_confirmed(live,raw,t,old,p=None):
     live.pending=None
     d.update(phase='run',car_flow_since=t,car_flow_deadline=t+ZAPPI_FLOW_S)
     mem['car_active_key']=old['key']
+    mem['fast_command_id']=p.get('id') if p else None
     mem.pop('car_conflict_since',None)
     if old['kind']=='charge_car':
         d.update(battery_flow_since=mem['overlap_enabled_at'],flow_deadline=t+300)
@@ -626,6 +635,8 @@ async def wait_fast(live,raw,t,cfg,old):
         try:await live.deliver(ZAPPI,'Fast')
         except Exception as exc:await live.event('native_notice',scope='zappi',reason=str(exc))
     live.status=f"Zappi: čekám na Fast, pokus {p.get('attempts',1)}/{ZAPPI_ATTEMPTS}"
+    await live.event('zappi_wait',requested_mode='Fast',reason_code='wait_fast',attempt=p.get('attempts',1),
+                     elapsed_s=elapsed,timeout_s=ZAPPI_TOTAL_S,**zappi_inputs(live,raw,t))
 
 
 def _equal(a,b):
@@ -868,7 +879,7 @@ def combined(raw,s,t,cd,hd,cfg,settings,plan,mem,existing):
     out['low_before']=state(base,LOW) if LOW in vals else None
     return out
 
-def desired(raw,t,opts,cfg,settings,plan,mem,existing=None,completed=()):
+def desired(raw,t,opts,cfg,settings,plan,mem,existing=None,completed=(),choices=None):
     from .live import own_states
     s=inject(own_states(raw,t,opts,settings,cfg),t,cfg);h=live_hdo(raw,t)
     # Hysteresis follows an existing owned action, not an unexecuted proposal.
@@ -881,6 +892,12 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None,completed=()):
         'manual_charge':manual,
         'battery_ai':bool(cfg['enabled']['battery_ai'] and plan.get('windows')),
     })
+    if choices is not None:
+        for mode,item in dec.items():
+            choices[mode]=dict(requested=item.requested,reason=item.reason,
+                               reason_code=evidence.code(item.reason,mode if item.requested else 'wait_condition'))
+        choices['manual_charge']=dict(requested=manual,reason_code='manual_charge' if manual else 'wait_condition')
+        choices['battery_ai']=dict(enabled=cfg['enabled']['battery_ai'],available=bool(plan.get('windows')))
     cd=dec[priority['car']] if priority['car'] else None
     from .live import WALL
     quiet=stopped(raw,t) or (existing and existing.get('kind') not in ('car','charge_car')
@@ -1026,7 +1043,7 @@ async def timer_readback(live,raw,t,old):
     await live.event('deye_timer_readback',values=changed,end=end)
 
 
-def decision_frame(raw,t,opts,cfg,settings,plan,memory,existing=None,*,completed=()):
+def decision_frame(raw,t,opts,cfg,settings,plan,memory,existing=None,*,completed=(),choices=None):
     """Deterministic decision on explicit inputs, no transport or caller mutation.
 
     The same frame is used by both execution adapters, including a last-moment
@@ -1046,7 +1063,7 @@ def decision_frame(raw,t,opts,cfg,settings,plan,memory,existing=None,*,completed
     if errs:
         invalidate_observation(mem)
         return dict(action=None,reason='; '.join(errs),blockers=errs,memory=mem)
-    action,reason=desired(raw,t,opts,cfg,settings,plan,mem,copy.deepcopy(existing),completed)
+    action,reason=desired(raw,t,opts,cfg,settings,plan,mem,copy.deepcopy(existing),completed,choices)
     kind=(action or {}).get('kind')
     charging=kind in ('charge','charge_car')
     control=grid_control.observe(raw,t,settings,opts,mem,kind in ('car','charge_car'),
@@ -1095,7 +1112,9 @@ async def tick(live):
             old=d['action']
             local=(old['kind']=='charge_car' and not errors(raw,t,opts,cfg,existing=old,plan=d.get('plan'),ev_recovery=True))
             await action_fault(live,live.status,latch=False,code='deye_register' if local else 'safety_check')
-        else:await notify_once(live,'deye',live.status)
+        else:
+            await live.event('native_decision',**evidence.decision(live,raw,t,None,live.status,e,{}))
+            await notify_once(live,'deye',live.status)
         return
     await notify_once(live,'deye',None)
     ai_errors=live.ai_health_errors() if cfg['enabled']['battery_ai'] else []
@@ -1129,7 +1148,10 @@ async def tick(live):
             old['keep_ev']=True
             d['phase']='restore'
             live.status='Skončil požadavek baterie během čekání na FAST'
-            await live.persist();return
+            await live.persist()
+            await live.event('native_end_requested',reason_code='release_battery',ev_reason_code='ev_continues',
+                             battery_reason_code='request_ended',measurements=evidence.readings(live,raw,t))
+            return
     if old and not old.get('release_ev') and live.pending and live.pending.get('entity')==ZAPPI and live.pending.get('value')=='Fast' and not live.pending.get('restore'):
         await wait_fast(live,raw,t,cfg,old);return
     if old and old['kind'] in ('car','charge_car') and not old.get('release_ev') and d['phase']=='run':
@@ -1163,20 +1185,22 @@ async def tick(live):
     if old and old['kind'] in ('car','charge_car') and d['phase']=='run':
         # Re-evaluate the request, SOC, connection and safety on the latest sample.
         raw=live.raw();t=time.time()
-    frame=decision_frame(raw,t,opts,cfg,live.settings(),plan,mem,old,completed=d.get('done',()))
+    choices={}
+    frame=decision_frame(raw,t,opts,cfg,live.settings(),plan,mem,old,completed=d.get('done',()),choices=choices)
     if getattr(live,'stop_requested',False):return
     mem.clear();mem.update(frame['memory']);action=frame['action'];why=frame['reason'];live.status=why
     await grid_control.report(live,mem)
+    audit={'owners':(action or {}).get('owners',[]),'kind':(action or {}).get('kind'),'reason':why,'key':(action or {}).get('key')}
+    detail=evidence.decision(live,raw,t,action,why,frame['blockers'],choices)
+    changed=audit!=getattr(live,'_native_decision',None)
+    if not await live.event('native_decision',decision=audit,parameters=cfg['parameters'] if changed else None,**detail) and changed and not frame['blockers']:
+        await stop_fault(live,'audit rozhodnutí nedostupný');return
+    live._native_decision=audit
     if frame['blockers']:
         if old:await action_fault(live,why,latch=False,code='safety_check')
         return
     if why=='Prodej: chybí platná cena':await notify_once(live,'sale_price',why)
     elif not mem.get('sale_done'):await notify_once(live,'sale_price',None)
-    audit={'owners':(action or {}).get('owners',[]),'kind':(action or {}).get('kind'),'reason':why,'key':(action or {}).get('key')}
-    if audit!=getattr(live,'_native_decision',None):
-        if not await live.event('native_decision',decision=audit,parameters=cfg['parameters']):
-            await stop_fault(live,'audit rozhodnutí nedostupný');return
-        live._native_decision=audit
     if getattr(live,'stop_requested',False):return
     if old:
         if action and action['kind']=='charge_car' and old['kind'] in ('car','charge'):
@@ -1218,7 +1242,18 @@ async def tick(live):
                     d.setdefault('done',[]).append(old['key'])
                     if old.get('battery_key') and 'battery_ai' in old['owners']:
                         d['done'].append(old['battery_key'])
-            reset_car_guard(mem);d['phase']='restore';await live.persist();await live.event('native_end_requested',reason=stop_reason,detail=live.status,action=old,proposed_end=(action or {}).get('end'),proposed_kw=(action or {}).get('kw'));return
+            battery_reason=stop_reason
+            if old['kind'] in ('charge','charge_car') and soc is not None and soc>=old.get('target',101):
+                battery_reason='battery_target'
+            elif why.startswith('Grid –'):
+                battery_reason=evidence.code(why,stop_reason)
+            reset_car_guard(mem);d['phase']='restore';await live.persist()
+            await live.event('native_end_requested',reason=stop_reason,reason_code=stop_reason,condition=live.status,
+                             ev_reason_code='ev_continues' if old.get('keep_ev') else old.get('zappi_stop',{}).get('reason_code'),
+                             battery_reason_code=battery_reason if old['kind'] in ('charge','charge_car','sell') else None,
+                             measurements=evidence.readings(live,raw,t),detail=live.status,action=old,
+                             proposed_end=(action or {}).get('end'),proposed_kw=(action or {}).get('kw'))
+            return
         # NT/Grid already own Low SOC 99%. House membership can change
         # without touching the charger or extending its committed deadline.
         if old.get('owners')!=action.get('owners') and old['values']==action['values']:
@@ -1322,7 +1357,7 @@ async def tick(live):
                 d['last_overlap']=dict(at=t,reason=live.status)
                 old['keep_ev']=True
                 stop_cause(live,raw,t,'overlap_limit',live.status)
-                await live.persist();await live.event('overlap_limit',action=old,battery_w=watts,limit_w=limit);return
+                await live.persist();await live.event('overlap_limit',ev_reason_code='ev_continues',battery_reason_code='overlap_limit',action=old,battery_w=watts,limit_w=limit);return
             if old['kind'] in ('car','charge_car'):
                 if not await observe_fast(live,raw,t,old):return
             if old['kind'] in ('charge','charge_car','sell'):

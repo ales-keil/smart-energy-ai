@@ -2,6 +2,18 @@
 
 Měření a diagnostika běží také při STOP. Návrh výkonu, skutečný výkon, potvrzení povelů, průběh obnovy, stav zařízení, přepočty a alarmy jsou aktuální data. Staré soukromé záznamy zůstávají čitelné; nejsou zdrojem rozhodnutí ani nových notifikací. V panelu Diagnostika je k dispozici vývoz ZIP a kontrola stavu. **Odeslat na GitHub (24 hodin)** exportuje všechny dostupné záznamy přesného klouzavého okna, nikoli celý soukromý ZIP. Už není omezeno 2 MB na typ dat ani počtem řádků. Panel zobrazí počty, velikost, případnou neúplnost a odkaz. Manifest report.json v2 obsahuje počet záznamů, první/poslední čas (UTC epoch), soupis částí s SHA-256 a kódy případných problémů. Identifikátory zařízení, tokeny, soukromý text a nepovolená data se nezveřejňují. Zachovává se úroveň logování LOW/MED/HIGH/DEBUG; skutečně neuložené záznamy nelze zpětně získat. Podrobnosti a používání: [blok 05](docs/vyvoj/PLAN_STABILIZACE_NT_20261219.md), [požadavek](docs/vyvoj/REQ_GITHUB_DIAGNOSTIKA_20261218.md).
 
+## Jak dohledat událost po bloku 05
+
+V panelu **Diagnostika** otevřete logy, vyberte období a stiskněte **Historie upozornění**. Textové hledání platí pro oba kanály. Uvidíte čas, zdroj, důvod, obsah a stav předání telefonu nebo Home Assistantu. Zavřením upozornění se historie nesmaže. Ruční smazání diagnostických dat smaže i tuto historii. Původní záznamy bez textu nelze zpětně doplnit. Stránka má až 200 položek. Pokud se při hledání uplatní limit 10 000 řádků nebo 3 s, zkraťte období nebo použijte ZIP.
+
+| Co vyšetřujete | Co hledat v logu |
+| --- | --- |
+| Auto nezahájilo nabíjení | Porovnejte command_id u povelu Fast a potvrzení. Událost zappi_flow_timeout s mode_confirmed=true a flow_confirmed=false znamená, že Zappi režim přijalo a měření zatím nepotvrdilo odběr. |
+| Auto přestalo nabíjet | U zappi_stop_requested je důvod, režim, kabel, SOC, cíl a výkon. U potvrzení STOP zůstává stop_reason_code a doba od povelu. Pro předání hledejte také ev_reason_code a battery_reason_code. |
+| Nabíjení baterie zpomalilo | U grid_control porovnejte naměřený Grid, rezervu, fáze, Load UPS, auto, baterii a výrobu. Události grid_limits_requested a grid_limits_confirmed obsahují snapshot, values, register_actual a mismatches. Porovnejte všech šest programů i oba proudy a následnou obnovu. |
+| Přepočet změnil plán | Spojte plan_calculation a adaptive_plan podle calculation_id. V plan_change je původní a navržené okno, počet oken, přijetí a dopad na aktivní úkon. |
+| Neočekávaná chyba | V soukromém ZIP hledejte exception_type, location, exception_detail a traceback. Před sdílením ZIP vždy zkontrolujte. Veřejný report vynechává volné texty upozornění, cesty a traceback. |
+
 ## Historické popisy dřívějších verzí – pouze archiv
 
 > **Stabilizace 26:** Úplná obnova aktivní SQLite vrací konfiguraci a model novými revizemi v jedné transakci, zachovává aktuální kumulativní měření, plány, účetnictví, FIFO evidenci, logy a revize. Při oddělení nepozorované mezery se staré FIFO loty archivují do ledgeru a aktivní nákladový základ je neznámý až do nového měření. Historická data zálohy zůstávají v ZIPu; nejde o přepsání živé databáze starým obrazem ani náhradu chybějící DB. Oddělí se staré měřicí/modelové konce, nikdy fyzický journal. Před obnovou je ověřena konzistence modelu a konfigurace v ZIPu proti SQLite, shoda mapování a bezpečný stav. Marker zůstává až do potvrzeného checkpointu a auditu; rollback obnoví předchozí konfiguraci/model bez ztráty novější historie. Úsek technicky přijat podle CI cd2a94b.

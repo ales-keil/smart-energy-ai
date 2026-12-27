@@ -2,7 +2,9 @@
 Durable intent before write; confirm in subsequent samples.
 Restart restores the last selected mode after any pending physical recovery. No legacy service is called.
 """
+from .runtime_audit import persistent
 from .const import VERSION, CONTROL_MAX_AGE, PRICE_MAX_AGE, TOMORROW_PRICE_MAX_AGE
+from . import decision_evidence as evidence
 from .runtime_audit import append_log
 import asyncio, copy, datetime as dt, json, math, os, tempfile, time, logging
 from pathlib import Path
@@ -315,16 +317,30 @@ class Live:
   target=self.co.journal.options.get('notify_service','')
   if not isinstance(target,str) or not target.startswith('notify.mobile_app_'):return False
   service=target.split('.',1)[1]
+  notice=evidence.PHONE.get(title)
+  if not notice:
+   scope=next((k for k,v in self.data.get('native_memory',{}).get('notices',{}).items() if v==message),'alert')
+   notice='action_fault' if scope.startswith('fault:') else scope
   try:
    if not self.hass.services.has_service('notify',service):raise ValueError('Služba telefonu není dostupná')
    await asyncio.wait_for(self.hass.services.async_call('notify',service,{'title':'Smart Energy AI – '+title,'message':message},blocking=True),timeout=5)
-   await self.event('phone_notification',title=title);return True
+   await self.event('phone_notification',title='Smart Energy AI – '+title,message=message,
+                    channel='phone',delivered=True,reason_code=notice,reason=title)
+   return True
   except Exception as exc:
-   await self.event('phone_notification_error',reason=str(exc));return False
+   await self.event('phone_notification_error',title='Smart Energy AI – '+title,message=message,
+                    channel='phone',delivered=False,reason_code=notice,reason=str(exc))
+   return False
  async def event(self,kind,**data):
   level='ERROR' if kind=='error' else 'WARNING' if kind in ('restore_retry','phone_notification_error') or (kind=='transition' and ('KRITICKÉ' in str(data.get('status','')) or data.get('error'))) else 'INFO'
   rec={'version':VERSION,'ts':time.time(),'event':kind,'level':level,'plan_id':self.data.get('plan_id'),'run_id':self.data.get('run_id'),'mode':self.data['mode'],'phase':self.data['phase'],**data}
   try:
+   if kind in ('error','phone_notification_error','restore_retry','deye_write_error','native_action_fault','native_notice','backup_error','manual_recalculate_finalize_error'):
+    rec.update(evidence.exception_fields())
+   try:evidence.enrich(self,rec)
+   except Exception as exc:
+    # Preserve the original audit even when a diagnostic reading fails.
+    rec['evidence_error']=evidence.exception_fields(exc)
    await self.hass.async_add_executor_job(append_log,self.folder,'live_events.jsonl',rec)
    return True
   except Exception:
@@ -426,7 +442,7 @@ class Live:
    if current['recovery_pending'] and ('KRITICKÉ' in self.status or self.error):
     try:
      from homeassistant.components import persistent_notification
-     persistent_notification.async_create(self.hass,self.status+' '+self.error,title='Smart Energy AI – obnova',notification_id='smart_energy_ai_live_fault')
+     await persistent(self.hass,'recovery_alert',self.status+' '+self.error,title='Smart Energy AI – obnova',notification_id='smart_energy_ai_live_fault',live=self)
     except (ImportError,AttributeError):pass
     except Exception:logging.getLogger(__name__).exception('Upozornění o obnově se nepodařilo vytvořit')
  async def loop(self):
@@ -447,11 +463,11 @@ class Live:
      self.data['phase']='restore' if self.data.get('snapshot') else 'idle'
      try:await self.persist()
      except Exception:logging.getLogger(__name__).exception('Nepodařilo se uložit STOP; záloha může vyžadovat ruční obnovu')
-     if self.telemetry()!=self._last_transition:await self.event('error',message=self.error)
+     await self.event('error',reason_code='controller_error',message=self.error)
      await self.publish_transition()
      try:
       from homeassistant.components import persistent_notification
-      persistent_notification.async_create(self.hass,self.error,title='Smart Energy AI – STOP / kontrola obnovy',notification_id='smart_energy_ai_live_fault')
+      await persistent(self.hass,'controller_error',self.error,title='Smart Energy AI – STOP / kontrola obnovy',notification_id='smart_energy_ai_live_fault',live=self)
      except (ImportError,AttributeError):pass
      except Exception:logging.getLogger(__name__).exception('Upozornění STOP se nepodařilo vytvořit')
    # For an active charge setup, progress on confirmed register changes.
@@ -1050,7 +1066,7 @@ class Live:
      self.data=previous;self.status='KRITICKÉ: nelze uložit předání ochrany domácnosti';return
     if restored['kind']=='car':
      self.status='Baterie obnovena, FAST pokračuje'
-     await self.event('native_owners_changed',owners=restored['owners'],reason_code='release_battery')
+     await self.event('native_owners_changed',owners=restored['owners'],reason_code='release_battery',ev_reason_code='ev_continues',battery_reason_code='release_battery')
      return
     self.status='Domácnost NT – ochrana zachována';await self.event('native_house_handoff',owners=restored['owners']);return
    vals={}
@@ -1075,8 +1091,10 @@ class Live:
    self.data=previous
    self.status='KRITICKÉ: hodnoty obnoveny, nelze uložit potvrzení'
    return
-  self.status='Obnova potvrzena';await self.event('restored')
   action=previous.get('action') or {}
+  self.status='Obnova potvrzena'
+  await self.event('restored',restore=True,owners=action.get('owners',[]),snapshot=previous['snapshot'],
+                   stop_reason_code=action.get('zappi_stop',{}).get('reason_code'))
   if action.get('kind')=='sell' and 'manual_sale' in action.get('owners',[]) and self.settings()['notify_sale_end']:
    await self.notify_phone('Ruční prodej ukončen','Obnova Deye potvrzena. '+str((self.data.get('last_sale_end') or {}).get('reason','')))
  async def resume_after_restart(self):
@@ -1156,7 +1174,7 @@ class Live:
   if not sent:
    try:
     from homeassistant.components import persistent_notification
-    persistent_notification.async_create(self.hass,message,title='Smart Energy AI – HDO',notification_id='smart_energy_ai_hdo')
+    await persistent(self.hass,'hdo',message,title='Smart Energy AI – HDO',notification_id='smart_energy_ai_hdo',live=self)
    except (ImportError,AttributeError):pass
 
  async def tick(self):

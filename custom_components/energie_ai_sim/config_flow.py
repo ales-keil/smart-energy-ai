@@ -11,6 +11,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import EntitySelector,EntitySelectorConfig,NumberSelector,NumberSelectorConfig,NumberSelectorMode
 from .fields import FIELDS,PARAMS
+from .runtime_audit import persistent
 from .const import CONFIG_SCHEMA_VERSION
 from .migration import standalone_options
 from .setup_sources import hdo_form_values, hdo_from_form, register_candidates
@@ -353,7 +354,7 @@ class Options(Wizard,config_entries.OptionsFlow):
                 if not weather_ok:
                     # No creation or alteration of zones without a separate user action.
                     from homeassistant.components import persistent_notification
-                    persistent_notification.async_create(self.hass,'Open-Meteo: pro ověřenou polohu není dostupná odpovídající zóna nebo nativní průvodce. Nastav ji v HA → Zařízení a služby → Přidat integraci → Open-Meteo. Forecast.Solar může fungovat samostatně.',title='Smart Energy AI – počasí',notification_id='energie_ai_solar_weather')
+                    await persistent(self.hass,'weather_setup','Open-Meteo: pro ověřenou polohu není dostupná odpovídající zóna nebo nativní průvodce. Nastav ji v HA → Zařízení a služby → Přidat integraci → Open-Meteo. Forecast.Solar může fungovat samostatně.',title='Smart Energy AI – počasí',notification_id='energie_ai_solar_weather')
                 return await self._save_solar(source)
         return self.async_show_form(step_id='solar_confirm',data_schema=solar_schema.Schema({
             solar_schema.Required('candidate',default='0'):solar_schema.In(choices),

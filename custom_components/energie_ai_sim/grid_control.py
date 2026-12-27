@@ -48,7 +48,9 @@ def sample(raw, t, settings, opts):
     headroom = min(charging + min(delta,delta*efficiency),
                    (limit - load - MARGIN_W)*efficiency + solar)
     report.update(valid=True, stamp=grid[1], battery_w=battery[0], ups_w=ups[0],
-                  pv_w=solar, available_w=max(0,math.floor(headroom)))
+                  pv_w=solar, available_w=max(0,math.floor(headroom)),margin_w=MARGIN_W,
+                  efficiency=efficiency,delta_w=delta,load_w=load,charging_w=charging,
+                  overlap_w=settings.get('grid_overlap_w',NUM['grid_overlap_w'][0]))
     return report
 
 

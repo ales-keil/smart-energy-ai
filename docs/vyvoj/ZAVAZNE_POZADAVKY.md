@@ -1,5 +1,11 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-DIAG-05-20261227 · blok 05/08 · 27. 12. 2026
+
+Na pokyn vlastníka pokračovat dalším blokem [plánu z 22. 12.](PLAN_SOUBEH_PREDEHREV_20261222.md) doplněna [diagnostika](../../DIAGNOSTIKA.md) pro Zappi, Deye, Grid, změny plánu a upozornění. Bez změn řízení, uživatelských limitů a vydané verze.
+
+Ověřit samostatné potvrzení režimu a odběru, důvod STOP při dosažení cíle, alarmu i centrálním STOP. U každé regulace porovnat původní hodnoty, požadavek a odečty šesti TOU i obou proudů. Po zavření oznámení zachovat obsah v soukromé diagnostice. Při výjimce ověřit místo vzniku a očištěný traceback v ZIP, v reportu pro GitHub jen bezpečné kódy a hodnoty. [Testy](../../test_decision_evidence.py) · [předání](PREDANI.md).
+
 ## REQ-GRID-04-20261227 · blok 04/08 · 27. 12. 2026
 
 Vlastník zadal další blok [plánu](PLAN_SOUBEH_PREDEHREV_20261222.md) a potvrdil výchozí hodnoty 18 000 W pro celkový odběr a 5 000 W pro domácí baterii při omezeném souběhu. Nahrazují původní ilustrační hodnoty 17 200 a 3 000 W. [Nastavení](../../custom_components/energie_ai_sim/setting_limits.py) umožní celé W v rozsahu 1 000–30 000 pro Grid a 0–15 000 pro baterii. Stávající volby zachovat. Hodnoty musí odpovídat konkrétní přípojce.

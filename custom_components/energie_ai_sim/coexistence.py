@@ -133,6 +133,8 @@ async def checkpoint(live, new, snapshot, phase, t, reason):
         live.data.update(mode='STOP', phase='restore')
         raise
     if not await live.event('native_owners_changed', reason_code=reason, previous=old['owners'],
+                            ev_reason_code=old.get('zappi_stop',{}).get('reason_code') if reason=='release_ev' else None,
+                            battery_reason_code='battery_continues' if reason=='release_ev' else None,
                             owners=new['owners'], snapshot=snapshot, values=new['values'],
                             battery_w=measured(live.raw(), n.BP, t), target=new.get('target'),
                             requested_kw=new.get('kw'), **rt.zappi_inputs(live, live.raw(), t)):
