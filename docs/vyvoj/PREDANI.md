@@ -6,6 +6,13 @@ Na pokyn vlastníka implementován [druhý blok](PLAN_SOUBEH_PREDEHREV_20261222.
 
 První kontrola odhalila zbytečné čekání při shodě limitů i pět očekávání předchozího chování. Přímé předání bez zápisu zůstává zachováno. Scénáře v test_dev4, test_grid_current_149, test_nt_coordination a test_native_120 nyní kontrolují nepřerušení nabíjení, oddělené časové hranice a rezervu v NT. Nové testy porovnávají hodnoty A numericky, aby 120 a 120.0 znamenaly stejný proud. Prošlo 158 cílených lokálních kontrol a po upřesnění bilance také všech 19 scénářů souběhu. Lokální Python a syntaxe panelu v pořádku. Úplná regrese včetně panelu a HA Core patří do [Actions](https://github.com/ales-keil/smart-energy-ai/actions?query=branch%3Astabilization-1.3.x).
 
+Výsledky pro [implementaci 9e79ea9](https://github.com/ales-keil/smart-energy-ai/commit/9e79ea91c5ec1c154bd2121089da629f47dcc14c) z 27. 12. 2026
+
+- [Regrese a panel](https://github.com/ales-keil/smart-energy-ai/actions/runs/52123363904) zahrnuly všech 19 nových scénářů. Ze 770 testů prošlo 734, 36 bylo přeskočeno a žádný neselhal.
+- [Home Assistant Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/52123363869) prošel na verzích 2026.11.0, 2026.12.0 a 2026.12.2 při čisté instalaci i aktualizacích se simulovanými zařízeními. Prošla i kontrola Forecast.Solar.
+- Prošly kontroly [úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/52123363890), [zátěže](https://github.com/ales-keil/smart-energy-ai/actions/runs/52123363878) a [Hassfest](https://github.com/ales-keil/smart-energy-ai/actions/runs/52123363873/job/161173127434).
+- [Kontrola katalogu HACS](https://github.com/ales-keil/smart-energy-ai/actions/runs/52123363873/job/161173127190) nadále hlásí dvě chyby. V repozitáři chybí licence a témata.
+
 Fyzické ověření obou směrů předání v NT zůstává otevřené. Další krok je blok 03, nastavení a zpětná kontrola Deye. Limity Grid patří do 04, předehřev do 06. Verze 1.4.10 se nemění, bez vydání a merge.
 
 ## REQ-ZAPPI-01-20261227 · blok 01/08 · 27. 12. 2026
