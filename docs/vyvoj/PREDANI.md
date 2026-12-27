@@ -1,5 +1,13 @@
 # Předání vývoje — čti jako první
 
+## REQ-DEYE-03-20261227 · blok 03/08 · 27. 12. 2026
+
+Na pokyn vlastníka implementován [třetí blok](PLAN_SOUBEH_PREDEHREV_20261222.md) na základě 6392fba. [TOU](../../custom_components/energie_ai_sim/deye_program.py), [řízení a obnova](../../custom_components/energie_ai_sim/native_runtime.py), [zápis](../../custom_components/energie_ai_sim/live.py), [registry](../../ENTITY.md), [16 scénářů](../../test_deye_program.py). Zůstává verze 1.4.10, bez vydání a sloučení.
+
+První místní běh odhalil tři zastaralá očekávání plošného SOC 99 % v test_nt_charge a test_nt_audit. Testy nyní kontrolují cílové SOC v programu Grid a zachování ostatních hodnot. Prošlo 176 cílených regresí. Po doplnění kontroly ztráty volitelného maximálního proudu a kompatibility záloh prošlo 71 kontrol včetně všech 16 nových. Běhy se překrývají. Prošla kompilace Pythonu a kontrola syntaxe panelu.
+
+Fyzicky zbývá ověřit výběr aktivního programu, SOC, dobu potvrzování registrů, skutečný odběr i obnovu po NT na Deye a Zappi. Další krok je blok 04. Dosavadní spouštění limitu souběhu 3 kW a proudu Grid při připojení EV je stále aktivní. Nahradit je až na základě skutečného překročení limitu Grid, bez řízení EV. Hodnoty z náhledu nejsou schválené výchozí limity.
+
 ## REQ-SOUBEH-02-20261227 · blok 02/08 · 27. 12. 2026
 
 Na pokyn vlastníka implementován [druhý blok](PLAN_SOUBEH_PREDEHREV_20261222.md) na základě eeda068. [Předání řízení](../../custom_components/energie_ai_sim/coexistence.py), [rozhodování a zálohy](../../custom_components/energie_ai_sim/native_runtime.py), [společná brána](../../custom_components/energie_ai_sim/live.py), [testy](../../test_coexistence.py) a [podmínky](ZNALOSTI.md). Samostatné časy ukončení, přidání druhého zařízení za běhu a oddělení lokálních chyb. Při shodném platném programu se při konci EV nevypíná Grid. Auto může při obnově baterie zůstat ve FAST. Opravena i ztráta ID povelu, když Zappi změní režim během ukládání.

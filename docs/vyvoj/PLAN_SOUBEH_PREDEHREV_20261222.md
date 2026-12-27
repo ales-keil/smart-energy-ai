@@ -1,5 +1,5 @@
 # REQ-SOUBEH-PREDEHREV-20261222 — schválený plán oprav po 1.4.10
-22.12.2026; doplněno 23.12.2026. 27. 12. 2026 implementováno 2/8 na vývojové větvi. Fyzické ověření otevřené. Nahrazuje předchozí čtyřblokový plán. Analýza logů již proběhla; neopakovat ji jako samostatný blok. Neporovnávat s 2.6.4. Pouze nativní integrace, bez simulace a starých helperů.
+22.12.2026; doplněno 23.12.2026. 27. 12. 2026 implementováno 3/8 na vývojové větvi. Fyzické ověření otevřené. Nahrazuje předchozí čtyřblokový plán. Analýza logů již proběhla; neopakovat ji jako samostatný blok. Neporovnávat s 2.6.4. Pouze nativní integrace, bez simulace a starých helperů.
 
 ## 01 — Zappi: řízení přechodových stavů
 - [x] Jednotný stavový automat požadavek → čekání → potvrzení režimu → případné čekání na odběr → provoz. Rozlišit potvrzení FAST a skutečné nabíjení.
@@ -25,12 +25,16 @@ Povel FAST čeká na čerstvé potvrzení režimu. Při nepotvrzeném režimu pl
 Společná transakce uchovává původní hodnoty každého registru. Při ukončení EV zůstane kompatibilní program Grid zapnutý. Po potvrzeném STOP se vrací proud a nastaví výkon z aktuálního plánu. Při skončení baterie zůstává oprávněný FAST a ochrana Low SOC. Platí také pro změny pořadí startu. Nezávislé časové hranice, kontrola obou SOC, dostupnosti a výkonů. Změny plánování registrů v bloku 03 a regulace Grid v bloku 04 zůstávají otevřené. Předehřev včetně letní výjimky je předmětem bloku 06 a dosud není aktivní. [Scénáře](../../test_coexistence.py) · [předání](PREDANI.md).
 
 ## 03 — Deye: správné nastavení a ověření
-- [ ] Grid Charging, Grid Charging Current A, maximální nabíjecí proud pokud dostupný, Time of Use, Program 1–6 Charging/Power/SOC/čas, Low SOC. Aktivovat Grid v platném TOU programu a nastavit odpovídající cílový SOC; neměnit nesouvisející časy/SOC. Ověřit mapování, jednotky a zpětné čtení.
-- [ ] Výkonový limit souběhu promítnout do všech šesti TOU Power a odpovídajících proudů podle skutečného napětí, zaokrouhlení dolů, BMS a HW limitů. Při skončení omezení obnovit standardní hodnoty podle aktuálního plánu, nikoli slepě starý snapshot.
-- [ ] Logovat původní, požadované a potvrzené hodnoty, chyby zápisu, obnovu a vlastníky.
+- [x] Grid Charging, Grid Charging Current A, maximální nabíjecí proud pokud dostupný, Time of Use, Program 1–6 Charging/Power/SOC/čas, Low SOC. Aktivovat Grid v platném TOU programu a nastavit odpovídající cílový SOC; neměnit nesouvisející časy/SOC. Ověřit mapování, jednotky a zpětné čtení.
+- [x] Výkonový limit souběhu promítnout do všech šesti TOU Power a odpovídajících proudů podle skutečného napětí, zaokrouhlení dolů, BMS a HW limitů. Při skončení omezení obnovit standardní hodnoty podle aktuálního plánu, nikoli slepě starý snapshot.
+- [x] Logovat původní, požadované a potvrzené hodnoty, chyby zápisu, obnovu a vlastníky.
 
-- [ ] Před prvním zápisem trvale uložit původní hodnoty všech měněných registrů; záloha přežije restart HA. Rozlišovat původní zálohu, požadované hodnoty aktivní akce a skutečné hodnoty. Během akce porovnávat požadované se skutečnými, nikoli se zálohou. Při nesouladu znovu načíst registry, zjistit příčinu a bezpečně se pokusit o nápravu; neukončovat automaticky celou akci. Po ukončení obnovit původní hodnoty, pokud je nepotřebuje jiná aktivní akce, ověřit obnovu a až potom odstranit zálohu.
-- [ ] Ověřit chronologické pořadí, duplicity a časovou platnost všech šesti TOU programů; nevhodnou konfiguraci dočasně upravit a následně obnovit. U NT nabíjení zajistit správný začátek a konec podle HDO; ruční plán respektovat samostatně.
+- [x] Před prvním zápisem trvale uložit původní hodnoty všech měněných registrů; záloha přežije restart HA. Rozlišovat původní zálohu, požadované hodnoty aktivní akce a skutečné hodnoty. Během akce porovnávat požadované se skutečnými, nikoli se zálohou. Při nesouladu znovu načíst registry, zjistit příčinu a bezpečně se pokusit o nápravu; neukončovat automaticky celou akci. Po ukončení obnovit původní hodnoty, pokud je nepotřebuje jiná aktivní akce, ověřit obnovu a až potom odstranit zálohu.
+- [x] Ověřit chronologické pořadí, duplicity a časovou platnost všech šesti TOU programů; nevhodnou konfiguraci dočasně upravit a následně obnovit. U NT nabíjení zajistit správný začátek a konec podle HDO; ruční plán respektovat samostatně.
+
+### Blok 03 · 27. 12. 2026 · REQ-DEYE-03-20261227
+
+[Řízení TOU](../../custom_components/energie_ai_sim/deye_program.py) kontroluje šest časů, respektuje platný rozvrh a přiděluje cíl pouze programům Grid v okně. Před povolením vyžaduje nové odečty a při obnově znovu ověřuje hodnoty. Volitelný Max Charging Current je hardwarový strop pro všech šest výkonů i výpočet Grid Charging Current. Nemění se preventivně. Spouštění a uvolnění regulace podle měřeného Grid a dočasné snížení druhého proudu při této regulaci patří do 04. [Testy](../../test_deye_program.py) · [předání](PREDANI.md).
 
 ## 04 — Nastavitelné výkonové limity
 - [ ] Dva posuvníky ve W: maximální nabíjecí výkon domácí baterie při omezeném souběhu a maximální celkový příkon Grid. Náhled 3000 W a 17200 W, nikoli schválené bezpečné výchozí hodnoty; rozsahy a výchozí hodnoty ověřit dle instalace. Zachovat nastavení při aktualizaci.
@@ -69,4 +73,4 @@ Společná transakce uchovává původní hodnoty každého registru. Při ukon�
 ## 08 — Závěrečná kontrola a vydání
 - [ ] Regresní testy, HA Core/CI, instalace/aktualizace, zachování ostatních funkcí a dashboardů. Rozlišit offline důkazy a fyzickou akceptaci na zařízení; netvrdit fyzické ověření bez důkazů.
 - [ ] Aktualizovat dokumentaci, předávací protokol a stav bloků na GitHubu. Žádné vydání s nevyřešenou kritickou chybou; release pouze na výslovný pokyn vlastníka.
-Další krok je blok 03, nastavení Deye, kontrola šesti programů a ověření zápisů. Verze i distribuce zůstávají beze změny.
+Další krok je blok 04, nastavitelné limity a regulace domácí baterie podle skutečného odběru ze sítě. Verze i distribuce zůstávají beze změny.

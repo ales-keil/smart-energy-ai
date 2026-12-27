@@ -2,6 +2,8 @@
 
 ## Připravované změny
 
+- Deye zachová použitelné časy a nastaví cílové SOC jen v nabíjecích programech. Ověří všechny programy před povolením Grid a potvrdí obnovu i po restartu. Volitelný maximální proud měniče omezuje výkon podle aktuálního napětí.
+
 - Auto a domácí baterie mají samostatný konec nabíjení. Při dosažení cíle auta pokračuje platný program baterie. Po dokončení baterie může auto zůstat ve FAST. Při předání zůstává zachovaná původní záloha registrů.
 - V NT se Low SOC 99 % vztahuje i na Auto FVE. Při potvrzeném vybíjení do auta se zastaví požadavek auta. Samotné vybíjení pro dům tento zásah nespustí.
 

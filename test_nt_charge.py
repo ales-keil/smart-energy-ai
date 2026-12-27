@@ -211,7 +211,10 @@ class NtCharge(unittest.IsolatedAsyncioTestCase):
         await self.arm(self.plan())
         await self.until('enable')
         self.assertEqual(self.l.data['snapshot'], original)
-        self.assertTrue(all(equal(state(raw,k),99) for k in [LOW,*SOCS]))
+        self.assertTrue(equal(state(raw,LOW),99))
+        for mode,key in zip(CHARGING,SOCS):
+            active=self.l.data['action']['values'][mode]=='Grid'
+            self.assertTrue(equal(state(raw,key),65 if active else original[key]))
         self.assertEqual(state(raw, TOU), 'Week')
         self.assertEqual(state(raw, GRID), 'on')
         self.assertTrue(all(state(raw, k) == 'Disabled' for k in CHARGING))
@@ -268,7 +271,7 @@ class NtCharge(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.l.data['phase'],'restore')
         issues=self.l.public()['register_issues']
         before=next(r for r in issues if r['at'] and r['entity']==SOCS[2])
-        self.assertEqual((before['was'],before['expected']),('48',99))
+        self.assertEqual((before['was'],before['expected']),('48','20'))
         await self.until('idle')
         row=next(r for r in self.l.public()['register_issues'] if r.get('operation')=='retry')
         self.assertIn('battery_ai',self.l.data['native_memory']['faulted_modes'])

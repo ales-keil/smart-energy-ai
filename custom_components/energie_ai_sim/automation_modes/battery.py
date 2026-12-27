@@ -15,7 +15,7 @@ def manual_charge(s,raw,t,cfg,*,continuing=False):
     if target<ref.number(state(raw,LOW),100)!=99:return None,'Cíl je pod Low SOC'
     layout=charge.time_layout(p['charge_from'],p['charge_to'],t)
     if layout is None:return None,'Nelze vytvořit bezpečné časové okno'
-    here=dt.datetime.fromtimestamp(t,n.TZ);mid=dt.datetime.combine(here.date(),dt.time(),n.TZ).timestamp();end=min(p['charge_to'],mid+1439*60)
+    here=dt.datetime.fromtimestamp(t,n.TZ);mid=dt.datetime.combine(here.date(),dt.time(),n.TZ).timestamp();end=min(p['charge_to']//60*60,mid+1439*60)
     if not continuing and end-t<180:return None,'Na zahájení nabíjení zbývají méně než 3 minuty'
     device=charge.device_ceiling(raw,POWERS,power,t)
     registers=charge.register_power(raw,POWERS,device,t)

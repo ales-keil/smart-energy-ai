@@ -1,5 +1,13 @@
 # Technické poznatky a otevřené výhrady
 
+## REQ-DEYE-03-20261227 · 27. 12. 2026
+
+[Plánování TOU](../../custom_components/energie_ai_sim/deye_program.py) uchovává časové a SOC podklady před převzetím. Řadič porovnává čtení s požadovanými hodnotami akce. Původní záloha slouží k obnově a rozpoznání návratu registrů. Pokud hranice schváleného okna odpovídají programům, časy se nepřepisují. Jinak se hledá dvojice hranic s minimem úprav a bez kolize při zaokrouhlení na pět minut. Při duplicitách nebo chybném pořadí platných časů se dočasně použije bezpečný denní rozvrh. Nečitelné hodnoty brání převzetí. AI respektuje potvrzený NT, ruční okno má vlastní začátek a konec. Low SOC 99 % zůstává ochranou, program Grid dostává vlastní cílové SOC.
+
+Před Grid se čeká na nový odečet přípravy včetně šesti programů. Při neshodě se registry načtou znovu. U prokázaného návratu na původní hodnoty lze jednou v okně opakovat přípravu při vypnutých programech nebo po bezpečné obnově znovu vyhodnotit plán. Návrat samotných hodin má vlastní dosavadní omezený postup. Cizí hodnoty, snížené proudy a výpadky ochrany tento pokus nepovolí. Před odstraněním zálohy jsou nutné čerstvé odečty po vypnutí Grid. Chybějící potvrzení ponechá obnovu otevřenou.
+
+Max Charging Current je volitelný. Při dostupnosti či výslovném napojení se jeho čtení kontroluje i při dalším výpočtu. Ztráta známého limitu nedovolí přejít na vyšší výkon. Limit se převede přes aktuální napětí a skutečný krok jednotlivých registrů. Registry ve W a % odmítnou nesprávnou jednotku, vlastní mapování vyžaduje jednotku výslovně. U původních standardních identifikátorů W a % zůstává kompatibilita s chybějícím údajem. Proud vyžaduje A vždy.
+
 ## REQ-SOUBEH-02-20261227 · 27. 12. 2026
 
 [Společné řízení](../../custom_components/energie_ai_sim/coexistence.py) doplňuje [rozhodování](../../custom_components/energie_ai_sim/native_runtime.py) a využívá stávající [bránu zápisu](../../custom_components/energie_ai_sim/live.py). Převzetí rozšiřuje trvalou zálohu jen o nově ovládané registry. Zappi lze ponechat ve FAST při přidání baterie pouze při vlastním potvrzeném povelu, čerstvých údajích auta, potvrzené rezervě, ověřených limitech a bezpečném stavu Deye. Při přidání EV k běžící baterii se před FAST ověří omezení výkonu i měření.

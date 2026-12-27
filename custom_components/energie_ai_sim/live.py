@@ -27,10 +27,11 @@ TIMES=[prog(i,'time') for i in range(1,7)]
 POWERS=[prog(i,'power') for i in range(1,7)]
 SOCS=[prog(i,'soc') for i in range(1,7)]
 GRID_AMPS='number.'+P+'battery_grid_charging_current'
+MAX_AMPS='number.'+P+'battery_max_charging_current'
 OVERLAP_LIMITS=POWERS+[GRID_AMPS]
 CONTROLS=CHARGING+TIMES+POWERS+SOCS+[TOU,GRID,LOW,EXPORT]
 ALARMS=['binary_sensor.deye_stridac_battery_1_alarm', 'binary_sensor.deye_stridac_battery_1_fault', 'binary_sensor.deye_stridac_battery_2_alarm', 'binary_sensor.deye_stridac_battery_2_fault', 'binary_sensor.deye_stridac_battery_3_alarm', 'binary_sensor.deye_stridac_battery_3_fault', 'binary_sensor.deye_stridac_battery_4_alarm', 'binary_sensor.deye_stridac_battery_4_fault', 'binary_sensor.deye_stridac_battery_alarm', 'binary_sensor.deye_stridac_battery_fault', 'binary_sensor.fve_deye_stridac_battery_10_alarm', 'binary_sensor.fve_deye_stridac_battery_10_fault', 'binary_sensor.fve_deye_stridac_battery_5_alarm', 'binary_sensor.fve_deye_stridac_battery_5_fault', 'binary_sensor.fve_deye_stridac_battery_6_alarm', 'binary_sensor.fve_deye_stridac_battery_6_fault', 'binary_sensor.fve_deye_stridac_battery_7_alarm', 'binary_sensor.fve_deye_stridac_battery_7_fault', 'binary_sensor.fve_deye_stridac_battery_8_alarm', 'binary_sensor.fve_deye_stridac_battery_8_fault', 'binary_sensor.fve_deye_stridac_battery_9_alarm', 'binary_sensor.fve_deye_stridac_battery_9_fault']
-EXTRA=set(CONTROLS+[GRID_AMPS,SOLAR,WALL,ZAPPI,PLUG,n.NT,n.DUR,n.HDO_VALID,n.HDO_SCHEDULE,n.SOC,n.BP,'sensor.el999hb_state_of_charge']+ALARMS)
+EXTRA=set(CONTROLS+[GRID_AMPS,MAX_AMPS,SOLAR,WALL,ZAPPI,PLUG,n.NT,n.DUR,n.HDO_VALID,n.HDO_SCHEDULE,n.SOC,n.BP,'sensor.el999hb_state_of_charge']+ALARMS)
 # Only whitelisted local settings are imported, never old enables/journals or secrets.
 from .setting_limits import NUM
 SELECT={'ekonomika':list(policy.MODES),'vykon_rezim':['Dosavadní nastavení','Nastavený výkon','Aktuální BMS','Adaptivní BMS a historie'],'strategie_nabijeni':['Dosavadní nastavení','Pouze pro plánovaný prodej','Maximální využití NT','Adaptivní podle cen a domu','Maximalizace následného prodeje'],'strategie_prodeje':['Dosavadní nastavení','Souvislý prodej','Cenové špičky','Kombinace podle cen','AI preference'],'rezerva_rezim':['Dosavadní nastavení','Pevná rezerva','Dynamická podle spotřeby','Pevná + dynamická'],'spotreba_rezim':['Dosavadní nastavení','Pevná spotřeba','Historie','Historie + aktuální trend'],'odchylka_rezim':[pref.NOTIFY,pref.REPLAN,pref.MAJOR],'logovani':['LOW','MED','HIGH','DEBUG'],'export_obdobi':['1 hodina','2 hodiny','24 hodin','7 dní','30 dní','Vše'],'ai_autonomy':list(PROFILES),'sale_duration':list(pref.SALE_DURATIONS),'battery_saving':['LOW','MED','HIGH','EXTRA HIGH'],'weekly_policy':['Dosavadní 95 %','Noční NT – libovolné skutečné dosažení','Noční NT – dosažení v nočním NT']}
@@ -104,10 +105,13 @@ def equal(a,b):
 def fresh(s,k,t,age=180):return 0<=t-n.number(s.get(k,{}).get('reported'),-1e20)<=age
 
 def control_ok(s,e,v,t):
- if (e not in CONTROLS and e!=GRID_AMPS) or not fresh(s,e,t,CONTROL_MAX_AGE) or state(s,e) in (None,'unknown','unavailable'):return False
+ if (e not in CONTROLS and e not in (GRID_AMPS,MAX_AMPS)) or not fresh(s,e,t,CONTROL_MAX_AGE) or state(s,e) in (None,'unknown','unavailable'):return False
  a=s[e].get('attributes',{})
  if e.startswith('number.'):
-  if e==GRID_AMPS and (a.get('unit_of_measurement')!='A' or n.number(a.get('step'),0)<=0
+  unit=a.get('unit_of_measurement')
+  if e in POWERS+[EXPORT] and unit not in (None,'W'):return False
+  if e in SOCS+[LOW] and unit not in (None,'%'):return False
+  if e in (GRID_AMPS,MAX_AMPS) and (a.get('unit_of_measurement')!='A' or n.number(a.get('step'),0)<=0
                        or n.number(a.get('min'),-1)<0 or n.number(state(s,e)) is None):return False
   x=n.number(v);lo=n.number(a.get('min'));hi=n.number(a.get('max'));step=n.number(a.get('step'),1)
   return None not in (x,lo,hi) and lo<=x<=hi and step>0 and abs((x-lo)/step-round((x-lo)/step))<.001
@@ -216,7 +220,7 @@ def action_for(plan,s,raw,t,settings,*,continuing=False,standalone=False):
   # reconstructed deadline oscillate by up to 59s within that same minute.
   # Use the earlier physical boundary both for writes and revalidation.
   end=math.floor(end/60)*60
-  start=max(w['start'],nt_start) if own and nt_start is not None else w['start']
+  start=max(w['start'],nt_start) if nt_start is not None else w['start']
   if end<=t:return None,'Skončilo časové okno Deye'
   if not continuing and end-t<180:return None,'Na zahájení nabíjení zbývají méně než 3 minuty'
   layout=charge.time_layout(start,end,t)
@@ -253,6 +257,8 @@ class Live:
     # Earlier snapshots never owned grid current. Extend only their canonical mapping.
     if isinstance(old.get('device_registers'),dict) and GRID_AMPS not in old['snapshot']:
      old['device_registers'].setdefault(GRID_AMPS,GRID_AMPS)
+    if isinstance(old.get('device_registers'),dict) and MAX_AMPS not in old['snapshot']:
+     old['device_registers'].setdefault(MAX_AMPS,MAX_AMPS)
     former_mode=old['mode']
     saved_modes=old.get('mode_config',MODE_DEFAULT)
     clean_modes(saved_modes)
@@ -759,7 +765,7 @@ class Live:
    if p['entity']==e and equal(p['value'],v):
     if equal(state(raw,e),v) and fresh(raw,e,t,300) and raw[e]['reported']>p['at']:
      self.pending=None;await self.persist()
-     audited=await self.event('confirmed',entity=e,value=v,command_id=p.get('id'),latency_s=round(t-p['at'],3))
+     audited=await self.event('confirmed',entity=e,value=v,actual=state(raw,e),owners=self.data.get('action',{}).get('owners',[]),restore=restoring,command_id=p.get('id'),latency_s=round(t-p['at'],3))
      if not audited and not restoring:
       self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle'
       self.status='STOP – nelze uložit potvrzení povelu';await self.persist();raise ValueError(self.status)
@@ -777,7 +783,7 @@ class Live:
   except OSError:
    if not restoring:raise
    # The original recovery snapshot was committed before activation; try safe restoration even if disk is full.
-  evidence={}
+  evidence=dict(owners=self.data.get('action',{}).get('owners',[]),original=self.data.get('snapshot',{}).get(e))
   if e==ZAPPI:
    cause=self.data['action'].get('zappi_stop',dict(reason_code='restore',reason=self.status)) if restoring else dict(reason_code='fast_requested',reason='Požadavek nabíjení auta')
    evidence=dict(**cause,**native.zappi_inputs(self,raw,t),timeout_s=native.ZAPPI_MODE_S,attempt=1,compensating=force)
@@ -831,6 +837,8 @@ class Live:
      owner=next((k for k in self.data['action']['owners'] if k.startswith('auto_')),None)
      if not native.car_start_safe(check,now,self.data.get('native_memory',{}),owner):raise ValueError('FAST bez aktuálního potvrzení bezpečného startu je zakázán')
     if e in CHARGING and v in ('Grid','Both'):
+     if not native.deye_program.valid_window(self.data['action'],now):
+      raise ValueError('Neplatné časové okno nebo cíl programu Grid')
      retained=self.data['action'].get('retained_fast') and self.data['action']['kind']=='charge_car'
      if retained:
       if not native.shared.ev_ready(check,now,self.data['action']) or self.data['snapshot'].get(ZAPPI)!='Stopped':
@@ -857,7 +865,10 @@ class Live:
   if not restoring and self.stop_requested:return False
   try:await self.deliver(e,v,restoring)
   except Exception as exc:
-   if e!=ZAPPI:raise ValueError('Povel zařízení selhal: '+str(exc)) from exc
+   if e!=ZAPPI:
+    await self.event('deye_write_error',entity=e,command_id=self.pending['id'],value=v,actual=state(self.raw(),e),
+                     owners=self.data.get('action',{}).get('owners',[]),restore=restoring,error=type(exc).__name__)
+    raise ValueError('Povel zařízení selhal: '+str(exc)) from exc
    await self.event('native_notice',scope='zappi',reason=str(exc))
   return False
  async def deliver(self,e,v,restoring=False):
@@ -997,7 +1008,7 @@ class Live:
    if confirmed:
     if p.get('restore'):self.data.get('native_cancelled_writes',{}).pop(entity,None)
     if entity==ZAPPI:await native.notify_once(self,'zappi_stop',None)
-    await self.event('confirmed',entity=entity,value=p['value'],command_id=p.get('id'),latency_s=round(now-p.get('first',p['at']),3))
+    await self.event('confirmed',entity=entity,value=p['value'],actual=state(raw,entity),owners=action.get('owners',[]),restore=bool(p.get('restore')),command_id=p.get('id'),latency_s=round(now-p.get('first',p['at']),3))
    else:
     if not preempt:self._restore_retry[entity]=now+60
     else:
@@ -1018,8 +1029,8 @@ class Live:
   if kind=='native':
    restored=await native.restore_values(self,raw,snap)
    if not restored:return
-   if GRID_AMPS in snap:
-    await native.register_report(self,self.raw(),'grid_current_restored',restore=True,house=isinstance(restored,dict))
+   if action.get('kind') in ('charge','charge_car'):
+    await native.register_report(self,self.raw(),'grid_current_restored' if GRID_AMPS in snap else 'charge_registers_restored',restore=True,house=isinstance(restored,dict))
    if isinstance(restored,dict):
     previous=copy.deepcopy(self.data)
     self.data.update(snapshot={k:snap[k] for k in restored['values']},action=restored,phase='run',started=time.time())

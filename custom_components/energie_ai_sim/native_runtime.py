@@ -7,7 +7,7 @@ from .automation_modes import sale, battery, car
 from .automation_modes.common import CAR, LOW, EXPORT, ZAPPI, PLUG, Decision, nt_ok, value, within, make
 from .engine import energy_charge as charge, nt_baterie as ref, energy_plan_policy as policy
 from .mode_coordinator import inject, intents
-from . import priority_matrix, coexistence as shared
+from . import deye_program, priority_matrix, coexistence as shared
 from .compare import POWER, state, measured, inputs, n, digest
 
 ZAPPI_MODE_S=180
@@ -231,8 +231,11 @@ async def register_report(live,raw,event,*,restore=False,house=False):
     original=d['snapshot']
     requested=dict(original if restore else d['action']['values'])
     if house:requested[LOW]=99
+    from .live import MAX_AMPS, GRID_AMPS
+    actual={k:state(raw,k) for k in requested}
+    actual.update({k:state(raw,k) for k in (MAX_AMPS,GRID_AMPS) if k in raw})
     await live.event(event,snapshot=original,values=requested,restore=restore,
-                     register_actual={k:state(raw,k) for k in requested},
+                     register_actual=actual,owners=d['action']['owners'],
                      battery_w=measured(raw,n.BP,time.time()))
 
 
@@ -264,10 +267,62 @@ def reverted_timers(live,raw,t,diff):
                and raw[k]['reported']>action['timer_prepared_at'] for k,v in diff.items())
 
 
+async def retry_program(live,raw,t,diff):
+    """Retry one proven rollback, never an arbitrary new setting or current."""
+    from .live import CHARGING, SOCS, GRID, TOU, POWERS, equal
+    d=live.data
+    action=d['action']
+    if (action['kind'] not in ('charge','charge_car') or live.pending or live.stop_requested
+            or not live.owns_device(raw) or action.get('adjusting') or t>=action['end']
+            or not deye_program.valid_window(action,t)):
+        return False
+    mem=d['native_memory']
+    retry=mem.get('program_retry',{})
+    key=action.get('battery_key',action['key'])
+    if retry.get('key')==key and t<retry['until']:return False
+    # Match both the desired image and the durable original. A different
+    # third value may be an operator override. Do not retry it.
+    if not diff.keys()<=set(CHARGING+SOCS+POWERS+[TOU,GRID,LOW]):return False
+    for k,v in diff.items():
+        current=state(raw,k)
+        if (not control_ok(raw,k,v,t) or not equal(current,d['snapshot'][k])
+                or equal(current,v) or raw[k]['reported']<=action.get('timer_prepared_at',d['started'])
+                or (k in POWERS and float(current)<float(v))):
+            return False
+    mem['program_retry']=dict(key=key,until=action['end'])
+    # Re-prepare only with all Grid programs off, using the same snapshot.
+    # Otherwise disable and obtain a new decision through normal recovery.
+    disabled=all(state(raw,k)=='Disabled' for k in CHARGING)
+    if disabled and not action.get('fast_issued'):
+        d['phase']='prepare'
+        for field in ('timer_checked','timer_verified','timer_prepared_at'):
+            action.pop(field,None)
+        for field in ('battery_flow_confirmed','battery_flow_since','flow_deadline'):
+            d.pop(field,None)
+        for field in ('overlap_prepared_at','overlap_enabled_at','overlap_limits_logged',
+                      'overlap_attempt','overlap_since','overlap_report','overlap_last_check'):
+            mem.pop(field,None)
+        d['started']=t
+        live.status='Návrat registrů Deye na původní hodnoty, ověřuji přípravu'
+        await live.persist()
+    else:
+        await action_fault(live,'Návrat registrů Deye, obnovuji před novým vyhodnocením',
+                           shared.battery_owners(action),latch=False,notify=False)
+    await live.event('native_register_repair',reason_code='program_rollback',attempt=1,
+                     owners=action['owners'],snapshot=d['snapshot'],values=diff,
+                     register_actual={k:state(raw,k) for k in diff})
+    return True
+
+
 async def mismatch(live,raw,values,t,reason):
     from .github_diagnostics import register_roles
+    raw=live.raw();t=time.time()
     diff=differences(raw,values,t)
-    if not diff:return
+    if not diff:
+        await live.event('native_register_repair',reason_code='readback_recovered',
+                         values=values,owners=live.data['action']['owners'])
+        return
+    if await retry_program(live,raw,t,diff):return
     roles=register_roles()
     actual={k:state(raw,k) for k in diff}
     reason+=' – '+', '.join(f'{roles[k]} = {actual[k]} → {v}'+(' (ověř dostupnost a rozsah)' if not control_ok(raw,k,v,t) else '') for k,v in diff.items())
@@ -293,7 +348,7 @@ async def mismatch(live,raw,values,t,reason):
                                      reason=reason,run=d.get('run_id'))
     await action_fault(live,reason,owners,latch=not retry,notify=not retry)
     if retry:await live.event('deye_timer_retry',attempt=attempt+1,snapshot=actual,values=diff,until=interval[1])
-    await live.event('native_register_mismatch',snapshot=actual,values=diff,owners=owners)
+    await live.event('native_register_mismatch',snapshot=d['snapshot'],register_actual=actual,values=diff,owners=owners)
 
 
 def register_issues(live):
@@ -624,7 +679,7 @@ def overlap_safe(raw,t,action):
 
 def grid_current(raw,t,watts):
     """Floor the DC current to an advertised HA step. Never raise an existing limit."""
-    from .live import GRID_AMPS
+    from .live import GRID_AMPS,MAX_AMPS
     from decimal import Decimal
     initial=state(raw,GRID_AMPS)
     if not control_ok(raw,GRID_AMPS,initial,t):return None
@@ -635,6 +690,10 @@ def grid_current(raw,t,watts):
                             (attrs['min'],attrs['step'],bms['voltage_v'],initial,watts))
     top=min(amps,power/volts,Decimal(str(bms['bms_current_a'])))
     if bms['bms_max_a'] is not None:top=min(top,Decimal(str(bms['bms_max_a'])))
+    if MAX_AMPS in raw:
+        maximum=state(raw,MAX_AMPS)
+        if not control_ok(raw,MAX_AMPS,maximum,t):return None
+        top=min(top,Decimal(str(ref.number(maximum))))
     if top<lo:return None
     target=lo+((top-lo)//step)*step
     if target*volts<100 or target*volts>power:return None
@@ -992,9 +1051,16 @@ def decision_frame(raw,t,opts,cfg,settings,plan,memory,existing=None,*,completed
         return dict(action=None,reason='; '.join(errs),blockers=errs,memory=mem)
     action,reason=desired(raw,t,opts,cfg,settings,plan,mem,copy.deepcopy(existing),completed)
     if action and action['kind'] in ('charge','charge_car'):
-        # The hardware ceiling is distinct from the measured software cutoff.
-        from .live import SOCS
-        action['values']={LOW:99,**action['values'],**dict.fromkeys(SOCS,99)}
+        if not deye_program.prepare(action,raw,existing,t):
+            return dict(action=None,reason='Deye – neplatný rozvrh programů',blockers=[],memory=mem)
+        if not deye_program.hardware_limit(action,raw,t,opts,mem):
+            return dict(action=None,reason='Deye – neověřený maximální nabíjecí proud',blockers=[],memory=mem)
+        if action['kind']=='charge_car':
+            from .live import GRID_AMPS
+            ceiling=grid_current(raw,t,1000*action['kw'])
+            if ceiling is None:
+                return dict(action=None,reason='Deye – nelze ověřit proud ze sítě',blockers=[],memory=mem)
+            action['values'][GRID_AMPS]=min(action['values'][GRID_AMPS],ceiling)
         if existing and existing.get('adjusting')=='leave' and action['kind']=='charge':
             from .live import GRID_AMPS
             action['values'][GRID_AMPS]=existing['values'][GRID_AMPS]
@@ -1162,22 +1228,25 @@ async def tick(live):
         enable={k:v for k,v in old['values'].items() if k in CHARGING or k in (EXPORT,ZAPPI)};prepare={k:v for k,v in old['values'].items() if k not in enable}
         if d['phase']=='prepare':
             if await live.batch(raw,prepare):
-                if timed_ai_charge(old):old['timer_prepared_at']=time.time()
+                if old['kind'] in ('charge','charge_car'):old['timer_prepared_at']=time.time()
                 if old['kind']=='charge_car':mem['overlap_prepared_at']=t
                 d['phase']='enable';await live.persist()
         elif d['phase']=='enable':
             if differences(raw,prepare,t):await mismatch(live,raw,prepare,t,'Nesoulad přípravy ovládání');return
-            if timed_ai_charge(old) and not old.get('timer_checked'):
-                from .live import TIMES
+            if old['kind'] in ('charge','charge_car') and not old.get('timer_checked'):
+                from .live import MAX_AMPS
                 # A command echo cannot prove the timer persisted. On a retry
                 # keep Grid off past the observed delayed rollback as well.
                 after=old.setdefault('timer_prepared_at',t)+(TIMER_SETTLE_S if timer_retry_count(mem,t) else 0)
-                if not overlap_readback(raw,t,TIMES,after):
+                from .github_diagnostics import register_roles
+                keys=list(prepare)+CHARGING+([MAX_AMPS] if mem.get("max_current_seen") else [])
+                if not overlap_readback(raw,t,keys,after):
                     if t-after>=60:
-                        missing=', '.join(f'program_{i}_time' for i,k in enumerate(TIMES,1)
-                                          if not overlap_readback(raw,t,[k],after))
-                        await action_fault(live,'Deye nepotvrdil časy – '+missing,['battery_ai'])
+                        missing=', '.join(register_roles()[k] for k in keys if not overlap_readback(raw,t,[k],after))
+                        await action_fault(live,'Deye nepotvrdil nastavení – '+missing,shared.battery_owners(old))
                     return
+                if not deye_program.valid_window(old,t):
+                    await action_fault(live,'Neplatný program Grid',shared.battery_owners(old));return
                 old['timer_checked']=True
             if old['kind']=='charge_car':
                 # Enable only the capped battery first. FAST remains impossible until
@@ -1391,10 +1460,17 @@ def restore_dependencies(raw,t,d,entity):
     return True
 
 
+def restored_reports(raw,t,d,values):
+    # All owned Deye registers must have a new sample after disabling Grid.
+    keys=[k for k in values if k!=ZAPPI]
+    return overlap_readback(raw,t,keys,d.get('native_disable_since'))
+
+
 def restored_values_match(raw,t,d,values):
     from .live import equal
     # LOW is a representative dependent resource even when not owned.
     if not restore_dependencies(raw,t,d,LOW):return False
+    if d['action']['kind'] in ('charge','charge_car') and not restored_reports(raw,t,d,values):return False
     return all(control_ok(raw,k,v,t) and equal(state(raw,k),v) for k,v in values.items())
 
 
@@ -1430,7 +1506,8 @@ async def restore_values(live,raw,snap):
             vals={k:v for k,v in snap.items() if k not in safe and k not in (ZAPPI,LOW)}
             if not car_battery_ready(raw,t) or not await live.restore_batch(raw,vals):return False
             check=live.raw();now=time.time()
-            if differences(check,{**safe,**vals},now) or not restore_dependencies(check,now,d,GRID):return False
+            if (differences(check,{**safe,**vals},now) or not restored_reports(check,now,d,vals)
+                    or not restore_dependencies(check,now,d,GRID)):return False
             return shared.car_successor(live,check,now) or False
         if kind=='charge_car' and not confirmed_car_stop(live,raw,t):return False
         vals={k:v for k,v in snap.items() if k not in safe}

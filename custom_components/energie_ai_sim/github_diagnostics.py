@@ -132,7 +132,7 @@ legacy_unparsed backup_error car_flow_confirmed config_migration_complete
 config_migration_error config_migration_start control_read_error data_restore_committing
 diagnostics_clear_error diagnostics_cleared emergency_export_requested export_complete
 export_error logs_export_complete measurement_readiness measurement_recovered overlap_limit
-grid_current_restored battery_flow_confirmed charge_registers charge_register_fault overlap_prepare_timeout native_register_mismatch native_register_repair deye_timer_retry deye_timer_verified deye_timer_readback phone_notification phone_notification_error plan_preview_complete
+grid_current_restored charge_registers_restored deye_write_error battery_flow_confirmed charge_registers charge_register_fault overlap_prepare_timeout native_register_mismatch native_register_repair deye_timer_retry deye_timer_verified deye_timer_readback phone_notification phone_notification_error plan_preview_complete
 preview reference_decision reload_requested revision_label revision_mapping_restore_requested
 revision_restored safety_sale_after_upgrade soc_deviation soc_return standalone_config_normalized
 startup_stage status_read_error tuv_command_intent tuv_command_sent tuv_nt_offer
@@ -165,8 +165,8 @@ def date_key(key):
 @lru_cache(maxsize=1)
 def register_roles():
     """Only predefined internal register aliases, never user's HA mapping."""
-    from .live import CHARGING, TIMES, POWERS, SOCS, TOU, GRID, GRID_AMPS, LOW, EXPORT, SOLAR, ZAPPI
-    roles = {GRID_AMPS:'grid_charging_current_a', TOU:'time_of_use', GRID:'grid_charging', LOW:'low_soc',
+    from .live import CHARGING, TIMES, POWERS, SOCS, TOU, GRID, GRID_AMPS, MAX_AMPS, LOW, EXPORT, SOLAR, ZAPPI
+    roles = {MAX_AMPS:'max_charging_current_a', GRID_AMPS:'grid_charging_current_a', TOU:'time_of_use', GRID:'grid_charging', LOW:'low_soc',
              EXPORT:'export_power', SOLAR:'export_surplus', ZAPPI:'wallbox_mode'}
     for keys, label in ((CHARGING,'charging'), (TIMES,'time'), (POWERS,'power'), (SOCS,'soc')):
         roles.update({entity:f'program_{i}_{label}' for i, entity in enumerate(keys, 1)})

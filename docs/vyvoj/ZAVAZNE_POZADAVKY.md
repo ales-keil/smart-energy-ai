@@ -1,5 +1,9 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-DEYE-03-20261227 · ověření Deye a šesti programů
+
+27. 12. 2026 vlastník zadal blok 03 [schváleného plánu](PLAN_SOUBEH_PREDEHREV_20261222.md). Ověřit napojení Deye, skutečné hodnoty, omezení výkonu a proudu, platnost TOU, správný cíl a čas dle HDO či ručního okna. Zachovat zálohu do potvrzení obnovy a při rozporu rozlišit vlastní zápis, návrat původní hodnoty a cizí změnu. Realizace a rozsah fyzického ověření jsou v [předání](PREDANI.md).
+
 ## REQ-SOUBEH-02-20261227 · předání řízení Deye a Zappi
 
 27. 12. 2026 vlastník zadal druhý blok [plánu po 1.4.10](PLAN_SOUBEH_PREDEHREV_20261222.md). Zachovat schválený vlastní i ruční plán, souběžné požadavky, původní zálohy a ochrany. Připojení EV, vlastní limit vozu, SOC a samostatné cíle a konce obou akcí rozhodují o vlastnictví. Lokální chyba jednoho zařízení nemá zablokovat druhé. Centrální STOP, společná rizika a priorita ručního prodeje zůstávají nadřazené.
