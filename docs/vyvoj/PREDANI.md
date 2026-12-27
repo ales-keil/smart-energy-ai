@@ -6,6 +6,13 @@ Na žádost vlastníka implementován [blok 05](PLAN_SOUBEH_PREDEHREV_20261222.m
 
 Prvních 284 místních regresí řadiče prošlo. Další sada ověřila 112 kontrol diagnostiky a úložiště, prohlížeč místně nešel spustit kvůli chybějícímu souboru Chromium. Kontrolu panelu na šířkách 390 a 1 450 px doplňuje [test v CI](../../test_diagnostic_levels_post140.py). Osm nových scénářů prošlo lokálně včetně simulovaného odeslání reportu, soukromého ZIP, historie po zavření a výměny proudů. V závěrečném kombinovaném běhu prošlo 413 testů, jeden test panelu STOP opět nemohl spustit místní Chromium. Sady se překrývají.
 
+Výsledky pro [implementaci 74b7ef1](https://github.com/ales-keil/smart-energy-ai/commit/74b7ef10b3d936049584a8422835b4b8a29ff2f7) z 27. 12. 2026
+
+- [Regresní sada a prohlížeč](https://github.com/ales-keil/smart-energy-ai/actions/runs/52179856082) zahrnuly všech osm nových testů. Z 813 testů prošlo 777, 36 bylo přeskočeno a žádný neselhal. Prošel i prohlížeč upozornění na obou šířkách a panel STOP. Integrita všech souborů v repozitáři prošla. První místní kontrola našla podle části názvu navíc tři archivní dokumenty mimo pracovní kopii, přesné porovnání cest ověřilo všech 20 změněných souborů uvedených v seznamu.
+- [Home Assistant Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/52179856100) prošel na verzích 2026.11.0, 2026.12.0 a 2026.12.2. Na každé proběhla čistá instalace a přímé aktualizace z 1.3.0, 1.3.10, 1.4.0, 1.4.2 a 1.4.4 až 1.4.9 se zkušebními zařízeními. Prošla i kontrola Forecast.Solar.
+- Prošly kontroly [úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/52179856102), [zátěže](https://github.com/ales-keil/smart-energy-ai/actions/runs/52179856079) a [Hassfest](https://github.com/ales-keil/smart-energy-ai/actions/runs/52179856083/job/161354450633).
+- [Katalog HACS](https://github.com/ales-keil/smart-energy-ai/actions/runs/52179856083/job/161354450980) dál hlásí dvě chyby z deseti kontrol. Chybí licence a témata repozitáře.
+
 Fyzický Deye, Zappi a doručení do telefonu ověřit při nasazení. Zákaznické logy se při testech na GitHub neposílaly. Následuje 06/08, předehřev auta.
 
 ## REQ-GRID-04-20261227 · blok 04/08 · 27. 12. 2026
