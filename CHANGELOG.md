@@ -1,5 +1,9 @@
 # Historie verzí – Smart Energy AI
 
+## Připravované změny
+
+- Zappi rozlišuje potvrzení FAST a skutečný odběr auta. Při trvajícím požadavku zůstává FAST i po 180 sekundách bez odběru. Před opakováním povelu řadič znovu kontroluje režim. Privátní diagnostika zaznamenává důvody STOP a hodnoty ze Zappi.
+
 ## 1.4.10 — 21. 12. 2026
 
 - Baterie AI před spuštěním Grid vyžaduje nový odečet všech šesti časů Deye. Po spuštění znovu ověří, že časy zůstaly nastavené.

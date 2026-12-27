@@ -10,6 +10,11 @@ from .mode_coordinator import inject, intents
 from . import priority_matrix
 from .compare import POWER, state, measured, inputs, n, digest
 
+ZAPPI_MODE_S=180
+ZAPPI_ATTEMPTS=3
+ZAPPI_TOTAL_S=ZAPPI_MODE_S*ZAPPI_ATTEMPTS
+ZAPPI_FLOW_S=180
+
 OVERLAP_W=3000
 OVERLAP_STABLE_S=30
 OVERLAP_RETRY_S=900
@@ -180,7 +185,7 @@ async def notify_once(live,key,message):
         except (ImportError,AttributeError):pass
 
 
-async def action_fault(live,reason,owners=None,*,latch=True,notify=True):
+async def action_fault(live,reason,owners=None,*,latch=True,notify=True,code="action_fault"):
     """Stop only the affected operation; keep central LIVE and the recovery snapshot."""
     d=live.data;old=d.get('action') or {};owners=list(owners or old.get('owners',[]))
     if old.get('kind')=='charge_car' and d.get('snapshot'):
@@ -195,6 +200,7 @@ async def action_fault(live,reason,owners=None,*,latch=True,notify=True):
     if latch:
         faults=d.setdefault('native_memory',{}).setdefault('faulted_modes',{})
         for k in owners:faults[k]=reason
+    if ZAPPI in d.get('snapshot',{}):old['zappi_stop']=dict(reason_code=code,reason=reason)
     if d.get('snapshot'):d['phase']='restore'
     invalidate_observation(d.setdefault('native_memory',{}))
     live.status=reason
@@ -369,17 +375,89 @@ def car_cloud_ok(raw,t):
             and within(value(raw,WALL,t),0,100000))
 
 
-def car_confirmed(raw,t,p):
-    from .live import WALL,fresh
+def zappi_inputs(live,raw,t):
+    """Private decision evidence. Distinguish missing readings from zero watts."""
+    from .live import WALL
+    action=live.data.get('action') or {}
+    owner=next(iter(car_owners(action)),None)
+    cfg=live.mode_config()
+    plug=car.fresh_state(raw,PLUG,t)
+    return dict(owner=owner,actual_mode=state(raw,ZAPPI),plug=plug,
+                connected=plug in car.CONNECTED if plug in car.CONNECTED|car.STOPPED_PLUG else None,
+                ev_soc=value(raw,CAR,t),target_soc=cfg['parameters'].get(f'{owner}_target'),
+                enabled=cfg['enabled'].get(owner),nt=state(raw,n.NT),end=action.get('end'),
+                power_w=value(raw,WALL,t) if raw.get(WALL,{}).get('attributes',{}).get('unit_of_measurement')=='W' else None)
+
+
+def stop_cause(live,raw,t,code,detail):
+    """Keep the original reason through multi-step Deye restoration and retries."""
+    old=live.data.get('action') or {}
+    owner=next(iter(car_owners(old)),None)
+    cfg=live.mode_config()
+    if code=='window_ended':detail='Skončilo časové okno akce'
+    if owner and code in ('no_action','window_changed','request_ended'):
+        decision=car.evaluate(owner,raw,t,live_hdo(raw,t),cfg,copy.deepcopy(live.data.get('native_memory',{})))
+        if not cfg['enabled'][owner]:code,detail='mode_disabled',decision.reason
+        elif not decision.requested:
+            detail=decision.reason
+            if within(value(raw,CAR,t),cfg['parameters'][owner+'_target'],100):code='target_reached'
+            elif car.fresh_state(raw,PLUG,t) in car.FULL:code='vehicle_full'
+            else:code='request_ended'
+    old['zappi_stop']=dict(reason_code=code,reason=detail)
+
+
+def fast_acknowledged(raw,t,p):
     first=p.get('first',p['at'])
-    if p['value']=='Fast':
-        if (within(value(raw,WALL,t),3000.000001,100000) and raw[WALL]['reported']>first
-                and raw[WALL].get('attributes',{}).get('unit_of_measurement')=='W'):return True
-        if not (fresh(raw,ZAPPI,t,180) and state(raw,ZAPPI)=='Fast' and raw[ZAPPI]['reported']>first):
-            p.pop('stable_since',None);return False
-        p.setdefault('stable_since',t)
-        return t-p['stable_since']>=30 and t-first>=30
-    return stop_feedback(raw,t,first) is None
+    return car.fresh_state(raw,ZAPPI,t,ZAPPI_MODE_S)=='Fast' and raw[ZAPPI]['reported']>first
+
+
+async def fast_confirmed(live,raw,t,old,p=None):
+    """One transition for both car owners, including an already satisfied request."""
+    d=live.data
+    mem=d['native_memory']
+    live.pending=None
+    d.update(phase='run',car_flow_since=t,car_flow_deadline=t+ZAPPI_FLOW_S)
+    mem['car_active_key']=old['key']
+    mem.pop('car_conflict_since',None)
+    if old['kind']=='charge_car':
+        d.update(battery_flow_since=mem['overlap_enabled_at'],flow_deadline=t+300)
+    live.status='FAST potvrzen – čekám na odběr auta'
+    await live.persist()
+    await live.event('confirmed',entity=ZAPPI,value='Fast',reason_code='fast_confirmed' if p else 'already_fast',
+                     command_id=p.get('id') if p else None,latency_s=t-p.get('first',p['at']) if p else 0,
+                     **zappi_inputs(live,raw,t))
+    await live.event('native_running',action=old)
+
+
+async def observe_fast(live,raw,t,old):
+    """A missing load is informational. Only a sustained mode conflict is a fault."""
+    d=live.data
+    mem=d['native_memory']
+    since=d.setdefault('car_flow_since',t)
+    if car.fresh_state(raw,ZAPPI,t,ZAPPI_MODE_S)!='Fast':
+        if t-mem.setdefault('car_conflict_since',t)>=ZAPPI_MODE_S:
+            await action_fault(live,f'Zappi: rozpor režimu FAST {ZAPPI_MODE_S} s',car_owners(old),code='fast_mode_conflict')
+            return False
+        live.status='Zappi – čekám na potvrzení režimu FAST'
+        return True
+    mem.pop('car_conflict_since',None)
+    if car_flow(raw,t,since):
+        if not d.get('car_flow_confirmed'):
+            d['car_flow_confirmed']=True
+            await live.persist()
+            await live.event('car_flow_confirmed',reason_code='ev_drawing',elapsed_s=t-since,
+                             **zappi_inputs(live,raw,t))
+    else:
+        live.status='FAST potvrzen – čekám na odběr auta'
+        if not d.get('car_flow_confirmed') and t>=d.get('car_flow_deadline',since+ZAPPI_FLOW_S):
+            live.status='FAST potvrzen – odběr auta zatím nepotvrzen'
+            if not old.get('flow_timeout_logged'):
+                old['flow_timeout_logged']=True
+                await live.persist()
+                await live.event('zappi_flow_timeout',reason_code='ev_draw_unconfirmed',requested_mode='Fast',
+                                 elapsed_s=t-since,timeout_s=ZAPPI_FLOW_S,reason=live.status,
+                                 **zappi_inputs(live,raw,t))
+    return True
 
 
 def retry_fast_ready(raw,t,old,mem,owner):
@@ -398,15 +476,25 @@ def retry_fast_ready(raw,t,old,mem,owner):
 async def wait_fast(live,raw,t,cfg,old):
     """An accepted cloud request is not a new start. Preserve its intent until readback."""
     d=live.data;p=live.pending;mem=d.setdefault('native_memory',{});owners=car_owners(old)
+    if t-p['at']>=ZAPPI_MODE_S or t-p.get('first',p['at'])>=ZAPPI_TOTAL_S:
+        raw=live.raw();t=time.time()
+        problems=errors(raw,t,live.co.journal.options,cfg,plan=d.get('plan'),existing=old)
+        if problems:
+            await action_fault(live,'; '.join(problems),owners,latch=False,code='safety_check');return
     if not owners or any(not cfg['enabled'][k] for k in owners) or t>=old['end']:
+        stop_cause(live,raw,t,'window_ended' if t>=old['end'] else 'mode_disabled','Konec okna nebo vypnutý režim auta')
         d['phase']='restore';await live.persist();return
     owner=owners[0]
     h=live_hdo(raw,t)
     if owner=='auto_nt' and (live.co.journal.options.get('hdo_source')=='manual' or not nt_ok(h,cfg['parameters']['auto_nt_stop'])):
         await action_fault(live,'Auto NT: chybí potvrzený NT nebo skončilo NT',owners,latch=False,notify=False);return
+    if car.fresh_state(raw,PLUG,t)=='EV Disconnected':
+        await action_fault(live,'Auto je odpojené',owners,latch=False,notify=False,code='ev_disconnected');return
     if car_data_ok(raw,t):
         mem.pop('car_data_bad_since',None)
-        if not car.evaluate(owner,raw,t,h,cfg,mem).requested:
+        decision=car.evaluate(owner,raw,t,h,cfg,mem)
+        if not decision.requested:
+            stop_cause(live,raw,t,'request_ended',decision.reason)
             d['phase']='restore';await live.persist();return
     else:
         since=mem.setdefault('car_data_bad_since',t)
@@ -425,31 +513,44 @@ async def wait_fast(live,raw,t,cfg,old):
         if mem.get('car_safe_mode')!=owner or not 0<=t-mem.get('last_safe_check',-1e20)<=30:
             mem.update(car_safe_mode=owner,car_safe_since=t,car_safe_report=raw[n.BP]['reported'])
         mem['last_safe_check']=t
-    if car_confirmed(raw,t,p):
-        live.pending=None
-        d['phase']='run';mem['car_active_key']=old['key'];d['car_flow_since']=p.get('first',p['at'])
-        if old['kind']=='charge_car':
-            d['battery_flow_since']=mem['overlap_enabled_at'];d['flow_deadline']=t+300
-        await live.persist();await live.event('confirmed',entity=ZAPPI,value='Fast',command_id=p.get('id'),latency_s=t-p.get('first',p['at']))
-        await live.event('native_running',action=old);return
-    if t-p.get('first',p['at'])>=540:
-        await action_fault(live,f"Zappi nepotvrdilo Fast do 540 s (pokusy: {p.get('attempts',1)})",owners);return
-    if (p.get('attempts',1)<3 and t-p['at']>=180 and car_data_ok(raw,t)
+    if fast_acknowledged(raw,t,p):
+        await fast_confirmed(live,raw,t,old,p);return
+    elapsed=t-p.get('first',p['at'])
+    if elapsed>=ZAPPI_TOTAL_S:
+        reason=f"Zappi nepotvrdilo Fast do {ZAPPI_TOTAL_S} s (pokusy: {p.get('attempts',1)})"
+        await live.event('zappi_mode_timeout',reason_code='fast_mode_timeout',reason=reason,requested_mode='Fast',
+                         command_id=p.get('id'),elapsed_s=elapsed,timeout_s=ZAPPI_TOTAL_S,**zappi_inputs(live,raw,t))
+        await action_fault(live,reason,owners,code='fast_mode_timeout');return
+    if (p.get('attempts',1)<ZAPPI_ATTEMPTS and t-p['at']>=ZAPPI_MODE_S and car_data_ok(raw,t)
             and retry_fast_ready(raw,t,old,mem,owner) and not live.stop_requested and not live.health_errors()):
         p.update(at=t,attempts=p.get('attempts',1)+1)
-        await live.persist();await live.event('command',entity=ZAPPI,value='Fast',command_id=p.get('id'),attempt=p['attempts'])
+        await live.persist()
+        await live.event('command',entity=ZAPPI,value='Fast',command_id=p.get('id'),attempt=p['attempts'],
+                         reason_code='fast_retry',elapsed_s=elapsed,timeout_s=ZAPPI_MODE_S,**zappi_inputs(live,raw,t))
+        plan=await live.weekly_plan(raw,t)
         check=live.raw();now=time.time()
-        frame=decision_frame(check,now,live.co.journal.options,live.mode_config(),live.settings(),await live.weekly_plan(check,now),mem,old,completed=d.get('done',()))
+        if live.stop_requested or d['mode']!='LIVE':return
+        # A late acknowledgement during the audit is success, never a failed start.
+        frame=decision_frame(check,now,live.co.journal.options,live.mode_config(),live.settings(),plan,mem,old,completed=d.get('done',()))
         a=frame['action']
-        # Revalidate after persistence and audit before each retry, too.
-        if (live.stop_requested or d['mode']!='LIVE' or not live.owns_device(check) or live.health_errors()
-                or now>=old['end'] or frame['blockers'] or not a or a['key']!=old['key']
-                or restrictive_change(old,a) or not retry_fast_ready(check,now,old,mem,owner)
+        if fast_acknowledged(check,now,p):
+            # Leave confirmation to the normal guarded path if other inputs
+            # changed while we awaited storage. Do not retry or cancel here.
+            if (live.owns_device(check) and not live.health_errors() and not frame['blockers']
+                    and a and a['key']==old['key'] and now<old['end'] and not restrictive_change(old,a)):
+                await fast_confirmed(live,check,now,old,p)
+            return
+        if not car_data_ok(check,now):return
+        if (not live.owns_device(check) or live.health_errors() or now>=old['end'] or frame['blockers']
+                or not a or a['key']!=old['key'] or restrictive_change(old,a)
                 or any(not _equal(state(check,k),v) for k,v in old['values'].items() if k!=ZAPPI)):
+            stop_cause(live,check,now,'retry_blocked',frame['reason'])
             d['phase']='restore';await live.persist();return
+        # A plug or meter in transition cannot authorize another write.
+        if not retry_fast_ready(check,now,old,mem,owner):return
         try:await live.deliver(ZAPPI,'Fast')
         except Exception as exc:await live.event('native_notice',scope='zappi',reason=str(exc))
-    live.status=f"Zappi: čekám na Fast, pokus {p.get('attempts',1)}/3"
+    live.status=f"Zappi: čekám na Fast, pokus {p.get('attempts',1)}/{ZAPPI_ATTEMPTS}"
 
 
 def _equal(a,b):
@@ -896,7 +997,7 @@ async def tick(live):
     if e:
         invalidate_observation(d.setdefault('native_memory',{}))
         live.status='; '.join(e)
-        if d.get('snapshot'):await action_fault(live,live.status,latch=False)
+        if d.get('snapshot'):await action_fault(live,live.status,latch=False,code='safety_check')
         else:await notify_once(live,'deye',live.status)
         return
     await notify_once(live,'deye',None)
@@ -921,6 +1022,8 @@ async def tick(live):
         mem=d.setdefault('native_memory',{});mem['car_active_key']=old['key']
         owner=car_owners(old)
         if owner and cfg['enabled'].get(owner[0]) and t<old['end'] and (owner[0]!='auto_nt' or nt_ok(live_hdo(raw,t),p['auto_nt_stop'])):
+            if car.fresh_state(raw,PLUG,t)=='EV Disconnected':
+                await action_fault(live,'Auto je odpojené',owner,latch=False,notify=False,code='ev_disconnected');return
             if not car_data_ok(raw,t):
                 if (any(not control_ok(raw,k,v,t) or not _equal(state(raw,k),v) for k,v in old['values'].items() if k!=ZAPPI)
                         or old['kind']=='charge_car' and not overlap_safe(raw,t,old)
@@ -940,11 +1043,15 @@ async def tick(live):
     raw=live.raw();t=time.time()
     mem=d.setdefault('native_memory',{});old=d.get('action') if d.get('snapshot') else None
     if old and LOW in d['snapshot']:old.setdefault('low_before',d['snapshot'][LOW])
-    frame=decision_frame(raw,t,opts,cfg,live.settings(),await live.weekly_plan(raw,t),mem,old,completed=d.get('done',()))
+    plan=await live.weekly_plan(raw,t)
+    if old and old['kind'] in ('car','charge_car') and d['phase']=='run':
+        # Re-evaluate the request, SOC, connection and safety on the latest sample.
+        raw=live.raw();t=time.time()
+    frame=decision_frame(raw,t,opts,cfg,live.settings(),plan,mem,old,completed=d.get('done',()))
     if getattr(live,'stop_requested',False):return
     mem.clear();mem.update(frame['memory']);action=frame['action'];why=frame['reason'];live.status=why
     if frame['blockers']:
-        if old:await action_fault(live,why,latch=False)
+        if old:await action_fault(live,why,latch=False,code='safety_check')
         return
     if why=='Prodej: chybí platná cena':await notify_once(live,'sale_price',why)
     elif not mem.get('sale_done'):await notify_once(live,'sale_price',None)
@@ -988,6 +1095,7 @@ async def tick(live):
         elif restrictive_change(old,action):stop_reason='limit_reduced'
         elif own_power_increase(d.get('plan',{}),t,old,action,d['phase']):stop_reason='power_increased'
         if stop_reason:
+            if ZAPPI in old['values']:stop_cause(live,raw,t,stop_reason,why)
             if stop_reason=='limit_reduced' and old['kind']=='charge_car':
                 from .live import GRID_AMPS
                 amps=action['values'][GRID_AMPS]
@@ -1073,14 +1181,15 @@ async def tick(live):
                 mem['overlap_last_check']=t
                 if t-mem['overlap_since']<OVERLAP_STABLE_S or report<=max(mem['overlap_report'],mem['overlap_since']):return
                 if not await live.batch(raw,{ZAPPI:'Fast'}):return
-                d['phase']='run';d['battery_flow_since']=mem['overlap_enabled_at'];d['flow_deadline']=t+300;d['car_flow_since']=t;d['car_flow_deadline']=t+300;await live.persist();await live.event('native_running',action=old);return
+                await fast_confirmed(live,raw,t,old);return
             if await live.batch(raw,enable):
+                if old['kind']=='car':
+                    await fast_confirmed(live,raw,t,old);return
                 d['phase']='run';d['flow_deadline']=t+300
                 if old['kind']=='charge':
                     d['battery_flow_since']=t
                     live.status='Čekám na měřený příkon baterie'
                     await register_report(live,raw,'charge_registers')
-                if old['kind']=='car':d['car_flow_since']=t;d['car_flow_deadline']=t+300
                 await live.persist();await live.event('native_running',action=old)
         elif d['phase']=='run':
             if any(not control_ok(raw,k,v,t) or not equal(state(raw,k),v) for k,v in old['values'].items() if k!=ZAPPI):
@@ -1097,20 +1206,10 @@ async def tick(live):
                 watts=measured(raw,n.BP,t);limit=min(OVERLAP_W,1000*old['kw'])
                 live.status=f'Souběh přerušen · výkon baterie {watts} W, limit nabíjení {limit:.0f} W' if watts is not None else 'Souběh přerušen · chybí měření výkonu baterie'
                 d['last_overlap']=dict(at=t,reason=live.status)
+                stop_cause(live,raw,t,'overlap_limit',live.status)
                 await live.persist();await live.event('overlap_limit',action=old,battery_w=watts,limit_w=limit);return
             if old['kind'] in ('car','charge_car'):
-                from .live import WALL
-                physical=within(value(raw,WALL,t),3000.000001,100000) and raw[WALL].get('attributes',{}).get('unit_of_measurement')=='W'
-                if car_flow(raw,t,d.setdefault('car_flow_since',t)) or physical:
-                    mem.pop('car_conflict_since',None)
-                    if not d.get('car_flow_confirmed'):
-                        d['car_flow_confirmed']=True;await live.persist();await live.event('car_flow_confirmed',power_w=state(raw,WALL))
-                elif car_cloud_ok(raw,t) and state(raw,ZAPPI)=='Fast':
-                    mem.pop('car_conflict_since',None)
-                    live.status='Fast potvrzen – čekám na nabíjecí výkon auta'
-                elif t-mem.setdefault('car_conflict_since',t)>=180:
-                    await action_fault(live,'Zappi: nepotvrzený Fast / rozpor 180 s',car_owners(old));return
-                else:live.status='Zappi: čekám na potvrzení stavu (180 s)'
+                if not await observe_fast(live,raw,t,old):return
             if old['kind'] in ('charge','charge_car','sell'):
                 bp=measured(raw,n.BP,t);grid=measured(raw,POWER['grid'],t)
                 flow=bp is not None and (bp<-100 if old['kind'] in ('charge','charge_car') else bp>100 and grid is not None and grid<-100)

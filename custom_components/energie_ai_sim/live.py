@@ -551,8 +551,11 @@ class Live:
     cancelled=[]
     ctx=self.data.get('adaptive_runtime',{})
     if ctx.pop('manual_request',None) is not None and ctx.get('manual_request_id'):cancelled.append(ctx['manual_request_id'])
-    if not _restart and self.pending and self.pending.get('entity')==ZAPPI and self.pending.get('restore') and time.time()-self.pending.get('first',self.pending['at'])>=540:
-     now=time.time();self.pending.update(first=now,at=now-180,attempts=0)
+    if ZAPPI in self.data.get('snapshot',{}):
+     self.data['action']['zappi_stop']=dict(reason_code='restart' if _restart else 'central_stop',
+                                           reason='Ukončení HA' if _restart else 'Centrální STOP')
+    if not _restart and self.pending and self.pending.get('entity')==ZAPPI and self.pending.get('restore') and time.time()-self.pending.get('first',self.pending['at'])>=native.ZAPPI_TOTAL_S:
+     now=time.time();self.pending.update(first=now,at=now-native.ZAPPI_MODE_S,attempts=0,timeout_logged=False)
      self.data.get('native_memory',{}).get('notices',{}).pop('zappi_stop',None)
     self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle';self.status='STOP – obnova' if self.data.get('snapshot') or self.data.get('tuv_owned') else 'STOP – bez zápisu';await self.persist();await self.event('shutdown_restart_intent' if _restart else 'stop',restart_resume=self.restart_pending)
     if self.data.get('tuv_owned'):await tuv_stop(self,time.time())
@@ -761,7 +764,7 @@ class Live:
       self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle'
       self.status='STOP – nelze uložit potvrzení povelu';await self.persist();raise ValueError(self.status)
      return True
-    if t-p['at']>(180 if e==ZAPPI else 60):raise ValueError('Nepotvrzený příkaz '+e)
+    if t-p['at']>(native.ZAPPI_MODE_S if e==ZAPPI else 60):raise ValueError('Nepotvrzený příkaz '+e)
     return False
    if not restoring:raise ValueError('Předchozí povel dosud nepotvrzen')
    self.pending=None
@@ -774,7 +777,11 @@ class Live:
   except OSError:
    if not restoring:raise
    # The original recovery snapshot was committed before activation; try safe restoration even if disk is full.
-  audited=await self.event('command',entity=e,previous=state(raw,e),value=v,restore=restoring,command_id=self.pending['id'])
+  evidence={}
+  if e==ZAPPI:
+   cause=self.data['action'].get('zappi_stop',dict(reason_code='restore',reason=self.status)) if restoring else dict(reason_code='fast_requested',reason='Požadavek nabíjení auta')
+   evidence=dict(**cause,**native.zappi_inputs(self,raw,t),timeout_s=native.ZAPPI_MODE_S,attempt=1,compensating=force)
+  audited=await self.event('command',entity=e,previous=state(raw,e),value=v,restore=restoring,command_id=self.pending['id'],**evidence)
   if not audited and not restoring:
    self.data['mode']='STOP';self.data['phase']='restore' if self.data.get('snapshot') else 'idle';self.status='STOP – nelze uložit audit před povelem'
    await self.persist();raise ValueError(self.status)
@@ -783,6 +790,15 @@ class Live:
   # Re-read lock immediately before each native service call.
   check=self.raw();now=time.time()
   if not self.owns_device(check):raise ValueError('Vlastnictví se změnilo před zápisem')
+  if e==ZAPPI and not force and state(check,e)==v:
+   # The requested mode arrived during persistence. Keep the readback gate,
+   # and never claim ownership of a foreign FAST we did not send.
+   if not restoring:
+    self.data['action']['fast_issued']=False
+    self.pending=None
+    await self.persist()
+   await self.event('zappi_write_skipped',command_id=self.pending['id'],value=v,reason_code='mode_already_set')
+   return False
   if not stop_zappi and not self.valid_control(check,e,v,now):raise ValueError('Registr se změnil před zápisem '+e)
   if restoring and self.data.get('native') and not native.restore_dependencies(check,now,self.data,e):
    # No delivery has taken place. Cancel this intent so a newly unsafe
@@ -846,6 +862,11 @@ class Live:
    # wait_for schedules a coroutine; check inside that coroutine, not just
    # before scheduling. Once submitted, let the command finish/read back.
    if not restoring and (self.stop_requested or self.data['mode']!='LIVE'):return
+   if e==ZAPPI and state(self.raw(),e)==v and not (restoring and e in self.data.get('native_cancelled_writes',{})):
+    if not restoring and self.pending and self.pending.get('attempts')==1:
+     self.data['action']['fast_issued']=False
+     await self.persist()
+    return
    await self.hass.services.async_call(domain,service,payload,blocking=True)
   await asyncio.wait_for(transport(),timeout=10)
  async def batch(self,raw,values,restoring=False):
@@ -902,6 +923,15 @@ class Live:
    if set(snap)!=expected or kind=='charge' and any(snap.get(e)!='Disabled' for e in CHARGING):
     self.status='KRITICKÉ: neplatná záloha registrů, nelze potvrdit obnovu';return
   if not self.owns_device(raw):self.status='KRITICKÉ: vlastnictví ztraceno, ruční obnova nutná';return
+  if ZAPPI in snap:
+   action=self.data['action']
+   if 'zappi_stop' not in action:
+    action['zappi_stop']=dict(reason_code='safety_stop' if self.data['mode']=='STOP' else 'restore',reason=self.error or self.status)
+   cause=action['zappi_stop']
+   if not action.get('zappi_stop_logged'):
+    action['zappi_stop_logged']=await self.event('zappi_stop_requested',requested_mode='Stopped',**cause,
+                                                **native.zappi_inputs(self,raw,time.time()))
+    raw=self.raw()
   # Serialize all pending writes, including a write from a later restoration stage.
   # A missed readback is not a reason to block other available programs indefinitely.
   if self.pending:
@@ -910,30 +940,41 @@ class Live:
               and raw[entity]['reported']>p['at'])
    if entity==ZAPPI and p.get('restore'):
     first=p.get('first',p['at'])
+    if now-p['at']>=native.ZAPPI_MODE_S or now-first>=native.ZAPPI_TOTAL_S:
+     raw=self.raw();now=time.time()
     reason=native.stop_feedback(raw,now,first)
     confirmed=native.stop_acknowledged(raw,now,first)
-    if not confirmed and now-first<540:
+    if not confirmed and now-first<native.ZAPPI_TOTAL_S:
      self.status=reason
      # An old acknowledgement cannot authorize Deye, but expiry alone
      # is not evidence that the charger changed back to Fast.
-     mode_ack=state(raw,ZAPPI)=='Stopped' and first<n.number(raw.get(ZAPPI,{}).get('reported'),-1)<=now
-     if not mode_ack and now-p['at']>=180 and p.get('attempts',1)<3 and self.data.get('snapshot',{}).get(ZAPPI)=='Stopped':
+     if (state(raw,ZAPPI)!='Stopped' and now-p['at']>=native.ZAPPI_MODE_S
+         and p.get('attempts',1)<native.ZAPPI_ATTEMPTS and snap.get(ZAPPI)=='Stopped'):
       p.update(at=now,attempts=p.get('attempts',1)+1)
-      await self.persist();await self.event('command',entity=entity,value=p['value'],attempt=p['attempts'],restore=True)
+      await self.persist()
+      await self.event('command',entity=entity,value=p['value'],attempt=p['attempts'],restore=True,
+                       command_id=p.get('id'),elapsed_s=now-first,timeout_s=native.ZAPPI_MODE_S,
+                       **cause,**native.zappi_inputs(self,raw,now))
+      check=self.raw()
+      if state(check,ZAPPI)=='Stopped' or not self.owns_device(check):return
       try:await self.deliver(entity,p['value'],True)
       except Exception as exc:await self.event('restore_retry',entity=entity,message=str(exc))
      return
     if not confirmed:
      self.status=reason+' – obnova Deye pozastavena'
-     await native.notify_once(self,'zappi_stop','Po 540 s chybí potvrzení zastavení Zappi. Deye čeká na ověření režimu, výkonu a zásuvky. Zkontroluj údaje v panelu.')
+     if not p.get('timeout_logged'):
+      p['timeout_logged']=await self.event('zappi_mode_timeout',reason_code='stop_unconfirmed',reason=reason,
+                 requested_mode='Stopped',command_id=p.get('id'),elapsed_s=now-first,
+                 timeout_s=native.ZAPPI_TOTAL_S,**native.zappi_inputs(self,raw,now))
+     await native.notify_once(self,'zappi_stop',f'Po {native.ZAPPI_TOTAL_S} s chybí potvrzení zastavení Zappi. Deye čeká na ověření režimu, výkonu a zásuvky. Zkontroluj údaje v panelu.')
      return
    # For native STOP, cancel an unconfirmed enable intent and issue the safe restore sequence.
    preempt=self.data.get('native') and not p.get('restore')
-   if not confirmed and not preempt and now-p['at']<(180 if entity==ZAPPI else 60):return
+   if not confirmed and not preempt and now-p['at']<(native.ZAPPI_MODE_S if entity==ZAPPI else 60):return
    if confirmed:
     if p.get('restore'):self.data.get('native_cancelled_writes',{}).pop(entity,None)
     if entity==ZAPPI:await native.notify_once(self,'zappi_stop',None)
-    await self.event('confirmed',entity=entity,value=p['value'],command_id=p.get('id'),latency_s=round(now-p['at'],3))
+    await self.event('confirmed',entity=entity,value=p['value'],command_id=p.get('id'),latency_s=round(now-p.get('first',p['at']),3))
    else:
     if not preempt:self._restore_retry[entity]=now+60
     else:

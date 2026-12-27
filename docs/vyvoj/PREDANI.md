@@ -1,5 +1,13 @@
 # Předání vývoje — čti jako první
 
+## REQ-ZAPPI-01-20261227 · blok 01/08 · 27. 12. 2026
+
+Na pokyn vlastníka implementován [první blok plánu po 1.4.10](PLAN_SOUBEH_PREDEHREV_20261222.md) na základě 6346a13. [Řízení přechodů](../../custom_components/energie_ai_sim/native_runtime.py), [zápis a obnova](../../custom_components/energie_ai_sim/live.py), [13 nových scénářů](../../test_zappi_transitions.py) a [popis chování](ZNALOSTI.md). Současná verze, dashboard, ochrany, limity a vydání zůstávají beze změny.
+
+Lokální sada unittest pro test_zappi_transitions, test_stage3_128, test_mode_parity_145, test_dev4, test_native_120, test_nt_coordination, test_grid_current_149 a test_stop_143 měla 145 úspěšných testů ze 146. Test StopUI se nespustil kvůli chybějícímu binárnímu souboru Chromium, totéž platí pro místní prohlížečové regrese. Syntaxe Python a panel.js v pořádku. Výchozí CI 6346a13 mělo zelený Core, regrese, úložiště a Hassfest. Katalogu HACS chybí licence a topics. Výsledky [Actions na vývojové větvi](https://github.com/ales-keil/smart-energy-ai/actions?query=branch%3Astabilization-1.3.x) ověřit na novém commitu. Na zařízení zbývá zkontrolovat přechody FAST, odběr a STOP v NT.
+
+Další implementační krok je blok 02, souběh EV a domácí baterie. Bloky 02–08 zatím bez implementace v tomto plánu. Žádné vydání ani merge.
+
 ## REQ-1410-NT-20261221 · vydáno 21. 12. 2026
 
 [Smart Energy AI 1.4.10](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.10) je standardní Latest. [Publikace](https://github.com/ales-keil/smart-energy-ai/actions/runs/50853578923) potvrdila Latest, draft=false a prerelease=false v 18:15:10 Europe/Prague. Tag a manifest odpovídají [main](https://github.com/ales-keil/smart-energy-ai/commit/396b6bc29b94b7180416f83e7cf0859d02ad0c7e). [Implementace](https://github.com/ales-keil/smart-energy-ai/commit/40085cbb6a6e80788c27d99ade2c407e32eea355).

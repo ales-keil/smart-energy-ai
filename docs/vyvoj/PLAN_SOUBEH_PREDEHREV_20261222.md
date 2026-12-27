@@ -1,13 +1,17 @@
 # REQ-SOUBEH-PREDEHREV-20261222 — schválený plán oprav po 1.4.10
-22.12.2026; doplněno 23.12.2026. Stav 0/8 implementováno. Nahrazuje předchozí čtyřblokový plán. Analýza logů již proběhla; neopakovat ji jako samostatný blok. Neporovnávat s 2.6.4. Pouze nativní integrace, bez simulace a starých helperů.
+22.12.2026; doplněno 23.12.2026. 27. 12. 2026 implementováno 1/8 na vývojové větvi. Fyzické ověření otevřené. Nahrazuje předchozí čtyřblokový plán. Analýza logů již proběhla; neopakovat ji jako samostatný blok. Neporovnávat s 2.6.4. Pouze nativní integrace, bez simulace a starých helperů.
 
 ## 01 — Zappi: řízení přechodových stavů
-- [ ] Jednotný stavový automat požadavek → čekání → potvrzení režimu → případné čekání na odběr → provoz. Rozlišit potvrzení FAST a skutečné nabíjení.
-- [ ] Neposílat FAST/STOP, pokud již platí požadovaný režim; neduplikovat čekající povely. Sjednotit timeouty, návrh 180 s pro potvrzení režimu ověřit při implementaci. Během čekání nepovažovat přechodový stav či nulový odběr za poruchu.
-- [ ] Před vyhodnocením timeoutu znovu načíst stav; potvrzený FAST nesmí bez platného důvodu přejít do STOP. Oddělit timeout režimu a odběru. Bez cyklení FAST/STOP; bezpečnostní STOP má přednost.
-- [ ] Každý STOP musí mít konkrétní důvod a vstupní hodnoty dle bloku 05; základní logování zavést již v tomto bloku.
+- [x] Jednotný stavový automat požadavek → čekání → potvrzení režimu → případné čekání na odběr → provoz. Rozlišit potvrzení FAST a skutečné nabíjení.
+- [x] Neposílat FAST/STOP, pokud již platí požadovaný režim; neduplikovat čekající povely. Sjednotit timeouty, návrh 180 s pro potvrzení režimu ověřit při implementaci. Během čekání nepovažovat přechodový stav či nulový odběr za poruchu.
+- [x] Před vyhodnocením timeoutu znovu načíst stav; potvrzený FAST nesmí bez platného důvodu přejít do STOP. Oddělit timeout režimu a odběru. Bez cyklení FAST/STOP; bezpečnostní STOP má přednost.
+- [x] Každý STOP musí mít konkrétní důvod a vstupní hodnoty dle bloku 05; základní logování zavést již v tomto bloku.
 
-- [ ] Dva nezávislé timeouty: potvrzení FAST (návrh 180 s) a zahájení odběru po potvrzení FAST (návrh dalších 180 s). Druhý časovač začíná až potvrzením FAST. Po jeho uplynutí logovat konkrétní stav, ověřit připojení, SOC a požadavek; samotný nulový odběr není důvod STOP, zejména při předehřevu. Oba timeouty ověřit při implementaci.
+- [x] Dva nezávislé timeouty: potvrzení FAST (návrh 180 s) a zahájení odběru po potvrzení FAST (návrh dalších 180 s). Druhý časovač začíná až potvrzením FAST. Po jeho uplynutí logovat konkrétní stav, ověřit připojení, SOC a požadavek; samotný nulový odběr není důvod STOP, zejména při předehřevu. Oba timeouty ověřit při implementaci.
+
+### Blok 01 · 27. 12. 2026 · REQ-ZAPPI-01-20261227
+
+Povel FAST čeká na čerstvé potvrzení režimu. Při nepotvrzeném režimu platí dosavadní nejvýše tři pokusy po 180 s. Dalších 180 s na odběr běží od potvrzení FAST. Po této době zůstává při platném požadavku FAST i při 0 W. Řadič zaznamená čekání jednou a dál sleduje výkon. Bezpečnostní STOP má přednost, včetně zrušení dosud nepotvrzeného FAST. [Testy](../../test_zappi_transitions.py) a [předání](PREDANI.md). Ověření na instalaci zůstává otevřené.
 
 ## 02 — Souběh EV a domácí baterie
 - [ ] Společný arbitr řízení Deye/Zappi, současné požadavky plánu baterie a EV nesmí být vzájemně výlučné. Zachovat ruční schválený plán.
@@ -61,4 +65,4 @@
 ## 08 — Závěrečná kontrola a vydání
 - [ ] Regresní testy, HA Core/CI, instalace/aktualizace, zachování ostatních funkcí a dashboardů. Rozlišit offline důkazy a fyzickou akceptaci na zařízení; netvrdit fyzické ověření bez důkazů.
 - [ ] Aktualizovat dokumentaci, předávací protokol a stav bloků na GitHubu. Žádné vydání s nevyřešenou kritickou chybou; release pouze na výslovný pokyn vlastníka.
-Další krok: blok 01. Zatím pouze plán, bez změny kódu či release.
+Další krok je blok 02, souběh EV a domácí baterie. Verze i distribuce zůstávají beze změny.

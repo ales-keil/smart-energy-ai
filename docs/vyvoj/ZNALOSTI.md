@@ -1,5 +1,11 @@
 # Technické poznatky a otevřené výhrady
 
+## REQ-ZAPPI-01-20261227 · 27. 12. 2026
+
+Původní potvrzování FAST přijímalo i samotný výkon nad 3 kW. Při příchodu FAST během zápisu druhého pokusu mohla kontrola podmínek startu přejít do obnovy. [Řadič](../../custom_components/energie_ai_sim/native_runtime.py) nyní posuzuje potvrzení režimu odděleně od odběru. Stejná cesta platí pro auto i pro společnou akci s baterií. Čas odběru začíná pozorováním potvrzeného FAST. Nové měření nad 100 W se správnou jednotkou a připojeným EV potvrdí odběr i později. Jednorázový záznam zappi_flow_timeout nevyvolá STOP. Při rozporu režimu za provozu stále platí ochranných 180 s, při nedostupných datech auta 90 s.
+
+[Brána zápisu a obnovy](../../custom_components/energie_ai_sim/live.py) kontroluje režim před zápisem, uchovává důvod zastavení při obnově a znovu kontroluje výsledek před opakováním. Zrušení rozpracovaného FAST vyžaduje bezpečnostní STOP i při dosud zobrazeném původním Stopped, protože povel může ještě dorazit. Samotné chybějící potvrzení výkonu při Stopped nevyvolá další zápis. Obnova Low SOC čeká na bezpečný stav. [Regrese](../../test_zappi_transitions.py) · [předání](PREDANI.md).
+
 ## Kontrola změn REQ-LIVE-20261220
 
 Na 66971b5 prošly přímo v HA Core 2026.12.2 registr entit, uložení za provozu i skutečný průvodce po odmítnutí kvůli probíhajícímu Auto NT. Po uvolnění Auto NT druhé odeslání zachovalo ostatní výběry. Lokálně prošlo 645 testů, 36 přeskočeno. Test hranice STOP rozlišuje 100, 101, 5 000 a 5 001 W. Původní test prohlížeče vynucoval zámek posuvníku a času při každém Zapnuto. Nahrazen ověřením úpravy a odeslání za provozu a zámku pouze při výměně konfigurace. Další test ověřuje nesouvisející změnu v průběhu potvrzování STOP Zappi beze změny rozpracovaného povelu. Diagnostika uvádí důvod a čas posledního přerušení souběhu včetně rozdílu měřeného výkonu a limitu.
