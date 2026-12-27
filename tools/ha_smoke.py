@@ -234,6 +234,8 @@ def put_payload(conn,value):
     assert payload(conn,digest)==value
     return digest
 
+GRID_DEFAULTS={'setting:grid_limit_w':18000,'setting:grid_overlap_w':5000}
+
 def direct_1310_upgrade(config,source):
     """Boot the exact released 1.3.10, then the candidate code in-place.
     The manifest still says 1.3.10 until a release is explicitly authorized;
@@ -279,7 +281,8 @@ def direct_1310_upgrade(config,source):
             assert rev!=old_rev
             assert c.execute('SELECT payload_hash FROM config_revisions WHERE id=?',(old_rev,)).fetchone()==(old_hash,)
             new_settings={k:v for g,items in new.items() if g not in ('mapping','layout') for k,v in items.items() if k.startswith(('setting:','parameters:'))}
-            assert len(new_settings)==77,len(new_settings)
+            assert len(new_settings)==79,len(new_settings)
+            assert all(new['battery'][key]==value for key,value in GRID_DEFAULTS.items())
             assert new_settings['parameters:battery_ai_policy']=='manual'
             assert new['decision']['enabled:battery_ai']==old_config['decision']['enabled:battery_ai']
             expected_old=dict(old_settings)
@@ -309,7 +312,7 @@ def direct_1310_upgrade(config,source):
     before=verify()
     boot(config);second=wait_ready(config,2 if VERSION=='1.3.10' else 1);stop()
     assert first!=second and before==verify()
-    print('PASS: actual release v1.3.10 -> candidate; 66 original settings preserved, 10 existing new defaults + manual battery policy, opt-in TUV, immutable config/model/plan/variant/history, pending cancelled, idempotent restart',before,flush=True)
+    print('PASS: actual release v1.3.10 -> candidate; 66 original settings preserved, 10 existing defaults + manual battery policy + both Grid limits, opt-in TUV, immutable config/model/plan/variant/history, pending cancelled, idempotent restart',before,flush=True)
 
 def direct_140_upgrade(config,source):
     """Boot the exact released 1.4.0, then the candidate code in-place.
@@ -364,7 +367,8 @@ def direct_140_upgrade(config,source):
             assert rev!=old_rev
             assert c.execute('SELECT payload_hash FROM config_revisions WHERE id=?',(old_rev,)).fetchone()==(old_hash,)
             new_settings={k:v for g,items in new.items() if g not in ('mapping','layout') for k,v in items.items() if k.startswith(('setting:','parameters:'))}
-            assert len(new_settings)==77,len(new_settings)
+            assert len(new_settings)==79,len(new_settings)
+            assert all(new['battery'][key]==value for key,value in GRID_DEFAULTS.items())
             assert new_settings['parameters:battery_ai_policy']=='manual'
             assert new['decision']['enabled:battery_ai']==old_config['decision']['enabled:battery_ai']
             expected_old=dict(old_settings)
@@ -393,7 +397,7 @@ def direct_140_upgrade(config,source):
     before=verify()
     boot(config);second=wait_ready(config,2 if VERSION=='1.4.0' else 1);stop()
     assert first!=second and before==verify()
-    print('PASS: actual release v1.4.0 -> candidate; 76 existing settings preserved (NORMAL to MED), manual battery policy, layout, sample, immutable config/model/plan/variant/history, pending cancelled, idempotent restart',before,flush=True)
+    print('PASS: actual release v1.4.0 -> candidate; 76 existing settings preserved (NORMAL to MED), manual battery policy, both Grid limits, layout, sample, immutable config/model/plan/variant/history, pending cancelled, idempotent restart',before,flush=True)
 
 def direct_142_upgrade(config,source,source_version="1.4.2"):
     """Boot the exact release, retain its data and verify two candidate boots."""
@@ -446,11 +450,14 @@ def direct_142_upgrade(config,source,source_version="1.4.2"):
             assert not c.execute('PRAGMA foreign_key_check').fetchone()
             rev,new_hash=c.execute('SELECT r.id,r.payload_hash FROM config_revisions r JOIN config_current cur ON r.id=cur.revision_id').fetchone()
             new=payload(c,new_hash)
-            assert new==old_config,(rev,old_rev)
-            assert rev==old_rev and new_hash==old_hash
+            expected={**old_config,'battery':{**old_config['battery'],**GRID_DEFAULTS}}
+            assert new==expected,(rev,old_rev)
+            assert rev!=old_rev and new_hash!=old_hash
+            assert c.execute('SELECT parent_id FROM config_revisions WHERE id=?',(rev,)).fetchone()==(old_rev,)
             assert c.execute('SELECT payload_hash FROM config_revisions WHERE id=?',(old_rev,)).fetchone()==(old_hash,)
             new_settings={k:v for g,items in new.items() if g not in ('mapping','layout') for k,v in items.items() if k.startswith(('setting:','parameters:'))}
-            assert len(new_settings)==77,len(new_settings)
+            assert len(new_settings)==79,len(new_settings)
+            assert all(new['battery'][key]==value for key,value in GRID_DEFAULTS.items())
             assert new_settings['parameters:battery_ai_policy']==old_settings['parameters:battery_ai_policy']
             assert new['decision']['enabled:battery_ai']==old_config['decision']['enabled:battery_ai']
             expected_old=dict(old_settings)
@@ -478,7 +485,7 @@ def direct_142_upgrade(config,source,source_version="1.4.2"):
     before=verify()
     boot(config);second=wait_ready(config,2 if VERSION==source_version else 1);stop()
     assert first!=second and before==verify()
-    print('PASS: actual release v'+source_version+' -> candidate; 77 settings unchanged, nondefault logging, reordered columns, mapping, sample, immutable config/model/plan/variant/history, pending cancelled, idempotent restart',before,flush=True)
+    print('PASS: actual release v'+source_version+' -> candidate; 77 settings unchanged, both Grid limits added, nondefault logging, reordered columns, mapping, sample, immutable config/model/plan/variant/history, pending cancelled, idempotent restart',before,flush=True)
 
 if __name__=='__main__':
     source=Path(sys.argv[2]).resolve()

@@ -6,6 +6,10 @@ Na pokyn vlastníka implementován [blok 04](PLAN_SOUBEH_PREDEHREV_20261222.md) 
 
 První místní regrese odhalily očekávání pevného limitu 3 kW a rozdíl mezi starým časem kontroly toku a ztrátou čerstvého měření. Upravené testy ověřují původní výkon i proudy pod limitem a samostatný chod auta. Nové scénáře odhalily předčasnou obnovu během zápisů. Doplněno čekání na potvrzení, měření dostupné rezervy a podpora druhého proudu ve zkušebním zařízení. Místní Chromium chybí, kontrola prohlížeče je v GitHub Actions. Po volbě výchozích hodnot prošlo 329 místních kontrol včetně 18 scénářů regulace a testu staré revize.
 
+[Implementace c1d1099](https://github.com/ales-keil/smart-energy-ai/commit/c1d1099614bd4310337739e98bafb5edc4bbe724) prošla [regresí a panelem](https://github.com/ales-keil/smart-energy-ai/actions/runs/52171940908) s 769 úspěšnými testy a 36 přeskočenými. [První zkouška aktualizace](https://github.com/ales-keil/smart-energy-ai/actions/runs/52171940950) skončila na očekávání 77 místo 79 parametrů. [Kontrola aktualizací](../../tools/ha_smoke.py) nově vyžaduje obě přesné hodnoty, zachování původních voleb a u řady 1.4.2–1.4.9 novou revizi s původním rodičem. Při dalším restartu se revize nesmí změnit.
+
+Dalších 25 000 místních kombinací se seedem 27 ověřilo hranici a strop omezení. Samostatný test při 52 V, domě 1 kW a baterii 12 kW zachoval při 18 kW proudy 240 a 270 A. Po navýšení o 1 W omezil všech šest programů na 5 kW a proudy na 96 A. Při 11 kW auta omezení držel. Po poklesu auta na 2,5 kW byl původní časový odhad 210 cyklů krátký (11,5 kW). Při kontrole po 250 cyklech už bylo všech šest výkonů zpět na 12 kW i oba proudy na původních hodnotách. Po celou dobu zůstalo FAST bez dalšího povelu.
+
 Na skutečném zařízení ověřit směry a čerstvost měření, zahrnutí auta v UPS, parametry přípojky a každé fáze, všech šest výkonů, oba proudy a obnovu. Přetrvávající překročení nesmí vyvolat STOP auta. Další je 05/08, diagnostika a logování. Bez vydání či sloučení, verze 1.4.10.
 
 ## REQ-DEYE-03-20261227 · blok 03/08 · 27. 12. 2026
