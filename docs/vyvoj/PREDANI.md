@@ -4,7 +4,15 @@
 
 Na pokyn vlastníka implementován [první blok plánu po 1.4.10](PLAN_SOUBEH_PREDEHREV_20261222.md) na základě 6346a13. [Řízení přechodů](../../custom_components/energie_ai_sim/native_runtime.py), [zápis a obnova](../../custom_components/energie_ai_sim/live.py), [13 nových scénářů](../../test_zappi_transitions.py) a [popis chování](ZNALOSTI.md). Současná verze, dashboard, ochrany, limity a vydání zůstávají beze změny.
 
-Lokální sada unittest pro test_zappi_transitions, test_stage3_128, test_mode_parity_145, test_dev4, test_native_120, test_nt_coordination, test_grid_current_149 a test_stop_143 měla 145 úspěšných testů ze 146. Test StopUI se nespustil kvůli chybějícímu binárnímu souboru Chromium, totéž platí pro místní prohlížečové regrese. Syntaxe Python a panel.js v pořádku. Výchozí CI 6346a13 mělo zelený Core, regrese, úložiště a Hassfest. Katalogu HACS chybí licence a topics. Výsledky [Actions na vývojové větvi](https://github.com/ales-keil/smart-energy-ai/actions?query=branch%3Astabilization-1.3.x) ověřit na novém commitu. Na zařízení zbývá zkontrolovat přechody FAST, odběr a STOP v NT.
+Lokální sada unittest pro test_zappi_transitions, test_stage3_128, test_mode_parity_145, test_dev4, test_native_120, test_nt_coordination, test_grid_current_149 a test_stop_143 měla 145 úspěšných testů ze 146. Test StopUI se nespustil kvůli chybějícímu binárnímu souboru Chromium, totéž platí pro místní prohlížečové regrese. Syntaxe Python a panel.js v pořádku.
+
+Technická kontrola [implementace 5b7dcf0](https://github.com/ales-keil/smart-energy-ai/commit/5b7dcf0e2a6bf03bf1323a1ec82c4bc9b22c7bec) na GitHubu 27. 12. 2026
+
+- [Kompletní regrese a panel](https://github.com/ales-keil/smart-energy-ai/actions/runs/52119031615) prošly. Z 751 testů bylo 715 úspěšných včetně 13 nových scénářů Zappi, 36 přeskočených, žádná chyba. Místní problém se spuštěním Chromia se na GitHubu neprojevil.
+- [Home Assistant Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/52119031643) prošel na 2026.11.0, 2026.12.0 a 2026.12.2 včetně instalace, aktualizací podle stávající matice a samostatného testu solar-flow.
+- [Úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/52119031638) a [zátěž](https://github.com/ales-keil/smart-energy-ai/actions/runs/52119031584) prošly. [Hassfest](https://github.com/ales-keil/smart-energy-ai/actions/runs/52119031609/job/161159348859) prošel. [Kontrola katalogu HACS](https://github.com/ales-keil/smart-energy-ai/actions/runs/52119031609/job/161159349260) opět hlásí chybějící licenci a topics stejně jako na výchozím commitu 6346a13.
+
+Na zařízení zbývá zkontrolovat přechody FAST, odběr a STOP v NT.
 
 Další implementační krok je blok 02, souběh EV a domácí baterie. Bloky 02–08 zatím bez implementace v tomto plánu. Žádné vydání ani merge.
 
