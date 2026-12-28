@@ -8,6 +8,13 @@ První průchod testů hranice NT vyvolal ochranu proti skoku času. Test BMS po
 
 Místní ověření příkazem `python3 -m unittest test_night_regression test_zappi_transitions test_nt_coordination test_coexistence test_deye_program test_grid_control test_preheat.Manual test_preheat.Overlap test_decision_evidence test_timer_recovery_1410 test_mode_parity_145 test_nt_audit test_grid_current_149 test_priority_133 test_native_120 test_shared_controller_132` zahrnulo 214 úspěšných testů. Prošly také kompilace Pythonu a kontrola syntaxe panelu.
 
+Výsledky pro [implementaci c4af3f1](https://github.com/ales-keil/smart-energy-ai/commit/c4af3f183beb2bd1f3e94ebc179c4758976e5a1f) dne 28. 12. 2026
+
+- [Kompletní regrese](https://github.com/ales-keil/smart-energy-ai/actions/runs/52265316133) zahrnuly 844 testů. Prošlo 808 včetně všech 17 nových nočních scénářů a testu panelu v Chromiu. Selhalo 0 a přeskočeno bylo 36.
+- [Testy úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/52265316207) prošly 134/134. [Zátěžová zkouška](https://github.com/ales-keil/smart-energy-ai/actions/runs/52265316120) prošla s 32 050 událostmi a 1 000 běhy plánovače.
+- [Home Assistant Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/52265316227) prošel ve verzích 2026.11.0, 2026.12.0 a 2026.12.2. Na každé verzi prošla čistá instalace s restartem a deset přímých aktualizací. Prošel i Forecast.Solar.
+- [Marketplace](https://github.com/ales-keil/smart-energy-ai/actions/runs/52265316262) má úspěšný Hassfest. Katalog HACS nadále neprochází ve 2 z 10 kontrol kvůli chybějící licenci a platným štítkům repozitáře. Metadata zůstala beze změny.
+
 Fyzický průběh na konkrétní instalaci zůstává neověřený. Dalším krokem je závěrečná kontrola 08/08, bez automatického vydání. Verze zůstává 1.4.10.
 
 ## REQ-PREHEAT-06-20261228 · blok 06/08 · 28. 12. 2026
