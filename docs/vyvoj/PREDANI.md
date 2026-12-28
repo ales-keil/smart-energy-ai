@@ -6,6 +6,13 @@ Na žádost vlastníka implementován [blok 06](PLAN_SOUBEH_PREDEHREV_20261222.m
 
 Při prvním testu předání během čekání na FAST vznikl zbytečný STOP. Po opravě řadič předá již vydaný povel platnému režimu. Lokálně prošlo 167 testů příkazem `python3 -m unittest test_native_120 test_preheat.Manual test_preheat.Overlap test_nt_coordination test_grid_control test_zappi_transitions test_decision_evidence test_shared_controller_132 test_priority_133 test_live_110 test_deye_program`. Z toho [13 nových](../../test_preheat.py) pokrývá obě sezóny, nedostupný SOC auta, nulový odběr, STOP, restart, odpojení, ochrany, souběh, předání a diagnostiku. Prošla syntaxe Pythonu a panelu. Místnímu Chromiu chybí spustitelný soubor.
 
+Ověření [implementace 1bc60bd](https://github.com/ales-keil/smart-energy-ai/commit/1bc60bdc4badfa72f444867307092ff44532d4e5) dne 28. 12. 2026
+
+- [Regrese](https://github.com/ales-keil/smart-energy-ai/actions/runs/52259013802) zahrnovala 827 testů. Prošlo 791, selhalo 0 a přeskočeno bylo 36. Prošla i karta v Chromiu při šířce 390 a 1 450 px. Samostatně ověřeno předání Auto Grid a Auto FVE v obou sezónách bez STOP a s obnovou původního Low SOC.
+- [Úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/52259013888) prošlo 134/134. Prošla také [zátěž](https://github.com/ales-keil/smart-energy-ai/actions/runs/52259013752) s 32 050 událostmi a 1 000 běhy plánovače.
+- [Home Assistant Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/52259013848) prošel ve verzích 2026.11.0, 2026.12.0 a 2026.12.2 včetně čisté instalace, restartu a přímých aktualizací. Prošel i Forecast.Solar.
+- [Marketplace](https://github.com/ales-keil/smart-energy-ai/actions/runs/52259013884) má úspěšný Hassfest. Katalog HACS nadále neprochází ve 2 z 10 kontrol kvůli chybějící licenci a platným štítkům repozitáře. Metadata zůstala beze změny.
+
 Fyzické chování měniče, wallboxu a vozidla nebylo ověřeno. Další krok je blok 07/08. Verze 1.4.10 a distribuce zůstávají beze změny.
 
 ## REQ-DIAG-05-20261227 · blok 05/08 · 27. 12. 2026
