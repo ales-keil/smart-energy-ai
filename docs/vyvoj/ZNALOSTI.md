@@ -1,5 +1,11 @@
 # Technické poznatky a otevřené výhrady
 
+## REQ-REGRESE-07-20261228 · blok 07/08 · 28. 12. 2026
+
+[Noční testy](../../test_night_regression.py) odvozují odběr baterie z aktivního časového programu a skutečně nastaveného výkonu daného slotu. Load UPS již zahrnuje auto. Při syntetickém napětí 52 V odpovídá 5 000 W limitu 96 A po zaokrouhlení dolů. Hodnota 96 A platí jen pro tento příklad. Přechod přes konec NT vyžaduje průběžné cykly, velký časový skok testuje jinou ochranu. Po snížení BMS je nutné sledovat návrat do provozu a čerstvá potvrzení před další změnou zátěže.
+
+Původní oznámení ztrácelo konkrétní kód poruchy. [Určení důvodu](../../custom_components/energie_ai_sim/decision_evidence.py) převezme odpovídající uložený důvod STOP nebo použije známý kód podle textu. [Regulace Grid](../../custom_components/energie_ai_sim/grid_control.py) odlišuje nesoulad hodnot během změny od chybějícího čerstvého potvrzení. Veřejná projekce stále připouští pouze povolené kódy. Ochrany, proudové limity a pořadí povelů zůstaly stejné.
+
 ## REQ-PREHEAT-06-20261228 · blok 06/08 · 28. 12. 2026
 
 [Předehřev](../../custom_components/energie_ai_sim/preheat.py) přidává požadavek auto_preheat jen do běžícího řízení. Je nezávislý na SOC auta a HDO. Údaj o připojení musí být čerstvý. Stav EV Full je pro předehřev přípustný. Neznámý stav zásuvky neopravňuje ke startu. Požadavek se nevrací po restartu ani po STOP. Volba sezóny zůstává v live_state.json. Pro první spuštění byla zvolena zimní ochrana.

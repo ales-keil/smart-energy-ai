@@ -322,7 +322,7 @@ class Live:
   notice=evidence.PHONE.get(title)
   if not notice:
    scope=next((k for k,v in self.data.get('native_memory',{}).get('notices',{}).items() if v==message),'alert')
-   notice='action_fault' if scope.startswith('fault:') else scope
+   notice=evidence.notice_code(self.data,scope,message)
   try:
    if not self.hass.services.has_service('notify',service):raise ValueError('Služba telefonu není dostupná')
    await asyncio.wait_for(self.hass.services.async_call('notify',service,{'title':'Smart Energy AI – '+title,'message':message},blocking=True),timeout=5)

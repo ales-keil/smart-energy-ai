@@ -1,5 +1,15 @@
 # Předání vývoje — čti jako první
 
+## REQ-REGRESE-07-20261228 · blok 07/08 · 28. 12. 2026
+
+Na žádost vlastníka proveden [blok 07 s přehledem všech osmi okruhů](PLAN_SOUBEH_PREDEHREV_20261222.md) ze základu 187a3f9. [17 nových testů](../../test_night_regression.py) propojuje povely a měření na izolované sběrnici se skutečným žurnálem, přepočtem, obnovou a exporty. [Diagnostika](../../DIAGNOSTIKA.md) zachová důvod při neúspěšném FAST v telefonu i náhradním oznámení. Při změně limitů Grid rozlišuje konflikt registru a vypršení potvrzení. Změny v decision_evidence.py, live.py, native_runtime.py a grid_control.py se týkají diagnostiky. Limity a chování akčních členů se nemění.
+
+První průchod testů hranice NT vyvolal ochranu proti skoku času. Test BMS porovnával proud ještě při přípravě. Opraveno průběžnými cykly a vyčkáním na potvrzený provoz. Následně testy prokázaly obecný kód action_fault místo konkrétního důvodu u historie Zappi a při zásahu do časů Deye během regulace. Po opravě se samostatně ověřují fast_mode_timeout, register_conflict a register_timeout v privátním ZIP, veřejné projekci a příslušných událostech.
+
+Místní ověření příkazem `python3 -m unittest test_night_regression test_zappi_transitions test_nt_coordination test_coexistence test_deye_program test_grid_control test_preheat.Manual test_preheat.Overlap test_decision_evidence test_timer_recovery_1410 test_mode_parity_145 test_nt_audit test_grid_current_149 test_priority_133 test_native_120 test_shared_controller_132` zahrnulo 214 úspěšných testů. Prošly také kompilace Pythonu a kontrola syntaxe panelu.
+
+Fyzický průběh na konkrétní instalaci zůstává neověřený. Dalším krokem je závěrečná kontrola 08/08, bez automatického vydání. Verze zůstává 1.4.10.
+
 ## REQ-PREHEAT-06-20261228 · blok 06/08 · 28. 12. 2026
 
 Na žádost vlastníka implementován [blok 06](PLAN_SOUBEH_PREDEHREV_20261222.md) ze základu 666c27e. [Karta](../../custom_components/energie_ai_sim/frontend/panel.js) a [příkaz](../../custom_components/energie_ai_sim/live.py) zapínají [ruční požadavek](../../custom_components/energie_ai_sim/preheat.py) na FAST. Režimy auta, společný řadič a předání baterie používají stávající bránu a zálohu registrů. Uloží se pouze sezóna, technická výchozí volba je Zimní. Klimatizaci spouští uživatel v aplikaci Mercedes.

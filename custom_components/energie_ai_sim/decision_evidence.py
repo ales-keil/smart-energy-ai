@@ -59,6 +59,8 @@ CONDITIONS = {
     'Přepočet po nabíjení':'after_charge', 'Ruční přepočet':'manual_request',
     'Přepočet odložen':'plan_deferred', 'Denní přepočet':'daily',
     'Nesoulad ovládání':'deye_register',
+    'Nesoulad registrů Deye během změny limitů Grid':'register_conflict',
+    'Deye nepotvrdil změnu limitů Grid do 180 s':'register_timeout',
 }
 
 PHONE = {
@@ -93,6 +95,18 @@ def code(text, fallback):
     if 'čeká na STOP Zappi' in text or 'čeká na fyzický STOP Zappi' in text:
         return 'wait_stop'
     return next((v for prefix,v in CONDITIONS.items() if text.startswith(prefix)),fallback)
+
+
+def notice_code(data, scope, message):
+    """Keep the original fault reason across the controller and both delivery channels."""
+    if not scope.startswith('fault:'):
+        return scope
+    stop = (data.get('action') or {}).get('zappi_stop') or {}
+    if stop.get('reason') == message:
+        reason = stop.get('reason_code')
+        if isinstance(reason, str) and reason in CODES and reason != 'action_fault':
+            return reason
+    return code(message, 'action_fault')
 
 
 def exception_fields(exc=None):

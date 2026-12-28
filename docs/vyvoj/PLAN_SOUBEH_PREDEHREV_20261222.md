@@ -1,5 +1,5 @@
 # REQ-SOUBEH-PREDEHREV-20261222 — schválený plán oprav po 1.4.10
-22.12.2026; doplněno 23.12.2026. 28. 12. 2026 implementováno 6/8 na vývojové větvi. Fyzické ověření otevřené. Nahrazuje předchozí čtyřblokový plán. Analýza logů již proběhla; neopakovat ji jako samostatný blok. Neporovnávat s 2.6.4. Pouze nativní integrace, bez simulace a starých helperů.
+22.12.2026; doplněno 23.12.2026. 28. 12. 2026 implementováno 7/8 na vývojové větvi. Fyzické ověření otevřené. Nahrazuje předchozí čtyřblokový plán. Analýza logů již proběhla; neopakovat ji jako samostatný blok. Neporovnávat s 2.6.4. Pouze nativní integrace, bez simulace a starých helperů.
 
 ## 01 — Zappi: řízení přechodových stavů
 - [x] Jednotný stavový automat požadavek → čekání → potvrzení režimu → případné čekání na odběr → provoz. Rozlišit potvrzení FAST a skutečné nabíjení.
@@ -71,18 +71,33 @@ Společná transakce uchovává původní hodnoty každého registru. Při ukon�
 [Karta](../../custom_components/energie_ai_sim/frontend/panel.js) · [ruční požadavek a předání](../../custom_components/energie_ai_sim/preheat.py) · [testy](../../test_preheat.py) · [ověření](PREDANI.md). Výchozí volbou je Zimní. Sezóna zůstává uložená, požadavek zanikne při STOP nebo restartu. Fyzické ověření toků na Deye a Zappi zůstává otevřené.
 
 ## 07 — Povinné regresní testy
-- [ ] Již STOP/FAST bez opakovaného povelu; potvrzení FAST po 35/70/150 s v rámci platného timeoutu, timeout s konkrétním důvodem, pozdní potvrzení, nulový odběr, bezpečnostní STOP, žádné cyklení.
-- [ ] EV odpojeno, SOC pod/rovno/nad cílem; pouze EV, pouze baterie, obě současně; ukončení každé nezávisle; přepočet plánu, konec NT, restart HA.
-- [ ] Souběh pod/nad Grid limitem, dostatek FVE, změny Load UPS, bez dvojího započtení, překročení i bez EV, nedostupná měření, fázové/BMS limity.
-- [ ] Všech šest TOU výkonů, aktivní Grid program, proudy, potvrzení zápisu, obnova, konflikty vlastníků.
-- [ ] Předehřev při 100 %, nulový odběr, odpojení/připojení, letní/zimní zdroj, min SOC, souběh, vypnutí při běžném EV plánu, centrální STOP.
-- [ ] Ověřit konkrétní důvody STOP a chyb v privátním i veřejném exportu a historii notifikací.
+- [x] Již STOP/FAST bez opakovaného povelu; potvrzení FAST po 35/70/150 s v rámci platného timeoutu, timeout s konkrétním důvodem, pozdní potvrzení, nulový odběr, bezpečnostní STOP, žádné cyklení.
+- [x] EV odpojeno, SOC pod/rovno/nad cílem; pouze EV, pouze baterie, obě současně; ukončení každé nezávisle; přepočet plánu, konec NT, restart HA.
+- [x] Souběh pod/nad Grid limitem, dostatek FVE, změny Load UPS, bez dvojího započtení, překročení i bez EV, nedostupná měření, fázové/BMS limity.
+- [x] Všech šest TOU výkonů, aktivní Grid program, proudy, potvrzení zápisu, obnova, konflikty vlastníků.
+- [x] Předehřev při 100 %, nulový odběr, odpojení/připojení, letní/zimní zdroj, min SOC, souběh, vypnutí při běžném EV plánu, centrální STOP.
+- [x] Ověřit konkrétní důvody STOP a chyb v privátním i veřejném exportu a historii notifikací.
 
-- [ ] Test skutečného nízkého odběru EV ve FAST (vlastní limit auta, předehřev), žádné preventivní omezení baterie pod Grid limitem, překročení skutečného Grid limitu, priorita EV, postupná obnova výkonu; při překročení i s baterií na 0 W pouze log a upozornění, žádná regulace EV ani STOP kvůli Grid limitu. Test nezávislého časovače odběru po pozdním potvrzení FAST a nulového odběru bez automatického STOP.
+- [x] Test skutečného nízkého odběru EV ve FAST (vlastní limit auta, předehřev), žádné preventivní omezení baterie pod Grid limitem, překročení skutečného Grid limitu, priorita EV, postupná obnova výkonu; při překročení i s baterií na 0 W pouze log a upozornění, žádná regulace EV ani STOP kvůli Grid limitu. Test nezávislého časovače odběru po pozdním potvrzení FAST a nulového odběru bez automatického STOP.
 
-- [ ] Regrese nočního selhání 23.12.: vlastní změny TOU nesmí vyvolat falešný nesoulad proti původní záloze; test pořadí a duplicit TOU, hranic NT, restartu během akce/obnovy, nezávislosti EV a baterie, nezměněných A pod Grid limitem a obnovy A po regulaci.
+- [x] Regrese nočního selhání 23.12.: vlastní změny TOU nesmí vyvolat falešný nesoulad proti původní záloze; test pořadí a duplicit TOU, hranic NT, restartu během akce/obnovy, nezávislosti EV a baterie, nezměněných A pod Grid limitem a obnovy A po regulaci.
+
+### REQ-REGRESE-07-20261228 · 28. 12. 2026
+
+[Noční regrese](../../test_night_regression.py) přidávají 17 scénářů. Testy používají nativní řadič, jeho skutečný žurnál a izolovanou náhradu služeb HA. Hodnoty z měřidel dodává test. Výsledky platí pro software. Na instalaci zbývá ověřit reakci střídače, wallboxu a auta. [Výsledky a odkazy na běhy](PREDANI.md).
+
+| Požadavek | Ověření a navazující testy |
+| --- | --- |
+| Přechody FAST a STOP | [Zappi](../../test_zappi_transitions.py) pokrývá 35, 70 a 150 s. Nově také potvrzení po opakování v čase 185 s, dalších 180 s pro odběr, alarm a pozdní FAST po vypršení všech tří pokusů. |
+| SOC, souběh a přepočet | SOC 79, 80 a 81 % při cíli 80 %, odpojené auto a [samostatné ukončení obou požadavků](../../test_coexistence.py). Ruční přepočet počká na dokončení aktivní transakce, poté se přijme nový plán. |
+| Síť a výkon | [Grid](../../test_grid_control.py), fáze, neaktuální měření, BMS 70 A a společná spotřeba domu s wallboxem. Odběr 18 000 W nevyvolá regulaci. Při 18 001 W se v testovaném souběhu uplatní nejvýše 5 000 W pro baterii. |
+| Deye a vlastnictví | [Programy](../../test_deye_program.py) a ověření všech šesti výkonů. Zásah do času během zápisu proudů a chybějící potvrzení po 180 s mají odlišný důvod. V obou případech zůstává FAST. |
+| Předehřev | [Sezóny a předání](../../test_preheat.py), plné EV při nízkém odběru s FVE a pokračování letního předehřevu přes konec NT až do centrálního STOP. |
+| Diagnostika | [Export a historie](../../test_decision_evidence.py), porovnání soukromého ZIP a veřejné projekce, výpadek mobilní služby, náhradní oznámení a zachování příčiny po restartu. |
+| Nízký a nulový odběr | FAST při 0 a 320 W. Při překročení limitu i bez nabíjení domácí baterie přijde jediné upozornění. Bez omezení EV. Při návratu ověřeno stupňování výkonu všech šesti programů nejvýše po 500 W. |
+| Noční selhání z 23. 12. | Neuspořádané a duplicitní časy, vlastní dočasné hodnoty bez falešné poruchy, restart během souběhu i obnovy, navrácení proudů a původních časů. [Kontroly hranic NT](../../test_nt_coordination.py) doplňuje konec NT při aktivní regulaci. |
 
 ## 08 — Závěrečná kontrola a vydání
 - [ ] Regresní testy, HA Core/CI, instalace/aktualizace, zachování ostatních funkcí a dashboardů. Rozlišit offline důkazy a fyzickou akceptaci na zařízení; netvrdit fyzické ověření bez důkazů.
 - [ ] Aktualizovat dokumentaci, předávací protokol a stav bloků na GitHubu. Žádné vydání s nevyřešenou kritickou chybou; release pouze na výslovný pokyn vlastníka.
-Další krok je blok 07, povinné regresní testy. Verze i distribuce zůstávají beze změny.
+Další krok je závěrečná kontrola bloku 08. Vydání vyžaduje samostatný pokyn vlastníka. Verze i distribuce zůstávají beze změny.

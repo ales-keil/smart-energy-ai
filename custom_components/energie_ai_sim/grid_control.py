@@ -229,8 +229,12 @@ async def adjust(live,raw,t,old,new):
         if not await live.send(raw,p['entity'],p['value']):
             return True
     change=old.get('grid_change')
-    if change and (t-change['at']>180 or not safe_change(raw,t,old)):
-        await rt.action_fault(live,'Deye nepotvrdil bezpečnou změnu limitů Grid',rt.shared.battery_owners(old))
+    expired=change and t-change['at']>180
+    if change and (expired or not safe_change(raw,t,old)):
+        reason=('Deye nepotvrdil změnu limitů Grid do 180 s' if expired else
+                'Nesoulad registrů Deye během změny limitů Grid')
+        await rt.action_fault(live,reason,rt.shared.battery_owners(old),
+                              code='register_timeout' if expired else 'register_conflict')
         return True
     currents=[k for k in (GRID_AMPS,MAX_AMPS) if k in new['values']]
     keys=currents+POWERS

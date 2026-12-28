@@ -1,5 +1,9 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-REGRESE-07-20261228 · blok 07/08 · 28. 12. 2026
+
+Na žádost vlastníka pokračovat dalším blokem [plánu z 22. 12.](PLAN_SOUBEH_PREDEHREV_20261222.md) doplněny [povinné regrese](../../test_night_regression.py). Samostatně ověřit čekání na FAST a odběr, všechny cílové stavy EV, vlastnictví a obnovu šesti programů, proudy, konce NT, výpadky měření, přepočet, předehřev a konkrétní důvody v historii i exportech. Při 18 000 W se regulace nespustí. Až po překročení lze při souběhu omezit nabíjení baterie nejvýše na 5 000 W. Při zbytkovém překročení s nulovým nabíjením pouze záznam a upozornění. Rozsah oprav je omezen na prokázanou ztrátu příčiny v diagnostice. Stav fyzického ověření a výsledky jsou v [předání](PREDANI.md).
+
 ## REQ-PREHEAT-06-20261228 · blok 06/08 · 28. 12. 2026
 
 Pokyn vlastníka pokračovat dalším blokem [plánu z 22. 12.](PLAN_SOUBEH_PREDEHREV_20261222.md). [Předehřev auta](../../custom_components/energie_ai_sim/preheat.py) musí fungovat v NT i VT při 100 % a nulovém odběru, čekat na připojení, respektovat sezónní rezervu a předat FAST běžnému požadavku bez zbytečného STOP. Bez časovače, plánování a povelu klimatizaci. Vypnutí ani změna sezóny nesmějí smazat plán baterie. Platí ochrany, centrální STOP a měřené limity bloku 04. Výchozí Zimní je technická volba. Po restartu je předehřev vypnutý. [Testy](../../test_preheat.py) doplňuje samostatné ověření na skutečném zařízení, které zatím neproběhlo.

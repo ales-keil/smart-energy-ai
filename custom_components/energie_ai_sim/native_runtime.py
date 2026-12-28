@@ -187,12 +187,13 @@ async def notify_once(live,key,message):
     if notices.get(key)==message:return
     notices[key]=message
     await live.persist()
-    await live.event('native_notice',scope=key,reason=message,reason_code='action_fault' if key.startswith('fault:') else key)
+    reason_code=evidence.notice_code(live.data,key,message)
+    await live.event('native_notice',scope=key,reason=message,reason_code=reason_code)
     delivered=await live.notify_phone('Upozornění',message)
     if not delivered:
         try:
             from homeassistant.components import persistent_notification
-            await persistent(live.hass,('action_fault' if key.startswith('fault:') else key),message,title='Smart Energy AI',notification_id='smart_energy_ai_'+digest(key)[:12],live=live)
+            await persistent(live.hass,reason_code,message,title='Smart Energy AI',notification_id='smart_energy_ai_'+digest(key)[:12],live=live)
         except (ImportError,AttributeError):pass
 
 

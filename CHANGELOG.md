@@ -2,6 +2,8 @@
 
 ## Připravované změny
 
+- V historii upozornění a diagnostických exportech je vidět vypršení čekání na FAST. Při regulaci Grid lze rozlišit nesoulad registrů Deye a chybějící potvrzení změny limitů.
+
 - Karta Předehřev auta připraví Zappi na FAST i při plném autě. V zimě chrání domácí baterii, v létě umožní využít energii nad rezervou. Klimatizaci zapni v aplikaci Mercedes. FAST může auto také nabíjet. Po použití předehřev vypni, řízení převezme aktuální plán. Po restartu zůstane uložená pouze sezóna.
 
 - Diagnostika ukládá důvody STOP, potvrzení FAST i skutečný odběr auta, změny proudů a výkonů Deye a dopad přepočtu na probíhající akci. V prohlížeči logů je historie upozornění. Soukromý ZIP zachová očištěné podrobnosti chyb, veřejný report používá technické kódy.
