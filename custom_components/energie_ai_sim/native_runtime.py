@@ -9,7 +9,7 @@ from .automation_modes.common import CAR, LOW, EXPORT, ZAPPI, PLUG, Decision, nt
 from .engine import energy_charge as charge, nt_baterie as ref, energy_plan_policy as policy
 from .mode_coordinator import inject, intents
 from . import decision_evidence as evidence
-from . import grid_control, deye_program, priority_matrix, coexistence as shared
+from . import preheat, grid_control, deye_program, priority_matrix, coexistence as shared
 from .compare import POWER, state, measured, inputs, n, digest
 
 ZAPPI_MODE_S=180
@@ -152,10 +152,10 @@ def stopped(raw,t):
     return ZAPPI not in raw or stop_feedback(raw,t) is None
 
 
-def car_flow(raw,t,after):
+def car_flow(raw,t,after,preheating=False):
     from .live import WALL,fresh
     return (state(raw,ZAPPI)=='Fast' and fresh(raw,ZAPPI,t,180) and fresh(raw,PLUG,t,180)
-            and state(raw,PLUG) in car.CONNECTED-car.FULL and within(value(raw,WALL,t),101,100000)
+            and state(raw,PLUG) in (car.CONNECTED if preheating else car.CONNECTED-car.FULL) and within(value(raw,WALL,t),101,100000)
             and raw[WALL]['reported']>after and raw[WALL].get('attributes',{}).get('unit_of_measurement')=='W')
 
 
@@ -206,7 +206,7 @@ async def action_fault(live,reason,owners=None,*,latch=True,notify=True,code="ac
         # protection failures still require complete recovery.
         if code!='safety_check' and d['mode']=='LIVE' and d['phase']!='restore':
             release_ev=bool(owners) and set(owners)<=set(car_owners(old)) and code in (
-                'ev_disconnected','fast_mode_conflict','fast_mode_timeout','ev_data','nt_discharge')
+                'ev_disconnected','fast_mode_conflict','fast_mode_timeout','ev_data','nt_discharge','preheat_discharge')
             if release_ev:
                 old['release_ev']=True
             elif not old.get('release_ev'):
@@ -447,7 +447,11 @@ def car_owners(action):
     return [k for k in action.get('owners',[]) if k.startswith('auto_')]
 
 
-def car_data_ok(raw,t):
+def car_data_ok(raw,t,owner=None):
+    if owner==preheat.OWNER:
+        from .live import WALL
+        return (car.fresh_state(raw,PLUG,t) in car.CONNECTED and within(value(raw,WALL,t),0,100000)
+                and raw[WALL].get('attributes',{}).get('unit_of_measurement')=='W')
     return within(value(raw,CAR,t),0,100) and car.fresh_state(raw,PLUG,t) in car.CONNECTED
 
 
@@ -463,9 +467,9 @@ def zappi_inputs(live,raw,t):
     from .live import WALL
     action=live.data.get('action') or {}
     owner=next(iter(car_owners(action)),None)
-    cfg=live.mode_config()
+    cfg=preheat.config(live)
     plug=car.fresh_state(raw,PLUG,t)
-    return dict(owner=owner,actual_mode=state(raw,ZAPPI),plug=plug,
+    return dict(owner=owner,season=cfg.get('preheat_season'),actual_mode=state(raw,ZAPPI),plug=plug,
                 connected=plug in car.CONNECTED if plug in car.CONNECTED|car.STOPPED_PLUG else None,
                 ev_soc=value(raw,CAR,t),target_soc=cfg['parameters'].get(f'{owner}_target'),
                 enabled=cfg['enabled'].get(owner),nt=state(raw,n.NT),end=action.get('end'),
@@ -476,14 +480,15 @@ def stop_cause(live,raw,t,code,detail):
     """Keep the original reason through multi-step Deye restoration and retries."""
     old=live.data.get('action') or {}
     owner=next(iter(car_owners(old)),None)
-    cfg=live.mode_config()
+    cfg=preheat.config(live)
     if code=='window_ended':detail='Skončilo časové okno akce'
     if owner and code in ('no_action','window_changed','request_ended'):
         decision=car.evaluate(owner,raw,t,live_hdo(raw,t),cfg,copy.deepcopy(live.data.get('native_memory',{})))
         if not cfg['enabled'][owner]:code,detail='mode_disabled',decision.reason
         elif not decision.requested:
             detail=decision.reason
-            if within(value(raw,CAR,t),cfg['parameters'][owner+'_target'],100):code='target_reached'
+            if owner==preheat.OWNER:code='ev_disconnected'
+            elif within(value(raw,CAR,t),cfg['parameters'][owner+'_target'],100):code='target_reached'
             elif car.fresh_state(raw,PLUG,t) in car.FULL:code='vehicle_full'
             else:code='request_ended'
     old['zappi_stop']=dict(reason_code=code,reason=detail)
@@ -525,7 +530,7 @@ async def observe_fast(live,raw,t,old):
         live.status='Zappi – čekám na potvrzení režimu FAST'
         return True
     mem.pop('car_conflict_since',None)
-    if car_flow(raw,t,since):
+    if car_flow(raw,t,since,preheat.OWNER in old['owners']):
         if not d.get('car_flow_confirmed'):
             d['car_flow_confirmed']=True
             await live.persist()
@@ -549,7 +554,7 @@ def retry_fast_ready(raw,t,old,mem,owner):
     from .live import WALL
     quiet=within(value(raw,WALL,t),0,100) and raw.get(WALL,{}).get('attributes',{}).get('unit_of_measurement')=='W'
     mode=state(raw,ZAPPI)
-    if not quiet or car.fresh_state(raw,PLUG,t) not in car.CONNECTED-{'Charging'}-car.FULL or mode not in ('Stopped','unknown','unavailable',None):
+    if not quiet or not car.can_wait_for_fast(raw,t,owner) or mode not in ('Stopped','unknown','unavailable',None):
         return False
     if old['kind']=='charge_car':return overlap_safe(raw,t,old)
     since=mem.get('car_safe_since',t);report=mem.get('car_safe_report',t)
@@ -574,7 +579,7 @@ async def wait_fast(live,raw,t,cfg,old):
         await action_fault(live,'Auto NT: chybí potvrzený NT nebo skončilo NT',owners,latch=False,notify=False);return
     if car.fresh_state(raw,PLUG,t)=='EV Disconnected':
         await action_fault(live,'Auto je odpojené',owners,latch=False,notify=False,code='ev_disconnected');return
-    if car_data_ok(raw,t):
+    if car_data_ok(raw,t,owner):
         mem.pop('car_data_bad_since',None)
         decision=car.evaluate(owner,raw,t,h,cfg,mem)
         if not decision.requested:
@@ -593,7 +598,7 @@ async def wait_fast(live,raw,t,cfg,old):
     # Keep fresh observations for retry revalidation; a stale/gapped observation
     # cannot authorize a new FAST write.
     from .live import WALL
-    if old['kind']=='car' and car_battery_ready(raw,t) and within(value(raw,WALL,t),0,100) and car.fresh_state(raw,PLUG,t) in car.CONNECTED-{'Charging'}-car.FULL:
+    if old['kind']=='car' and car_battery_ready(raw,t) and within(value(raw,WALL,t),0,100) and car.can_wait_for_fast(raw,t,owner):
         if mem.get('car_safe_mode')!=owner or not 0<=t-mem.get('last_safe_check',-1e20)<=30:
             mem.update(car_safe_mode=owner,car_safe_since=t,car_safe_report=raw[n.BP]['reported'])
         mem['last_safe_check']=t
@@ -605,7 +610,7 @@ async def wait_fast(live,raw,t,cfg,old):
         await live.event('zappi_mode_timeout',reason_code='fast_mode_timeout',reason=reason,requested_mode='Fast',
                          command_id=p.get('id'),elapsed_s=elapsed,timeout_s=ZAPPI_TOTAL_S,**zappi_inputs(live,raw,t))
         await action_fault(live,reason,owners,code='fast_mode_timeout');return
-    if (p.get('attempts',1)<ZAPPI_ATTEMPTS and t-p['at']>=ZAPPI_MODE_S and car_data_ok(raw,t)
+    if (p.get('attempts',1)<ZAPPI_ATTEMPTS and t-p['at']>=ZAPPI_MODE_S and car_data_ok(raw,t,owner)
             and retry_fast_ready(raw,t,old,mem,owner) and not live.stop_requested and not live.health_errors()):
         p.update(at=t,attempts=p.get('attempts',1)+1)
         await live.persist()
@@ -615,7 +620,7 @@ async def wait_fast(live,raw,t,cfg,old):
         check=live.raw();now=time.time()
         if live.stop_requested or d['mode']!='LIVE':return
         # A late acknowledgement during the audit is success, never a failed start.
-        frame=decision_frame(check,now,live.co.journal.options,live.mode_config(),live.settings(),plan,mem,old,completed=d.get('done',()))
+        frame=decision_frame(check,now,live.co.journal.options,preheat.config(live),live.settings(),plan,mem,old,completed=d.get('done',()))
         a=frame['action']
         if fast_acknowledged(check,now,p):
             # Leave confirmation to the normal guarded path if other inputs
@@ -624,7 +629,7 @@ async def wait_fast(live,raw,t,cfg,old):
                     and a and a['key']==old['key'] and now<old['end'] and not restrictive_change(old,a)):
                 await fast_confirmed(live,check,now,old,p)
             return
-        if not car_data_ok(check,now):return
+        if not car_data_ok(check,now,owner):return
         if (not live.owns_device(check) or live.health_errors() or now>=old['end'] or frame['blockers']
                 or not a or a['key']!=old['key'] or restrictive_change(old,a)
                 or any(not _equal(state(check,k),v) for k,v in old['values'].items() if k!=ZAPPI)):
@@ -838,7 +843,7 @@ def own_power_increase(plan,t,old,new,phase):
 
 def combined(raw,s,t,cd,hd,cfg,settings,plan,mem,existing):
     from .live import POWERS,GRID_AMPS
-    if cd.mode not in ('auto_nt','auto_grid','auto_fve') or mem.get('pause_combined_until',0)>t:return None
+    if cd.mode not in (preheat.OWNER,'auto_nt','auto_grid','auto_fve') or mem.get('pause_combined_until',0)>t:return None
     kind=(existing or {}).get('kind')
     if existing and kind not in ('charge_car','car','house','charge'):return None
     # An existing car can request a transition, but no battery enable is sent until the
@@ -863,7 +868,7 @@ def combined(raw,s,t,cd,hd,cfg,settings,plan,mem,existing):
     h=live_hdo(raw,t)
     ev_end=car.nt_deadline(h,t,p['auto_nt_stop']) if cd.mode=='auto_nt' else t+86400
     if ev_end is None:return None
-    if kind=='charge_car':
+    if kind=='charge_car' and cd.mode in existing['owners'] and cd.mode!=preheat.OWNER:
         ev_end=min(ev_end,existing.get('ev_end',ev_end))
         if t>=ev_end:return None
     if hd.requested:
@@ -871,6 +876,8 @@ def combined(raw,s,t,cd,hd,cfg,settings,plan,mem,existing):
         deadline=car.nt_deadline(h,t,5)
         if deadline is None or not limit_charge_window(a,deadline,t):return None
     vals.update({k:v for k,v in a['values'].items() if k not in POWERS})
+    # A running TOU charge owns the reserve until the battery releases it.
+    if cd.mode==preheat.OWNER:vals[LOW]=99
     end=a['end']
     if end<=t or (kind!='charge_car' and min(end,ev_end)-t<90):return None
     key='combined:'+a['key']+':'+cd.mode+(':'+hd.mode if hd.requested and cd.mode=='auto_fve' else '')
@@ -899,6 +906,9 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None,completed=(),choices=
         choices['manual_charge']=dict(requested=manual,reason_code='manual_charge' if manual else 'wait_condition')
         choices['battery_ai']=dict(enabled=cfg['enabled']['battery_ai'],available=bool(plan.get('windows')))
     cd=dec[priority['car']] if priority['car'] else None
+    if dec.get(preheat.OWNER) and dec[preheat.OWNER].requested:
+        cd=dec[preheat.OWNER]
+    heating=cd and cd.mode==preheat.OWNER
     from .live import WALL
     quiet=stopped(raw,t) or (existing and existing.get('kind') not in ('car','charge_car')
         and state(raw,ZAPPI) in (None,'unknown','unavailable')
@@ -913,7 +923,7 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None,completed=(),choices=
     # STOP before increasing power or starting a new battery program.
     if existing and existing['kind']=='charge_car':
         quiet=True
-        if existing.get('release_ev') or t>=existing.get('ev_end',float('inf')):cd=None
+        if existing.get('release_ev') or (not heating and t>=existing.get('ev_end',float('inf'))):cd=None
     if existing and existing.get('adjusting')=='leave':cd=None
     # The wallbox keeps priority. Import control only targets the battery.
     def wait_car(reason):
@@ -924,9 +934,13 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None,completed=(),choices=
         if hd.requested and existing is None and charge_start_ready(raw,t,'charge'):
             return house_action(h,t),reason+'; mezitím ochrana domácnosti NT'
         return None,reason
-    if cd and (not opts.get('vehicle') or not all(opts.get('entities',{}).get(k) for k in ('carsoc','car','plug'))):
+    if heating:
+        if (not (opts.get('vehicle') or opts.get('wallbox')) or not car_data_ok(raw,t,cd.mode)
+                or not all(opts.get('entities',{}).get(k) for k in ('car','plug'))):
+            cd=None
+    elif cd and (not opts.get('vehicle') or not all(opts.get('entities',{}).get(k) for k in ('carsoc','car','plug'))):
         cd=None
-    if cd and raw.get(CAR,{}).get('attributes',{}).get('unit_of_measurement')!='%':
+    if cd and not heating and raw.get(CAR,{}).get('attributes',{}).get('unit_of_measurement')!='%':
         reset_car_guard(mem)
         if not existing or existing['kind'] not in ('charge','charge_car'):
             return wait_car('SOC vozidla nemá ověřenou jednotku %')
@@ -962,19 +976,25 @@ def desired(raw,t,opts,cfg,settings,plan,mem,existing=None,completed=(),choices=
                 reset_car_guard(mem);return None,'Příprava auta ztratila platné potvrzení bezpečného startu'
             mem['last_safe_check']=t
         owners=[cd.mode];vals=dict(cd.commands)
-        if h.get('nt'):
-            vals[LOW]=99
-        if hd.requested:owners.append(hd.mode);vals.update(hd.commands)
+        if heating:
+            # Preserve a higher original reserve. Never use our own winter/NT write as the floor.
+            vals[LOW]=max(vals[LOW],float(state(original_low(raw,existing),LOW)))
+        else:
+            if h.get('nt'):vals[LOW]=99
+            if hd.requested:owners.append(hd.mode);vals.update(hd.commands)
+            if (LOW not in vals and LOW in (existing or {}).get('values',{})
+                    and existing.get('low_before') is not None and existing.get('kind')=='car'):
+                vals[LOW]=existing['low_before']
         end=car.nt_deadline(h,t,p['auto_nt_stop']) if cd.mode=='auto_nt' else t+86400
         if end is None:return None,'Konec platného NT okna'
-        if existing and existing.get('kind')=='car':end=min(end,existing['end'])
+        if existing and existing.get('kind')=='car' and cd.mode in existing['owners'] and not heating:end=min(end,existing['end'])
         if hd.requested and cd.mode=='auto_fve':
             deadline=car.nt_deadline(h,t,5)
             if deadline is None:return None,'Konec ochrany domácnosti'
             end=min(end,deadline)
         out=make('car',owners,vals,end,'car:'+cd.mode+(':'+hd.mode if hd.requested and cd.mode=='auto_fve' else ''))
         out['low_before']=(existing or {}).get('low_before',state(raw,LOW))
-        return out,'Auto '+cd.mode
+        return out,'Předehřev auta' if heating else 'Auto '+cd.mode
     reset_car_guard(mem);mem.pop('previous_car',None)
     if priority['primary']=='house_nt':
         if not quiet:return None,'Domácnost čeká na STOP Zappi mimo vlastnictví'
@@ -1099,7 +1119,7 @@ def decision_frame(raw,t,opts,cfg,settings,plan,memory,existing=None,*,completed
 async def tick(live):
     """Only Live.send is allowed to perform a service call."""
     from .live import CHARGING, EXPORT, WALL, equal, baseline, fresh
-    d=live.data;raw=live.raw();t=time.time();cfg=live.mode_config();opts=live.co.journal.options
+    d=live.data;raw=live.raw();t=time.time();cfg=preheat.config(live);opts=live.co.journal.options
     if d.get('snapshot') and (d['mode']!='LIVE' or d['phase']=='restore'):
         await live.restore(raw);return
     if not live.owns_device(raw):
@@ -1128,20 +1148,28 @@ async def tick(live):
     warning='Ruční nabíjení: vysoký tarif, pokračuji podle ručního plánu.' if manual and calendar and state(raw,n.NT)=='off' else None
     await notify_once(live,'manual_tariff',warning)
     old=d.get('action') if d.get('snapshot') else None
-    if any(cfg['enabled'][k] for k in ('auto_nt','auto_grid','auto_fve')) and not car_cloud_ok(raw,t):
+    if (cfg['enabled'].get(preheat.OWNER) or any(cfg['enabled'][k] for k in ('auto_nt','auto_grid','auto_fve'))) and not car_cloud_ok(raw,t):
         await notify_once(live,'zappi_data','Zappi: nedostupná data, čekám na potvrzení komunikace.')
     else:await notify_once(live,'zappi_data',None)
     if old:await timer_readback(live,raw,t,old)
-    if (old and old.get('fast_issued') and not old.get('release_ev') and nt
-            and shared.discharging_into_ev(raw,t)):
-        await action_fault(live,'V NT při odběru auta dochází k vybíjení domácí baterie',
-                           car_owners(old),code='nt_discharge')
+    if (old and old.get('fast_issued') and not old.get('release_ev')
+            and preheat.protected(raw,t,old,nt) and shared.discharging_into_ev(raw,t)):
+        heat=preheat.OWNER in old['owners']
+        await action_fault(live,'Předehřev porušuje rezervu domácí baterie' if heat else 'V NT při odběru auta dochází k vybíjení domácí baterie',
+                           car_owners(old),code='preheat_discharge' if heat else 'nt_discharge')
         return
+    if (old and preheat.OWNER in old['owners'] and not cfg['enabled'].get(preheat.OWNER)
+            and live.pending and live.pending['entity']==ZAPPI and live.pending.get('value')=='Fast'):
+        # The gateway has already issued FAST. Re-evaluate only its successor,
+        # without requiring a second stopped-to-FAST preparation.
+        review=dict(mem,car_active_key=old['key'])
+        candidate=decision_frame(raw,t,opts,cfg,live.settings(),d.get('plan',{}),review,old,completed=d.get('done',()))['action']
+        if await preheat.handoff(live,raw,t,old,candidate):return
     if old and old['kind']=='charge_car' and live.pending and live.pending['entity']==ZAPPI and not old.get('release_ev'):
         owners=car_owners(old)
         if owners:
             request=car.evaluate(owners[0],raw,t,live_hdo(raw,t),cfg,mem)
-            if not cfg['enabled'][owners[0]] or (car_data_ok(raw,t) and not request.requested):
+            if not cfg['enabled'][owners[0]] or (car_data_ok(raw,t,owners[0]) and not request.requested):
                 stop_cause(live,raw,t,'request_ended',request.reason)
                 old['release_ev']=True
         if not old.get('release_ev') and not shared.battery_requested(live,raw,t,old,cfg):
@@ -1157,10 +1185,12 @@ async def tick(live):
     if old and old['kind'] in ('car','charge_car') and not old.get('release_ev') and d['phase']=='run':
         mem=d.setdefault('native_memory',{});mem['car_active_key']=old['key']
         owner=car_owners(old)
-        if owner and cfg['enabled'].get(owner[0]) and t<old['end'] and (owner[0]!='auto_nt' or nt_ok(live_hdo(raw,t),p['auto_nt_stop'])):
+        if (owner and cfg['enabled'].get(owner[0]) and t<old['end']
+                and (owner[0]==preheat.OWNER or not cfg['enabled'].get(preheat.OWNER))
+                and (owner[0]!='auto_nt' or nt_ok(live_hdo(raw,t),p['auto_nt_stop']))):
             if car.fresh_state(raw,PLUG,t)=='EV Disconnected':
                 await action_fault(live,'Auto je odpojené',owner,latch=False,notify=False,code='ev_disconnected');return
-            if not car_data_ok(raw,t):
+            if not car_data_ok(raw,t,owner[0]):
                 if (any(not control_ok(raw,k,v,t) or not _equal(state(raw,k),v) for k,v in old['values'].items() if k!=ZAPPI)
                         or old['kind']=='charge_car' and not overlap_safe(raw,t,old)
                         or old['kind']=='car' and not car_battery_ready(raw,t)):
@@ -1203,6 +1233,7 @@ async def tick(live):
     elif not mem.get('sale_done'):await notify_once(live,'sale_price',None)
     if getattr(live,'stop_requested',False):return
     if old:
+        if await preheat.handoff(live,raw,t,old,action):return
         if action and action['kind']=='charge_car' and old['kind'] in ('car','charge'):
             if await shared.join(live,raw,t,old,action):return
         if old['kind']=='charge_car' and action and action['kind']=='charge' and action['key'] not in d.get('done',()):

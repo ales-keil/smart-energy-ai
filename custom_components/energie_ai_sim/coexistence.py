@@ -6,7 +6,7 @@ persists pending values and checks the current plan at delivery.
 import copy
 import time
 
-from . import native_runtime as rt
+from . import native_runtime as rt, preheat
 from .automation_modes import car
 from .automation_modes.common import CAR, LOW, ZAPPI, PLUG, make, value, within
 from .compare import state, n, measured
@@ -46,14 +46,16 @@ def battery_requested(live, raw, t, old, cfg):
 def ev_ready(raw, t, action):
     """Only an already owned FAST may stay on while enabling a capped Grid."""
     from .live import WALL
+    owner = next(iter(rt.car_owners(action)), None)
+    low = action['values'].get(LOW, 99) if owner == preheat.OWNER else 99
     return (action.get('fast_issued') is True
             and car.fresh_state(raw, ZAPPI, t) == 'Fast'
-            and car.fresh_state(raw, PLUG, t) in car.CONNECTED - car.FULL
-            and within(value(raw, CAR, t), 0, 100)
-            and raw[CAR].get('attributes', {}).get('unit_of_measurement') == '%'
+            and rt.car_data_ok(raw, t, owner)
+            and (owner == preheat.OWNER or (state(raw, PLUG) not in car.FULL
+                 and raw[CAR].get('attributes', {}).get('unit_of_measurement') == '%'))
             and within(value(raw, WALL, t), 0, 100000)
             and raw[WALL].get('attributes', {}).get('unit_of_measurement') == 'W'
-            and rt.control_ok(raw, LOW, 99, t) and rt._equal(state(raw, LOW), 99))
+            and rt.control_ok(raw, LOW, low, t) and rt._equal(state(raw, LOW), low))
 
 
 def car_successor(live, raw, t):
@@ -67,7 +69,7 @@ def car_successor(live, raw, t):
             or not ev_ready(raw, t, old)):
         return None
     opts = live.co.journal.options
-    cfg = live.mode_config()
+    cfg = preheat.config(live)
     mem = copy.deepcopy(d['native_memory'])
     owner = next(iter(rt.car_owners(old)), None)
     if not owner or owner in mem.get('faulted_modes', {}):
@@ -75,7 +77,7 @@ def car_successor(live, raw, t):
     if rt.errors(raw, t, opts, cfg, plan=d.get('plan'), existing=old, ev_recovery=True):
         return None
     h = rt.live_hdo(raw, t)
-    if h.get('nt') and discharging_into_ev(raw, t):
+    if preheat.protected(raw, t, old, h.get('nt')) and discharging_into_ev(raw, t):
         return None
     if opts.get('hdo_source') == 'manual':
         h = dict(h, nt=False, live_fresh=False)
@@ -93,7 +95,7 @@ def car_successor(live, raw, t):
     if deadline <= t:
         return None
     owners = [owner]
-    if intents['house_nt'].requested:
+    if owner != preheat.OWNER and intents['house_nt'].requested:
         owners.append('house_nt')
     key = 'car:' + owner + (':house_nt' if owner == 'auto_fve' and len(owners) > 1 else '')
     out = make('car', owners, {ZAPPI: 'Fast', LOW: 99}, deadline, key)

@@ -1,5 +1,13 @@
 # Předání vývoje — čti jako první
 
+## REQ-PREHEAT-06-20261228 · blok 06/08 · 28. 12. 2026
+
+Na žádost vlastníka implementován [blok 06](PLAN_SOUBEH_PREDEHREV_20261222.md) ze základu 666c27e. [Karta](../../custom_components/energie_ai_sim/frontend/panel.js) a [příkaz](../../custom_components/energie_ai_sim/live.py) zapínají [ruční požadavek](../../custom_components/energie_ai_sim/preheat.py) na FAST. Režimy auta, společný řadič a předání baterie používají stávající bránu a zálohu registrů. Uloží se pouze sezóna, technická výchozí volba je Zimní. Klimatizaci spouští uživatel v aplikaci Mercedes.
+
+Při prvním testu předání během čekání na FAST vznikl zbytečný STOP. Po opravě řadič předá již vydaný povel platnému režimu. Lokálně prošlo 167 testů příkazem `python3 -m unittest test_native_120 test_preheat.Manual test_preheat.Overlap test_nt_coordination test_grid_control test_zappi_transitions test_decision_evidence test_shared_controller_132 test_priority_133 test_live_110 test_deye_program`. Z toho [13 nových](../../test_preheat.py) pokrývá obě sezóny, nedostupný SOC auta, nulový odběr, STOP, restart, odpojení, ochrany, souběh, předání a diagnostiku. Prošla syntaxe Pythonu a panelu. Místnímu Chromiu chybí spustitelný soubor.
+
+Fyzické chování měniče, wallboxu a vozidla nebylo ověřeno. Další krok je blok 07/08. Verze 1.4.10 a distribuce zůstávají beze změny.
+
 ## REQ-DIAG-05-20261227 · blok 05/08 · 27. 12. 2026
 
 Na žádost vlastníka implementován [blok 05](PLAN_SOUBEH_PREDEHREV_20261222.md) ze základu 3c17fa7. [Rozhodnutí](../../custom_components/energie_ai_sim/decision_evidence.py), [řízení](../../custom_components/energie_ai_sim/native_runtime.py), [zápisy](../../custom_components/energie_ai_sim/live.py), [přepočet](../../custom_components/energie_ai_sim/adaptive_runtime.py), [historie a vývoz](../../DIAGNOSTIKA.md), [testy](../../test_decision_evidence.py). Bez vydání a sloučení, 1.4.10. Limity Grid a baterie z bloku 04 se nemění.

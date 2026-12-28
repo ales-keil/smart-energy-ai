@@ -33,6 +33,7 @@ CLOCK = re.compile(r'(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?\Z')
 from .decision_evidence import CODES, code
 
 KEYS = frozenset('''
+auto_preheat season
 condition_code mode_confirmed flow_confirmed reason_code ev_reason_code battery_reason_code stop_reason_code channel delivered exception_type
 outcome measurements choices mismatches requested_mode actual_mode plug connected ev_soc owner
 power_w timeout_s confirmed compensating original requested_kw battery_flow_since
@@ -99,7 +100,7 @@ during after inputs extend extension manual conditional auto input
 Nabíjení Prodej Vybíjení
 Disabled Grid Gen Week Fast Stopped Eco Eco+ Charging Connected Disconnected
 INITIALIZED DEGRADED native car manual_sale battery_ai battery_grid battery_fve
-domacnost_nt auto_nt auto_fve auto_grid house_nt ai_battery ai_charge ai_sale
+auto_preheat summer winter preheat_discharge domacnost_nt auto_nt auto_fve auto_grid house_nt ai_battery ai_charge ai_sale
 house battery ev arm enable_charge manual_charge
 '''.split()) | {'EV Connected','Waiting for EV','Waiting for surplus','Charge complete','EV Full','EV Disconnected','Bez akce', 'Čekám na podmínky', 'Čekám na nabíjení', '24 hodin'}
 REASON_PREFIXES = (
@@ -140,7 +141,7 @@ restored clock_guard_stop self_check_stop contract_export_command_blocked
 variant_selection settings mode_settings diagnostic_settings api_command api_command_complete
 api_command_error api_command_rejected database_migration_complete database_migration_error
 github_diagnostics_sent github_diagnostics_failed
-native_decision native_snapshot native_running native_house_handoff native_owners_changed native_notice native_action_fault
+preheat_changed native_decision native_snapshot native_running native_house_handoff native_owners_changed native_notice native_action_fault
 car_flow_timeout restart_resumed shutdown_restart_intent contract_export_limit
 legacy_unparsed backup_error car_flow_confirmed config_migration_complete
 config_migration_error config_migration_start control_read_error data_restore_committing

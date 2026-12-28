@@ -1,5 +1,5 @@
 # REQ-SOUBEH-PREDEHREV-20261222 — schválený plán oprav po 1.4.10
-22.12.2026; doplněno 23.12.2026. 27. 12. 2026 implementováno 5/8 na vývojové větvi. Fyzické ověření otevřené. Nahrazuje předchozí čtyřblokový plán. Analýza logů již proběhla; neopakovat ji jako samostatný blok. Neporovnávat s 2.6.4. Pouze nativní integrace, bez simulace a starých helperů.
+22.12.2026; doplněno 23.12.2026. 28. 12. 2026 implementováno 6/8 na vývojové větvi. Fyzické ověření otevřené. Nahrazuje předchozí čtyřblokový plán. Analýza logů již proběhla; neopakovat ji jako samostatný blok. Neporovnávat s 2.6.4. Pouze nativní integrace, bez simulace a starých helperů.
 
 ## 01 — Zappi: řízení přechodových stavů
 - [x] Jednotný stavový automat požadavek → čekání → potvrzení režimu → případné čekání na odběr → provoz. Rozlišit potvrzení FAST a skutečné nabíjení.
@@ -61,10 +61,14 @@ Společná transakce uchovává původní hodnoty každého registru. Při ukon�
 [Záznam rozhodnutí](../../custom_components/energie_ai_sim/decision_evidence.py) · [obsluha historie](../../DIAGNOSTIKA.md) · [export](../../custom_components/energie_ai_sim/github_diagnostics.py) · [scénáře](../../test_decision_evidence.py) · [výsledky](PREDANI.md). Veřejný export ověřujeme na zkušebních datech přes testovací rozhraní GitHubu. Provozní data vlastníka nezveřejňujeme. Ověření na fyzických zařízeních zůstává otevřené.
 
 ## 06 — Předehřev auta
-- [ ] Jednoduchá karta: Zapnuto/Vypnuto, stav Zappi, uložená volba Letní/Zimní. Bez časovače, kalendáře, AI plánování a ovládání klimatizace; vlastník ji spouští ručně v aplikaci Mercedes.
-- [ ] Zapnuto + EV připojeno: FAST nezávisle na NT/VT a cílovém SOC (i 100 %), nezastavovat při nulovém odběru. Odpojeno: neaktivovat FAST, po připojení vyhodnotit znovu.
-- [ ] Letní: FVE → domácí baterie → Grid, respektovat min SOC. Zimní: FVE → Grid, zabránit vybíjení domácí baterie do EV. Oba režimy respektují Grid limit a podmíněný limit souběhu; předehřev je požadavek EV i při plném SOC. Zachovat plánované nabíjení domácí baterie, pokud výkon dovolí.
-- [ ] Vypnutí předá řízení aktuálnímu plánu, nikoli bezpodmínečný STOP. Centrální STOP a ochrany mají přednost. Logovat aktivaci/deaktivaci, sezónu, regulaci a STOP. Výchozí sezóna a stav po restartu neurčeny; neaktivovat funkci samovolně.
+- [x] Jednoduchá karta: Zapnuto/Vypnuto, stav Zappi, uložená volba Letní/Zimní. Bez časovače, kalendáře, AI plánování a ovládání klimatizace; vlastník ji spouští ručně v aplikaci Mercedes.
+- [x] Zapnuto + EV připojeno: FAST nezávisle na NT/VT a cílovém SOC (i 100 %), nezastavovat při nulovém odběru. Odpojeno: neaktivovat FAST, po připojení vyhodnotit znovu.
+- [x] Letní: FVE → domácí baterie → Grid, respektovat min SOC. Zimní: FVE → Grid, zabránit vybíjení domácí baterie do EV. Oba režimy respektují Grid limit a podmíněný limit souběhu; předehřev je požadavek EV i při plném SOC. Zachovat plánované nabíjení domácí baterie, pokud výkon dovolí.
+- [x] Vypnutí předá řízení aktuálnímu plánu, nikoli bezpodmínečný STOP. Centrální STOP a ochrany mají přednost. Logovat aktivaci/deaktivaci, sezónu, regulaci a STOP. Po restartu se předehřev sám nezapne.
+
+### REQ-PREHEAT-06-20261228 · implementováno na vývojové větvi
+
+[Karta](../../custom_components/energie_ai_sim/frontend/panel.js) · [ruční požadavek a předání](../../custom_components/energie_ai_sim/preheat.py) · [testy](../../test_preheat.py) · [ověření](PREDANI.md). Výchozí volbou je Zimní. Sezóna zůstává uložená, požadavek zanikne při STOP nebo restartu. Fyzické ověření toků na Deye a Zappi zůstává otevřené.
 
 ## 07 — Povinné regresní testy
 - [ ] Již STOP/FAST bez opakovaného povelu; potvrzení FAST po 35/70/150 s v rámci platného timeoutu, timeout s konkrétním důvodem, pozdní potvrzení, nulový odběr, bezpečnostní STOP, žádné cyklení.
@@ -81,4 +85,4 @@ Společná transakce uchovává původní hodnoty každého registru. Při ukon�
 ## 08 — Závěrečná kontrola a vydání
 - [ ] Regresní testy, HA Core/CI, instalace/aktualizace, zachování ostatních funkcí a dashboardů. Rozlišit offline důkazy a fyzickou akceptaci na zařízení; netvrdit fyzické ověření bez důkazů.
 - [ ] Aktualizovat dokumentaci, předávací protokol a stav bloků na GitHubu. Žádné vydání s nevyřešenou kritickou chybou; release pouze na výslovný pokyn vlastníka.
-Další krok je blok 06, předehřev auta. Verze i distribuce zůstávají beze změny.
+Další krok je blok 07, povinné regresní testy. Verze i distribuce zůstávají beze změny.

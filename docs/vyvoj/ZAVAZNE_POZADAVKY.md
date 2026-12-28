@@ -1,5 +1,9 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-PREHEAT-06-20261228 · blok 06/08 · 28. 12. 2026
+
+Pokyn vlastníka pokračovat dalším blokem [plánu z 22. 12.](PLAN_SOUBEH_PREDEHREV_20261222.md). [Předehřev auta](../../custom_components/energie_ai_sim/preheat.py) musí fungovat v NT i VT při 100 % a nulovém odběru, čekat na připojení, respektovat sezónní rezervu a předat FAST běžnému požadavku bez zbytečného STOP. Bez časovače, plánování a povelu klimatizaci. Vypnutí ani změna sezóny nesmějí smazat plán baterie. Platí ochrany, centrální STOP a měřené limity bloku 04. Výchozí Zimní je technická volba. Po restartu je předehřev vypnutý. [Testy](../../test_preheat.py) doplňuje samostatné ověření na skutečném zařízení, které zatím neproběhlo.
+
 ## REQ-DIAG-05-20261227 · blok 05/08 · 27. 12. 2026
 
 Na pokyn vlastníka pokračovat dalším blokem [plánu z 22. 12.](PLAN_SOUBEH_PREDEHREV_20261222.md) doplněna [diagnostika](../../DIAGNOSTIKA.md) pro Zappi, Deye, Grid, změny plánu a upozornění. Bez změn řízení, uživatelských limitů a vydané verze.

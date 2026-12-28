@@ -1,5 +1,11 @@
 # Technické poznatky a otevřené výhrady
 
+## REQ-PREHEAT-06-20261228 · blok 06/08 · 28. 12. 2026
+
+[Předehřev](../../custom_components/energie_ai_sim/preheat.py) přidává požadavek auto_preheat jen do běžícího řízení. Je nezávislý na SOC auta a HDO. Údaj o připojení musí být čerstvý. Stav EV Full je pro předehřev přípustný. Neznámý stav zásuvky neopravňuje ke startu. Požadavek se nevrací po restartu ani po STOP. Volba sezóny zůstává v live_state.json. Pro první spuštění byla zvolena zimní ochrana.
+
+Zimní režim nastaví Low SOC na 99 %. Letní zachová vyšší z původní hodnoty, nastaveného minima a 20 %. Při aktivním nabíjení domácí baterie má její program přednost pro Low SOC. Po skončení programu přebírá rezervu předehřev. Při zjištěném vybíjení do auta v zimě nebo na letní hranici zasáhne ochrana. Změnu rezervy potvrzuje stejná brána jako ostatní zápisy. [Test předání](../../test_preheat.py) zachytil zbytečný STOP před potvrzením FAST. Při předání již odeslaného povelu se vyhodnotí nástupce bez opakované přípravy startu. Původní záloha zůstává k obnově.
+
 ## REQ-DIAG-05-20261227 · blok 05/08 · 27. 12. 2026
 
 V provozním exportu dříve zanikaly názvy událostí Zappi a text důvodu se redukoval na obecné označení. [Export](../../custom_components/energie_ai_sim/github_diagnostics.py) přijímá pouze konkrétní pole, kódy a známé hodnoty. Nové důvody doplnit také do [slovníku](../../custom_components/energie_ai_sim/decision_evidence.py) a ověřit přenesený JSON. U neznámého textu se nic neodhaduje.

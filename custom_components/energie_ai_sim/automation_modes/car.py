@@ -7,6 +7,11 @@ STOPPED_PLUG=frozenset({'EV Disconnected'} | (CONNECTED-{'Charging'}))
 FULL=frozenset(('Charge complete','EV Full'))
 
 
+def can_wait_for_fast(raw,t,owner):
+    plug=fresh_state(raw,PLUG,t)
+    return plug in CONNECTED-{'Charging'} and (owner=='auto_preheat' or plug not in FULL)
+
+
 def nt_deadline(h,t,margin):
     """Use the earliest published window, expiry and live countdown boundary."""
     if not nt_ok(h,margin):return None
@@ -24,6 +29,10 @@ def nt_deadline(h,t,margin):
     return cutoff if cutoff>t else None
 
 def evaluate(mode,s,t,h,cfg,mem):
+    if mode=='auto_preheat':
+        if not cfg['enabled'].get(mode):return Decision(mode,False,'Předehřev vypnutý')
+        if fresh_state(s,PLUG,t) not in CONNECTED:return Decision(mode,False,'Čekám na připojení auta')
+        return Decision(mode,True,'Předehřev auta',('zappi','low_soc'),{ZAPPI:'Fast',LOW:cfg['preheat_low']})
     if not cfg['enabled'][mode]:
         mem.pop(mode+'_target_reached',None)
         mem.pop(mode+'_full_soc',None)

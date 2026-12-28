@@ -5,6 +5,8 @@ from pathlib import Path
 
 # Only constants from the integration can be used as public codes.
 CONDITIONS = {
+    'Předehřev auta':'auto_preheat','Předehřev porušuje':'preheat_discharge',
+    'Předehřev vypnutý':'mode_disabled','Čekám na připojení auta':'ev_disconnected',
     'Auto čeká na potvrzené vypnutí Grid':'wait_grid_disable',
     'Auto čeká na potvrzený STOP':'wait_stop','Čekám na 30 s':'ev_start_stabilizing',
     'SOC vozidla nemá':'ev_soc_unit','FAST potvrzen – čekám':'wait_draw',
@@ -142,11 +144,11 @@ def readings(live, raw, t, action=None):
     from .compare import POWER, measured, n
     ev = rt.zappi_inputs(live,raw,t)
     if not ev['owner']:
-        cfg=live.mode_config()
+        cfg=rt.preheat.config(live)
         owner=next((k for k in (action or {}).get('owners',[]) if k.startswith('auto_')),None)
-        owner=owner or next((k for k in ('auto_nt','auto_grid','auto_fve') if cfg['enabled'].get(k)),None)
+        owner=owner or next((k for k in (rt.preheat.OWNER,'auto_nt','auto_grid','auto_fve') if cfg['enabled'].get(k)),None)
         if owner:
-            ev.update(owner=owner,target_soc=cfg['parameters'][owner+'_target'],enabled=cfg['enabled'][owner])
+            ev.update(owner=owner,target_soc=cfg['parameters'].get(owner+'_target'),enabled=cfg['enabled'][owner])
     ev.update(soc=measured(raw,n.SOC,t),battery_w=measured(raw,n.BP,t),
               grid_w=measured(raw,POWER['grid'],t),ups_w=measured(raw,POWER['house'],t),
               pv_w=measured(raw,POWER['pv'],t))

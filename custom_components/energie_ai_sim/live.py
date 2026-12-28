@@ -251,6 +251,7 @@ def action_for(plan,s,raw,t,settings,*,continuing=False,standalone=False):
 class Live:
  def __init__(self,co,folder):
   self.co=co;self.hass=co.hass;self.folder=Path(folder);self.path=self.folder/'live_state.json';self.model_path=self.folder/'learned_model.json';self.event_path=self.folder/'live_events.jsonl';self.gate=asyncio.Lock();self.preview=None;self.generation=0;self.task=None;self.closing=False;self.error='';self.status='STOP – bez zápisu';self.pending=None;self.corrupt=False;self._last_transition=None;self._restore_retry={};self.maintenance_result=None;self.backup_busy=False;self.maintenance_fault=False
+  self.preheat_enabled=False
   self._stop_requests=0;self._stop_signal=asyncio.Event();self._wake=asyncio.Event();self._shutting_down=False
   self.data={'version':VERSION,'mode':'STOP','settings':None,'plan':{},'snapshot':{},'phase':'idle','done':[]}
   if self.path.exists():
@@ -298,6 +299,7 @@ class Live:
    self.error=self.error or co.journal.restore_fault
    self.data.update(mode='STOP',phase='restore' if self.data.get('snapshot') else 'idle');self.data.pop('restart_resume',None)
  async def persist(self):
+  if self.data.get("mode")!="LIVE":self.preheat_enabled=False
   if self.corrupt:raise ValueError('Poškozený žurnál se nesmí přepsat')
   self.data['pending']=copy.deepcopy(self.pending)
   journal=self.co.journal
@@ -414,7 +416,7 @@ class Live:
  def enabled_mode(self):return 'LIVE' if self.restart_pending else self.data['mode']
  def public(self):
   from .tuv_control import status as tuv_status
-  return dict(grid_control=self.data.get('native_memory',{}).get('grid_control'),last_overlap=self.data.get('last_overlap'),register_issues=native.register_issues(self),car_configured=bool(self.co.journal.options.get('wallbox') or self.co.journal.options.get('vehicle')),stop_requested=self.stop_requested,tuv=tuv_status(self),tuv_recovery_pending=bool(self.data.get('tuv_owned')),export_limit=dict(configuration=export_configuration(self.settings(),self.mode_config()),measurement=copy.deepcopy(getattr(self.co.journal,'export_alert_state',None))),deviation=self.deviation_status(),layout=copy.deepcopy((getattr(self.co.journal,'config_cache',None) or {}).get('layout',{})),layout_revision=getattr(self.co.journal,'config_revision',None),backup_busy=self.backup_busy,replan_pending=self.data['mode']=='LIVE' and self.data.get('adaptive_runtime',{}).get('manual_request') is not None,replan_result=self.data.get('adaptive_runtime',{}).get('manual_result'),car_flow_confirmed=bool(self.data.get('car_flow_confirmed')),configuration_pending=getattr(self.co,'configuration_pending',False),corrupt=self.corrupt,command_pending=bool(self.pending),adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),battery_ai=battery_policy_status(self.settings(),self.mode_config()),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.enabled_mode,restart_pending=self.restart_pending,phase=self.data['phase'],status=self.charge_stage(),error=self.error,settings=self.settings(),preview=self.preview,plan_id=self.data.get('plan_id'),plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot') or self.data.get('tuv_owned') or self.restart_pending),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL,'presentation':presentation_schema()})
+  return dict(preheat=native.preheat.status(self),grid_control=self.data.get('native_memory',{}).get('grid_control'),last_overlap=self.data.get('last_overlap'),register_issues=native.register_issues(self),car_configured=bool(self.co.journal.options.get('wallbox') or self.co.journal.options.get('vehicle')),stop_requested=self.stop_requested,tuv=tuv_status(self),tuv_recovery_pending=bool(self.data.get('tuv_owned')),export_limit=dict(configuration=export_configuration(self.settings(),self.mode_config()),measurement=copy.deepcopy(getattr(self.co.journal,'export_alert_state',None))),deviation=self.deviation_status(),layout=copy.deepcopy((getattr(self.co.journal,'config_cache',None) or {}).get('layout',{})),layout_revision=getattr(self.co.journal,'config_revision',None),backup_busy=self.backup_busy,replan_pending=self.data['mode']=='LIVE' and self.data.get('adaptive_runtime',{}).get('manual_request') is not None,replan_result=self.data.get('adaptive_runtime',{}).get('manual_result'),car_flow_confirmed=bool(self.data.get('car_flow_confirmed')),configuration_pending=getattr(self.co,'configuration_pending',False),corrupt=self.corrupt,command_pending=bool(self.pending),adaptive_status=self.data.get('adaptive_status','Čekám na podmínky'),active_action={k:v for k,v in (self.data.get('action') or {}).items() if k in ('kind','owners','end','target','kw')},last_sale_end=self.data.get('last_sale_end'),native_profile=self.native_profile(),native_ready=native.ownership(self.raw(),self.co.journal.options) if self.native_profile() else False,native_active=bool(self.data.get('native')),maintenance_result=self.maintenance_result,owners=(self.data.get('action') or {}).get('owners',[]),mode_config=self.mode_config(),battery_ai=battery_policy_status(self.settings(),self.mode_config()),mode_schema={'number':MODE_NUM,'boolean':MODE_BOOL,'labels':MODE_LABELS,'names':MODE_NAMES},mode=self.enabled_mode,restart_pending=self.restart_pending,phase=self.data['phase'],status=self.charge_stage(),error=self.error,settings=self.settings(),preview=self.preview,plan_id=self.data.get('plan_id'),plan=self.data.get('plan',{}),recovery_pending=bool(self.data.get('snapshot') or self.data.get('tuv_owned') or self.restart_pending),version=VERSION,settings_schema={'number':NUM,'select':SELECT,'boolean':BOOL,'presentation':presentation_schema()})
  async def start(self):
   if not self.error:
    try:await self.persist()
@@ -562,6 +564,9 @@ class Live:
    if self.closing:raise ValueError('Integrace se ukončuje')
    if self.stop_requested and cmd not in ('stop','stop_all_modes'):raise ValueError('STOP požadován; dokonči obnovu')
    if cmd in ('stop','stop_all_modes'):
+    if self.preheat_enabled:
+     self.preheat_enabled=False
+     await self.event('preheat_changed',enabled=False,season=native.preheat.season(self),reason_code='restart' if _restart else 'central_stop')
     if _restart and self.enabled_mode=='LIVE' and self.data.get('native') is True and self.native_profile():self.data['restart_resume']=True
     else:self.data.pop('restart_resume',None)
     if cmd=='stop_all_modes':
@@ -624,6 +629,8 @@ class Live:
     audit=getattr(self.co,'audit',None)
     if audit is not None:audit.level=changed['logovani']
     await self.event('settings',settings=self.settings())
+   elif cmd=='preheat':
+    await native.preheat.change(self,body)
    elif cmd in ('set_mode_enabled','set_mode_parameter','mode_settings','set_battery_mode','stop_car_modes','stop_house_modes','stop_battery_modes'):
     if getattr(self.co,'configuration_pending',False) and not cmd.startswith('stop_') and not (cmd=='set_mode_enabled' and body.get('value') is False):raise ValueError('Nejprve dokonči konfiguraci')
     if self.pending and (cmd=='set_battery_mode' or cmd=='set_mode_enabled' and body.get('value') is True):raise ValueError('Nejprve dokonči probíhající povel')
@@ -633,6 +640,8 @@ class Live:
     if in_live and not self.data.get('native'):raise ValueError('Vyžadován samostatný řadič')
     if not in_live and cmd in ('mode_settings','set_mode_parameter') and (self.pending or self.data.get('phase')=='restore'):raise ValueError('Nejprve dokonči obnovu')
     cfg=self.mode_config()
+    if cmd=='stop_car_modes' and self.preheat_enabled:
+     await native.preheat.change(self,dict(enabled=False),'mode_disabled')
     if cmd.startswith('stop_'):
      for k in cfg['enabled']:
       if (cmd=='stop_car_modes' and k.startswith('auto_')) or (cmd=='stop_house_modes' and not k.startswith('auto_')) or (cmd=='stop_battery_modes' and k in ('battery_ai','manual_charge')):cfg['enabled'][k]=False
@@ -838,7 +847,7 @@ class Live:
     if e not in self.data.get('action',{}).get('values',{}) or not equal(self.data['action']['values'][e],v):raise ValueError('Povel není součástí schválené akce')
     if 'battery_ai' in self.data['action'].get('owners',[]) and self.ai_health_errors():
      raise ValueError('AI model nedostupný; ukončuji pouze baterii AI')
-    cfg=self.mode_config()
+    cfg=native.preheat.config(self)
     frame=native.decision_frame(check,now,self.co.journal.options,cfg,self.settings(),weekly_plan,self.data.get('native_memory',{}),self.data.get('action'),completed=self.data.get('done',()))
     if frame['blockers']:raise ValueError('Bezpečnostní podmínky se změnily před zápisem')
     a=frame['action']
@@ -854,6 +863,11 @@ class Live:
      raise ValueError('Změna proudu bez regulace Grid není povolena')
     if self.data['action'].get('kind') in ('charge','charge_car') and self.data['phase']=='prepare':
      if any(state(check,k)!='Disabled' for k in CHARGING):raise ValueError('Během přípravy se změnil program nabíjení')
+    if e==ZAPPI and v=='Fast' and native.preheat.OWNER in self.data['action']['owners']:
+     if not a or native.preheat.OWNER not in a['owners']:raise ValueError('Požadavek předehřevu skončil')
+     reserve=a['values'][LOW]
+     if not control_ok(check,LOW,reserve,now) or not equal(state(check,LOW),reserve):
+      raise ValueError('Předehřev čeká na potvrzenou rezervu Deye')
     if e==ZAPPI and v=='Fast' and 'auto_nt' in self.data['action']['owners'] and not (control_ok(check,LOW,99,now) and equal(state(check,LOW),99)):
      raise ValueError('Auto NT – před Fast chybí potvrzení Low SOC 99 %')
     if e==ZAPPI and v=='Fast' and self.data['action'].get('kind')=='car':
