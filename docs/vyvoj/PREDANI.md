@@ -1,5 +1,9 @@
 # Předání vývoje — čti jako první
 
+## REQ-1411-RELEASE-20261228 · blok 08/08 · 28. 12. 2026
+
+Výslovný pokyn vlastníka dokončit [plán](PLAN_SOUBEH_PREDEHREV_20261222.md) a publikovat stabilní 1.4.11. Základ vývoje 596d06c, předchozí vydání v1.4.10 na main 396b6bc. [Poznámky k vydání](../../CHANGELOG.md), [instalace](../../CTI_NEJDRIVE.md) a [testy přímých aktualizací](../../tools/ha_smoke.py). Verze sjednocena v manifestu, konstantě, panelu, jeho registraci a prohlížečových testech. Stav publikace ověřit podle GitHub Releases a aktuálního předání na vývojové větvi. Vlastní zařízení ani rozhraní Marketplace nejsou součástí izolovaného CI.
+
 ## REQ-REGRESE-07-20261228 · blok 07/08 · 28. 12. 2026
 
 Na žádost vlastníka proveden [blok 07 s přehledem všech osmi okruhů](PLAN_SOUBEH_PREDEHREV_20261222.md) ze základu 187a3f9. [17 nových testů](../../test_night_regression.py) propojuje povely a měření na izolované sběrnici se skutečným žurnálem, přepočtem, obnovou a exporty. [Diagnostika](../../DIAGNOSTIKA.md) zachová důvod při neúspěšném FAST v telefonu i náhradním oznámení. Při změně limitů Grid rozlišuje konflikt registru a vypršení potvrzení. Změny v decision_evidence.py, live.py, native_runtime.py a grid_control.py se týkají diagnostiky. Limity a chování akčních členů se nemění.

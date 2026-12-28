@@ -1,6 +1,6 @@
-# Aktuální entity – samostatný provoz 1.4.10
+# Aktuální entity – samostatný provoz 1.4.11
 
-Na vývojové větvi je volitelně dostupný také `number.deye_stridac_battery_max_charging_current`. Pokud má měnič jiný název, přiřaďte pouze jeho skutečný Max Charging Current v A. Tento registr omezuje maximální výkon a proud. Během regulace odběru ze sítě může integrace hodnotu dočasně snížit. Nezaměňujte ho s proudem Grid Charging Current ani se senzorem limitu BMS.
+Volitelně lze připojit také `number.deye_stridac_battery_max_charging_current`. Pokud má měnič jiný název, přiřaďte pouze jeho skutečný Max Charging Current v A. Tento registr omezuje maximální výkon a proud. Během regulace odběru ze sítě může integrace hodnotu dočasně snížit. Nezaměňujte ho s proudem Grid Charging Current ani se senzorem limitu BMS.
 
 Registr `number.deye_stridac_battery_grid_charging_current` je potřeba pro souběh i pro řízené snížení proudu při překročení limitu Grid. Ověřte jednotku A, minimum, maximum a krok. Při jiném názvu přiřaďte výhradně Battery Grid Charging Current. Při aktivní regulaci integrace dočasně sníží proudy a šest výkonů TOU. Původní hodnoty proudů předem uloží. Limity BMS pouze čte.
 

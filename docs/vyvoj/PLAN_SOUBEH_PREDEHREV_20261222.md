@@ -100,4 +100,7 @@ Společná transakce uchovává původní hodnoty každého registru. Při ukon�
 ## 08 — Závěrečná kontrola a vydání
 - [ ] Regresní testy, HA Core/CI, instalace/aktualizace, zachování ostatních funkcí a dashboardů. Rozlišit offline důkazy a fyzickou akceptaci na zařízení; netvrdit fyzické ověření bez důkazů.
 - [ ] Aktualizovat dokumentaci, předávací protokol a stav bloků na GitHubu. Žádné vydání s nevyřešenou kritickou chybou; release pouze na výslovný pokyn vlastníka.
-Další krok je závěrečná kontrola bloku 08. Vydání vyžaduje samostatný pokyn vlastníka. Verze i distribuce zůstávají beze změny.
+
+### REQ-1411-RELEASE-20261228 · 28. 12. 2026
+
+Vlastník schválil dokončení bloku a publikaci 1.4.11. Součástí závěrečné kontroly je i přímý upgrade z v1.4.10. Výsledky ověření a stav vydání se zapisují do [aktuálního předání](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/PREDANI.md).

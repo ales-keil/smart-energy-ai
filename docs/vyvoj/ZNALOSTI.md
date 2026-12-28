@@ -1,5 +1,9 @@
 # Technické poznatky a otevřené výhrady
 
+## REQ-1411-RELEASE-20261228 · blok 08/08 · 28. 12. 2026
+
+Vydání 1.4.11 používá nový název panelu a cestu k souborům v1411, aby se nenačetl předchozí JavaScript. [Test HA Core](../../tools/ha_smoke.py) nově spouští i publikovanou verzi v1.4.10 z commitu 396b6bc, kontroluje zachování 77 parametrů, dva nové limity Grid, rozložení, mapování, databázi, historii, model a restart. Předchozí scénáře zůstávají. Fyzické ověření patří do skutečného NT.
+
 ## REQ-REGRESE-07-20261228 · blok 07/08 · 28. 12. 2026
 
 [Noční testy](../../test_night_regression.py) odvozují odběr baterie z aktivního časového programu a skutečně nastaveného výkonu daného slotu. Load UPS již zahrnuje auto. Při syntetickém napětí 52 V odpovídá 5 000 W limitu 96 A po zaokrouhlení dolů. Hodnota 96 A platí jen pro tento příklad. Přechod přes konec NT vyžaduje průběžné cykly, velký časový skok testuje jinou ochranu. Po snížení BMS je nutné sledovat návrat do provozu a čerstvá potvrzení před další změnou zátěže.

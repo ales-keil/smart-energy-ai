@@ -1,5 +1,9 @@
 # Smart Energy AI — závazný vstup pro každý nový chat a vývojáře
 
+## REQ-1411-RELEASE-20261228 · blok 08/08 · 28. 12. 2026
+
+Vlastník výslovně schválil závěrečný blok a publikaci Smart Energy AI 1.4.11 jako standardní Latest. [Plán](docs/vyvoj/PLAN_SOUBEH_PREDEHREV_20261222.md) a [předání](docs/vyvoj/PREDANI.md) rozlišují výsledky CI a fyzické ověření.
+
 ## REQ-1410-NT-20261221 · vydání 1.4.10
 
 Vlastník schválil opravu po návratu časů Deye na původní hodnoty, omezené opakování, potvrzení nabíjení a upozornění. Standardní Latest přímo po technických kontrolách včetně přechodu z 1.4.9. Fyzickou akceptaci ověřit v dalším NT.

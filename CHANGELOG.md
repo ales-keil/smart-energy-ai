@@ -1,6 +1,6 @@
 # Historie verzí – Smart Energy AI
 
-## Připravované změny
+## 1.4.11 — 28. 12. 2026
 
 - V historii upozornění a diagnostických exportech je vidět vypršení čekání na FAST. Při regulaci Grid lze rozlišit nesoulad registrů Deye a chybějící potvrzení změny limitů.
 

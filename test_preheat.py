@@ -236,10 +236,10 @@ class Panel(unittest.TestCase):
             browser = pw.chromium.launch(executable_path=os.environ.get('ENERGIE_CHROMIUM','/usr/bin/chromium'), args=['--no-sandbox'])
             for width in (390,1450):
                 page = browser.new_page(viewport={'width':width,'height':900})
-                page.set_content('<smart-energy-ai-panel-v1410></smart-energy-ai-panel-v1410>')
+                page.set_content('<smart-energy-ai-panel-v1411></smart-energy-ai-panel-v1411>')
                 page.add_script_tag(path=str(Path(__file__).parent/'custom_components/energie_ai_sim/frontend/panel.js'))
                 page.evaluate("""()=>{
-                    const el=document.querySelector('smart-energy-ai-panel-v1410');
+                    const el=document.querySelector('smart-energy-ai-panel-v1411');
                     window.commands=[];
                     el.live={car_configured:true,mode:'LIVE',preheat:{mode:'Stopped',plug:'EV Full',season:'winter',enabled:false}};
                     el.control=(cmd,payload)=>commands.push([cmd,payload]);
@@ -252,7 +252,7 @@ class Panel(unittest.TestCase):
                 page.locator('[data-season]').select_option('summer')
                 toggle.click()
                 self.assertEqual(page.evaluate('commands'),[['preheat',{'season':'summer'}],['preheat',{'enabled':True}]])
-                page.evaluate("document.querySelector('smart-energy-ai-panel-v1410').live.mode='STOP';paint()")
+                page.evaluate("document.querySelector('smart-energy-ai-panel-v1411').live.mode='STOP';paint()")
                 self.assertTrue(toggle.is_disabled())
                 page.close()
             browser.close()

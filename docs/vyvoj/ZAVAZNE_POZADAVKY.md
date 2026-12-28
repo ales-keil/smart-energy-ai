@@ -1,5 +1,9 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-1411-RELEASE-20261228 · blok 08/08 · 28. 12. 2026
+
+Vlastník požádal o provedení posledního [bloku 08](PLAN_SOUBEH_PREDEHREV_20261222.md) a rovnou výslovně schválil publikaci. Následující opravná verze je 1.4.11. Vydat standardní GitHub Latest z ověřeného main pro aktualizaci přes nativní Marketplace. Bez meziverze a změny distribuční cesty. Ověřit regresní testy, prohlížeč, Hassfest, zátěž úložiště, čisté HA Core a přímý přechod z 1.4.10. Následně ověřit shodu tagu, manifestu a zveřejněného vydání. Fyzickou zkoušku oddělit od CI.
+
 ## REQ-REGRESE-07-20261228 · blok 07/08 · 28. 12. 2026
 
 Na žádost vlastníka pokračovat dalším blokem [plánu z 22. 12.](PLAN_SOUBEH_PREDEHREV_20261222.md) doplněny [povinné regrese](../../test_night_regression.py). Samostatně ověřit čekání na FAST a odběr, všechny cílové stavy EV, vlastnictví a obnovu šesti programů, proudy, konce NT, výpadky měření, přepočet, předehřev a konkrétní důvody v historii i exportech. Při 18 000 W se regulace nespustí. Až po překročení lze při souběhu omezit nabíjení baterie nejvýše na 5 000 W. Při zbytkovém překročení s nulovým nabíjením pouze záznam a upozornění. Rozsah oprav je omezen na prokázanou ztrátu příčiny v diagnostice. Stav fyzického ověření a výsledky jsou v [předání](PREDANI.md).
