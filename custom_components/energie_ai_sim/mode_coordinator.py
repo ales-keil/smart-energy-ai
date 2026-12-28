@@ -96,6 +96,8 @@ def inject(s,t,cfg,stopped=False):
 def intents(s,t,h,cfg,mem):
     """Shared mode-level decisions, without device transport or arbitration."""
     result={k:car.evaluate(k,s,t,h,cfg,mem) for k in ('auto_nt','auto_fve','auto_grid')}
+    if 'auto_preheat' in cfg['enabled']:
+        result['auto_preheat']=car.evaluate('auto_preheat',s,t,h,cfg,mem)
     result['house_nt']=house.evaluate(s,t,h,cfg,mem)
     result['manual_sale']=sale.evaluate(s,t,h,cfg,mem)
     return result

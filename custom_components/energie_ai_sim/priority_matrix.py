@@ -30,7 +30,7 @@ def resolve(requested):
       * Manual sale is exclusive; no other mode may share its snapshot.
       * Only one car mode is valid at once.
       * A car may share the house reserve; its actual Low SOC write must agree.
-      * A battery charge may share a car only AFTER the <=3 kW gate,
+      * A battery charge may share a car only AFTER the measured Grid and Deye checks,
         six Deye register readbacks and fresh measured power.
       * House protection remains primary, and compatible charging may share its Low SOC snapshot.
       * A manual charge window outranks battery AI.
@@ -60,7 +60,7 @@ def resolve(requested):
         if charge:
             # Proposal only. The physical gateway may deny this combination.
             compatible.append(charge)
-            deferred[charge] = "Souběh jen po ověření Deye a výkonu <= 3 kW"
+            deferred[charge] = "Souběh po ověření Deye a měření Grid"
         if charge == "manual_charge" and requested.get("battery_ai"):
             deferred["battery_ai"] = "Přednost ručního nabití"
     elif primary == "house_nt":

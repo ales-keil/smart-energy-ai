@@ -30,7 +30,17 @@ IDENT = re.compile(r'[a-f0-9]{32,64}\Z')
 CLOCK = re.compile(r'(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?\Z')
 
 # Only named engineering metrics, not general-purpose JSON redaction.
+from .decision_evidence import CODES, code
+
 KEYS = frozenset('''
+auto_preheat season
+condition_code mode_confirmed flow_confirmed reason_code ev_reason_code battery_reason_code stop_reason_code channel delivered exception_type
+outcome measurements choices mismatches requested_mode actual_mode plug connected ev_soc owner
+power_w timeout_s confirmed compensating original requested_kw battery_flow_since
+overlap_w margin_w efficiency delta_w load_w charging_w stamp below_since
+plan_change previous_window proposed_window previous_count proposed_count impact
+
+grid_control grid_limit_w grid_overlap_w reason_code standard_w available_w cap_w limit_w ev_w ups_w battery_w phases_w pv_w over ev_requested grid_limited
 daily_status plan_mode protected_interval success_day daily_due updating
 ts time now at created completed start end until horizon_end available_until first attempt attempts latency_s
 extended_at last_attempt last_extend_attempt last_inputs_attempt last_conditional_attempt
@@ -76,6 +86,8 @@ price_reported live_error live_fresh car_priority logovani export_obdobi
 rezerva_dum nocni_dve_faze tyden95 test_nabijeni native_ready
 '''.split())
 ENUMS = frozenset('''
+phone persistent retained independent no_active_action reevaluate window_removed blocked
+
 daily wait_hdo wait_prices wait_action protected_plan missing_plan changed_inputs audit_error
 no_action window_changed window_ended deadline_reduced power_reduced limit_reduced power_increased enable
 STOP SIM LIVE DEBUG INFO WARNING ERROR CRITICAL HIGH MED LOW
@@ -88,9 +100,9 @@ during after inputs extend extension manual conditional auto input
 Nabíjení Prodej Vybíjení
 Disabled Grid Gen Week Fast Stopped Eco Eco+ Charging Connected Disconnected
 INITIALIZED DEGRADED native car manual_sale battery_ai battery_grid battery_fve
-domacnost_nt auto_nt auto_fve auto_grid house_nt ai_battery ai_charge ai_sale
+auto_preheat summer winter preheat_discharge domacnost_nt auto_nt auto_fve auto_grid house_nt ai_battery ai_charge ai_sale
 house battery ev arm enable_charge manual_charge
-'''.split()) | {'Bez akce', 'Čekám na podmínky', 'Čekám na nabíjení', '24 hodin'}
+'''.split()) | {'EV Connected','Waiting for EV','Waiting for surplus','Charge complete','EV Full','EV Disconnected','Bez akce', 'Čekám na podmínky', 'Čekám na nabíjení', '24 hodin'}
 REASON_PREFIXES = (
     'Chybí platný rozvrh HDO',
     'Zappi nepotvrdilo Fast','Zappi nepotvrdilo STOP','Zappi: nedostupná data','Zappi: nepotvrzený Fast',
@@ -115,6 +127,9 @@ BMS = {'BMS Charging Current', 'BMS Max Charging Current', 'BMS Voltage',
        'BMS Discharging Current', 'BMS Max Discharging Current'}
 # Fixed application event names; no arbitrary event text from stored records.
 EVENTS = frozenset('''
+zappi_wait plan_error tuv_manual_request zappi_write_skipped mapping_changed safety_stop
+zappi_mode_timeout zappi_stop_requested notification zappi_flow_timeout
+
 integration_start startup_error startup_complete entry_start unload_requested unload_complete
 ha_shutdown ha_started_refresh controller_cycle transition error measurement_cycle
 measurement_inputs measurement_error source_checks self_check_start self_check_complete
@@ -126,18 +141,22 @@ restored clock_guard_stop self_check_stop contract_export_command_blocked
 variant_selection settings mode_settings diagnostic_settings api_command api_command_complete
 api_command_error api_command_rejected database_migration_complete database_migration_error
 github_diagnostics_sent github_diagnostics_failed
-native_decision native_snapshot native_running native_house_handoff native_owners_changed native_notice native_action_fault
+preheat_changed native_decision native_snapshot native_running native_house_handoff native_owners_changed native_notice native_action_fault
 car_flow_timeout restart_resumed shutdown_restart_intent contract_export_limit
 legacy_unparsed backup_error car_flow_confirmed config_migration_complete
 config_migration_error config_migration_start control_read_error data_restore_committing
 diagnostics_clear_error diagnostics_cleared emergency_export_requested export_complete
 export_error logs_export_complete measurement_readiness measurement_recovered overlap_limit
-grid_current_restored battery_flow_confirmed charge_registers charge_register_fault overlap_prepare_timeout native_register_mismatch native_register_repair deye_timer_retry deye_timer_verified deye_timer_readback phone_notification phone_notification_error plan_preview_complete
+grid_control grid_limits_requested grid_limits_confirmed missing_meter grid_excess stabilizing ramping restored within_limit
+grid_current_restored charge_registers_restored deye_write_error battery_flow_confirmed charge_registers charge_register_fault overlap_prepare_timeout native_register_mismatch native_register_repair deye_timer_retry deye_timer_verified deye_timer_readback phone_notification phone_notification_error plan_preview_complete
 preview reference_decision reload_requested revision_label revision_mapping_restore_requested
 revision_restored safety_sale_after_upgrade soc_deviation soc_return standalone_config_normalized
 startup_stage status_read_error tuv_command_intent tuv_command_sent tuv_nt_offer
 tuv_off_confirmed tuv_off_retry tuv_on_confirmed tuv_parameters_requested tuv_pump_off_unconfirmed tuv_request
 '''.split())
+
+
+PUBLIC_CODES = frozenset(CODES | EVENTS | ENUMS)
 
 
 def iso_time(value):
@@ -165,8 +184,8 @@ def date_key(key):
 @lru_cache(maxsize=1)
 def register_roles():
     """Only predefined internal register aliases, never user's HA mapping."""
-    from .live import CHARGING, TIMES, POWERS, SOCS, TOU, GRID, GRID_AMPS, LOW, EXPORT, SOLAR, ZAPPI
-    roles = {GRID_AMPS:'grid_charging_current_a', TOU:'time_of_use', GRID:'grid_charging', LOW:'low_soc',
+    from .live import CHARGING, TIMES, POWERS, SOCS, TOU, GRID, GRID_AMPS, MAX_AMPS, LOW, EXPORT, SOLAR, ZAPPI
+    roles = {MAX_AMPS:'max_charging_current_a', GRID_AMPS:'grid_charging_current_a', TOU:'time_of_use', GRID:'grid_charging', LOW:'low_soc',
              EXPORT:'export_power', SOLAR:'export_surplus', ZAPPI:'wallbox_mode'}
     for keys, label in ((CHARGING,'charging'), (TIMES,'time'), (POWERS,'power'), (SOCS,'soc')):
         roles.update({entity:f'program_{i}_{label}' for i, entity in enumerate(keys, 1)})
@@ -229,6 +248,14 @@ def project(value, key='', depth=0):
     """Fail closed: only typed allowlisted fields, no raw strings/paths/options."""
     if depth > 12:
         return None
+    if key in ('reason_code','condition_code','ev_reason_code','battery_reason_code','stop_reason_code','outcome'):
+        return value if isinstance(value,str) and value in PUBLIC_CODES else None
+    if key=='exception_type':
+        if not isinstance(value,str):return None
+        return value if value in {'ValueError','KeyError','TypeError','RuntimeError','TimeoutError',
+            'ConnectionError','OSError','PermissionError','FileNotFoundError','AttributeError',
+            'ZeroDivisionError','IndexError','AssertionError','OperationalError','IntegrityError',
+            'OverflowError','HomeAssistantError','ServiceNotFound','InvalidStateError','ImportError'} else 'Exception'
     if key in ('inputs', 'post_inputs', 'states', 'input_quality', 'debug_inputs', 'physical'):
         return public_inputs(value)
     if key == 'error':
@@ -237,7 +264,7 @@ def project(value, key='', depth=0):
         value = {**value, 'command_id':value.get('id')}
     if key == 'entity':
         return register_roles().get(value) if isinstance(value, str) else None
-    if key in ('snapshot', 'values', 'register_actual') and isinstance(value, dict):
+    if key in ('snapshot', 'values', 'register_actual','mismatches') and isinstance(value, dict):
         return register_values(value)
     if key == 'version':
         return value if isinstance(value, str) and re.fullmatch(r'[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}', value) else None
@@ -262,10 +289,11 @@ def project(value, key='', depth=0):
             if value.startswith('Denní přepočet'):
                 from .daily_plan import reason_code
                 return reason_code(value)
-            return next((p for p in REASON_PREFIXES if value.startswith(p)), 'other')
+            safe=next((p for p in REASON_PREFIXES if value.startswith(p)),None)
+            return safe or code(value,None)
         if key.endswith('_id'):
             return value if IDENT.fullmatch(value) else None
-        if key in ('extend_time','state','value','previous') and CLOCK.fullmatch(value):
+        if key in ('extend_time','state','value','previous','actual','original') and CLOCK.fullmatch(value):
             return value
         if key in ('state', 'start', 'end', 'until', 'extension_pending_day', 'success_day', 'daily_due') and iso_time(value):
             return value
@@ -425,10 +453,15 @@ def _report(folder, now, current, files):
                 source = row.get('source', '')
                 stream = 'live' if 'live_events.jsonl' in source else 'runtime'
                 try:
-                    sink.add({'ts':ts,'event':event if event in EVENTS else 'other',
+                    public=project(row.get('record', {}))
+                    # The event, numeric evidence and audited codes survive even
+                    # when the original description contains personal text.
+                    if isinstance(public,dict) and 'reason_code' not in public:
+                        public['reason_code']=code(row['record'].get('reason'),event if event in EVENTS else 'unclassified_event')
+                    sink.add({'ts':ts,'event':event if event in EVENTS else 'unclassified_event',
                               'stream':stream,
                               'level':row['level'] if row['level'] in ENUMS else 'unknown',
-                              'record':project(row.get('record', {}))}, ts)
+                              'record':public}, ts)
                 except (ValueError, TypeError, KeyError, AttributeError):
                     sink.issue('unreadable_record')
     except (OSError, ValueError, TypeError, KeyError, sqlite3.Error):

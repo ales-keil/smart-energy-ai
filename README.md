@@ -1,23 +1,25 @@
 # Smart Energy AI
 
-**Smart Energy AI 1.4.10** – po restartu se zachová poslední zvolený stav Zapnuto nebo STOP; zapnuté řízení naváže automaticky po případné obnově a dostupnosti vstupů. K dispozici jsou pouze Zapnout a STOP. Zapnout přímo povolí fyzické řízení po kontrole vstupů; samostatný potvrzovací krok není potřeba. STOP ukončí řízení a zahájí potřebnou obnovu. Zkontrolujte výhradní správu zařízení.
+**Smart Energy AI 1.4.11** řídí nabíjení auta a domácí baterie samostatně. Když jedna akce skončí, druhá může pokračovat podle aktuálního plánu. Řadič ověřuje všech šest programů Deye a rozlišuje potvrzení režimu FAST od skutečného odběru auta.
 
-**Smart Energy AI 1.4.4** přidává pevný denní přepočet s opakováním po 5 minutách, ochranu ručního plánu, jeho zobrazení v grafech, jednodušší nastavení a [ruční diagnostiku za 24 hodin](docs/vyvoj/REQ_GITHUB_DIAGNOSTIKA_20261218.md). [GitHub Releases](https://github.com/ales-keil/smart-energy-ai/releases/latest) · [Výsledky testů](docs/vyvoj/PREDANI.md). Fyzický LIVE provoz zatím neověřen.
+[Nejnovější vydání](https://github.com/ales-keil/smart-energy-ai/releases/latest) · [Změny](CHANGELOG.md) · [Diagnostika](DIAGNOSTIKA.md)
 
-Energetická integrace pro Home Assistant: Deye, HDO, spotové ceny, baterie, skutečná měření a samostatný adaptivní model.
+## Co zkontrolovat po aktualizaci
 
-Předchozí stabilizační základ 1.1.2 je dostupný v commitu `8114ee3d6fe10742e84bfb44f5a67e92857059c2`.
+- **Limity sítě a baterie.** Výchozí limit celkového odběru je 18 000 W. Teprve při naměřeném překročení se při souběhu uplatní strop 5 000 W pro nabíjení domácí baterie. Regulace může výkon baterie dále snížit až na nulu. Pokud odběr stále překračuje limit, integrace upozorní a kvůli limitu nevypne auto. Ověřte [měření a nastavení podle vlastní přípojky](ENTITY.md).
+- **Předehřev auta.** Zapíná FAST i při plném autě, bez ohledu na tarif. Zimní režim chrání domácí baterii, letní dovolí čerpat nad rezervou. Klimatizaci spouštíte v aplikaci Mercedes. FAST může auto také nabíjet. Po použití předehřev vypněte, řízení převezme aktuální plán.
+- **Restart a STOP.** Integrace zachová hlavní volbu Zapnuto nebo STOP. Při zapnutém řízení naváže po obnově a ověření měření. Předehřev si pamatuje sezónu a po restartu zůstává vypnutý. Tlačítko Zapnout přímo povolí fyzické řízení po kontrole vstupů.
 
 ## Instalace / aktualizace z GitHubu (vestavěný Marketplace, HA 2026.11+)
 
-1. Zálohujte HA; před aktualizací ukončete LIVE přes STOP a ověřte obnovu Deye.
-2. Nastavení → Marketplace → Přidat z odkazu: `https://github.com/ales-keil/smart-energy-ai` (u nainstalované integrace použijte aktualizaci).
+1. Zálohujte HA. Před aktualizací ukončete LIVE přes STOP a ověřte obnovu Deye.
+2. V nabídce Nastavení → Marketplace → Přidat z odkazu vložte `https://github.com/ales-keil/smart-energy-ai` (u nainstalované integrace použijte aktualizaci).
 3. Nainstalujte / aktualizujte Smart Energy AI a restartujte HA. Při první instalaci přidejte integraci přes Nastavení → Zařízení a služby. Při aktualizaci ji neodebírejte.
-4. Zkontrolujte nainstalovanou verzi a režim STOP. Pro standardní vydání 1.4.10 nejsou prerelease ani meziverze potřeba. Na čistém HA se vlastní entity a panel vytvářejí automaticky. Namapujte skutečné externí zdroje, pokud jsou dostupné; při chybějících zdrojích pokračuje diagnostika. Nepotřebujete jiné automatizace, pomocníky, HACS ani YAML. Vypněte jiné automatizace ovládající stejné registry Deye nebo Zappi.
+4. Zkontrolujte nainstalovanou verzi a režim STOP. Pro standardní vydání 1.4.11 nejsou prerelease ani meziverze potřeba. Na čistém HA se vlastní entity a panel vytvářejí automaticky. Namapujte skutečné externí zdroje, pokud jsou dostupné. Při chybějících zdrojích pokračuje diagnostika. Nepotřebujete jiné automatizace, pomocníky, HACS ani YAML. Vypněte jiné automatizace ovládající stejné registry Deye nebo Zappi.
 
-Fyzické chování zařízení dosud nebylo ověřeno. Zapnutí vyžaduje odpovídající mapování Deye/Zappi a platné vstupy. Skutečné izolované HA Core 2026.11.0/2026.12.0 ověřeny v CI; fyzická zařízení a Marketplace UI neověřeny. Podrobnosti viz instalační návod.
+Fyzické chování zařízení dosud nebylo ověřeno. Zapnutí vyžaduje odpovídající mapování Deye/Zappi a platné vstupy. Kontroly v izolovaném HA Core nepokrývají skutečná zařízení ani uživatelské rozhraní Marketplace. Podrobnosti viz instalační návod.
 
-- **Aktivní vývoj 1.3.x:** [Předání a další krok](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/PREDANI.md) · [Závazný plán 30 úseků](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/PLAN_STABILIZACE_1_3_X.md) · [Pravidla vývoje](AGENTS.md)
+- **Vývoj** · [Předání a další krok](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/PREDANI.md) · [Plán osmi bloků](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/PLAN_SOUBEH_PREDEHREV_20261222.md) · [Pravidla vývoje](AGENTS.md)
 - [Historický plán původních 11 bloků](PLAN_11_BLOKU.md)
 - [Instalace, aktualizace, návrat](CTI_NEJDRIVE.md)
 - [Architektura a funkce](DOKUMENTACE.md)

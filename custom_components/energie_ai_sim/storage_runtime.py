@@ -19,6 +19,8 @@ from .storage_upgrade import ACTIVE, prepare, existing_database
 from .migration import TABLES, validate_tables
 from .engine.adaptive_policy import NEW_DEFAULTS
 
+GRID_FIELDS = frozenset(('grid_limit_w','grid_overlap_w'))
+
 GUARD = 'storage_active_131.json'
 
 STRATEGY = frozenset(('ekonomika','vykon_rezim','strategie_nabijeni','strategie_prodeje',
@@ -86,7 +88,9 @@ def decode_config(config):
             elif kind in modes and name in MODE_DEFAULT[kind] and group==mode_group(name):
                 modes[kind][name]=value
             else: raise ValueError('Unknown or misplaced configuration field: '+key)
-    if (set(DEFAULT)-set(settings))-set(NEW_DEFAULTS) or any((set(MODE_DEFAULT[k])-set(modes[k]))-({'battery_ai_policy'} if k=='parameters' else set()) for k in modes):
+    # Older revisions lack both Grid limits. Reject a partially lost pair.
+    missing=set(DEFAULT)-set(settings)-set(NEW_DEFAULTS)
+    if (missing and missing!=GRID_FIELDS) or any((set(MODE_DEFAULT[k])-set(modes[k]))-({'battery_ai_policy'} if k=='parameters' else set()) for k in modes):
         raise ValueError('Incomplete runtime configuration')
     from .layout import clean_layout
     return clean_settings(settings),clean(modes),deepcopy(options),clean_layout(config['layout'])
@@ -140,8 +144,9 @@ def activate(journal,settings,modes):
         # The HA entry, including a newly saved OptionsFlow, is authoritative for mapping.
         candidate=encode_config(settings,modes,journal.options,layout)
         missing_new=any('setting:'+key not in stored['adaptive'] for key in NEW_DEFAULTS)
+        missing_grid=all('setting:'+key not in stored['battery'] for key in GRID_FIELDS)
         old_verbosity=stored.get('diagnostics',{}).get('setting:logovani')
-        source='safety_sale_after_upgrade' if safety_migration else 'settings_140_upgrade' if missing_new else 'diagnostic_verbosity_upgrade' if old_verbosity=='NORMAL' else 'ha_mapping_or_startup'
+        source='safety_sale_after_upgrade' if safety_migration else 'settings_140_upgrade' if missing_new else 'diagnostic_verbosity_upgrade' if old_verbosity=='NORMAL' else 'grid_limits_upgrade' if missing_grid else 'ha_mapping_or_startup'
         ident=revisions.save(candidate,expected=current['id'],source=source)
         journal.safety_migration=safety_migration
         from .live import atomic
@@ -242,6 +247,8 @@ def archive_configuration(stage,manifest):
         for key,value in NEW_DEFAULTS.items():
             if key not in manifest_settings and 'setting:'+key not in current['config']['adaptive']:
                 manifest_settings[key]=value
+        if all(key not in manifest_settings and 'setting:'+key not in current['config']['battery'] for key in GRID_FIELDS):
+            manifest_settings.update({key:settings[key] for key in GRID_FIELDS})
         if manifest_settings.get('logovani')=='NORMAL':manifest_settings['logovani']='MED'
         manifest_modes=deepcopy(manifest['mode_config'])
         if isinstance(manifest_modes,dict) and isinstance(manifest_modes.get('parameters'),dict):

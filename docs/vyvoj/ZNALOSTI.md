@@ -1,5 +1,55 @@
 # Technické poznatky a otevřené výhrady
 
+## REQ-1411-RELEASE-20261228 · blok 08/08 · 28. 12. 2026
+
+Vydání 1.4.11 používá nový název panelu a cestu k souborům v1411, aby se nenačetl předchozí JavaScript. [Test HA Core](../../tools/ha_smoke.py) nově spouští i publikovanou verzi v1.4.10 z commitu 396b6bc, kontroluje zachování 77 parametrů, dva nové limity Grid, rozložení, mapování, databázi, historii, model a restart. Předchozí scénáře zůstávají. Fyzické ověření patří do skutečného NT.
+
+## REQ-REGRESE-07-20261228 · blok 07/08 · 28. 12. 2026
+
+[Noční testy](../../test_night_regression.py) odvozují odběr baterie z aktivního časového programu a skutečně nastaveného výkonu daného slotu. Load UPS již zahrnuje auto. Při syntetickém napětí 52 V odpovídá 5 000 W limitu 96 A po zaokrouhlení dolů. Hodnota 96 A platí jen pro tento příklad. Přechod přes konec NT vyžaduje průběžné cykly, velký časový skok testuje jinou ochranu. Po snížení BMS je nutné sledovat návrat do provozu a čerstvá potvrzení před další změnou zátěže.
+
+Původní oznámení ztrácelo konkrétní kód poruchy. [Určení důvodu](../../custom_components/energie_ai_sim/decision_evidence.py) převezme odpovídající uložený důvod STOP nebo použije známý kód podle textu. [Regulace Grid](../../custom_components/energie_ai_sim/grid_control.py) odlišuje nesoulad hodnot během změny od chybějícího čerstvého potvrzení. Veřejná projekce stále připouští pouze povolené kódy. Ochrany, proudové limity a pořadí povelů zůstaly stejné.
+
+## REQ-PREHEAT-06-20261228 · blok 06/08 · 28. 12. 2026
+
+[Předehřev](../../custom_components/energie_ai_sim/preheat.py) přidává požadavek auto_preheat jen do běžícího řízení. Je nezávislý na SOC auta a HDO. Údaj o připojení musí být čerstvý. Stav EV Full je pro předehřev přípustný. Neznámý stav zásuvky neopravňuje ke startu. Požadavek se nevrací po restartu ani po STOP. Volba sezóny zůstává v live_state.json. Pro první spuštění byla zvolena zimní ochrana.
+
+Zimní režim nastaví Low SOC na 99 %. Letní zachová vyšší z původní hodnoty, nastaveného minima a 20 %. Při aktivním nabíjení domácí baterie má její program přednost pro Low SOC. Po skončení programu přebírá rezervu předehřev. Při zjištěném vybíjení do auta v zimě nebo na letní hranici zasáhne ochrana. Změnu rezervy potvrzuje stejná brána jako ostatní zápisy. [Test předání](../../test_preheat.py) zachytil zbytečný STOP před potvrzením FAST. Při předání již odeslaného povelu se vyhodnotí nástupce bez opakované přípravy startu. Původní záloha zůstává k obnově.
+
+## REQ-DIAG-05-20261227 · blok 05/08 · 27. 12. 2026
+
+V provozním exportu dříve zanikaly názvy událostí Zappi a text důvodu se redukoval na obecné označení. [Export](../../custom_components/energie_ai_sim/github_diagnostics.py) přijímá pouze konkrétní pole, kódy a známé hodnoty. Nové důvody doplnit také do [slovníku](../../custom_components/energie_ai_sim/decision_evidence.py) a ověřit přenesený JSON. U neznámého textu se nic neodhaduje.
+
+[Historie upozornění](../../custom_components/energie_ai_sim/diagnostic_logs.py) čte původní provozní a řídicí logy včetně SQLite. Nevytváří druhé úložiště. Doručení telefonu znamená úspěch volání služby HA. Přijetí na koncovém zařízení ani přečtení nelze odvodit. Při práci s logy rozlišit přijetí povelu, potvrzení režimu a fyzický tok. U přepočtu oddělit návrh a přijatý plán podle calculation_id. Odkazy na důkazy uvádí [předání](PREDANI.md).
+
+## REQ-GRID-04-20261227 · blok 04/08 · 27. 12. 2026
+
+[Regulace](../../custom_components/energie_ai_sim/grid_control.py) pracuje s kladným importem a záporným nabíjením baterie. Load UPS už obsahuje wallbox. Odhad volného výkonu zohledňuje měřený Grid, baterii, účinnost, zatížení, výrobu a rezervu 300 W. Při mapování fází se uplatní také nejzatíženější fáze vůči třetině limitu. Spouštěčem je vždy překročení celkového Grid. Tyto údaje nenahrazují ochranu jističem.
+
+Vzorky Grid, UPS, baterie a zvolených fází mají stáří nejvýše 90 s a musí být časově sladěné. Při výpadku měření se nabíjení baterie pozastaví. Návrat po krocích do 500 W nejdříve po 30 s stabilní rezervy čeká na potvrzené změny. Uvolnění způsobené samotným zásahem nesmí vyvolat cyklování. Původní proudy jsou zálohované před zápisem, externí snížení se nepřepisuje. [Regrese](../../test_grid_control.py) · [předání](PREDANI.md).
+
+## REQ-DEYE-03-20261227 · 27. 12. 2026
+
+[Plánování TOU](../../custom_components/energie_ai_sim/deye_program.py) uchovává časové a SOC podklady před převzetím. Řadič porovnává čtení s požadovanými hodnotami akce. Původní záloha slouží k obnově a rozpoznání návratu registrů. Pokud hranice schváleného okna odpovídají programům, časy se nepřepisují. Jinak se hledá dvojice hranic s minimem úprav a bez kolize při zaokrouhlení na pět minut. Při duplicitách nebo chybném pořadí platných časů se dočasně použije bezpečný denní rozvrh. Nečitelné hodnoty brání převzetí. AI respektuje potvrzený NT, ruční okno má vlastní začátek a konec. Low SOC 99 % zůstává ochranou, program Grid dostává vlastní cílové SOC.
+
+Před Grid se čeká na nový odečet přípravy včetně šesti programů. Při neshodě se registry načtou znovu. U prokázaného návratu na původní hodnoty lze jednou v okně opakovat přípravu při vypnutých programech nebo po bezpečné obnově znovu vyhodnotit plán. Návrat samotných hodin má vlastní dosavadní omezený postup. Cizí hodnoty, snížené proudy a výpadky ochrany tento pokus nepovolí. Před odstraněním zálohy jsou nutné čerstvé odečty po vypnutí Grid. Chybějící potvrzení ponechá obnovu otevřenou.
+
+Max Charging Current je volitelný. Při dostupnosti či výslovném napojení se jeho čtení kontroluje i při dalším výpočtu. Ztráta známého limitu nedovolí přejít na vyšší výkon. Limit se převede přes aktuální napětí a skutečný krok jednotlivých registrů. Registry ve W a % odmítnou nesprávnou jednotku, vlastní mapování vyžaduje jednotku výslovně. U původních standardních identifikátorů W a % zůstává kompatibilita s chybějícím údajem. Proud vyžaduje A vždy.
+
+## REQ-SOUBEH-02-20261227 · 27. 12. 2026
+
+[Společné řízení](../../custom_components/energie_ai_sim/coexistence.py) doplňuje [rozhodování](../../custom_components/energie_ai_sim/native_runtime.py) a využívá stávající [bránu zápisu](../../custom_components/energie_ai_sim/live.py). Převzetí rozšiřuje trvalou zálohu jen o nově ovládané registry. Zappi lze ponechat ve FAST při přidání baterie pouze při vlastním potvrzeném povelu, čerstvých údajích auta, potvrzené rezervě, ověřených limitech a bezpečném stavu Deye. Při přidání EV k běžící baterii se před FAST ověří omezení výkonu i měření.
+
+Při odchodu EV se během čekání na potvrzený STOP nemění ochrana ani výkonové limity. U stejného programu se po fyzickém potvrzení nastaví W podle aktuálního požadavku, pak původní A. Ověří se nové odečty a nový tok baterie. Cizí snížení proudu se nepřepisuje. Při konci baterie se vypnou její Grid programy, ověří šest zpětných odečtů, obnoví nepoužívané registry a zachová původní Low SOC a záloha Zappi. Při ztrátě platného požadavku nebo společné ochrany následuje úplná bezpečná obnova. Po restartu zůstává prioritou dokončení obnovy před dalším spuštěním.
+
+V NT je Low SOC 99 % ochrana i pro Auto FVE. Záložní kontrola porovná časově související měření ve W. Při vybíjení baterie nad 100 W a odběru EV převyšujícím součet FVE a importu o více než 100 W ukončí režim auta s důvodem nt_discharge. Hranice odpovídá stávajícímu rozlišení toku od klidového odběru. Při chybějících měřeních z nich nevyvozuje směr toku. Vlastní předehřev zatím není zaveden. Regulace podle skutečného překročení limitu Grid zůstává v bloku 04, do té doby se uplatní dosavadní omezení souběhu do 3 kW a odpovídající proud.
+
+## REQ-ZAPPI-01-20261227 · 27. 12. 2026
+
+Původní potvrzování FAST přijímalo i samotný výkon nad 3 kW. Při příchodu FAST během zápisu druhého pokusu mohla kontrola podmínek startu přejít do obnovy. [Řadič](../../custom_components/energie_ai_sim/native_runtime.py) nyní posuzuje potvrzení režimu odděleně od odběru. Stejná cesta platí pro auto i pro společnou akci s baterií. Čas odběru začíná pozorováním potvrzeného FAST. Nové měření nad 100 W se správnou jednotkou a připojeným EV potvrdí odběr i později. Jednorázový záznam zappi_flow_timeout nevyvolá STOP. Při rozporu režimu za provozu stále platí ochranných 180 s, při nedostupných datech auta 90 s.
+
+[Brána zápisu a obnovy](../../custom_components/energie_ai_sim/live.py) kontroluje režim před zápisem, uchovává důvod zastavení při obnově a znovu kontroluje výsledek před opakováním. Zrušení rozpracovaného FAST vyžaduje bezpečnostní STOP i při dosud zobrazeném původním Stopped, protože povel může ještě dorazit. Samotné chybějící potvrzení výkonu při Stopped nevyvolá další zápis. Obnova Low SOC čeká na bezpečný stav. [Regrese](../../test_zappi_transitions.py) · [předání](PREDANI.md).
+
 ## Kontrola změn REQ-LIVE-20261220
 
 Na 66971b5 prošly přímo v HA Core 2026.12.2 registr entit, uložení za provozu i skutečný průvodce po odmítnutí kvůli probíhajícímu Auto NT. Po uvolnění Auto NT druhé odeslání zachovalo ostatní výběry. Lokálně prošlo 645 testů, 36 přeskočeno. Test hranice STOP rozlišuje 100, 101, 5 000 a 5 001 W. Původní test prohlížeče vynucoval zámek posuvníku a času při každém Zapnuto. Nahrazen ověřením úpravy a odeslání za provozu a zámku pouze při výměně konfigurace. Další test ověřuje nesouvisející změnu v průběhu potvrzování STOP Zappi beze změny rozpracovaného povelu. Diagnostika uvádí důvod a čas posledního přerušení souběhu včetně rozdílu měřeného výkonu a limitu.

@@ -33,19 +33,19 @@ class Overlap(unittest.IsolatedAsyncioTestCase):
                 self.co.s[n.BP]['state']='-2900'
             if self.l.data.get('native_memory',{}).get('overlap_since'):return
         self.fail(self.l.status+' '+str(self.l.data['phase']))
-    async def test_measured_3kw_before_fast_and_restore(self):
+    async def test_measured_plan_before_fast_and_restore(self):
         await self.prepare();safe=self.l.data['native_memory']['overlap_since']
         self.assertEqual(self.l.data['action']['kind'],'charge_car')
-        self.assertTrue(all(float(state(self.co.s,k))<=3000 for k in POWERS))
+        self.assertTrue(all(float(state(self.co.s,k))==5210 for k in POWERS))
         self.assertEqual(state(self.co.s,ZAPPI),'Stopped')
         await self.until('run');fast=[t for e,v,t in self.co.hass.services.calls if e==ZAPPI and v=='Fast'];self.assertGreaterEqual(fast[0]-safe,30)
         await self.stop();self.assertEqual(float(state(self.co.s,LOW)),25);self.assertEqual(state(self.co.s,ZAPPI),'Stopped');self.assertTrue(all(state(self.co.s,k)=='Disabled' for k in CHARGING));self.assertTrue(all(float(state(self.co.s,k))==12000 for k in POWERS))
     async def test_timeout_without_fast_does_not_command_a_foreign_charger(self):
         await self.prepare()
-        self.co.s[n.BP]['state']='-3540'
+        self.co.s[n.BP]['state']='-5540'
         await self.until('restore')
-        self.assertIn('3540 W',self.l.public()['last_overlap']['reason'])
-        self.assertIn('3000 W',self.l.public()['last_overlap']['reason'])
+        self.assertIn('5540 W',self.l.public()['last_overlap']['reason'])
+        self.assertIn('5210 W',self.l.public()['last_overlap']['reason'])
         self.assertFalse(self.l.data['action']['fast_issued'])
         self.co.s[ZAPPI]['state']='Fast'
         await self.tick(10)
@@ -63,10 +63,10 @@ class Overlap(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(state(self.co.s,k)=='Disabled' for k in CHARGING))
 
     async def test_limit_exceeded_blocks_fast(self):
-        await self.prepare();self.co.s[n.BP]['state']='-3800'
+        await self.prepare();self.co.s[n.BP]['state']='-5800'
         await self.tick(25);self.assertFalse(any(e==ZAPPI and v=='Fast' for e,v,t in self.co.hass.services.calls));self.assertEqual(self.l.data['phase'],'restore')
     async def test_overlimit_in_run_starts_restore(self):
-        await self.prepare();await self.until('run');self.co.s[n.BP]['state']='-3500';await self.tick();self.assertEqual(self.l.data['phase'],'restore')
+        await self.prepare();await self.until('run');self.co.s[n.BP]['state']='-5500';await self.tick();self.assertEqual(self.l.data['phase'],'restore')
     async def test_stale_flow_not_accepted(self):
         await self.prepare();raw=self.l.raw();raw[n.BP]['reported']=self.co.t-91
         self.assertFalse(overlap_safe(raw,self.co.t,self.l.data['action']))
@@ -82,7 +82,7 @@ class Overlap(unittest.IsolatedAsyncioTestCase):
     async def test_exact_cap_and_observation_gap(self):
         await self.prepare()
         raw=self.l.raw();action=self.l.data['action'];mem=self.l.data['native_memory']
-        raw[n.BP]['state']='-3001'
+        raw[n.BP]['state']='-5211'
         self.assertFalse(overlap_safe(raw,self.co.t,action))
         raw[n.BP]['state']='-2900'
         self.assertFalse(overlap_start_safe(raw,self.co.t+31,action,mem))
@@ -146,7 +146,7 @@ class Handoffs(unittest.IsolatedAsyncioTestCase):
         self.co.s[n.BP]['state']=str(-min(4500,power*.95) if grid else 0)
         self.co.s[WALL]['state']='3000' if fast else '0'
         self.co.s[PLUG]['state']='Charging' if fast else 'EV Connected'
-        if grid and fast:self.assertLessEqual(power,3000)
+        if grid and fast:self.assertEqual(power,5210)
 
     def battery_setup(self):
         self.co.s[n.SOC]['attributes']['BMS Charging Current']=100
@@ -163,9 +163,11 @@ class Handoffs(unittest.IsolatedAsyncioTestCase):
     async def test_battery_first_then_car(self):
         self.setmode('manual_charge',**self.battery_setup());await self.arm();await self.wait_kind('charge')
         self.assertGreater(abs(float(state(self.co.s,n.BP))),3000)
+        before=len(self.co.hass.services.calls)
         await self.l.command({'command':'set_mode_enabled','key':'auto_grid','value':True})
         await self.wait_kind('charge_car')
-        self.assertTrue(all(float(state(self.co.s,k))<=3000 for k in POWERS))
+        self.assertFalse(any(k in CHARGING for k,v,t in self.co.hass.services.calls[before:]))
+        self.assertTrue(all(float(state(self.co.s,k))==5210 for k in POWERS))
         self.assertEqual(float(self.l.data['snapshot'][LOW]),25)
         self.assertEqual(state(self.co.s,ZAPPI),'Fast')
 
@@ -176,10 +178,11 @@ class Handoffs(unittest.IsolatedAsyncioTestCase):
         before=len(self.co.hass.services.calls)
         await self.wait_kind('charge_car')
         calls=self.co.hass.services.calls[before:]
-        stop_at=next(i for i,(e,v,t) in enumerate(calls) if e==ZAPPI and v=='Stopped')
+        self.assertFalse(any(e==ZAPPI for e,v,t in calls))
+        self.assertEqual(state(self.co.s,ZAPPI),'Fast')
         grid_at=next(i for i,(e,v,t) in enumerate(calls) if e in CHARGING and v=='Grid')
-        fast_at=next(i for i,(e,v,t) in enumerate(calls) if e==ZAPPI and v=='Fast')
-        self.assertLess(stop_at,grid_at);self.assertLess(grid_at,fast_at)
+        for power in POWERS:
+            self.assertTrue(any(e==power and float(v)==5210 for e,v,t in calls[:grid_at]))
         self.assertEqual(float(self.l.data['snapshot'][LOW]),25.0)
 
     async def test_house_to_car_and_back_keeps_original_snapshot(self):

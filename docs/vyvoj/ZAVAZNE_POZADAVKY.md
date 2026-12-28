@@ -1,8 +1,48 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-1411-RELEASE-20261228 · blok 08/08 · 28. 12. 2026
+
+Vlastník požádal o provedení posledního [bloku 08](PLAN_SOUBEH_PREDEHREV_20261222.md) a rovnou výslovně schválil publikaci. Následující opravná verze je 1.4.11. Vydat standardní GitHub Latest z ověřeného main pro aktualizaci přes nativní Marketplace. Bez meziverze a změny distribuční cesty. Ověřit regresní testy, prohlížeč, Hassfest, zátěž úložiště, čisté HA Core a přímý přechod z 1.4.10. Následně ověřit shodu tagu, manifestu a zveřejněného vydání. Fyzickou zkoušku oddělit od CI.
+
+## REQ-REGRESE-07-20261228 · blok 07/08 · 28. 12. 2026
+
+Na žádost vlastníka pokračovat dalším blokem [plánu z 22. 12.](PLAN_SOUBEH_PREDEHREV_20261222.md) doplněny [povinné regrese](../../test_night_regression.py). Samostatně ověřit čekání na FAST a odběr, všechny cílové stavy EV, vlastnictví a obnovu šesti programů, proudy, konce NT, výpadky měření, přepočet, předehřev a konkrétní důvody v historii i exportech. Při 18 000 W se regulace nespustí. Až po překročení lze při souběhu omezit nabíjení baterie nejvýše na 5 000 W. Při zbytkovém překročení s nulovým nabíjením pouze záznam a upozornění. Rozsah oprav je omezen na prokázanou ztrátu příčiny v diagnostice. Stav fyzického ověření a výsledky jsou v [předání](PREDANI.md).
+
+## REQ-PREHEAT-06-20261228 · blok 06/08 · 28. 12. 2026
+
+Pokyn vlastníka pokračovat dalším blokem [plánu z 22. 12.](PLAN_SOUBEH_PREDEHREV_20261222.md). [Předehřev auta](../../custom_components/energie_ai_sim/preheat.py) musí fungovat v NT i VT při 100 % a nulovém odběru, čekat na připojení, respektovat sezónní rezervu a předat FAST běžnému požadavku bez zbytečného STOP. Bez časovače, plánování a povelu klimatizaci. Vypnutí ani změna sezóny nesmějí smazat plán baterie. Platí ochrany, centrální STOP a měřené limity bloku 04. Výchozí Zimní je technická volba. Po restartu je předehřev vypnutý. [Testy](../../test_preheat.py) doplňuje samostatné ověření na skutečném zařízení, které zatím neproběhlo.
+
+## REQ-DIAG-05-20261227 · blok 05/08 · 27. 12. 2026
+
+Na pokyn vlastníka pokračovat dalším blokem [plánu z 22. 12.](PLAN_SOUBEH_PREDEHREV_20261222.md) doplněna [diagnostika](../../DIAGNOSTIKA.md) pro Zappi, Deye, Grid, změny plánu a upozornění. Bez změn řízení, uživatelských limitů a vydané verze.
+
+Ověřit samostatné potvrzení režimu a odběru, důvod STOP při dosažení cíle, alarmu i centrálním STOP. U každé regulace porovnat původní hodnoty, požadavek a odečty šesti TOU i obou proudů. Po zavření oznámení zachovat obsah v soukromé diagnostice. Při výjimce ověřit místo vzniku a očištěný traceback v ZIP, v reportu pro GitHub jen bezpečné kódy a hodnoty. [Testy](../../test_decision_evidence.py) · [předání](PREDANI.md).
+
+## REQ-GRID-04-20261227 · blok 04/08 · 27. 12. 2026
+
+Vlastník zadal další blok [plánu](PLAN_SOUBEH_PREDEHREV_20261222.md) a potvrdil výchozí hodnoty 18 000 W pro celkový odběr a 5 000 W pro domácí baterii při omezeném souběhu. Nahrazují původní ilustrační hodnoty 17 200 a 3 000 W. [Nastavení](../../custom_components/energie_ai_sim/setting_limits.py) umožní celé W v rozsahu 1 000–30 000 pro Grid a 0–15 000 pro baterii. Stávající volby zachovat. Hodnoty musí odpovídat konkrétní přípojce.
+
+Akceptace při neaktivní regulaci a 18 000 W nevyžaduje žádný zásah do proudů. Při 18 001 W a souběhu lze použít nejvýše 5 000 W podle rezervy, plánu, měniče a BMS. Bez EV se speciální strop nepoužije. Při nulové rezervě pozastavit nabíjení baterie a upozornit na zbývající překročení. Kvůli odběru neomezovat auto ani neposílat STOP. Po stabilizaci obnovit výkon a původní proudy. [Implementace](../../custom_components/energie_ai_sim/grid_control.py) · [panel](../../custom_components/energie_ai_sim/frontend/panel.js) · [testy](../../test_grid_control.py) · [předání a stav ověření](PREDANI.md). Fyzická zkouška dosud neproběhla.
+
+## REQ-DEYE-03-20261227 · ověření Deye a šesti programů
+
+27. 12. 2026 vlastník zadal blok 03 [schváleného plánu](PLAN_SOUBEH_PREDEHREV_20261222.md). Ověřit napojení Deye, skutečné hodnoty, omezení výkonu a proudu, platnost TOU, správný cíl a čas dle HDO či ručního okna. Zachovat zálohu do potvrzení obnovy a při rozporu rozlišit vlastní zápis, návrat původní hodnoty a cizí změnu. Realizace a rozsah fyzického ověření jsou v [předání](PREDANI.md).
+
+## REQ-SOUBEH-02-20261227 · předání řízení Deye a Zappi
+
+27. 12. 2026 vlastník zadal druhý blok [plánu po 1.4.10](PLAN_SOUBEH_PREDEHREV_20261222.md). Zachovat schválený vlastní i ruční plán, souběžné požadavky, původní zálohy a ochrany. Připojení EV, vlastní limit vozu, SOC a samostatné cíle a konce obou akcí rozhodují o vlastnictví. Lokální chyba jednoho zařízení nemá zablokovat druhé. Centrální STOP, společná rizika a priorita ručního prodeje zůstávají nadřazené.
+
+Implementace na vývojové větvi nahrazuje staré očekávání cyklu STOP/FAST při přidání baterie a vypnutí Grid při každém odchodu EV. Při shodném platném programu a bezpečných měřeních se mění jen potřebné registry. Kontroly zahrnují oba směry předání a pořadí spuštění, výpadek potvrzení, odpojení, oba cíle, souběh v NT, různé časy konce, alarm a restart. [Testy](../../test_coexistence.py) · [technické podmínky](ZNALOSTI.md) · [výsledky](PREDANI.md).
+
+## REQ-ZAPPI-01-20261227 · přechody Zappi
+
+27. 12. 2026 vlastník zadal první blok [plánu po 1.4.10](PLAN_SOUBEH_PREDEHREV_20261222.md). Zachovat ochrany Deye a centrální STOP. Potvrzení režimu vyžaduje nový údaj Zappi. Samotné watty nestačí. Při opožděném FAST znovu ověřit aktuální stav před opakováním i před ukončením. Zachovat nejvýše 3 pokusy po 180 s dle REQ-PARITY-MODES. Teprve potvrzením FAST začít nezávislých 180 s na odběr. Při 0 W ověřit požadavek, připojení a SOC, zaznamenat důvod a ponechat FAST, pokud trvají podmínky. Zapsat i důvod STOP.
+
+Implementováno na vývojové větvi. Akceptační scénáře zahrnují 35/70/150/180 s, pozdní potvrzení, měření bez FAST, timeout bez cyklení, odpojení, dosažení cíle, alarm a STOP. [Testy](../../test_zappi_transitions.py) · [stav ověření](PREDANI.md).
+
 ## REQ-1410-NT-20261221 · návrat časových registrů Deye
 
-21. 12. 2026, vlastník po diagnostice verze 1.4.9 výslovně schválil opravu a přímé stabilní vydání 1.4.10 Latest. Při nabíjení Baterií AI v NT ověřit nové odečty šesti časů a jejich trvání. Při doloženém návratu časů na původní hodnoty obnovit zařízení bezpečnou posloupností, omezeně zopakovat konfiguraci dle aktuálního plánu a ověřit příkon. Při opakovaném selhání upozornit na telefon s názvy registrů. Zachovat ochrany, STOP a odlišit jiné změny registrů. Akceptace zahrnuje původní časy programů 1, 3, 5 a 6 z incidentu, vyčerpání pokusů, konec NT a restart. Stav evidováno, výsledky viz [předání](PREDANI.md).
+21. 12. 2026, vlastník po diagnostice verze 1.4.9 výslovně schválil opravu a přímé stabilní vydání 1.4.10 Latest. Při nabíjení Baterií AI v NT ověřit nové odečty šesti časů a jejich trvání. Při doloženém návratu časů na původní hodnoty obnovit zařízení bezpečnou posloupností, omezeně zopakovat konfiguraci dle aktuálního plánu a ověřit příkon. Při opakovaném selhání upozornit na telefon s názvy registrů. Zachovat ochrany, STOP a odlišit jiné změny registrů. Akceptace zahrnuje původní časy programů 1, 3, 5 a 6 z incidentu, vyčerpání pokusů, konec NT a restart. Implementováno a technicky ověřeno, vydáno 21. 12. jako stabilní 1.4.10 Latest. Fyzické ověření otevřené, výsledky viz [předání](PREDANI.md).
 
 ## REQ-149-NT-20261221 · proud při souběhu a návrat k plánu
 

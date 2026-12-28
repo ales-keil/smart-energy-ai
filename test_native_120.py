@@ -2,7 +2,7 @@ from test_live_110 import OWNER, SCRIPT_KEYS, LOCK, MARK
 import contextlib,copy,json,tempfile,unittest,sqlite3,pathlib,zipfile,asyncio
 from unittest.mock import patch
 from test_live_110 import FakeCo, FakeServices, epoch, fixtures, make_plan
-from energie_ai_sim.live import Live, DEFAULT, STOP, FLAGS, ZAPPI, PLUG, WALL, CONTROLS, GRID_AMPS, LOW, EXPORT, CHARGING, n, state
+from energie_ai_sim.live import Live, DEFAULT, STOP, FLAGS, ZAPPI, PLUG, WALL, CONTROLS, GRID_AMPS, MAX_AMPS, LOW, EXPORT, CHARGING, n, state
 from energie_ai_sim.mode_coordinator import DEFAULT as MODES,change,clean
 from offline_shadow import Coordinator
 from energie_ai_sim.native_runtime import ownership,errors
@@ -14,7 +14,7 @@ from energie_ai_sim.automation_modes.common import CAR
 class Service(FakeServices):
  async def async_call(self,domain,service,data,blocking):
   e=data['entity_id'];v=data.get('value',data.get('option',data.get('time','on' if service=='turn_on' else 'off')))
-  assert e in CONTROLS or e in (GRID_AMPS,ZAPPI)
+  assert e in CONTROLS or e in (GRID_AMPS,MAX_AMPS,ZAPPI)
   persisted=json.loads((self.co.journal.folder/'live_state.json').read_text())
   assert e in persisted['snapshot'] and persisted['pending']['entity']==e
   self.calls.append((e,v,self.co.t))
@@ -48,7 +48,7 @@ class Native(unittest.IsolatedAsyncioTestCase):
   self.setmode('house_nt');await self.arm();await self.until('run');self.assertEqual(float(state(self.co.s,LOW)),99);await self.stop();self.assertEqual(float(state(self.co.s,LOW)),25)
  async def test_car_modes(self):
   for mode in ('auto_nt','auto_grid','auto_fve'):
-   self.setmode(mode,auto_fve_min=25,auto_fve_hysteresis=5);self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run');self.assertEqual(state(self.co.s,ZAPPI),'Fast');self.assertEqual(float(state(self.co.s,LOW)),25 if mode=='auto_fve' else 99);await self.stop();self.assertEqual(state(self.co.s,ZAPPI),'Stopped');self.assertEqual(float(state(self.co.s,LOW)),25)
+   self.setmode(mode,auto_fve_min=25,auto_fve_hysteresis=5);self.co.s[PLUG]['state']='EV Connected';await self.arm();await self.until('run');self.assertEqual(state(self.co.s,ZAPPI),'Fast');self.assertEqual(float(state(self.co.s,LOW)),99);await self.stop();self.assertEqual(state(self.co.s,ZAPPI),'Stopped');self.assertEqual(float(state(self.co.s,LOW)),25)
  async def test_manual_charge(self):
   self.setmode('manual_charge',charge_from=self.co.t-60,charge_to=self.co.t+3600,charge_target=80);await self.arm();await self.until('run');self.assertTrue(any(state(self.co.s,k)=='Grid' for k in CHARGING));self.co.s[n.BP]['state']='-2000';await self.stop();self.assertTrue(all(state(self.co.s,k)=='Disabled' for k in CHARGING))
  async def test_manual_sale(self):

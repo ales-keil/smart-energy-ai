@@ -21,8 +21,8 @@ class SettingsCompatibility140(unittest.TestCase):
         self.modes = clean(MODE_DEFAULT)
 
     def test_exact_coverage_and_no_duplicate_roles(self):
-        self.assertEqual(len(set(DEFAULT)-{'ai_autonomy','odchylka_auto','sale_duration','battery_saving','battery_saving_budget','weekly_policy','weekly_target_soc','weekly_interval_days','weekly_start_minute','weekly_end_minute'}), 42)
-        self.assertEqual(len(DEFAULT), 52)
+        self.assertEqual(len(set(DEFAULT)-{'grid_limit_w','grid_overlap_w','ai_autonomy','odchylka_auto','sale_duration','battery_saving','battery_saving_budget','weekly_policy','weekly_target_soc','weekly_interval_days','weekly_start_minute','weekly_end_minute'}), 42)
+        self.assertEqual(len(DEFAULT), 54)
         self.assertEqual(DEFAULT['weekly_policy'], 'Dosavadní 95 %')
         self.assertEqual(DEFAULT['battery_saving'], 'LOW')
         self.assertEqual(DEFAULT['battery_saving_budget'], 0)
@@ -86,6 +86,15 @@ class SettingsCompatibility140(unittest.TestCase):
                     m = copy.deepcopy(self.modes)
                     m['parameters'][key] = value
                     self.roundtrip(self.settings, m)
+
+    def test_upgrade_before_grid_fields(self):
+        cfg=encode_config(dict(DEFAULT,nabijeni_kw=7.6),self.modes,self.options)
+        del cfg['battery']['setting:grid_limit_w']
+        with self.assertRaises(ValueError):
+            decode_config(cfg)
+        del cfg['battery']['setting:grid_overlap_w']
+        restored=decode_config(cfg)[0]
+        self.assertEqual(restored,dict(DEFAULT,nabijeni_kw=7.6,grid_limit_w=18000,grid_overlap_w=5000))
 
     def test_legacy_revision_and_restart_keep_exact_values(self):
         # Same persisted 1.3.10 schema; existing non-default and disabled-time

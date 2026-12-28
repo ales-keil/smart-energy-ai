@@ -9,7 +9,7 @@ from collections import Counter
 # Display order only. Hidden compatibility fields are never reset by panel edits.
 SETTING_GROUPS = {
     'basic': (
-        'auto_doplnit', 'auto_doplnit_minuta', 'nabijeni_kw', 'prodej_kw',
+        'auto_doplnit', 'auto_doplnit_minuta', 'nabijeni_kw', 'grid_limit_w', 'grid_overlap_w', 'prodej_kw',
         'min_soc', 'dum_rezerva_soc', 'nakup_cena', 'cena_vt', 'min_cena',
         'ekonomika', 'min_vysledek_kc', 'notify_plan', 'notify_sale_end',
         'notify_odchylka', 'notify_navrat',

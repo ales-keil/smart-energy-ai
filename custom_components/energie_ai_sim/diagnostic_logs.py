@@ -6,6 +6,7 @@ from .storage_runtime import active_storage
 
 PERIODS={'1 hodina':3600,'2 hodiny':7200,'24 hodin':86400,'7 dní':604800,'30 dní':2592000,'Vše':None}
 LEVELS=('DEBUG','INFO','WARNING','ERROR','CRITICAL')
+NOTICES=('notification','phone_notification','phone_notification_error')
 MAX_LINE=64*1024*1024
 
 def bounds(period,now):
@@ -28,7 +29,7 @@ def normalize(record,source,position,ts=None):
     return dict(ts=stamp(ts if ts is not None else record.get('ts')),source=source,position=position,
                 level=str(record.get('level','INFO')).upper(),event=str(record.get('event','unknown')),record=record)
 
-def rows(folder,lo,hi,issues,*,level='',stream='',budget=None):
+def rows(folder,lo,hi,issues,*,level='',stream='',budget=None,notices=False):
     """DB snapshot first; files may contain archived imported duplicates.
     Suppress only exact imported bytes at same path/offset, never guessed duplicates.
     """
@@ -50,6 +51,9 @@ def rows(folder,lo,hi,issues,*,level='',stream='',budget=None):
                 args=[hi]
                 if lo is not None:sql+=' AND (ts>=? OR ts<=0)';args.append(lo)
                 if level:sql+=' AND upper(level)=?';args.append(level)
+                if notices:
+                    sql+=' AND event IN (?,?,?)'
+                    args.extend(NOTICES)
                 if stream:sql+=' AND stream=?';args.append(stream)
                 for seq,ts,src,digest,import_key in db.execute(sql+' ORDER BY ts DESC,seq DESC',args):
                     if not take():return
@@ -86,30 +90,38 @@ def rows(folder,lo,hi,issues,*,level='',stream='',budget=None):
                         encoded(row)
                     except (ValueError,TypeError,UnicodeError):
                         row=normalize({'level':'WARNING','event':'legacy_unparsed','text':redact(raw.decode('utf-8','replace'))},name,offset)
+                    if notices and row['event'] not in NOTICES:continue
                     if level and row['level']!=level:continue
                     ts=row['ts']
                     if ts is None or (ts<=hi and (lo is None or ts>=lo)):yield row
 
-def search(folder,period='24 hodin',level='',stream='',query='',now=None):
+def search(folder,period='24 hodin',level='',stream='',query='',now=None,notices=False,offset=0):
+    if type(notices) is not bool or type(offset) is not int or not 0<=offset<=9800 or (offset and not notices):
+        raise ValueError('Neplatný rozsah historie')
     if level not in ('',*LEVELS) or stream not in ('',*STREAMS) or not isinstance(query,str) or len(query)>200:
         raise ValueError('Neplatný filtr logů')
     now=time.time() if now is None else now;lo,hi=bounds(period,now)
     issues=[];top=[];matches=0;unknown=0;budget=dict(scanned=0,limited=False,deadline=time.monotonic()+3)
     with EXPORT_LOCK:
-        iterator=rows(folder,lo,hi,issues,level=level,stream=stream,budget=budget)
+        iterator=rows(folder,lo,hi,issues,level=level,stream=stream,budget=budget,notices=notices)
         try:
             for row in iterator:
                 text=encoded(row).decode('utf-8')
                 if not query or query.casefold() in text.casefold():
                     matches+=1;unknown+=row['ts'] is None
                     record=dict(row,record=text[:12000],detail_truncated=len(text)>12000)
+                    if notices:
+                        data=row['record']
+                        record['notice']={k:data.get(k) for k in ('title','message','reason_code','reason','channel','delivered')}
+                        if row['event']=='phone_notification_error':
+                            record['notice']['delivered']=False
                     item=(row['ts'] or 0,budget['scanned'],record)
-                    if len(top)<200:heapq.heappush(top,item)
+                    if len(top)<200+offset:heapq.heappush(top,item)
                     elif item[:2]>top[0][:2]:heapq.heapreplace(top,item)
         finally:iterator.close()
     scanned=budget['scanned'];truncated=budget['limited']
-    return dict(rows=[x[2] for x in sorted(top,reverse=True)],scanned=scanned,matches=matches,unknown_time=unknown,
-                limited=truncated or matches>200,scan_incomplete=truncated,issues=issues[:100],partial=bool(issues),since=lo,until=hi,period=period)
+    return dict(rows=[x[2] for x in sorted(top,reverse=True)[offset:]],notices=notices,offset=offset,scanned=scanned,matches=matches,unknown_time=unknown,
+                limited=truncated or matches>200+offset,scan_incomplete=truncated,issues=issues[:100],partial=bool(issues),since=lo,until=hi,period=period)
 
 def export_logs(folder,period='24 hodin',now=None):
     now=time.time() if now is None else now;lo,hi=bounds(period,now)

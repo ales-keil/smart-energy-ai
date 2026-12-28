@@ -1,5 +1,22 @@
 # Historie verzí – Smart Energy AI
 
+## 1.4.11 — 28. 12. 2026
+
+- V historii upozornění a diagnostických exportech je vidět vypršení čekání na FAST. Při regulaci Grid lze rozlišit nesoulad registrů Deye a chybějící potvrzení změny limitů.
+
+- Karta Předehřev auta připraví Zappi na FAST i při plném autě. V zimě chrání domácí baterii, v létě umožní využít energii nad rezervou. Klimatizaci zapni v aplikaci Mercedes. FAST může auto také nabíjet. Po použití předehřev vypni, řízení převezme aktuální plán. Po restartu zůstane uložená pouze sezóna.
+
+- Diagnostika ukládá důvody STOP, potvrzení FAST i skutečný odběr auta, změny proudů a výkonů Deye a dopad přepočtu na probíhající akci. V prohlížeči logů je historie upozornění. Soukromý ZIP zachová očištěné podrobnosti chyb, veřejný report používá technické kódy.
+
+- Nastavení obsahuje limit odběru ze sítě (18 000 W) a strop baterie při omezeném souběhu (5 000 W). Regulace se spustí až po překročení naměřeného odběru. Upraví nabíjení baterie, ponechá řízení auta beze změny a po stabilizaci postupně vrátí výkon. Před použitím ověřte limity podle své přípojky.
+
+- Deye zachová použitelné časy a nastaví cílové SOC jen v nabíjecích programech. Ověří všechny programy před povolením Grid a potvrdí obnovu i po restartu. Volitelný maximální proud měniče omezuje výkon podle aktuálního napětí.
+
+- Auto a domácí baterie mají samostatný konec nabíjení. Při dosažení cíle auta pokračuje platný program baterie. Po dokončení baterie může auto zůstat ve FAST. Při předání zůstává zachovaná původní záloha registrů.
+- V NT se Low SOC 99 % vztahuje i na Auto FVE. Při potvrzeném vybíjení do auta se zastaví požadavek auta. Samotné vybíjení pro dům tento zásah nespustí.
+
+- Zappi rozlišuje potvrzení FAST a skutečný odběr auta. Při trvajícím požadavku zůstává FAST i po 180 sekundách bez odběru. Před opakováním povelu řadič znovu kontroluje režim. Privátní diagnostika zaznamenává důvody STOP a hodnoty ze Zappi.
+
 ## 1.4.10 — 21. 12. 2026
 
 - Baterie AI před spuštěním Grid vyžaduje nový odečet všech šesti časů Deye. Po spuštění znovu ověří, že časy zůstaly nastavené.

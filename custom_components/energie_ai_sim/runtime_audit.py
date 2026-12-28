@@ -18,11 +18,18 @@ _SECRET = re.compile(r'password|passwd|token|secret|api[_-]?key|authorization|cr
 _SECRET_TEXT = re.compile(r'(?i)(bearer\s+)[^\s,;]+|((?:password|passwd|token|secret|api[_-]?key|authorization|credential|cookie)\s*[=:]\s*)[^\s,;]+')
 
 
+_TOKEN_TEXT = re.compile(r"(?i)(?:github_pat_|gh[pousr]_)[a-z0-9_]{8,}|(?:https?://)[^\s/@]+:[^\s/@]+@|(?:\beyJ[\w-]+\.[\w-]+\.[\w-]+)")
+_QUOTED_SECRET = re.compile(r"""(?i)(?:['"]?(?:password|passwd|token|access_token|secret|api[_-]?key|authorization|credential|cookie|private[_-]?key)['"]?\s*[=:]\s*)(?:['"][^'"]*['"]|(?:bearer|basic)\s+[^\s,;]+|[^\s,;]+)""")
+
+
 def redact(value):
     """Best-effort redaction for diagnostic copies, never for controller state."""
     if isinstance(value,Mapping):return {str(k):'[REDACTED]' if _SECRET.search(str(k)) else redact(v) for k,v in value.items()}
     if isinstance(value,(list,tuple)):return [redact(v) for v in value]
-    if isinstance(value,str):return _SECRET_TEXT.sub(lambda m:(m.group(1) or m.group(2))+'[REDACTED]',value)
+    if isinstance(value,str):
+        value=_TOKEN_TEXT.sub('[REDACTED]',value)
+        value=_QUOTED_SECRET.sub('[REDACTED]',value)
+        return _SECRET_TEXT.sub(lambda m:(m.group(1) or m.group(2))+'[REDACTED]',value)
     return value
 
 
@@ -184,6 +191,9 @@ class RuntimeAudit:
     async def record(self, hass, event, level='INFO', **detail):
         # A logging failure must never interrupt STOP / device recovery.
         try:
+            if sys.exc_info()[1] is not None and (level=='ERROR' or 'traceback' in detail):
+                from .decision_evidence import exception_fields
+                detail.update(exception_fields())
             await hass.async_add_executor_job(lambda: self.write(event, level, **detail))
         except Exception:
             LOG.exception('Zápis provozního auditu selhal')
@@ -419,3 +429,27 @@ def emergency_export(folder):
             os.replace(temporary,path)
         finally:temporary.unlink(missing_ok=True)
         return str(path)
+
+async def persistent(hass, code, message, *, title, notification_id, live=None):
+    """Record each integration notice in the same private journal as other events."""
+    from homeassistant.components import persistent_notification
+    from .decision_evidence import exception_fields
+    delivered=False
+    try:
+        persistent_notification.async_create(hass,message,title=title,notification_id=notification_id)
+        delivered=True
+    finally:
+        try:
+            fields=dict(reason_code=code,reason=title,title=title,message=message,
+                        channel='persistent',delivered=delivered)
+            if not delivered:
+                fields.update(exception_fields())
+            if live is not None:
+                await live.event('notification',**fields)
+            else:
+                audit=hass.data.get('energie_ai_sim',{}).get('audit')
+                if audit is None:
+                    audit=RuntimeAudit(hass.config.config_dir)
+                await audit.record(hass,'notification','INFO' if delivered else 'ERROR',**fields)
+        except Exception:
+            LOG.exception('Historii oznámení nelze uložit')

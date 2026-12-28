@@ -49,9 +49,9 @@ class GridCurrent(unittest.IsolatedAsyncioTestCase):
             await self.start()
             await self.wait('charge_car')
             await self.tick()
-            self.assertEqual(float(state(self.co.s,GRID_AMPS)),57)
+            self.assertEqual(float(state(self.co.s,GRID_AMPS)),120)
             self.assertEqual(self.l.data['snapshot'][GRID_AMPS],'120')
-            self.assertTrue(all(float(state(self.co.s,k))==3000 for k in POWERS))
+            self.assertTrue(all(float(state(self.co.s,k))==4500 for k in POWERS))
             self.co.s[rt.CAR]['state']='80'
             self.l.data['plan']['windows'][0]['power']=4.2
             await self.wait('charge')
@@ -59,11 +59,9 @@ class GridCurrent(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(all(float(state(self.co.s,k))==4200 for k in POWERS))
             self.assertFalse(self.l.data.get('battery_flow_confirmed'))
             calls=[(k,v) for k,v,t in self.co.hass.services.calls]
-            self.assertLess(calls.index((GRID_AMPS,57)),next(i for i,(k,v) in enumerate(calls) if v=='Grid'))
-            restored=calls.index((GRID_AMPS,120))
-            self.assertLess(calls.index((ZAPPI,'Stopped')),restored)
-            self.assertTrue(any(v=='Disabled' for k,v in calls[:restored] if k in CHARGING))
-            self.assertTrue(any(v=='Grid' for k,v in calls[restored:] if k in CHARGING))
+            self.assertFalse(any(k==GRID_AMPS for k,v in calls))
+            self.assertEqual([v for k,v in calls if k in CHARGING],['Grid'])
+            self.assertTrue(all((k,4200) in calls for k in POWERS))
             self.physical()
             self.co.s[n.BP]['reported']=self.l.data['battery_flow_since']
             await self.l.tick()
@@ -74,10 +72,10 @@ class GridCurrent(unittest.IsolatedAsyncioTestCase):
             rows=[project(c.kwargs) for c in events.await_args_list if c.args[0]=='battery_flow_confirmed']
             self.assertEqual(len(rows),2)
             role='grid_charging_current_a'
-            self.assertEqual([rows[0][field][role] for field in ('snapshot','values','register_actual')],[120,57,57])
+            self.assertEqual([rows[0][field][role] for field in ('snapshot','values','register_actual')],[120,120,120])
             self.assertEqual(rows[1]['register_actual']['program_6_power'],4200)
             self.assertEqual(rows[1]['battery_w'],-4200)
-            self.assertTrue(any(c.args[0]=='grid_current_restored' and c.kwargs['restore'] for c in events.await_args_list))
+            self.assertFalse(any(k==GRID_AMPS for k,v,t in self.co.hass.services.calls))
 
     async def test_without_register_only_car_then_standalone(self):
         self.co.s.pop(GRID_AMPS)
@@ -144,13 +142,9 @@ class GridCurrent(unittest.IsolatedAsyncioTestCase):
         await self.wait('charge_car')
         self.co.s[n.SOC]['attributes']['BMS Voltage']=53
         await self.tick()
-        self.assertEqual(self.l.data['phase'],'restore')
-        self.co.s[n.SOC]['attributes']['BMS Voltage']=52
-        await self.wait('charge_car')
-        self.assertEqual(float(state(self.co.s,GRID_AMPS)),56)
-        self.co.s[n.SOC]['attributes']['BMS Voltage']=53
-        await self.tick()
         self.assertEqual(self.l.data['phase'],'run')
+        self.assertEqual(float(state(self.co.s,GRID_AMPS)),120)
+        self.assertFalse(any(k==GRID_AMPS for k,v,t in self.co.hass.services.calls))
 
     async def test_no_flow_after_ev_causes_verified_fault(self):
         await self.start()

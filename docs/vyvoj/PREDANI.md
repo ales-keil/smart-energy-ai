@@ -1,5 +1,130 @@
 # Předání vývoje — čti jako první
 
+## REQ-1411-RELEASE-20261228 · blok 08/08 · 28. 12. 2026
+
+Výslovný pokyn vlastníka dokončit [plán](PLAN_SOUBEH_PREDEHREV_20261222.md) a publikovat stabilní 1.4.11. Základ vývoje 596d06c, předchozí vydání v1.4.10 na main 396b6bc. [Poznámky k vydání](../../CHANGELOG.md), [instalace](../../CTI_NEJDRIVE.md) a [testy přímých aktualizací](../../tools/ha_smoke.py). Verze sjednocena v manifestu, konstantě, panelu, jeho registraci a prohlížečových testech. Stav publikace ověřit podle GitHub Releases a aktuálního předání na vývojové větvi. Vlastní zařízení ani rozhraní Marketplace nejsou součástí izolovaného CI.
+
+## REQ-REGRESE-07-20261228 · blok 07/08 · 28. 12. 2026
+
+Na žádost vlastníka proveden [blok 07 s přehledem všech osmi okruhů](PLAN_SOUBEH_PREDEHREV_20261222.md) ze základu 187a3f9. [17 nových testů](../../test_night_regression.py) propojuje povely a měření na izolované sběrnici se skutečným žurnálem, přepočtem, obnovou a exporty. [Diagnostika](../../DIAGNOSTIKA.md) zachová důvod při neúspěšném FAST v telefonu i náhradním oznámení. Při změně limitů Grid rozlišuje konflikt registru a vypršení potvrzení. Změny v decision_evidence.py, live.py, native_runtime.py a grid_control.py se týkají diagnostiky. Limity a chování akčních členů se nemění.
+
+První průchod testů hranice NT vyvolal ochranu proti skoku času. Test BMS porovnával proud ještě při přípravě. Opraveno průběžnými cykly a vyčkáním na potvrzený provoz. Následně testy prokázaly obecný kód action_fault místo konkrétního důvodu u historie Zappi a při zásahu do časů Deye během regulace. Po opravě se samostatně ověřují fast_mode_timeout, register_conflict a register_timeout v privátním ZIP, veřejné projekci a příslušných událostech.
+
+Místní ověření příkazem `python3 -m unittest test_night_regression test_zappi_transitions test_nt_coordination test_coexistence test_deye_program test_grid_control test_preheat.Manual test_preheat.Overlap test_decision_evidence test_timer_recovery_1410 test_mode_parity_145 test_nt_audit test_grid_current_149 test_priority_133 test_native_120 test_shared_controller_132` zahrnulo 214 úspěšných testů. Prošly také kompilace Pythonu a kontrola syntaxe panelu.
+
+Výsledky pro [implementaci c4af3f1](https://github.com/ales-keil/smart-energy-ai/commit/c4af3f183beb2bd1f3e94ebc179c4758976e5a1f) dne 28. 12. 2026
+
+- [Kompletní regrese](https://github.com/ales-keil/smart-energy-ai/actions/runs/52265316133) zahrnuly 844 testů. Prošlo 808 včetně všech 17 nových nočních scénářů a testu panelu v Chromiu. Selhalo 0 a přeskočeno bylo 36.
+- [Testy úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/52265316207) prošly 134/134. [Zátěžová zkouška](https://github.com/ales-keil/smart-energy-ai/actions/runs/52265316120) prošla s 32 050 událostmi a 1 000 běhy plánovače.
+- [Home Assistant Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/52265316227) prošel ve verzích 2026.11.0, 2026.12.0 a 2026.12.2. Na každé verzi prošla čistá instalace s restartem a deset přímých aktualizací. Prošel i Forecast.Solar.
+- [Marketplace](https://github.com/ales-keil/smart-energy-ai/actions/runs/52265316262) má úspěšný Hassfest. Katalog HACS nadále neprochází ve 2 z 10 kontrol kvůli chybějící licenci a platným štítkům repozitáře. Metadata zůstala beze změny.
+
+Fyzický průběh na konkrétní instalaci zůstává neověřený. Dalším krokem je závěrečná kontrola 08/08, bez automatického vydání. Verze zůstává 1.4.10.
+
+## REQ-PREHEAT-06-20261228 · blok 06/08 · 28. 12. 2026
+
+Na žádost vlastníka implementován [blok 06](PLAN_SOUBEH_PREDEHREV_20261222.md) ze základu 666c27e. [Karta](../../custom_components/energie_ai_sim/frontend/panel.js) a [příkaz](../../custom_components/energie_ai_sim/live.py) zapínají [ruční požadavek](../../custom_components/energie_ai_sim/preheat.py) na FAST. Režimy auta, společný řadič a předání baterie používají stávající bránu a zálohu registrů. Uloží se pouze sezóna, technická výchozí volba je Zimní. Klimatizaci spouští uživatel v aplikaci Mercedes.
+
+Při prvním testu předání během čekání na FAST vznikl zbytečný STOP. Po opravě řadič předá již vydaný povel platnému režimu. Lokálně prošlo 167 testů příkazem `python3 -m unittest test_native_120 test_preheat.Manual test_preheat.Overlap test_nt_coordination test_grid_control test_zappi_transitions test_decision_evidence test_shared_controller_132 test_priority_133 test_live_110 test_deye_program`. Z toho [13 nových](../../test_preheat.py) pokrývá obě sezóny, nedostupný SOC auta, nulový odběr, STOP, restart, odpojení, ochrany, souběh, předání a diagnostiku. Prošla syntaxe Pythonu a panelu. Místnímu Chromiu chybí spustitelný soubor.
+
+Ověření [implementace 1bc60bd](https://github.com/ales-keil/smart-energy-ai/commit/1bc60bdc4badfa72f444867307092ff44532d4e5) dne 28. 12. 2026
+
+- [Regrese](https://github.com/ales-keil/smart-energy-ai/actions/runs/52259013802) zahrnovala 827 testů. Prošlo 791, selhalo 0 a přeskočeno bylo 36. Prošla i karta v Chromiu při šířce 390 a 1 450 px. Samostatně ověřeno předání Auto Grid a Auto FVE v obou sezónách bez STOP a s obnovou původního Low SOC.
+- [Úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/52259013888) prošlo 134/134. Prošla také [zátěž](https://github.com/ales-keil/smart-energy-ai/actions/runs/52259013752) s 32 050 událostmi a 1 000 běhy plánovače.
+- [Home Assistant Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/52259013848) prošel ve verzích 2026.11.0, 2026.12.0 a 2026.12.2 včetně čisté instalace, restartu a přímých aktualizací. Prošel i Forecast.Solar.
+- [Marketplace](https://github.com/ales-keil/smart-energy-ai/actions/runs/52259013884) má úspěšný Hassfest. Katalog HACS nadále neprochází ve 2 z 10 kontrol kvůli chybějící licenci a platným štítkům repozitáře. Metadata zůstala beze změny.
+
+Fyzické chování měniče, wallboxu a vozidla nebylo ověřeno. Další krok je blok 07/08. Verze 1.4.10 a distribuce zůstávají beze změny.
+
+## REQ-DIAG-05-20261227 · blok 05/08 · 27. 12. 2026
+
+Na žádost vlastníka implementován [blok 05](PLAN_SOUBEH_PREDEHREV_20261222.md) ze základu 3c17fa7. [Rozhodnutí](../../custom_components/energie_ai_sim/decision_evidence.py), [řízení](../../custom_components/energie_ai_sim/native_runtime.py), [zápisy](../../custom_components/energie_ai_sim/live.py), [přepočet](../../custom_components/energie_ai_sim/adaptive_runtime.py), [historie a vývoz](../../DIAGNOSTIKA.md), [testy](../../test_decision_evidence.py). Bez vydání a sloučení, 1.4.10. Limity Grid a baterie z bloku 04 se nemění.
+
+Prvních 284 místních regresí řadiče prošlo. Další sada ověřila 112 kontrol diagnostiky a úložiště, prohlížeč místně nešel spustit kvůli chybějícímu souboru Chromium. Kontrolu panelu na šířkách 390 a 1 450 px doplňuje [test v CI](../../test_diagnostic_levels_post140.py). Osm nových scénářů prošlo lokálně včetně simulovaného odeslání reportu, soukromého ZIP, historie po zavření a výměny proudů. V závěrečném kombinovaném běhu prošlo 413 testů, jeden test panelu STOP opět nemohl spustit místní Chromium. Sady se překrývají.
+
+Výsledky pro [implementaci 74b7ef1](https://github.com/ales-keil/smart-energy-ai/commit/74b7ef10b3d936049584a8422835b4b8a29ff2f7) z 27. 12. 2026
+
+- [Regresní sada a prohlížeč](https://github.com/ales-keil/smart-energy-ai/actions/runs/52179856082) zahrnuly všech osm nových testů. Z 813 testů prošlo 777, 36 bylo přeskočeno a žádný neselhal. Prošel i prohlížeč upozornění na obou šířkách a panel STOP. Integrita všech souborů v repozitáři prošla. První místní kontrola našla podle části názvu navíc tři archivní dokumenty mimo pracovní kopii, přesné porovnání cest ověřilo všech 20 změněných souborů uvedených v seznamu.
+- [Home Assistant Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/52179856100) prošel na verzích 2026.11.0, 2026.12.0 a 2026.12.2. Na každé proběhla čistá instalace a přímé aktualizace z 1.3.0, 1.3.10, 1.4.0, 1.4.2 a 1.4.4 až 1.4.9 se zkušebními zařízeními. Prošla i kontrola Forecast.Solar.
+- Prošly kontroly [úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/52179856102), [zátěže](https://github.com/ales-keil/smart-energy-ai/actions/runs/52179856079) a [Hassfest](https://github.com/ales-keil/smart-energy-ai/actions/runs/52179856083/job/161354450633).
+- [Katalog HACS](https://github.com/ales-keil/smart-energy-ai/actions/runs/52179856083/job/161354450980) dál hlásí dvě chyby z deseti kontrol. Chybí licence a témata repozitáře.
+
+Fyzický Deye, Zappi a doručení do telefonu ověřit při nasazení. Zákaznické logy se při testech na GitHub neposílaly. Následuje 06/08, předehřev auta.
+
+## REQ-GRID-04-20261227 · blok 04/08 · 27. 12. 2026
+
+Na pokyn vlastníka implementován [blok 04](PLAN_SOUBEH_PREDEHREV_20261222.md) ze základu 7e39f79. Výchozí hodnoty podle následného rozhodnutí vlastníka jsou Grid 18 000 W a baterie při omezeném souběhu 5 000 W. [Řízení](../../custom_components/energie_ai_sim/grid_control.py) · [začlenění](../../custom_components/energie_ai_sim/native_runtime.py) · [nastavení](../../custom_components/energie_ai_sim/frontend/panel.js) · [testy](../../test_grid_control.py) · [migrace](../../test_settings_140.py).
+
+První místní regrese odhalily očekávání pevného limitu 3 kW a rozdíl mezi starým časem kontroly toku a ztrátou čerstvého měření. Upravené testy ověřují původní výkon i proudy pod limitem a samostatný chod auta. Nové scénáře odhalily předčasnou obnovu během zápisů. Doplněno čekání na potvrzení, měření dostupné rezervy a podpora druhého proudu ve zkušebním zařízení. Místní Chromium chybí, kontrola prohlížeče je v GitHub Actions. Po volbě výchozích hodnot prošlo 329 místních kontrol včetně 18 scénářů regulace a testu staré revize.
+
+[Implementace c1d1099](https://github.com/ales-keil/smart-energy-ai/commit/c1d1099614bd4310337739e98bafb5edc4bbe724) prošla [regresí a panelem](https://github.com/ales-keil/smart-energy-ai/actions/runs/52171940908) s 769 úspěšnými testy a 36 přeskočenými. [První zkouška aktualizace](https://github.com/ales-keil/smart-energy-ai/actions/runs/52171940950) skončila na očekávání 77 místo 79 parametrů. [Kontrola aktualizací](../../tools/ha_smoke.py) nově vyžaduje obě přesné hodnoty, zachování původních voleb a u řady 1.4.2–1.4.9 novou revizi s původním rodičem. Při dalším restartu se revize nesmí změnit.
+
+Dalších 25 000 místních kombinací se seedem 27 ověřilo hranici a strop omezení. Samostatný test při 52 V, domě 1 kW a baterii 12 kW zachoval při 18 kW proudy 240 a 270 A. Po navýšení o 1 W omezil všech šest programů na 5 kW a proudy na 96 A. Při 11 kW auta omezení držel. Po poklesu auta na 2,5 kW byl původní časový odhad 210 cyklů krátký (11,5 kW). Při kontrole po 250 cyklech už bylo všech šest výkonů zpět na 12 kW i oba proudy na původních hodnotách. Po celou dobu zůstalo FAST bez dalšího povelu.
+
+Technické ověření po [úpravě testu 5b8308b](https://github.com/ales-keil/smart-energy-ai/commit/5b8308b29e50e331f64c7299760faccb2a6e951a) dne 27. 12. 2026
+
+- [Regrese včetně panelu](https://github.com/ales-keil/smart-energy-ai/actions/runs/52172418562) znovu prošla. Z 805 testů bylo 769 úspěšných, 36 přeskočených a žádný neselhal.
+- [Home Assistant Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/52172418518) prošel na verzích 2026.11.0, 2026.12.0 a 2026.12.2. Na každé proběhla čistá instalace a přímé aktualizace z 1.3.0, 1.3.10, 1.4.0, 1.4.2 a 1.4.4 až 1.4.9 se zkušebními zařízeními. Prošla i kontrola Forecast.Solar.
+- Prošly kontroly [úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/52172418596), [zátěže](https://github.com/ales-keil/smart-energy-ai/actions/runs/52172418595) a [Hassfest](https://github.com/ales-keil/smart-energy-ai/actions/runs/52172418549/job/161330400843).
+- [Katalog HACS](https://github.com/ales-keil/smart-energy-ai/actions/runs/52172418549/job/161330400578) nadále hlásí 2 chyby z 10 kontrol. V repozitáři chybí licence a témata.
+
+Na skutečném zařízení ověřit směry a čerstvost měření, zahrnutí auta v UPS, parametry přípojky a každé fáze, všech šest výkonů, oba proudy a obnovu. Přetrvávající překročení nesmí vyvolat STOP auta. Další je 05/08, diagnostika a logování. Bez vydání či sloučení, verze 1.4.10.
+
+## REQ-DEYE-03-20261227 · blok 03/08 · 27. 12. 2026
+
+Na pokyn vlastníka implementován [třetí blok](PLAN_SOUBEH_PREDEHREV_20261222.md) na základě 6392fba. [TOU](../../custom_components/energie_ai_sim/deye_program.py), [řízení a obnova](../../custom_components/energie_ai_sim/native_runtime.py), [zápis](../../custom_components/energie_ai_sim/live.py), [registry](../../ENTITY.md), [16 scénářů](../../test_deye_program.py). Zůstává verze 1.4.10, bez vydání a sloučení.
+
+První místní běh odhalil tři zastaralá očekávání plošného SOC 99 % v test_nt_charge a test_nt_audit. Testy nyní kontrolují cílové SOC v programu Grid a zachování ostatních hodnot. Prošlo 176 cílených regresí. Po doplnění kontroly ztráty volitelného maximálního proudu a kompatibility záloh prošlo 71 kontrol včetně všech 16 nových. Běhy se překrývají. Prošla kompilace Pythonu a kontrola syntaxe panelu.
+
+Výsledky pro [implementaci bd0d721](https://github.com/ales-keil/smart-energy-ai/commit/bd0d721d0b080fc706aacac54a3223cb266da3b0) z 27. 12. 2026
+
+- Při prvním zápisu GitHub odmítl sestavení stromu. Po kontrole nezměněné větve proběhl opakovaný zápis a ověření všech 18 souborů. Další místní kontrola se seedem 27 ověřila hranice a cíle ve 12 000 vygenerovaných rozvrzích včetně duplicit a zpřeházeného pořadí.
+- [Regrese a panel](https://github.com/ales-keil/smart-energy-ai/actions/runs/52127741701) zahrnuly všech 16 nových scénářů. Ze 786 testů prošlo 750, 36 bylo přeskočeno a žádný neselhal.
+- [Home Assistant Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/52127741554) prošel na verzích 2026.11.0, 2026.12.0 a 2026.12.2 při čisté instalaci i aktualizacích se simulovanými zařízeními. Prošla i kontrola Forecast.Solar.
+- Prošly kontroly [úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/52127741528), [zátěže](https://github.com/ales-keil/smart-energy-ai/actions/runs/52127741596) a [Hassfest](https://github.com/ales-keil/smart-energy-ai/actions/runs/52127741533/job/161187124377).
+- [Katalog HACS](https://github.com/ales-keil/smart-energy-ai/actions/runs/52127741533/job/161187124785) má nadále 2 neúspěšné kontroly z 10. Chybí licence a témata repozitáře.
+
+Fyzicky zbývá ověřit výběr aktivního programu, SOC, dobu potvrzování registrů, skutečný odběr i obnovu po NT na Deye a Zappi. Další krok je blok 04. Dosavadní spouštění limitu souběhu 3 kW a proudu Grid při připojení EV je stále aktivní. Nahradit je až na základě skutečného překročení limitu Grid, bez řízení EV. Hodnoty z náhledu nejsou schválené výchozí limity.
+
+## REQ-SOUBEH-02-20261227 · blok 02/08 · 27. 12. 2026
+
+Na pokyn vlastníka implementován [druhý blok](PLAN_SOUBEH_PREDEHREV_20261222.md) na základě eeda068. [Předání řízení](../../custom_components/energie_ai_sim/coexistence.py), [rozhodování a zálohy](../../custom_components/energie_ai_sim/native_runtime.py), [společná brána](../../custom_components/energie_ai_sim/live.py), [testy](../../test_coexistence.py) a [podmínky](ZNALOSTI.md). Samostatné časy ukončení, přidání druhého zařízení za běhu a oddělení lokálních chyb. Při shodném platném programu se při konci EV nevypíná Grid. Auto může při obnově baterie zůstat ve FAST. Opravena i ztráta ID povelu, když Zappi změní režim během ukládání.
+
+První kontrola odhalila zbytečné čekání při shodě limitů i pět očekávání předchozího chování. Přímé předání bez zápisu zůstává zachováno. Scénáře v test_dev4, test_grid_current_149, test_nt_coordination a test_native_120 nyní kontrolují nepřerušení nabíjení, oddělené časové hranice a rezervu v NT. Nové testy porovnávají hodnoty A numericky, aby 120 a 120.0 znamenaly stejný proud. Prošlo 158 cílených lokálních kontrol a po upřesnění bilance také všech 19 scénářů souběhu. Lokální Python a syntaxe panelu v pořádku. Úplná regrese včetně panelu a HA Core patří do [Actions](https://github.com/ales-keil/smart-energy-ai/actions?query=branch%3Astabilization-1.3.x).
+
+Výsledky pro [implementaci 9e79ea9](https://github.com/ales-keil/smart-energy-ai/commit/9e79ea91c5ec1c154bd2121089da629f47dcc14c) z 27. 12. 2026
+
+- [Regrese a panel](https://github.com/ales-keil/smart-energy-ai/actions/runs/52123363904) zahrnuly všech 19 nových scénářů. Ze 770 testů prošlo 734, 36 bylo přeskočeno a žádný neselhal.
+- [Home Assistant Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/52123363869) prošel na verzích 2026.11.0, 2026.12.0 a 2026.12.2 při čisté instalaci i aktualizacích se simulovanými zařízeními. Prošla i kontrola Forecast.Solar.
+- Prošly kontroly [úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/52123363890), [zátěže](https://github.com/ales-keil/smart-energy-ai/actions/runs/52123363878) a [Hassfest](https://github.com/ales-keil/smart-energy-ai/actions/runs/52123363873/job/161173127434).
+- [Kontrola katalogu HACS](https://github.com/ales-keil/smart-energy-ai/actions/runs/52123363873/job/161173127190) nadále hlásí dvě chyby. V repozitáři chybí licence a témata.
+
+Fyzické ověření obou směrů předání v NT zůstává otevřené. Další krok je blok 03, nastavení a zpětná kontrola Deye. Limity Grid patří do 04, předehřev do 06. Verze 1.4.10 se nemění, bez vydání a merge.
+
+## REQ-ZAPPI-01-20261227 · blok 01/08 · 27. 12. 2026
+
+Na pokyn vlastníka implementován [první blok plánu po 1.4.10](PLAN_SOUBEH_PREDEHREV_20261222.md) na základě 6346a13. [Řízení přechodů](../../custom_components/energie_ai_sim/native_runtime.py), [zápis a obnova](../../custom_components/energie_ai_sim/live.py), [13 nových scénářů](../../test_zappi_transitions.py) a [popis chování](ZNALOSTI.md). Současná verze, dashboard, ochrany, limity a vydání zůstávají beze změny.
+
+Lokální sada unittest pro test_zappi_transitions, test_stage3_128, test_mode_parity_145, test_dev4, test_native_120, test_nt_coordination, test_grid_current_149 a test_stop_143 měla 145 úspěšných testů ze 146. Test StopUI se nespustil kvůli chybějícímu binárnímu souboru Chromium, totéž platí pro místní prohlížečové regrese. Syntaxe Python a panel.js v pořádku.
+
+Technická kontrola [implementace 5b7dcf0](https://github.com/ales-keil/smart-energy-ai/commit/5b7dcf0e2a6bf03bf1323a1ec82c4bc9b22c7bec) na GitHubu 27. 12. 2026
+
+- [Kompletní regrese a panel](https://github.com/ales-keil/smart-energy-ai/actions/runs/52119031615) prošly. Z 751 testů bylo 715 úspěšných včetně 13 nových scénářů Zappi, 36 přeskočených, žádná chyba. Místní problém se spuštěním Chromia se na GitHubu neprojevil.
+- [Home Assistant Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/52119031643) prošel na 2026.11.0, 2026.12.0 a 2026.12.2 včetně instalace, aktualizací podle stávající matice a samostatného testu solar-flow.
+- [Úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/52119031638) a [zátěž](https://github.com/ales-keil/smart-energy-ai/actions/runs/52119031584) prošly. [Hassfest](https://github.com/ales-keil/smart-energy-ai/actions/runs/52119031609/job/161159348859) prošel. [Kontrola katalogu HACS](https://github.com/ales-keil/smart-energy-ai/actions/runs/52119031609/job/161159349260) opět hlásí chybějící licenci a topics stejně jako na výchozím commitu 6346a13.
+
+Na zařízení zbývá zkontrolovat přechody FAST, odběr a STOP v NT.
+
+Další implementační krok je blok 02, souběh EV a domácí baterie. Bloky 02–08 zatím bez implementace v tomto plánu. Žádné vydání ani merge.
+
+## REQ-1410-NT-20261221 · vydáno 21. 12. 2026
+
+[Smart Energy AI 1.4.10](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.10) je standardní Latest. [Publikace](https://github.com/ales-keil/smart-energy-ai/actions/runs/50853578923) potvrdila Latest, draft=false a prerelease=false v 18:15:10 Europe/Prague. Tag a manifest odpovídají [main](https://github.com/ales-keil/smart-energy-ai/commit/396b6bc29b94b7180416f83e7cf0859d02ad0c7e). [Implementace](https://github.com/ales-keil/smart-energy-ai/commit/40085cbb6a6e80788c27d99ade2c407e32eea355).
+
+- Lokálně prošlo 73 cílených testů. [Regrese](https://github.com/ales-keil/smart-energy-ai/actions/runs/50853511380) 738 testů včetně panelu, 702 úspěšných a 36 přeskočených archivních. [Zátěž](https://github.com/ales-keil/smart-energy-ai/actions/runs/50853511355) a [Hassfest](https://github.com/ales-keil/smart-energy-ai/actions/runs/50853511368) prošly. Kontrola katalogu HACS stále postrádá licenci a topics.
+- [Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/50853511350) 2026.11.0, 2026.12.0, 2026.12.2 a solar-flow prošly. Přímá aktualizace z 1.4.9 zachovala 77 nastavení, mapování i historii a zvládla restart.
+- Syntetický test zopakoval návrat programů 1, 3, 5 a 6 na výchozí časy, bezpečnou obnovu a zahájení nabíjení s novým výkonem. Ověřen také STOP, restart, neaktuální čas, limit pokusů a hlášení konkrétních registrů. Další krok je fyzicky ověřit časy a měření po 75 s a případnou obnovu v NT podle událostí uvedených níže. Příčina přepisu samotného zůstává neprokázaná.
+
 ## REQ-1410-NT-20261221 · implementace 1.4.10
 
 Na základě [zadání](https://github.com/ales-keil/smart-energy-ai/commit/3423ee5a3f345d48df87a6c0386805ba16205fb4) po incidentu 1.4.9. Návrat čtyř již potvrzených časů na hodnoty zálohy byl zjištěn přibližně po minutě. Původ změny není doložen. [Řadič](../../custom_components/energie_ai_sim/native_runtime.py), [zápis](../../custom_components/energie_ai_sim/live.py), [regrese](../../test_timer_recovery_1410.py).

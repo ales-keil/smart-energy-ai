@@ -133,10 +133,11 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
  from ..charge_preference import MODEL_KEY,overlap
  preferred_interval=model.get(MODEL_KEY)
  from .sale_duration import projected_power, pair_price
- if (s.get('binary_sensor.energie_auto_rezerva',{}).get('state')=='on' if 'binary_sensor.energie_auto_rezerva' in s else s.get('input_boolean.nabijeni_auta_nizky_tarif',{}).get('state')=='on' or val(s,'sensor.myenergi_wallbox1_power_charging',0)>100):kw=min(kw,3)
+ from ..grid_control import forecast
+ forecast_kw=forecast(s,now,kw)
  # Configured power stays the actuator ceiling; a separate optional BMS
  # and learned characteristic estimate is used for scheduling.
- charge_info=energy_charge.estimate(s,model,now,kw,soc=soc if scope else None,hdo=hdo)
+ charge_info=energy_charge.estimate(s,model,now,forecast_kw,soc=soc if scope else None,hdo=hdo)
  requested_kw=kw
  kw=charge_info['available_kw']
  if forced:
@@ -184,7 +185,7 @@ def optimize(s,hdo,prices,model,now,_baseline=None,*,allow_charge=True,allow_sal
   slots.append(dict(sale_kw=sale_kw,t=t,day=dt.datetime.fromtimestamp(t,TZ).date().isoformat(),start=max(t,start),end=t+900,h=seconds/3600,load=load,surplus=surplus,pv=solar,pv_source=prediction['pv_source'],nt=charge_h>0,charge_start=a,charge_end=b,charge_h=charge_h,price=points[t],manual=reservation,trade_blocked=any(a<t+900 and b>max(t,start) for a,b in blocked_trade)))
  if not slots:return dict(windows=[],reason='Čekám na souvislá aktuální cenová data',target=99,created=now)
  horizon=slots[-1]['end']
- power_by_band={k:energy_charge.estimate(s,model,now,requested_kw,k)['available_kw'] for k in range(0,100,10)} if pref.dynamic(s) or pref.state(s,pref.CHARGE)==pref.MAX_SALE else {}
+ power_by_band={k:energy_charge.estimate(s,model,now,forecast_kw,k)['available_kw'] for k in range(0,100,10)} if pref.dynamic(s) or pref.state(s,pref.CHARGE)==pref.MAX_SALE else {}
  n=len(slots);memo={};choices={};starts={};own_fail=[]
  short=s.get('__sale_length_experiment__') is True
  experiment=short or bool(power_scenario)

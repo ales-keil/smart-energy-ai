@@ -80,6 +80,9 @@ def compatible(key,entity_id,attrs,state=None):
         return domain in ('sensor','number','input_number') and unit=='A' and any(x in name for x in ('limit','max','allowed','povolen','bms_charging','bms charging')) and 'discharg' not in name
     if key=='volts':return domain=='sensor' and unit=='V' and any(x in name for x in ('battery','bms','bateri'))
     if key in ('soc','carsoc','cartarget'):return domain in (('sensor','number','input_number') if key=='cartarget' else ('sensor',)) and unit=='%' and (key=='cartarget' or dc=='battery' or any(x in name for x in ('soc','state_of_charge','battery','nabit')))
+    if key in ('grid_l1','grid_l2','grid_l3'):
+        return (domain=='sensor' and unit in ('W','kW') and key[-2:] in name
+                and any(x in name for x in ('external','grid','meter','síť')))
     if key in ('battery','grid','pv','house','car','heater'):
         hints={'battery':('battery','bateri'),'grid':('grid','external','síť','sit','meter'),'pv':('pv','solar','fve'),'house':('load','ups','house','home','dům','dum','consum'),'car':('wallbox','zappi','charg','evse','auto'),'heater':('heater','boiler','bojler','water')}
         return domain=='sensor' and unit in ('W','kW') and any(x in name for x in hints[key])
@@ -119,7 +122,7 @@ def selectable(key,entity_id,attrs,state=None):
             except (TypeError,ValueError):return False
             if not math.isfinite(value) or not ((30<=value<=70) if key=='volts' else (0<=value<=100)):return False
         return True
-    if key in ('battery','grid','pv','house','car','heater'):
+    if key in ('battery','grid','grid_l1','grid_l2','grid_l3','pv','house','car','heater'):
         return attrs.get('unit_of_measurement') in ('W','kW') and attrs.get('device_class') in (None,'power')
     return compatible(key,entity_id,attrs,state)
 
@@ -150,7 +153,7 @@ def selection_valid(key,selected,previous,get_state):
 
 def duplicate_measurements(entities):
     """Independent measurements must not be aliases of the very same source."""
-    roles=('soc','carsoc','battery','grid','pv','house','car','heater','pump_power','water','water2','heater_switch','pump_switch')
+    roles=('soc','carsoc','battery','grid','grid_l1','grid_l2','grid_l3','pv','house','car','heater','pump_power','water','water2','heater_switch','pump_switch')
     values=[entities[k] for k in roles if entities.get(k)]
     return len(values)!=len(set(values))
 
@@ -190,8 +193,8 @@ def hdo_from_form(data):
 def register_candidates(key,states):
     """Domain and physical unit screening, not proof of correct actuator semantics."""
     domain=key.split('.')[0]
-    from .live import POWERS,SOCS,LOW,EXPORT,GRID_AMPS
-    unit='A' if key==GRID_AMPS else 'W' if key in POWERS+[EXPORT] else '%' if key in SOCS+[LOW] else None
+    from .live import POWERS,SOCS,LOW,EXPORT,GRID_AMPS,MAX_AMPS
+    unit='A' if key in (GRID_AMPS,MAX_AMPS) else 'W' if key in POWERS+[EXPORT] else '%' if key in SOCS+[LOW] else None
     result=[]
     for s in states:
         if s.entity_id.split('.')[0]!=domain:continue

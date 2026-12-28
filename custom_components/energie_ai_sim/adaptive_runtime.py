@@ -270,6 +270,8 @@ async def update(live,raw,t):
         if not completed:return
         q,why=result
     except (ValueError,KeyError,TypeError,TimeoutError,OverflowError) as exc:
+        from .decision_evidence import exception_fields
+        await live.event('plan_error',calculation_id=calculation_id,reason_code='plan_rejected',**exception_fields(exc))
         q=None;why='Přepočet odmítnut: '+str(exc)
     if getattr(live,'stop_requested',False):return
     proposed=copy.deepcopy(q);post_inputs=None
@@ -307,6 +309,9 @@ async def update(live,raw,t):
     policy_changed=any((ctx.get('autonomy_policy') or {}).get(k)!=(prior_context.get('autonomy_policy') or {}).get(k) for k in policy_fields)
     if policy_changed or q or trace or (why!=prior_status and why.startswith(('Přepočet odmítnut','Neplatné vstupy'))) or prior_context.get('manual_request') is not None or any(ctx.get(k)!=prior_context.get(k) for k in ('last_inputs_attempt','last_extend_attempt','last_conditional_attempt','last_manual_attempt','adaptive')):
         record=dict(event='plan_calculation',trigger='adaptive',now=t,at=t,mode='LIVE',calculation_id=calculation_id,request_id=request_id,config_revision=getattr(live.co.journal,'config_revision',None),settings=settings,mode_config=cfg,inputs=raw,options=live.co.journal.options,model=model[0] if model else None,previous_plan=old,replay_context=replay_context,active_action=active,controller_phase=phase,result=q,proposed_result=proposed,post_inputs=post_inputs,variants=trace,effective_policy=ctx.get('autonomy_policy'),reason=d['adaptive_status'],status='proposed' if q else 'deferred' if prior_context.get('manual_request') is not None and ctx.get('manual_request') is not None else 'rejected',accepted=False)
+        from .decision_evidence import plan_change,code
+        record.update(plan_change=plan_change(old,proposed,active,t,False),
+                      reason_code=code(record['reason'],{'deferred':'plan_deferred','rejected':'plan_rejected','proposed':'plan_proposed'}[record['status']]))
         audited=await live.event('plan_calculation',**{k:v for k,v in record.items() if k not in ('event','mode')})
         if audited and getattr(live.co.journal,'storage',None) is not None:
             try:await live.hass.async_add_executor_job(live.co.journal.record_calculation,record)
@@ -334,7 +339,7 @@ async def update(live,raw,t):
                 try:await daily_plan.deferred(live,schedule,d['adaptive_status'])
                 except daily_plan.STORAGE_ERRORS:pass
             raise
-        await live.event('adaptive_plan',calculation_id=calculation_id,previous_plan_id=previous,plan=q,reason=why)
+        await live.event('adaptive_plan',calculation_id=calculation_id,previous_plan_id=previous,plan=q,reason=why,reason_code='plan_adopted',plan_change=plan_change(old,q,active,t,True))
         if settings['notify_plan']:
             # Match reference: notify during charge only for changed sale windows, at most every 15 min.
             during=q.get('adaptive_reason')=='during'

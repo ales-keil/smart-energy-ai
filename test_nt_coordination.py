@@ -33,8 +33,9 @@ class Coordination(unittest.IsolatedAsyncioTestCase):
         raw[WALL]['state'] = '3500' if fast else '0'
         if state(raw, PLUG) != 'EV Disconnected':
             raw[PLUG]['state'] = 'Charging' if fast else 'EV Connected'
-        if fast and grid:
-            self.assertLessEqual(max(float(state(raw, k)) for k in POWERS), 3000)
+        if fast and grid and self.l.data['phase']=='run' and not self.l.data['action'].get('grid_change'):
+            ceiling=self.l.data['action']['kw']*1000
+            self.assertLessEqual(max(float(state(raw, k)) for k in POWERS), ceiling+.01)
         raw[POWER['grid']]['state'] = str((3500 if fast else 0) + max(0, 900 + charge - pv))
 
     async def tick(self, count=1):
@@ -212,7 +213,8 @@ class Coordination(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.l.data['plan']['windows'],plan['windows'])
         self.assertTrue(any(state(self.co.s,k)=='Grid' for k in CHARGING))
         self.assertFalse(any(e==ZAPPI for e,v,t in self.co.hass.services.calls[count:]))
-        self.assertTrue(any(e in CHARGING and v=='Disabled' for e,v,t in self.co.hass.services.calls[count:]))
+        self.assertFalse(any(e in CHARGING for e,v,t in self.co.hass.services.calls[count:]))
+        self.assertTrue(all(float(state(self.co.s,k))==4500 for k in POWERS))
 
     async def test_combined_keeps_running_in_final_minutes(self):
         self.setmode('battery_ai','auto_nt','house_nt')
@@ -308,7 +310,7 @@ class Coordination(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(state(self.co.s,key)=='Disabled' for key in CHARGING))
         await self.stopped(original)
 
-    async def test_car_deadline_caps_the_device_timer(self):
+    async def test_car_deadline_leaves_independent_battery_timer(self):
         self.setmode('battery_ai','auto_nt','house_nt',auto_nt_stop=20)
         self.co.advance(base.epoch(6)-self.co.t)
         self.co.s[PLUG]['state']='EV Connected'
@@ -316,11 +318,18 @@ class Coordination(unittest.IsolatedAsyncioTestCase):
         await self.arm(self.plan(1800))
         await self.wait('charge_car')
         action=self.l.data['action']
-        self.assertEqual(action['end'],base.epoch(6,10))
-        # The physical grid program also ends at 06:10, not the AI end.
+        self.assertEqual(action['ev_end'],base.epoch(6,10))
+        self.assertEqual(action['end'],base.epoch(6,25))
         slots=list(zip((state(self.co.s,k) for k in TIMES),(state(self.co.s,k) for k in CHARGING)))
-        self.assertIn(('06:10:00','Disabled'),slots)
-        self.assertFalse(any(clock>='06:10:00' and mode=='Grid' for clock,mode in slots))
+        self.assertIn(('06:25:00','Disabled'),slots)
+        self.assertFalse(any(clock>='06:25:00' and mode=='Grid' for clock,mode in slots))
+        count=len(self.co.hass.services.calls)
+        while self.co.t<base.epoch(6,10):
+            self.co.advance(min(120,base.epoch(6,10)-self.co.t))
+            await self.tick()
+        await self.wait('charge')
+        self.assertEqual(state(self.co.s,ZAPPI),'Stopped')
+        self.assertFalse(any(k in CHARGING+TIMES for k,v,_ in self.co.hass.services.calls[count:]))
         await self.stopped(original)
 
     async def test_missing_forecast_allows_manual_charge_and_house(self):

@@ -162,7 +162,7 @@ class NtAudit(unittest.IsolatedAsyncioTestCase):
         enabled = [key for key in CHARGING if state(raw, key) == 'Grid']
         self.assertTrue(enabled)
         for key, soc in zip(CHARGING, SOCS):
-            self.assertTrue(equal(state(raw, soc), 99))
+            self.assertTrue(equal(state(raw, soc), self.l.data['action']['target'] if key in enabled else original[soc]))
         calls = self.co.hass.services.calls
         self.assertEqual([k for k, v, _ in calls if k in CHARGING and v == 'Grid'], enabled)
         first_restore = len(calls)
