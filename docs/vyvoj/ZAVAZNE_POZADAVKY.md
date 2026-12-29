@@ -1,5 +1,9 @@
 # Závazné požadavky a akceptace — živý registr
 
+## REQ-1411-RELEASE-20261228 · vydáno 28. 12. 2026 · 8/8
+
+Požadavek na stabilní vydání splněn. [Latest v1.4.11](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.11), [publikace](https://github.com/ales-keil/smart-energy-ai/actions/runs/52269777563) a [výsledky kontrol](PREDANI.md). Ověřena shoda tagu, main a manifestu, přímá aktualizace z 1.4.10 i příslušné technické kontroly. Zůstává fyzická akceptace a dvě dřívější výhrady katalogu HACS.
+
 ## REQ-1411-RELEASE-20261228 · blok 08/08 · 28. 12. 2026
 
 Vlastník požádal o provedení posledního [bloku 08](PLAN_SOUBEH_PREDEHREV_20261222.md) a rovnou výslovně schválil publikaci. Následující opravná verze je 1.4.11. Vydat standardní GitHub Latest z ověřeného main pro aktualizaci přes nativní Marketplace. Bez meziverze a změny distribuční cesty. Ověřit regresní testy, prohlížeč, Hassfest, zátěž úložiště, čisté HA Core a přímý přechod z 1.4.10. Následně ověřit shodu tagu, manifestu a zveřejněného vydání. Fyzickou zkoušku oddělit od CI.

@@ -1,5 +1,9 @@
 # Technické poznatky a otevřené výhrady
 
+## REQ-1411-RELEASE-20261228 · vydáno 28. 12. 2026 · 8/8
+
+[Vydání 1.4.11](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.11) má shodný obsah s kandidátem e7d3c45 a tag na main 1f79790. [Kontroly na skutečném HA Core](https://github.com/ales-keil/smart-energy-ai/actions/runs/52269748942) prokázaly přímou aktualizaci z 1.4.10 v izolaci, zachování 77 parametrů a přidání dvou limitů. Výchozí hodnoty 18 000 W a 5 000 W jsou nastavitelné. Výsledky nepokrývají fyzické zařízení ani rozhraní Marketplace konkrétní domácnosti.
+
 ## REQ-1411-RELEASE-20261228 · blok 08/08 · 28. 12. 2026
 
 Vydání 1.4.11 používá nový název panelu a cestu k souborům v1411, aby se nenačetl předchozí JavaScript. [Test HA Core](../../tools/ha_smoke.py) nově spouští i publikovanou verzi v1.4.10 z commitu 396b6bc, kontroluje zachování 77 parametrů, dva nové limity Grid, rozložení, mapování, databázi, historii, model a restart. Předchozí scénáře zůstávají. Fyzické ověření patří do skutečného NT.

@@ -1,5 +1,16 @@
 # Předání vývoje — čti jako první
 
+## REQ-1411-RELEASE-20261228 · vydáno 28. 12. 2026 · 8/8
+
+[Smart Energy AI 1.4.11](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.11) zveřejněna 28. 12. 2026 v 11:00:34 Europe/Prague jako standardní Latest. [Publikace](https://github.com/ales-keil/smart-energy-ai/actions/runs/52269777563) prošla. Ověřeno přes API veřejného repozitáře. Vydání 500660596 má draft=false a prerelease=false. Tag v1.4.11 ukazuje na [main 1f79790](https://github.com/ales-keil/smart-energy-ai/commit/1f797909f7b354aea00ebedbecb33cb13b56c1f0) a manifest v tagu obsahuje 1.4.11. Obsah je shodný s [kandidátem e7d3c45](https://github.com/ales-keil/smart-energy-ai/commit/e7d3c450cdd472787d6051736ebc62f52b961d5b). Předchozí tag v1.4.10 zůstal na 396b6bc.
+
+- Místně prošlo všech 214 cílených testů stejným příkazem jako v bloku 07. [Regrese kandidáta](https://github.com/ales-keil/smart-energy-ai/actions/runs/52267949976) i [regrese main](https://github.com/ales-keil/smart-energy-ai/actions/runs/52269749095) mají každá 844 testů, z toho 808 úspěšných, 0 neúspěšných a 36 přeskočených. Prošel také panel v Chromiu, kontrolní součty a syntaxe.
+- [Core kandidáta](https://github.com/ales-keil/smart-energy-ai/actions/runs/52267949930) a [Core main](https://github.com/ales-keil/smart-energy-ai/actions/runs/52269748942) prošly včetně Forecast.Solar. Na každé verzi 2026.11.0, 2026.12.0 a 2026.12.2 prošla čistá instalace s restartem a jedenáct přímých aktualizací. Přechod z 1.4.10 zachoval 77 původních parametrů, rozložení, mapování, historii, model a přidal limity Grid.
+- [Úložiště](https://github.com/ales-keil/smart-energy-ai/actions/runs/52267949922) prošlo 134/134. [Zátěž kandidáta](https://github.com/ales-keil/smart-energy-ai/actions/runs/52267949993) a [zátěž main](https://github.com/ales-keil/smart-energy-ai/actions/runs/52269748965) prošly s 32 050 událostmi a 1 000 běhy plánovače.
+- [Hassfest na kandidátovi](https://github.com/ales-keil/smart-energy-ai/actions/runs/52267949970) i [na main](https://github.com/ales-keil/smart-energy-ai/actions/runs/52269748949) prošel. Samostatná kontrola katalogu HACS nadále vykazuje dvě chyby z deseti kvůli chybějící licenci a platným štítkům. Distribuce zůstává přes vlastní repozitář v nativním Marketplace.
+
+[Plán](PLAN_SOUBEH_PREDEHREV_20261222.md) je uzavřen 8/8. Na domácí instalaci nebyla provedena aktualizace ani fyzická zkouška. Při další kontrole na místě porovnat v NT skutečný výkon auta a baterie, potvrzení časů Deye, stav FAST i bez odběru a návrat původních registrů. U limitů ověřit správné mapování a hodnoty podle přípojky. Není třeba záměrně vyvolávat překročení limitu.
+
 ## REQ-1411-RELEASE-20261228 · blok 08/08 · 28. 12. 2026
 
 Výslovný pokyn vlastníka dokončit [plán](PLAN_SOUBEH_PREDEHREV_20261222.md) a publikovat stabilní 1.4.11. Základ vývoje 596d06c, předchozí vydání v1.4.10 na main 396b6bc. [Poznámky k vydání](../../CHANGELOG.md), [instalace](../../CTI_NEJDRIVE.md) a [testy přímých aktualizací](../../tools/ha_smoke.py). Verze sjednocena v manifestu, konstantě, panelu, jeho registraci a prohlížečových testech. Stav publikace ověřit podle GitHub Releases a aktuálního předání na vývojové větvi. Vlastní zařízení ani rozhraní Marketplace nejsou součástí izolovaného CI.

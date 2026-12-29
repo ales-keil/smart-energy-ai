@@ -1,5 +1,5 @@
 # REQ-SOUBEH-PREDEHREV-20261222 — schválený plán oprav po 1.4.10
-22.12.2026; doplněno 23.12.2026. 28. 12. 2026 implementováno 7/8 na vývojové větvi. Fyzické ověření otevřené. Nahrazuje předchozí čtyřblokový plán. Analýza logů již proběhla; neopakovat ji jako samostatný blok. Neporovnávat s 2.6.4. Pouze nativní integrace, bez simulace a starých helperů.
+22.12.2026; doplněno 23.12.2026. 28. 12. 2026 dokončeno 8/8 a vydáno jako [1.4.11](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.11). Fyzické ověření otevřené. Nahrazuje předchozí čtyřblokový plán. Analýza logů již proběhla; neopakovat ji jako samostatný blok. Neporovnávat s 2.6.4. Pouze nativní integrace, bez simulace a starých helperů.
 
 ## 01 — Zappi: řízení přechodových stavů
 - [x] Jednotný stavový automat požadavek → čekání → potvrzení režimu → případné čekání na odběr → provoz. Rozlišit potvrzení FAST a skutečné nabíjení.
@@ -98,9 +98,9 @@ Společná transakce uchovává původní hodnoty každého registru. Při ukon�
 | Noční selhání z 23. 12. | Neuspořádané a duplicitní časy, vlastní dočasné hodnoty bez falešné poruchy, restart během souběhu i obnovy, navrácení proudů a původních časů. [Kontroly hranic NT](../../test_nt_coordination.py) doplňuje konec NT při aktivní regulaci. |
 
 ## 08 — Závěrečná kontrola a vydání
-- [ ] Regresní testy, HA Core/CI, instalace/aktualizace, zachování ostatních funkcí a dashboardů. Rozlišit offline důkazy a fyzickou akceptaci na zařízení; netvrdit fyzické ověření bez důkazů.
-- [ ] Aktualizovat dokumentaci, předávací protokol a stav bloků na GitHubu. Žádné vydání s nevyřešenou kritickou chybou; release pouze na výslovný pokyn vlastníka.
+- [x] Regresní testy, HA Core/CI, instalace/aktualizace, zachování ostatních funkcí a dashboardů. Rozlišit offline důkazy a fyzickou akceptaci na zařízení; netvrdit fyzické ověření bez důkazů.
+- [x] Aktualizovat dokumentaci, předávací protokol a stav bloků na GitHubu. Žádné vydání s nevyřešenou kritickou chybou; release pouze na výslovný pokyn vlastníka.
 
 ### REQ-1411-RELEASE-20261228 · 28. 12. 2026
 
-Vlastník schválil dokončení bloku a publikaci 1.4.11. Součástí závěrečné kontroly je i přímý upgrade z v1.4.10. Výsledky ověření a stav vydání se zapisují do [aktuálního předání](https://github.com/ales-keil/smart-energy-ai/blob/stabilization-1.3.x/docs/vyvoj/PREDANI.md).
+[Smart Energy AI 1.4.11](https://github.com/ales-keil/smart-energy-ai/releases/tag/v1.4.11) je od 28. 12. 2026 standardní Latest. [Publikace](https://github.com/ales-keil/smart-energy-ai/actions/runs/52269777563) a kontrola tagu potvrdily shodu s [main](https://github.com/ales-keil/smart-energy-ai/commit/1f797909f7b354aea00ebedbecb33cb13b56c1f0). Přímá aktualizace z 1.4.10 prošla ve třech verzích HA Core. [Předání a výsledky](PREDANI.md) uvádějí i otevřenou kontrolu fyzických toků a výhrady katalogu HACS. Všech osm bloků je uzavřeno v rozsahu vývoje a publikace.
